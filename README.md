@@ -1,0 +1,51 @@
+# 🏒 NHL GM
+
+A Football Manager–style NHL management sim: build a roster from real NHL players, manage the salary cap, make trades, run the draft and offseason, and play out full seasons — regular season, playoffs, and the Stanley Cup — with a watchable 2D match viewer.
+
+Built with Vite + React + TypeScript. The simulation engine is pure, framework-agnostic TypeScript; the UI is a thin layer over it.
+
+## Running it
+
+```bash
+npm install
+npm run dev
+```
+
+> On Windows, if npm scripts can't find `node`, ensure `C:\Program Files\nodejs` is on your PATH. The dev launch config in `.claude/launch.json` points directly at the node binary to sidestep this.
+
+Build / typecheck:
+
+```bash
+npm run build
+npm run typecheck
+```
+
+## What's in it
+
+| Feature | Where |
+|---|---|
+| **Ratings** — EA NHL 27 attributes fused with live NHL stats + a hidden FM-style potential/development layer | `src/engine/ratings.ts` |
+| **Match engine** — seeded, possession-based sim emitting a full event stream (calibrated to NHL averages) | `src/engine/sim/` |
+| **Match viewer** — animated scoreboard, 2D rink, play-by-play, box score | `src/ui/MatchViewer.tsx` |
+| **Season** — 82-game schedule, standings, NHL playoff bracket to a champion | `src/engine/season/`, `src/ui/season/` |
+| **GM tools** — roster, salary cap, lineup editor | `src/ui/gm/TeamPage.tsx` |
+| **Trades** — asset valuation + AI accept/reject, cap-aware | `src/engine/trades.ts`, `src/ui/gm/TradeCenter.tsx` |
+| **Draft & offseason** — development/aging, prospect class, lottery draft | `src/engine/offseason/`, `src/ui/gm/DraftRoom.tsx` |
+
+## Data
+
+Real player data comes from the NHL's public API and EA's public ratings site, baked into `src/data/generated/league.json` (committed, imported by the app). Regenerate with:
+
+```bash
+node --import tsx scripts/fetchData.ts        # NHL rosters + stats  → league.raw.json
+node --import tsx scripts/fetchEaRatings.ts    # EA NHL 27 ratings    → ea.raw.json
+node --import tsx scripts/buildRatings.ts      # fuse + model         → league.json
+```
+
+Validation harnesses: `scripts/simGame.ts`, `scripts/simSeason.ts`, `scripts/testOffseason.ts`.
+
+## Notes
+
+- Player names and statistics are facts and free to use; player headshots and team logos are licensed likeness — fine for personal use, not for distribution.
+- Contracts, the salary cap, trade values, and draft prospects are **modeled**, not real data.
+- Planned next: free agency / re-signing, prospect call-ups, deeper development.

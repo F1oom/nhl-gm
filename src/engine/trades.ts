@@ -1,0 +1,95 @@
+/**
+ * Trade valuation and AI decision-making.
+ *
+ * Every player and draft pick gets a trade value (a single number on a shared
+ * scale). AI teams accept a proposal only when they come out roughly even or
+ * ahead on value AND the deal keeps them cap-legal — the same logic a real GM
+ * uses. Values weight rating heavily (convex, so stars are worth far more than
+ * the sum of role players), reward young high-potential players, and fade with
+ * age.
+ */
+import type { LeaguePlayer } from "./roster.ts";
+import { SALARY_CAP } from "./contracts.ts";
+
+export interface DraftPickAsset {
+  id: string; // e.g. "EDM-2027-R1"
+  year: number;
+  round: number;
+  originalTeam: string;
+}
+
+/** One future draft (rounds 1–7) per team. */
+export function generatePicks(teamTris: string[], year = 2027): DraftPickAsset[] {
+  const picks: DraftPickAsset[] = [];
+  for (const tri of teamTris) {
+    for (let r = 1; r <= 7; r++) picks.push({ id: `${tri}-${year}-R${r}`, year, round: r, originalTeam: tri });
+  }
+  return picks;
+}
+
+const PICK_VALUE: Record<number, number> = { 1: 34, 2: 17, 3: 9, 4: 5.5, 5: 3.5, 6: 2.2, 7: 1.3 };
+export function pickValue(round: number): number {
+  return PICK_VALUE[round] ?? 1;
+}
+
+/** Trade value of a player (shared scale with pick values). */
+export function playerTradeValue(overall: number, age: number, potential = overall): number {
+  let v = Math.pow(Math.max(0, overall - 55), 1.9) / 6; // convex in rating
+  if (potential > overall) {
+    const youngBonus = age <= 20 ? 1 : age <= 23 ? 0.6 : age <= 25 ? 0.3 : 0.1;
+    v += (potential - overall) * youngBonus * 4; // prospect upside
+  }
+  const ageMult = age <= 22 ? 1.1 : age <= 27 ? 1 : age <= 30 ? 0.85 : age <= 33 ? 0.6 : 0.4;
+  return Math.round(v * ageMult * 10) / 10;
+}
+
+export function valueOfPlayer(p: LeaguePlayer): number {
+  return playerTradeValue(p.overall, p.age ?? 27, p.potential ?? p.overall);
+}
+
+export function teamCapUsed(roster: LeaguePlayer[]): number {
+  return roster.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
+}
+
+export interface TradeVerdict {
+  accept: boolean;
+  reason: string;
+  partnerValueDelta: number; // >0 means the AI team gains value
+  partnerCapAfter: number;
+  yourCapAfter: number;
+  yourCapLegal: boolean;
+}
+
+export interface TradeSides {
+  youReceive: LeaguePlayer[];
+  youSend: LeaguePlayer[];
+  youReceiveValue: number; // includes pick values
+  youSendValue: number;
+  yourCapBefore: number;
+  partnerCapBefore: number;
+}
+
+/** The AI partner's view of the proposal. */
+export function evaluateTrade(t: TradeSides): TradeVerdict {
+  // From the partner's side: they receive what you send, give what you receive.
+  const partnerValueDelta = t.youSendValue - t.youReceiveValue;
+  const capInHits = t.youSend.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
+  const capOutHits = t.youReceive.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
+  const partnerCapAfter = t.partnerCapBefore + capInHits - capOutHits;
+  const yourCapAfter = t.yourCapBefore + capOutHits - capInHits;
+  // A team may stay over the cap only if a trade doesn't make it worse.
+  const yourCapLegal = yourCapAfter <= SALARY_CAP || yourCapAfter <= t.yourCapBefore;
+
+  const partnerCapOk = partnerCapAfter <= SALARY_CAP || partnerCapAfter <= t.partnerCapBefore;
+  const TOL = 3; // AI tolerates a small value loss for a fair deal
+
+  let accept = true;
+  let reason = "This works for us — deal.";
+  if (!partnerCapOk) { accept = false; reason = "We can't fit that under the cap."; }
+  else if (partnerValueDelta < -TOL) {
+    accept = false;
+    reason = partnerValueDelta < -15 ? "That's nowhere close — we'd be giving up far too much."
+      : "We'd need more coming back to make that worth it.";
+  }
+  return { accept, reason, partnerValueDelta, partnerCapAfter, yourCapAfter, yourCapLegal };
+}

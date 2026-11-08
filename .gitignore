@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-ssr
+*.local
+tsconfig.tsbuildinfo
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+
+# Tauri (desktop wrapper, added later)
+src-tauri/target
+
+# Generated/cached NHL data snapshots are large; keep the small committed ones only
+src/data/generated/*.raw.json
