@@ -32,7 +32,7 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
         if (e.type === "goal") {
           icon = "🚨";
           const assists = e.assists.map(nameOf).join(", ");
-          text = `${nameOf(e.scorer)}${assists ? ` (${assists})` : " (unassisted)"}${e.strength !== "EV" ? ` · ${e.strength}` : ""}`;
+          text = `${nameOf(e.scorer)}${assists ? ` (${assists})` : " (unassisted)"}${e.strength === "PP" ? " · PP" : e.strength === "PK" ? " · SH" : ""}${e.emptyNet ? " · EN" : ""}`;
         } else if (e.type === "penalty") {
           icon = "⛔";
           text = `${nameOf(e.offender)} — ${e.infraction} (${e.minutes} min)`;

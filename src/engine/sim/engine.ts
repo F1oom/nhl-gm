@@ -10,14 +10,17 @@
  * Every meaningful moment is pushed to an event stream, which is reduced into
  * the box score and (later) replayed by the 2D rink viewer.
  *
- * Tuning constants live in CONFIG and were calibrated against NHL averages
- * (~3.0 goals, ~30 shots on goal, ~9.5% shooting, ~3.3 power plays per team).
+ * Tuning constants live in CONFIG, calibrated with scripts/balance.ts over
+ * full 84-game seasons against recent NHL norms: ~3.0 goals and ~29 shots per
+ * team, .900 league save %, ~10% shooting, ~1.65 assists per goal, ~3 power
+ * plays at ~21%, a 115–125 point scoring leader, a handful of 100-point and
+ * 50-goal players, and goalie save % from ~.870 to ~.923.
  */
 import type { Lineup, PlayerId, TeamId, Position, SkaterAttributes, GoalieAttributes, Handedness } from "../types.ts";
 import { skaterOffense, skaterDefense, goalieQuality } from "../playerPower.ts";
 import { Rng } from "./rng.ts";
 import {
-  DEFAULT_TACTICS, STYLE_EFFECT, FORECHECK_EFFECT, DEPLOYMENT_SHIFTS, starterFatigue, skaterFatigue,
+  DEFAULT_TACTICS, STYLE_EFFECT, FORECHECK_EFFECT, DEPLOYMENT_SHIFTS, PULL_SECONDS, starterFatigue, skaterFatigue,
   type Tactics, type Style,
 } from "../tactics.ts";
 import type { GameEvent, SimResult, TeamBox, SkaterLine, GoalieLine, Zone, Strength } from "./events.ts";
@@ -40,7 +43,9 @@ export interface SimTeam {
   name: string;
   lineup: Lineup;
   players: Map<PlayerId, Agg>;
-  skaterPool: PlayerId[]; // all skaters, best-first (fallback filling)
+  skaterPool: PlayerId[]; // NHL-roster skaters, best-first (fallback filling)
+  reserves: PlayerId[]; // minor-leaguers, best-first — emergency call-ups when short
+  goalieOrder: PlayerId[]; // NHL goalies best-first, then minor-league goalies
   tactics: Tactics;
   /** Quality penalty to the lineup's starter from their workload (see tactics). */
   starterFatigue: { id: PlayerId | null; penalty: number };
@@ -65,18 +70,23 @@ interface Agg {
   stamina: number;
 }
 
-export function makeSimTeam(id: TeamId, name: string, roster: SimRosterPlayer[], lineup: Lineup, tactics: Tactics = DEFAULT_TACTICS): SimTeam {
+export function makeSimTeam(
+  id: TeamId, name: string, roster: SimRosterPlayer[], lineup: Lineup, tactics: Tactics = DEFAULT_TACTICS,
+  reserveIds: ReadonlySet<PlayerId> = new Set(),
+  ratingAdj?: ReadonlyMap<PlayerId, number>, // e.g. morale: rating points added/lost on the ice
+): SimTeam {
   const players = new Map<PlayerId, Agg>();
   for (const p of roster) {
     const s = p.skater;
     const g = p.goalie;
+    const adj = ratingAdj?.get(p.id) ?? 0;
     players.set(p.id, {
       id: p.id,
       name: p.name,
       pos: p.pos,
       isGoalie: p.pos === "G",
-      offense: s ? skaterOffense(s) : 0,
-      defense: s ? skaterDefense(s) : 0,
+      offense: s ? skaterOffense(s) + adj : 0,
+      defense: s ? skaterDefense(s) + adj : 0,
       shooting: s?.shooting ?? 0,
       finishing: s?.finishing ?? 0,
       passing: s?.passing ?? 0,
@@ -84,17 +94,23 @@ export function makeSimTeam(id: TeamId, name: string, roster: SimRosterPlayer[],
       faceoffs: s?.faceoffs ?? 40,
       discipline: s?.discipline ?? 70,
       shotBlocking: s?.shotBlocking ?? 50,
-      goalie: g ? goalieQuality(g) : 0,
+      goalie: g ? goalieQuality(g) + adj : 0,
       stamina: (s?.stamina ?? g?.stamina) ?? 70,
     });
   }
-  const skaterPool = [...players.values()]
+  const bestFirst = [...players.values()]
     .filter((p) => !p.isGoalie)
     .sort((a, b) => b.offense + b.defense - (a.offense + a.defense))
     .map((p) => p.id);
+  const skaterPool = bestFirst.filter((id) => !reserveIds.has(id));
+  const reserves = [...players.keys()].filter((pid) => reserveIds.has(pid))
+    .sort((a, b) => { const A = players.get(a)!, B = players.get(b)!; return (B.offense + B.defense + B.goalie * 2) - (A.offense + A.defense + A.goalie * 2); });
   const starter = lineup.starter != null ? players.get(lineup.starter) : undefined;
   return {
-    id, name, lineup, players, skaterPool, tactics,
+    id, name, lineup, players, skaterPool, reserves, tactics,
+    goalieOrder: [...players.values()].filter((p) => p.isGoalie)
+      .sort((a, b) => (Number(reserveIds.has(a.id)) - Number(reserveIds.has(b.id))) || b.goalie - a.goalie)
+      .map((p) => p.id),
     starterFatigue: { id: starter?.id ?? null, penalty: starter ? starterFatigue(tactics.goalieWorkload, starter.stamina) : 0 },
   };
 }
@@ -111,18 +127,39 @@ const CONFIG = {
   possMin: 8,
   possMax: 28,
   shotAttemptBase: 0.5,
-  shotAttemptPerDiff: 0.004,
+  shotAttemptPerDiff: 0.003,
   blockBase: 0.2,
   missBase: 0.26,
-  goalBase: 0.0885, // league shooting % on net (backups now get ~28% of starts)
-  goalPerSkill: 1 / 540,
-  goalPerDiff: 1 / 1100,
-  penaltyBase: 0.03,
-  ppGoalBonus: 0.058,
+  goalBase: 0.0665, // shooting % on net for an average shooter vs an average goalie
+  shooterSkill: 1 / 380, // per point of finishing above/below SHOOTER_AVG
+  goalieSkill: 1 / 850, // per point of goalie quality above/below GOALIE_AVG
+  goalPerDiff: 1 / 1500,
+  penaltyBase: 0.028,
+  ppGoalBonus: 0.102,
   pkGoalPenalty: 0.015,
+  // Who gets the puck: star shooters/playmakers get a disproportionate share
+  // (exponents > 1 concentrate scoring at the top, like the real league).
+  shooterExp: 2.3,
+  passerExp: 3.3,
+  assist1: 0.92, // share of goals with at least one assist
+  // Pulled goalie: the extra attacker adds push; the empty net is a big target.
+  extraAttackerOffense: 4,
+  extraAttackerAttempt: 0.12,
+  emptyNetAttempt: 0.12,
+  emptyNetMiss: 0.2,
+  emptyNetGoal: 0.88,
+  assist2: 0.78, // of those, share with a second
 };
+const SHOOTER_AVG = 78;
+const GOALIE_AVG = 80;
 
 type Side = "home" | "away";
+interface Dressed {
+  fwd: (PlayerId | null)[][]; // forward lines with tonight's substitutes in place
+  def: (PlayerId | null)[][];
+  sub: Map<PlayerId, PlayerId>; // injured lineup player → who dresses in his spot
+  pool: PlayerId[]; // everyone dressed tonight, best-first
+}
 interface Penalty { offender: PlayerId; expiresAt: number; minutes: number }
 
 interface Stat {
@@ -152,6 +189,7 @@ class GameSim {
     home: { fwd: 0, def: 0, nextFwd: CONFIG.fwdShift, nextDef: CONFIG.defShift, lastUnit: "" },
     away: { fwd: 0, def: 0, nextFwd: CONFIG.fwdShift, nextDef: CONFIG.defShift, lastUnit: "" },
   };
+  private pulled: Record<Side, boolean> = { home: false, away: false }; // goalie on the bench for an extra attacker
   private pGoals: Record<Side, number> = { home: 0, away: 0 }; // power-play goals
   private ppCount: Record<Side, number> = { home: 0, away: 0 };
 
@@ -164,9 +202,39 @@ class GameSim {
       const dep = DEPLOYMENT_SHIFTS[this.team(side).tactics.deployment];
       this.rot[side].nextFwd = CONFIG.fwdShift * dep.fwd[0];
       this.rot[side].nextDef = CONFIG.defShift * dep.def[0];
+      this.dressed[side] = this.dressLineup(this.team(side));
     }
   }
   private seed: number;
+  private dressed = {} as Record<Side, Dressed>;
+
+  /**
+   * Tonight's dressed lineup: every empty or injured line slot is filled by a
+   * healthy extra of the same position from the NHL roster, then by an
+   * emergency call-up from the minors, then by anyone healthy.
+   */
+  private dressLineup(t: SimTeam): Dressed {
+    const healthy = (id: PlayerId | null): id is PlayerId => id != null && !this.injured.has(id) && !!t.players.get(id) && !t.players.get(id)!.isGoalie;
+    const used = new Set<PlayerId>([...t.lineup.forwardLines.flat(), ...t.lineup.defensePairs.flat()].filter(healthy));
+    const sub = new Map<PlayerId, PlayerId>();
+    const bench = [...t.skaterPool, ...t.reserves];
+    const pick = (wantD: boolean): PlayerId | null => {
+      const ok = (id: PlayerId) => !used.has(id) && !this.injured.has(id) && !t.players.get(id)!.isGoalie;
+      const id = bench.find((x) => ok(x) && (t.players.get(x)!.pos === "D") === wantD) ?? bench.find(ok) ?? null;
+      if (id != null) used.add(id);
+      return id;
+    };
+    const resolve = (id: PlayerId | null, wantD: boolean): PlayerId | null => {
+      if (healthy(id)) return id;
+      const r = pick(wantD);
+      if (id != null && r != null) sub.set(id, r);
+      return r;
+    };
+    const fwd = t.lineup.forwardLines.map((ln) => ln.map((id) => resolve(id, false)));
+    const def = t.lineup.defensePairs.map((pr) => pr.map((id) => resolve(id, true)));
+    const pool = bench.filter((id) => used.has(id));
+    return { fwd, def, sub, pool };
+  }
 
   private team(side: Side) { return side === "home" ? this.home : this.away; }
   private other(side: Side): Side { return side === "home" ? "away" : "home"; }
@@ -187,8 +255,32 @@ class GameSim {
   private activePenalties(side: Side): Penalty[] {
     return this.penalties[side].filter((p) => p.expiresAt > this.clock);
   }
-  private skaterCount(side: Side): number {
+  /** Seconds since the oldest active penalty on `penalizedSide` began. */
+  private specialTeamsElapsed(penalizedSide: Side): number {
+    const active = this.activePenalties(penalizedSide);
+    if (!active.length) return 0;
+    const start = Math.min(...active.map((p) => p.expiresAt - p.minutes * 60));
+    return this.clock - start;
+  }
+  /** Skaters a side is allowed by penalties alone. */
+  private baseCount(side: Side): number {
     return Math.max(3, 5 - this.activePenalties(side).length);
+  }
+  /** Skaters on the ice, counting an extra attacker when the goalie is pulled. */
+  private skaterCount(side: Side): number {
+    return this.baseCount(side) + (this.pulled[side] ? 1 : 0);
+  }
+
+  /** Late in the 3rd, a team down one or two pulls its goalie (per its tactics). */
+  private updatePull() {
+    for (const side of ["home", "away"] as Side[]) {
+      const deficit = this.score[this.other(side)] - this.score[side];
+      const left = 3 * CONFIG.periodLength - this.clock;
+      const when = PULL_SECONDS[this.team(side).tactics.goaliePull ?? "normal"];
+      this.pulled[side] = this.period === 3 && (deficit === 1 || deficit === 2)
+        && left <= when[deficit as 1 | 2]
+        && this.baseCount(side) >= this.baseCount(this.other(side)); // not while shorthanded
+    }
   }
 
   private goalieOf(side: Side): Agg {
@@ -197,9 +289,10 @@ class GameSim {
     // Prefer the named starter, then any goalie; as an emergency fallback (a team
     // with no goalie at all), press the least-skilled skater into net so the sim
     // never crashes — composition should keep this from happening.
+    const goalies = t.goalieOrder.map((id) => t.players.get(id)!); // NHL roster first, then call-ups
     const g = (gid && !this.injured.has(gid) && t.players.get(gid))
-      || [...t.players.values()].find((p) => p.isGoalie && !this.injured.has(p.id))
-      || [...t.players.values()].find((p) => p.isGoalie) // last healthy goalie unavailable — dress anyone
+      || goalies.find((p) => !this.injured.has(p.id))
+      || goalies[0] // every goalie hurt — dress one anyway
       || [...t.players.values()].sort((a, b) => (a.offense + a.defense) - (b.offense + b.defense))[0];
     return g as Agg;
   }
@@ -207,20 +300,32 @@ class GameSim {
   /** Resolve the current on-ice skaters for a side given strength + rotation. */
   private onIce(side: Side, myCount: number, oppCount: number): Agg[] {
     const t = this.team(side);
-    const get = (id: PlayerId | null) => (id && !this.injured.has(id) ? t.players.get(id) : undefined);
+    const dr = this.dressed[side];
+    const get = (id: PlayerId | null) => {
+      if (id == null) return undefined;
+      const real = this.injured.has(id) ? dr.sub.get(id) : id; // injured → tonight's substitute
+      return real != null && !this.injured.has(real) ? t.players.get(real) : undefined;
+    };
     let ids: (PlayerId | null)[];
 
     if (this.period >= 4) {
       // 3-on-3 overtime: top offensive skaters
       ids = t.lineup.powerPlay1.slice(0, 3);
     } else if (myCount > oppCount) {
-      ids = t.lineup.powerPlay1.slice(0, myCount); // power play
-    } else if (myCount < oppCount || myCount < 5) {
-      ids = t.lineup.penaltyKill1.slice(0, myCount); // penalty kill / 4v4
+      // power play: PP1 takes the first ~70 seconds, then PP2 comes over the boards
+      const second = this.specialTeamsElapsed(this.other(side)) >= 80 && t.lineup.powerPlay2?.length;
+      ids = (second ? t.lineup.powerPlay2! : t.lineup.powerPlay1).slice(0, myCount);
+    } else if (myCount < oppCount && this.baseCount(side) < this.baseCount(this.other(side))) {
+      // penalty kill: PK1 kills the first minute, PK2 the second
+      const second = this.specialTeamsElapsed(side) >= 60 && t.lineup.penaltyKill2?.length;
+      ids = (second ? t.lineup.penaltyKill2! : t.lineup.penaltyKill1).slice(0, myCount);
+    } else if (myCount < 5) {
+      ids = t.lineup.penaltyKill1.slice(0, myCount); // 4-on-4
+    } else if (myCount < oppCount) {
+      // facing an extra attacker (their goalie is pulled): keep rolling the lines
+      ids = [...dr.fwd[this.rot[side].fwd], ...dr.def[this.rot[side].def]];
     } else {
-      const line = t.lineup.forwardLines[this.rot[side].fwd];
-      const pair = t.lineup.defensePairs[this.rot[side].def];
-      ids = [...line, ...pair];
+      ids = [...dr.fwd[this.rot[side].fwd], ...dr.def[this.rot[side].def]];
     }
 
     const chosen: Agg[] = [];
@@ -229,10 +334,12 @@ class GameSim {
       const a = get(id);
       if (a && !a.isGoalie && !used.has(a.id)) { chosen.push(a); used.add(a.id); }
     }
-    // fill to required count from the skater pool (handles nulls / short rosters / injuries)
-    for (const id of t.skaterPool) {
+    // fill to required count from the skater pool (handles nulls / short rosters / injuries),
+    // then emergency call-ups from the minors
+    for (const id of [...dr.pool, ...t.skaterPool, ...t.reserves]) {
       if (chosen.length >= myCount) break;
-      if (!used.has(id) && !this.injured.has(id)) { chosen.push(t.players.get(id)!); used.add(id); }
+      const a = t.players.get(id)!;
+      if (!a.isGoalie && !used.has(id) && !this.injured.has(id)) { chosen.push(a); used.add(id); }
     }
     // last resort: if injuries left us short, dress anyone healthy-or-not so play continues
     if (chosen.length < myCount) {
@@ -292,7 +399,7 @@ class GameSim {
 
   private accrueToi(side: Side, skaters: Agg[], seconds: number) {
     for (const p of skaters) this.statOf(side, p.id).toi += seconds;
-    this.gstatOf(side, this.goalieOf(side).id).toi += seconds;
+    if (!this.pulled[side]) this.gstatOf(side, this.goalieOf(side).id).toi += seconds; // on the bench when pulled
   }
 
   // --- penalties ----------------------------------------------------------
@@ -332,6 +439,9 @@ class GameSim {
   private possession(attacking: Side): Side {
     const defending = this.other(attacking);
     this.advanceRotation();
+    this.updatePull();
+    const extraAttacker = this.pulled[attacking];
+    const emptyNet = this.pulled[defending];
 
     const myCount = this.skaterCount(attacking);
     const oppCount = this.skaterCount(defending);
@@ -351,11 +461,13 @@ class GameSim {
     this.clock += dur;
     void localClock;
 
-    const strength: Strength = myCount > oppCount ? "PP" : myCount < oppCount ? "PK" : "EV";
+    // manpower strength ignores the extra attacker (6-on-5 is still even strength)
+    const bA = this.baseCount(attacking), bD = this.baseCount(defending);
+    const strength: Strength = bA > bD ? "PP" : bA < bD ? "PK" : "EV";
     const atkStyle = STYLE_EFFECT[this.styleOf(attacking)];
     const defStyle = STYLE_EFFECT[this.styleOf(defending)];
     const forecheck = FORECHECK_EFFECT[this.team(defending).tactics.forecheck];
-    const O = this.unitOffense(attacking, atk) + atkStyle.offense;
+    const O = this.unitOffense(attacking, atk) + atkStyle.offense + (extraAttacker ? CONFIG.extraAttackerOffense : 0);
     const D = this.unitDefense(defending, def) + defStyle.defense;
     const diff = O - D;
 
@@ -368,7 +480,8 @@ class GameSim {
     // shot attempt?
     const pAttempt = clamp01(
       CONFIG.shotAttemptBase + diff * CONFIG.shotAttemptPerDiff + (strength === "PP" ? 0.12 : strength === "PK" ? -0.12 : 0)
-      + (strength === "EV" ? atkStyle.attempt + defStyle.oppAttempt + forecheck.oppAttempt : 0),
+      + (strength === "EV" ? atkStyle.attempt + defStyle.oppAttempt + forecheck.oppAttempt : 0)
+      + (extraAttacker ? CONFIG.extraAttackerAttempt : 0) + (emptyNet ? CONFIG.emptyNetAttempt : 0),
     );
     if (!this.rng.chance(pAttempt)) {
       if (this.rng.chance(forecheck.takeaway)) {
@@ -378,7 +491,10 @@ class GameSim {
       return defending; // turnover
     }
 
-    const shooter = this.rng.weightedPick(atk, (p) => (p.pos === "D" ? 0.4 : 1) * (p.shooting + p.finishing));
+    // at an empty net, whoever has the puck shoots; otherwise the shooters get the puck
+    const shooter = emptyNet
+      ? atk[this.rng.int(0, atk.length - 1)]
+      : this.rng.weightedPick(atk, (p) => (p.pos === "D" ? 0.36 : 1) * Math.pow((p.shooting + p.finishing) / 150, CONFIG.shooterExp));
 
     // blocked?
     if (this.rng.chance(CONFIG.blockBase + this.unitBlock(def))) {
@@ -387,10 +503,20 @@ class GameSim {
       this.emit({ clock: this.clock, period: this.period, type: "shot", team: this.team(attacking).id, shooter: shooter.id, goalie: goalie.id, result: "block", danger: "low" });
       return this.rng.chance(0.6) ? defending : attacking;
     }
-    // missed net?
-    if (this.rng.chance(CONFIG.missBase)) {
+    // missed net? (long shots at an empty net miss — and ice it — more often)
+    if (this.rng.chance(CONFIG.missBase + (emptyNet ? CONFIG.emptyNetMiss : 0))) {
       this.emit({ clock: this.clock, period: this.period, type: "shot", team: this.team(attacking).id, shooter: shooter.id, goalie: goalie.id, result: "miss", danger: dangerOf(diff, this.rng) });
       return this.rng.chance(0.5) ? defending : attacking;
+    }
+
+    // shot on an empty net: almost always in (a defender occasionally gets back to the line)
+    if (emptyNet) {
+      this.statOf(attacking, shooter.id).sh++;
+      if (this.rng.chance(CONFIG.emptyNetGoal)) {
+        this.scoreGoal(attacking, defending, shooter, atk, def, goalie, strength, "high", true);
+        return this.faceoffAfterGoal();
+      }
+      return defending;
     }
 
     // shot on goal
@@ -399,7 +525,8 @@ class GameSim {
     const danger = dangerOf(diff, this.rng);
     let pGoal =
       CONFIG.goalBase +
-      (shooter.finishing - this.goalieRating(defending, goalie)) * CONFIG.goalPerSkill +
+      (shooter.finishing - SHOOTER_AVG) * CONFIG.shooterSkill -
+      (this.goalieRating(defending, goalie) - GOALIE_AVG) * CONFIG.goalieSkill +
       diff * CONFIG.goalPerDiff +
       (danger === "high" ? 0.05 : danger === "med" ? 0.015 : 0) +
       (strength === "PP" ? CONFIG.ppGoalBonus : strength === "PK" ? -CONFIG.pkGoalPenalty : 0);
@@ -420,21 +547,22 @@ class GameSim {
     return (avg - 60) * 0.002;
   }
 
-  private scoreGoal(attacking: Side, defending: Side, shooter: Agg, atk: Agg[], def: Agg[], goalie: Agg, strength: Strength, danger: "low" | "med" | "high") {
+  private scoreGoal(attacking: Side, defending: Side, shooter: Agg, atk: Agg[], def: Agg[], goalie: Agg, strength: Strength, danger: "low" | "med" | "high", emptyNet = false) {
     this.score[attacking]++;
     this.statOf(attacking, shooter.id).g++;
-    this.gstatOf(defending, goalie.id).ga++;
+    if (!emptyNet) this.gstatOf(defending, goalie.id).ga++; // empty-net goals aren't on the goalie
     if (strength === "PP") { this.pGoals[attacking]++; this.endEarliestMinor(defending); }
 
     // assists: 0–2, weighted by passing/offIQ of the other attackers
     const helpers = atk.filter((p) => p.id !== shooter.id);
     const assists: PlayerId[] = [];
-    if (helpers.length && this.rng.chance(0.82)) {
-      const a1 = this.rng.weightedPick(helpers, (p) => p.passing + p.offensiveIQ);
+    const passWeight = (p: Agg) => (p.pos === "D" ? 0.7 : 1) * Math.pow((p.passing + p.offensiveIQ) / 150, CONFIG.passerExp);
+    if (helpers.length && this.rng.chance(CONFIG.assist1)) {
+      const a1 = this.rng.weightedPick(helpers, passWeight);
       assists.push(a1.id); this.statOf(attacking, a1.id).a++;
       const rest = helpers.filter((p) => p.id !== a1.id);
-      if (rest.length && this.rng.chance(0.55)) {
-        const a2 = this.rng.weightedPick(rest, (p) => p.passing + p.offensiveIQ);
+      if (rest.length && this.rng.chance(CONFIG.assist2)) {
+        const a2 = this.rng.weightedPick(rest, passWeight);
         assists.push(a2.id); this.statOf(attacking, a2.id).a++;
       }
     }
@@ -445,7 +573,7 @@ class GameSim {
       for (const p of def) this.statOf(defending, p.id).pm--;
     }
 
-    this.emit({ clock: this.clock, period: this.period, type: "goal", team: this.team(attacking).id, scorer: shooter.id, assists, goalie: goalie.id, strength });
+    this.emit({ clock: this.clock, period: this.period, type: "goal", team: this.team(attacking).id, scorer: shooter.id, assists, goalie: goalie.id, strength, ...(emptyNet ? { emptyNet: true } : {}) });
     void danger;
   }
 
@@ -505,7 +633,7 @@ class GameSim {
   private shootout() {
     // simplified: 3 rounds + sudden death, top finishers vs goalie
     const shooters = (side: Side) =>
-      [...this.team(side).players.values()].filter((p) => !p.isGoalie).sort((a, b) => b.finishing - a.finishing);
+      this.team(side).skaterPool.map((id) => this.team(side).players.get(id)!).sort((a, b) => b.finishing - a.finishing);
     const hShoot = shooters("home"), aShoot = shooters("away");
     const hG = this.goalieOf("home"), aG = this.goalieOf("away");
     let hGoals = 0, aGoals = 0, round = 0;

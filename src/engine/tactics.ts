@@ -19,6 +19,7 @@ export type Style = "offensive" | "balanced" | "defensive";
 export type Forecheck = "passive" | "normal" | "aggressive";
 export type Deployment = "ride" | "balanced" | "roll";
 export type GoalieWorkload = "heavy" | "normal" | "split";
+export type GoaliePull = "conservative" | "normal" | "aggressive";
 
 export interface Tactics {
   style: Style;
@@ -26,6 +27,7 @@ export interface Tactics {
   deployment: Deployment;
   goalieWorkload: GoalieWorkload;
   adaptive: boolean;
+  goaliePull?: GoaliePull; // optional: older saved tactics predate it (treated as "normal")
 }
 
 export const DEFAULT_TACTICS: Tactics = {
@@ -34,6 +36,17 @@ export const DEFAULT_TACTICS: Tactics = {
   deployment: "balanced",
   goalieWorkload: "normal",
   adaptive: true,
+  goaliePull: "normal",
+};
+
+/**
+ * Seconds left in the 3rd when a trailing team pulls its goalie for an extra
+ * attacker, by deficit. Modern NHL coaches pull around two minutes down one.
+ */
+export const PULL_SECONDS: Record<GoaliePull, { 1: number; 2: number }> = {
+  conservative: { 1: 75, 2: 120 },
+  normal: { 1: 130, 2: 190 },
+  aggressive: { 1: 200, 2: 270 },
 };
 
 /**
@@ -85,4 +98,5 @@ export const TACTIC_LABELS = {
   forecheck: { passive: "Passive", normal: "Normal", aggressive: "Aggressive" },
   deployment: { ride: "Ride top lines", balanced: "Balanced", roll: "Roll four lines" },
   goalieWorkload: { heavy: "Heavy", normal: "Normal", split: "Split" },
+  goaliePull: { conservative: "Late", normal: "Normal", aggressive: "Early" },
 } as const;

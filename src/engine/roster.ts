@@ -32,13 +32,22 @@ export interface LeagueTeam {
   division: string;
 }
 
-export function buildSimTeam(players: LeaguePlayer[], team: LeagueTeam, override?: Lineup, tactics?: Tactics): SimTeam {
-  const roster: SimRosterPlayer[] = players
+/**
+ * `minors` (league-wide ids in the minors) keeps those players off the NHL
+ * lineup; they're carried only as emergency call-ups.
+ */
+export function buildSimTeam(
+  players: LeaguePlayer[], team: LeagueTeam, override?: Lineup, tactics?: Tactics,
+  minors?: ReadonlySet<number>, ratingAdj?: ReadonlyMap<number, number>,
+): SimTeam {
+  const all: SimRosterPlayer[] = players
     .filter((p) => p.team === team.tri)
     .map((p) => ({
       id: p.id, name: p.name, pos: p.pos, shoots: p.shoots,
       skater: p.skater ?? undefined, goalie: p.goalie ?? undefined,
     }));
+  const reserveIds = new Set(minors ? all.filter((p) => minors.has(p.id)).map((p) => p.id) : []);
+  const roster = reserveIds.size ? all.filter((p) => !reserveIds.has(p.id)) : all;
 
   const overallById = new Map(players.map((p) => [p.id, p.overall]));
   const forLineup: RosterPlayer[] = roster.map((p) => ({
@@ -46,12 +55,18 @@ export function buildSimTeam(players: LeaguePlayer[], team: LeagueTeam, override
     shoots: p.shoots, skater: p.skater, goalie: p.goalie,
   }));
 
-  return makeSimTeam(team.tri, team.name, roster, sanitizeLineup(override, roster) ?? buildAutoLineup(forLineup), tactics);
+  const auto = buildAutoLineup(forLineup);
+  const custom = sanitizeLineup(override, roster);
+  // older custom lineups have no second units: borrow the auto lineup's
+  const lineup = custom
+    ? { ...custom, powerPlay2: custom.powerPlay2?.length ? custom.powerPlay2 : auto.powerPlay2, penaltyKill2: custom.penaltyKill2?.length ? custom.penaltyKill2 : auto.penaltyKill2 }
+    : auto;
+  return makeSimTeam(team.tri, team.name, all, lineup, tactics, reserveIds, ratingAdj);
 }
 
 /** Build a team's default auto-lineup (used to seed the lineup editor). */
-export function autoLineupFor(players: LeaguePlayer[], tri: string): Lineup {
-  const roster = players.filter((p) => p.team === tri);
+export function autoLineupFor(players: LeaguePlayer[], tri: string, minors?: ReadonlySet<number>): Lineup {
+  const roster = players.filter((p) => p.team === tri && !minors?.has(p.id));
   const forLineup: RosterPlayer[] = roster.map((p) => ({
     id: p.id, pos: p.pos, overall: p.overall, shoots: p.shoots,
     skater: p.skater ?? undefined, goalie: p.goalie ?? undefined,
@@ -76,5 +91,7 @@ function sanitizeLineup(l: Lineup | undefined, roster: SimRosterPlayer[]): Lineu
     backup: k(l.backup) ?? goalies.find((g) => g !== starter) ?? null,
     powerPlay1: l.powerPlay1.filter((id) => on.has(id)),
     penaltyKill1: l.penaltyKill1.filter((id) => on.has(id)),
+    powerPlay2: l.powerPlay2?.filter((id) => on.has(id)),
+    penaltyKill2: l.penaltyKill2?.filter((id) => on.has(id)),
   };
 }

@@ -232,8 +232,10 @@ export interface Lineup {
   starter: PlayerId | null;
   backup: PlayerId | null;
   // Special teams
-  powerPlay1: PlayerId[]; // up to 5
-  penaltyKill1: PlayerId[]; // up to 4
+  powerPlay1: PlayerId[]; // up to 5 — takes the first ~70s of each power play
+  penaltyKill1: PlayerId[]; // up to 4 — kills the first minute
+  powerPlay2?: PlayerId[]; // up to 5 — the back half (optional: older saved lineups lack it)
+  penaltyKill2?: PlayerId[]; // up to 4
 }
 
 export type LineF = [PlayerId | null, PlayerId | null, PlayerId | null]; // LW, C, RW

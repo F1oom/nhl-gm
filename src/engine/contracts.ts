@@ -6,8 +6,31 @@
  */
 import type { Contract } from "./types.ts";
 
-export const SALARY_CAP = 95_500_000; // 2026–27 projected upper limit
 export const LEAGUE_MIN = 775_000;
+
+/**
+ * Salary cap upper limit by season (keyed by the year it starts: 2026 = 2026–27).
+ * 2025–2027 are the NHL's announced figures; later years project growth of
+ * roughly 3–6% a year, deterministic per year.
+ */
+const CAP_BY_YEAR: Record<number, number> = { 2025: 95_500_000, 2026: 104_000_000, 2027: 113_500_000 };
+const LAST_KNOWN = 2027;
+
+export function capForYear(year: number): number {
+  if (CAP_BY_YEAR[year]) return CAP_BY_YEAR[year];
+  if (year < 2025) return CAP_BY_YEAR[2025];
+  let cap = CAP_BY_YEAR[LAST_KNOWN];
+  for (let y = LAST_KNOWN + 1; y <= year; y++) {
+    const r = (Math.imul(y ^ 0x2545f491, 2654435761) >>> 0) / 2 ** 32;
+    cap = Math.round((cap * (1.03 + r * 0.03)) / 500_000) * 500_000;
+  }
+  return cap;
+}
+
+/** New contracts scale with the cap: market prices were set against the 2025–26 cap. */
+export function salaryScale(year: number): number {
+  return capForYear(year) / CAP_BY_YEAR[2025];
+}
 
 export function generateContract(id: number, overall: number, age: number): Contract {
   // Average annual value from overall (a rough market curve).

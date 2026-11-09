@@ -6,7 +6,7 @@
 import type { TeamId } from "../types.ts";
 import { buildSimTeam, type LeaguePlayer, type LeagueTeam } from "../roster.ts";
 import { simulateGame, type SimTeam } from "../sim/engine.ts";
-import type { TeamBox } from "../sim/events.ts";
+import type { TeamBox, SimResult } from "../sim/events.ts";
 import type { ScheduledGame, TeamRecord, SeasonPlayerStat, Phase, GameResult } from "./types.ts";
 import { createRecords, applyResult } from "./standings.ts";
 import { generateSchedule } from "./schedule.ts";
@@ -15,6 +15,7 @@ import { rollGameInjuries, type Injury, type InjuryCandidate } from "./injuries.
 import { Rng } from "../sim/rng.ts";
 import type { Lineup } from "../types.ts";
 import { BACKUP_SHARE, type Tactics } from "../tactics.ts";
+import { compactBox, type CompactBox } from "./boxscore.ts";
 
 export interface Season {
   year: number;
@@ -29,14 +30,16 @@ export interface Season {
   phase: Phase;
   playoffs?: Playoffs;
   injuries: Record<number, Injury>;
+  track?: TeamId; // the team whose box scores are kept (yours)
+  boxes: Record<string, CompactBox>; // "R<gameId>" regular season, "P<round>-<series>-<game>" playoffs
+  playoffStats: Record<number, SeasonPlayerStat>; // kept apart from the regular season
 }
 
 export function createSeason(
   players: LeaguePlayer[], teams: LeagueTeam[], year = 2026, seed = 2026,
-  overrides?: Record<TeamId, Lineup>,
-  tactics?: Record<TeamId, Tactics>,
+  ctx: SimContext = {},
 ): Season {
-  const simTeams = buildSimTeams(players, teams, overrides, tactics);
+  const simTeams = buildSimTeams(players, teams, ctx);
   const schedule = generateSchedule(teams, seed);
   return {
     year, seed, teams, simTeams, schedule,
@@ -46,15 +49,22 @@ export function createSeason(
     totalDays: schedule.length ? schedule[schedule.length - 1].day + 1 : 0,
     phase: "regular",
     injuries: {},
+    boxes: {},
+    playoffStats: {},
   };
 }
 
-export function buildSimTeams(
-  players: LeaguePlayer[], teams: LeagueTeam[],
-  overrides?: Record<TeamId, Lineup>, tactics?: Record<TeamId, Tactics>,
-): Map<TeamId, SimTeam> {
+/** What the GM layer feeds the sim: custom lineups, tactics, who's in the minors, morale. */
+export interface SimContext {
+  lineups?: Record<TeamId, Lineup>;
+  tactics?: Record<TeamId, Tactics>;
+  minors?: ReadonlySet<number>;
+  ratingAdj?: ReadonlyMap<number, number>;
+}
+
+export function buildSimTeams(players: LeaguePlayer[], teams: LeagueTeam[], ctx: SimContext = {}): Map<TeamId, SimTeam> {
   const simTeams = new Map<TeamId, SimTeam>();
-  for (const t of teams) simTeams.set(t.tri, buildSimTeam(players, t, overrides?.[t.tri], tactics?.[t.tri]));
+  for (const t of teams) simTeams.set(t.tri, buildSimTeam(players, t, ctx.lineups?.[t.tri], ctx.tactics?.[t.tri], ctx.minors, ctx.ratingAdj));
   return simTeams;
 }
 
@@ -62,11 +72,8 @@ export function buildSimTeams(
  * Re-sync a season in progress with the current rosters, lineups and tactics,
  * so trades, signings and coaching changes take effect from the next game.
  */
-export function refreshSimTeams(
-  season: Season, players: LeaguePlayer[],
-  overrides?: Record<TeamId, Lineup>, tactics?: Record<TeamId, Tactics>,
-) {
-  season.simTeams = buildSimTeams(players, season.teams, overrides, tactics);
+export function refreshSimTeams(season: Season, players: LeaguePlayer[], ctx: SimContext = {}) {
+  season.simTeams = buildSimTeams(players, season.teams, ctx);
 }
 
 /**
@@ -98,14 +105,15 @@ export function gameSeed(season: Season, gameId: number): number {
   return (Math.imul(season.seed ^ 0x9e3779b9, 0x85ebca6b) + gameId * 2654435761) >>> 0;
 }
 
-/** Sim a single scheduled game: updates its result, standings, and player stats. */
-export function simScheduledGame(season: Season, game: ScheduledGame) {
+/** Sim a single scheduled game: updates its result, standings, and player stats. Returns the full result (events included). */
+export function simScheduledGame(season: Season, game: ScheduledGame): SimResult | undefined {
   if (game.result) return;
   const hurt = injuredSet(season, game.day);
   const gRng = new Rng((gameSeed(season, game.id) ^ 0x60a1e5) >>> 0);
   const home = goalieForGame(season.simTeams.get(game.homeTri)!, gRng, hurt);
   const away = goalieForGame(season.simTeams.get(game.awayTri)!, gRng, hurt);
   const res = simulateGame(home, away, gameSeed(season, game.id), hurt);
+  if (season.track && (game.homeTri === season.track || game.awayTri === season.track)) season.boxes[`R${game.id}`] = compactBox(res);
   const result: GameResult = {
     homeGoals: res.final.home, awayGoals: res.final.away,
     winner: res.winner, endedIn: res.endedIn,
@@ -126,17 +134,22 @@ export function simScheduledGame(season: Season, game: ScheduledGame) {
     const injRng = new Rng((gameSeed(season, game.id) ^ 0x51515151) >>> 0);
     for (const inj of rollGameInjuries(candidates, game.day, injRng, hurt)) season.injuries[inj.playerId] = inj;
   }
+  return res;
 }
 
-/** Sim every game on the current day; returns those games. Transitions to playoffs when the season ends. */
-export function simDay(season: Season): ScheduledGame[] {
+/**
+ * Sim every game on the current day; returns those games. Transitions to playoffs
+ * when the season ends. `capture` sees each game's full result (used to watch a game).
+ */
+export function simDay(season: Season, capture?: (game: ScheduledGame, res: SimResult) => void): ScheduledGame[] {
   if (season.phase !== "regular") return [];
   const played: ScheduledGame[] = [];
   const day = season.schedule[season.nextGame]?.day;
   if (day === undefined) return played;
   while (season.nextGame < season.schedule.length && season.schedule[season.nextGame].day === day) {
     const g = season.schedule[season.nextGame];
-    simScheduledGame(season, g);
+    const res = simScheduledGame(season, g);
+    if (res && capture) capture(g, res);
     played.push(g);
     season.nextGame++;
   }
@@ -165,7 +178,7 @@ function statFor(stats: Record<number, SeasonPlayerStat>, id: number, name: stri
   return s;
 }
 
-function accumulate(stats: Record<number, SeasonPlayerStat>, box: TeamBox, team: TeamId) {
+export function accumulate(stats: Record<number, SeasonPlayerStat>, box: TeamBox, team: TeamId) {
   for (const sk of box.skaters) {
     const s = statFor(stats, sk.id, sk.name, team, sk.pos);
     s.gp++; s.g += sk.goals; s.a += sk.assists; s.p += sk.points; s.sh += sk.shots; s.pim += sk.pim; s.pm += sk.plusMinus;

@@ -24,7 +24,7 @@ export type GameEvent = BaseEvent &
     | { type: "faceoff"; zone: Zone; winner: TeamId; loser: TeamId; byPlayer: PlayerId }
     | { type: "zoneEntry"; team: TeamId; carrier: PlayerId }
     | { type: "shot"; team: TeamId; shooter: PlayerId; goalie: PlayerId; result: ShotResult; danger: "low" | "med" | "high" }
-    | { type: "goal"; team: TeamId; scorer: PlayerId; assists: PlayerId[]; goalie: PlayerId; strength: Strength }
+    | { type: "goal"; team: TeamId; scorer: PlayerId; assists: PlayerId[]; goalie: PlayerId; strength: Strength; emptyNet?: boolean }
     | { type: "penalty"; team: TeamId; offender: PlayerId; minutes: number; infraction: string }
     | { type: "hit"; team: TeamId; byPlayer: PlayerId; onPlayer: PlayerId }
     | { type: "takeaway"; team: TeamId; byPlayer: PlayerId }

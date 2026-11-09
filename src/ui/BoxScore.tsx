@@ -1,5 +1,6 @@
 import type { TeamBox } from "../engine/sim/events.ts";
 import { toi } from "./format.ts";
+import PlayerLink from "./PlayerLink.tsx";
 
 function TeamTable({ box, name, color }: { box: TeamBox; name: string; color: string }) {
   const th: React.CSSProperties = { textAlign: "right", padding: "4px 6px", color: "var(--muted)", fontWeight: 600 };
@@ -25,7 +26,7 @@ function TeamTable({ box, name, color }: { box: TeamBox; name: string; color: st
           {box.skaters.slice(0, 13).map((s) => (
             <tr key={s.id} style={{ borderBottom: "1px solid #161f28" }}>
               <td style={{ padding: "3px 6px" }}>
-                <span style={{ color: "var(--muted)", marginRight: 6 }}>{s.pos}</span>{s.name}
+                <span style={{ color: "var(--muted)", marginRight: 6 }}>{s.pos}</span><PlayerLink id={s.id} name={s.name} />
               </td>
               <td style={td}>{s.goals}</td><td style={td}>{s.assists}</td>
               <td style={{ ...td, fontWeight: 700 }}>{s.points}</td>
@@ -40,7 +41,7 @@ function TeamTable({ box, name, color }: { box: TeamBox; name: string; color: st
       </table>
       {box.goalies.map((g) => (
         <div key={g.id} style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 6 }}>
-          🥅 {g.name} — {g.saves}/{g.shotsAgainst} saves{g.decision ? ` (${g.decision})` : ""}
+          🥅 <PlayerLink id={g.id} name={g.name} /> — {g.saves}/{g.shotsAgainst} saves{g.decision ? ` (${g.decision})` : ""}
         </div>
       ))}
     </div>

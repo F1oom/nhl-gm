@@ -5,9 +5,11 @@
  */
 import type { TeamId } from "../types.ts";
 import { simulateGame } from "../sim/engine.ts";
+import { compactBox } from "./boxscore.ts";
 import type { GameResult } from "./types.ts";
 import { conferenceField, compareRecords } from "./standings.ts";
-import type { Season } from "./season.ts";
+import { accumulate, type Season } from "./season.ts";
+import type { SimResult } from "../sim/events.ts";
 
 export interface Series {
   high: TeamId;
@@ -45,12 +47,39 @@ export function simPlayoffRound(season: Season): Series[] {
   if (!po || po.champion) return [];
   const round = po.rounds[po.currentRound];
   round.forEach((s, i) => { if (!s.winner) simSeries(season, s, po.currentRound, i); });
+  advanceRound(season);
+  return round;
+}
 
+/**
+ * One playoff night: every unfinished series in the current round plays its
+ * next game. When the round is decided, the next one is drawn (or the Cup is
+ * won). `capture` sees each game's full result, keyed like the box scores.
+ */
+export function simPlayoffDay(season: Season, capture?: (key: string, res: SimResult, homeTri: TeamId, awayTri: TeamId) => void) {
+  const po = season.playoffs;
+  if (!po || po.champion) return;
+  const ri = po.currentRound;
+  po.rounds[ri].forEach((s, i) => {
+    if (s.winner) return;
+    const g = s.games.length;
+    const played = simSeriesGame(season, s, ri, i);
+    if (played && capture) capture(`P${ri}-${i}-${g}`, played.res, played.home, played.away);
+  });
+  advanceRound(season);
+}
+
+/** If the current round is decided, draw the next round or crown the champion. */
+function advanceRound(season: Season) {
+  const po = season.playoffs;
+  if (!po || po.champion) return;
+  const round = po.rounds[po.currentRound];
+  if (round.some((s) => !s.winner)) return;
   const winners = round.map((s) => s.winner!);
   if (winners.length === 1) {
     po.champion = winners[0];
     season.phase = "complete";
-    return round;
+    return;
   }
   const next: Series[] = [];
   for (let i = 0; i < winners.length; i += 2) {
@@ -59,7 +88,6 @@ export function simPlayoffRound(season: Season): Series[] {
   }
   po.rounds.push(next);
   po.currentRound++;
-  return round;
 }
 
 export function simPlayoffs(season: Season) {
@@ -67,20 +95,26 @@ export function simPlayoffs(season: Season) {
 }
 
 function simSeries(season: Season, s: Series, roundIdx: number, seriesIdx: number) {
-  // best-of-7, 2-2-1-1-1 home ice to the higher seed
+  while (!s.winner) simSeriesGame(season, s, roundIdx, seriesIdx);
+}
+
+/** Play the next game of a best-of-7 (2-2-1-1-1 home ice to the higher seed). */
+function simSeriesGame(season: Season, s: Series, roundIdx: number, seriesIdx: number): { res: SimResult; home: TeamId; away: TeamId } | undefined {
+  if (s.winner) return;
   const homeOrder: TeamId[] = [s.high, s.high, s.low, s.low, s.high, s.low, s.high];
   // Season-ending injuries (return day beyond the schedule) carry into the playoffs.
   const hurt = new Set<number>();
   for (const id in season.injuries) if (season.injuries[id].returnDay > season.totalDays) hurt.add(Number(id));
-  let g = 0;
-  while (s.highWins < 4 && s.lowWins < 4) {
-    const homeTri = homeOrder[g];
-    const awayTri = homeTri === s.high ? s.low : s.high;
-    const seed = (Math.imul(season.seed ^ 0x51ed, 2654435761) + roundIdx * 100003 + seriesIdx * 1009 + g * 17) >>> 0;
-    const res = simulateGame(season.simTeams.get(homeTri)!, season.simTeams.get(awayTri)!, seed, hurt);
-    s.games.push({ homeGoals: res.final.home, awayGoals: res.final.away, winner: res.winner, endedIn: res.endedIn });
-    if (res.winner === s.high) s.highWins++; else s.lowWins++;
-    g++;
-  }
-  s.winner = s.highWins === 4 ? s.high : s.low;
+  const g = s.games.length;
+  const homeTri = homeOrder[g];
+  const awayTri = homeTri === s.high ? s.low : s.high;
+  const seed = (Math.imul(season.seed ^ 0x51ed, 2654435761) + roundIdx * 100003 + seriesIdx * 1009 + g * 17) >>> 0;
+  const res = simulateGame(season.simTeams.get(homeTri)!, season.simTeams.get(awayTri)!, seed, hurt);
+  if (season.track && (homeTri === season.track || awayTri === season.track)) season.boxes[`P${roundIdx}-${seriesIdx}-${g}`] = compactBox(res);
+  accumulate(season.playoffStats, res.home, homeTri);
+  accumulate(season.playoffStats, res.away, awayTri);
+  s.games.push({ homeGoals: res.final.home, awayGoals: res.final.away, winner: res.winner, endedIn: res.endedIn });
+  if (res.winner === s.high) s.highWins++; else s.lowWins++;
+  if (s.highWins === 4 || s.lowWins === 4) s.winner = s.highWins === 4 ? s.high : s.low;
+  return { res, home: homeTri, away: awayTri };
 }

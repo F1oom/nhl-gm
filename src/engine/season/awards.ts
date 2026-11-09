@@ -26,6 +26,7 @@ export interface SeasonAwards {
   rocket: AwardWinner | null;
   norris: AwardWinner | null;
   vezina: AwardWinner | null;
+  connSmythe?: AwardWinner | null; // playoff MVP
 }
 
 const VEZINA_MIN_GP = 25; // a goalie needs a real workload to qualify
@@ -77,4 +78,22 @@ export function computeAwards(
     norris: norris ? winner("Norris", norris, `${norris.p} pts, ${norris.pm >= 0 ? "+" : ""}${norris.pm}`) : null,
     vezina: vezina ? winner("Vezina", vezina, `.${Math.round((vezina.saves / vezina.shotsAgainst) * 1000)} SV%, ${vezina.gWins}W`) : null,
   };
+}
+
+/**
+ * Conn Smythe: playoff MVP. Production over the run, with a strong lean to the
+ * champion (it almost always goes to someone on the Cup winner); goalies are
+ * judged on save percentage and wins with a real workload.
+ */
+export function computeConnSmythe(playoffStats: Record<number, SeasonPlayerStat>, champion: string | null): AwardWinner | null {
+  const all = Object.values(playoffStats).filter((s) => s.gp > 0);
+  const lean = (s: SeasonPlayerStat) => (s.team === champion ? 1.5 : 1);
+  const skater = pickMax(all.filter((s) => s.pos !== "G"), (s) => (s.p + s.g * 0.5 + s.pm * 0.1) * lean(s));
+  const goalie = pickMax(all.filter((s) => s.pos === "G" && s.gp >= 8 && s.shotsAgainst > 0), (s) => ((s.saves / s.shotsAgainst - 0.9) * 350 + s.gWins * 1.4) * lean(s));
+  const skScore = skater ? (skater.p + skater.g * 0.5 + skater.pm * 0.1) * lean(skater) : -1;
+  const gScore = goalie ? ((goalie.saves / goalie.shotsAgainst - 0.9) * 350 + goalie.gWins * 1.4) * lean(goalie) : -1;
+  if (goalie && gScore > skScore) {
+    return winner("Conn Smythe", goalie, `${(goalie.saves / goalie.shotsAgainst).toFixed(3).replace(/^0/, "")} SV%, ${goalie.gWins} W in the playoffs`);
+  }
+  return skater ? winner("Conn Smythe", skater, `${skater.g}G ${skater.a}A in ${skater.gp} playoff GP`) : null;
 }

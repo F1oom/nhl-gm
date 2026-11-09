@@ -10,7 +10,7 @@
  */
 import type { LeaguePlayer } from "../roster.ts";
 import type { Contract } from "../types.ts";
-import { LEAGUE_MIN, SALARY_CAP } from "../contracts.ts";
+import { LEAGUE_MIN, salaryScale } from "../contracts.ts";
 import { valueOfPlayer } from "../trades.ts";
 import { Rng } from "../sim/rng.ts";
 
@@ -26,8 +26,8 @@ export function isExpired(c: Contract | undefined): boolean {
   return !!c && c.yearsRemaining <= 0;
 }
 
-/** Average annual value a player commands on the open market. */
-export function marketAav(overall: number, age: number): number {
+/** Average annual value a player commands on the open market (in `year`'s dollars, if given). */
+export function marketAav(overall: number, age: number, year?: number): number {
   let aav: number;
   if (overall >= 93) aav = 13_000_000 + (overall - 93) * 650_000;
   else if (overall >= 88) aav = 9_000_000 + (overall - 88) * 850_000;
@@ -40,6 +40,7 @@ export function marketAav(overall: number, age: number): number {
   if (age >= 35) aav *= 0.78;
   else if (age >= 33) aav *= 0.88;
   else if (age >= 31) aav *= 0.95;
+  if (year != null) aav *= salaryScale(year); // salaries rise with the cap
 
   return Math.max(LEAGUE_MIN, Math.round(aav / 25_000) * 25_000);
 }
@@ -63,7 +64,7 @@ function clauseFor(overall: number): Contract["clause"] {
 export function faAsk(p: LeaguePlayer, year: number): Contract {
   const rng = new Rng(((p.id * 131 + year * 1_000_003) >>> 0) || 1);
   const age = p.age ?? 27;
-  const aav = marketAav(p.overall, age);
+  const aav = marketAav(p.overall, age, year);
   const years = marketYears(p.overall, age, rng);
   return {
     capHit: aav,
@@ -86,10 +87,10 @@ export function maxExtensionYears(age: number): number {
  * of money for security), so locking up a core player a touch below market is
  * the reward for doing it before he reaches free agency.
  */
-export function extensionContract(p: LeaguePlayer, years: number): Contract {
+export function extensionContract(p: LeaguePlayer, years: number, year?: number): Contract {
   const age = p.age ?? 27;
   const yrs = Math.max(1, Math.min(maxExtensionYears(age), Math.round(years)));
-  const base = marketAav(p.overall, age);
+  const base = marketAav(p.overall, age, year);
   const termAdj = 1 - Math.max(0, yrs - 4) * 0.015; // up to ~6% off on an 8-year deal
   const aav = Math.max(LEAGUE_MIN, Math.round((base * termAdj) / 25_000) * 25_000);
   return {
@@ -137,6 +138,7 @@ export function aiSignMarket(
   year: number,
   rng: Rng,
   maxSignings = 60,
+  cap = Infinity,
 ): MarketMoves {
   const signings: MarketSigning[] = [];
   const released: number[] = [];
@@ -161,7 +163,7 @@ export function aiSignMarket(
       if (wi < 0) continue;
       const worst = team.players[wi];
       if (worst.value >= v) continue; // not an upgrade
-      if (team.capUsed - worst.capHit + ask.capHit > SALARY_CAP) continue; // won't fit
+      if (team.capUsed - worst.capHit + ask.capHit > cap) continue; // won't fit
       const gain = v - worst.value;
       if (!best || gain > best.gain) best = { team, idx: wi, gain };
     }

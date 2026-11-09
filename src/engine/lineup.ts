@@ -59,15 +59,24 @@ export function buildAutoLineup(roster: RosterPlayer[]): Lineup {
   }) as [PairD, PairD, PairD];
 
   // --- special teams ---
-  const skaters = roster.filter((p) => p.skater);
-  const powerPlay1 = [...skaters]
-    .sort((a, b) => skaterOffense(b.skater!) - skaterOffense(a.skater!))
-    .slice(0, 5)
-    .map((p) => p.id);
-  const penaltyKill1 = [...skaters]
-    .sort((a, b) => skaterDefense(b.skater!) - skaterDefense(a.skater!))
-    .slice(0, 4)
-    .map((p) => p.id);
+  // Special teams draw from the dressed 18 skaters: PP units by offense, PK units by defense,
+  // each unit with a D-man on the point / back end where possible.
+  const dressed = new Set([...forwardLines.flat(), ...defensePairs.flat()].filter((id): id is PlayerId => id != null));
+  const skaters = roster.filter((p) => p.skater && (dressed.size < 10 || dressed.has(p.id)));
+  const byOff = [...skaters].sort((a, b) => skaterOffense(b.skater!) - skaterOffense(a.skater!));
+  const byDef = [...skaters].sort((a, b) => skaterDefense(b.skater!) - skaterDefense(a.skater!));
+  // a unit of `size` with exactly `nD` defensemen (forwards fill the rest; any position if short)
+  const unit = (ranked: RosterPlayer[], size: number, nD: number, exclude: Set<PlayerId>) => {
+    const pool = ranked.filter((p) => !exclude.has(p.id));
+    const d = pool.filter((p) => p.pos === "D").slice(0, nD);
+    const f = pool.filter((p) => p.pos !== "D").slice(0, size - d.length);
+    const fill = pool.filter((p) => !d.includes(p) && !f.includes(p)).slice(0, size - d.length - f.length);
+    return [...f, ...fill, ...d].map((p) => p.id);
+  };
+  const powerPlay1 = unit(byOff, 5, 1, new Set()); // 4F + 1D
+  const powerPlay2 = unit(byOff, 5, 2, new Set(powerPlay1)); // 3F + 2D
+  const penaltyKill1 = unit(byDef, 4, 2, new Set()); // 2F + 2D
+  const penaltyKill2 = unit(byDef, 4, 2, new Set(penaltyKill1));
 
   return {
     forwardLines,
@@ -76,5 +85,7 @@ export function buildAutoLineup(roster: RosterPlayer[]): Lineup {
     backup: goalies[1]?.id ?? null,
     powerPlay1,
     penaltyKill1,
+    powerPlay2,
+    penaltyKill2,
   };
 }

@@ -1,6 +1,7 @@
 import { useGm } from "./store.ts";
 import { teamByTri } from "./league.ts";
 import { teamColor } from "./teamColors.ts";
+import PlayerLink from "./PlayerLink.tsx";
 
 const shortName = (tri: string) => teamByTri(tri)?.short ?? tri;
 
@@ -30,12 +31,12 @@ export default function History() {
       <div style={{ display: "grid", gap: 12 }}>
         {seasons.map((s) => {
           const a = s.awards;
-          const chip = (label: string, name: string, team: string, detail: string) => (
+          const chip = (label: string, name: string, team: string, detail: string, id?: number) => (
             <div style={{ display: "flex", gap: 7, alignItems: "flex-start" }}>
               <span style={{ width: 3, alignSelf: "stretch", borderRadius: 2, background: teamColor(team).primary, flexShrink: 0 }} />
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 10, letterSpacing: 0.5, color: "var(--muted)", textTransform: "uppercase" }}>{label}</div>
-                <div style={{ fontSize: 12.5, fontWeight: 600 }}>{name}</div>
+                <div style={{ fontSize: 12.5, fontWeight: 600 }}>{id != null ? <PlayerLink id={id} name={name} /> : name}</div>
                 <div style={{ fontSize: 10.5, color: "var(--muted)" }}>{detail}</div>
               </div>
             </div>
@@ -54,11 +55,12 @@ export default function History() {
                 {s.userResult && <span style={{ marginLeft: "auto", fontSize: 12, color: s.champion === s.userTeam ? "#e8c766" : "var(--muted)" }}>{s.userTeam && shortName(s.userTeam)}: {s.userResult}</span>}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
-                {a.hart && chip("Hart (MVP)", a.hart.name, a.hart.team, `${a.hart.team} · ${a.hart.detail}`)}
-                {a.artRoss && chip("Art Ross", a.artRoss.name, a.artRoss.team, `${a.artRoss.team} · ${a.artRoss.detail}`)}
-                {a.rocket && chip("Rocket Richard", a.rocket.name, a.rocket.team, `${a.rocket.team} · ${a.rocket.detail}`)}
-                {a.norris && chip("Norris", a.norris.name, a.norris.team, `${a.norris.team} · ${a.norris.detail}`)}
-                {a.vezina && chip("Vezina", a.vezina.name, a.vezina.team, `${a.vezina.team} · ${a.vezina.detail}`)}
+                {a.hart && chip("Hart (MVP)", a.hart.name, a.hart.team, `${a.hart.team} · ${a.hart.detail}`, a.hart.playerId)}
+                {a.artRoss && chip("Art Ross", a.artRoss.name, a.artRoss.team, `${a.artRoss.team} · ${a.artRoss.detail}`, a.artRoss.playerId)}
+                {a.rocket && chip("Rocket Richard", a.rocket.name, a.rocket.team, `${a.rocket.team} · ${a.rocket.detail}`, a.rocket.playerId)}
+                {a.norris && chip("Norris", a.norris.name, a.norris.team, `${a.norris.team} · ${a.norris.detail}`, a.norris.playerId)}
+                {a.vezina && chip("Vezina", a.vezina.name, a.vezina.team, `${a.vezina.team} · ${a.vezina.detail}`, a.vezina.playerId)}
+                {a.connSmythe && chip("Conn Smythe", a.connSmythe.name, a.connSmythe.team, `${a.connSmythe.team} · ${a.connSmythe.detail}`, a.connSmythe.playerId)}
               </div>
             </div>
           );

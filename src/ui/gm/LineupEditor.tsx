@@ -4,6 +4,7 @@ import { autoLineupFor } from "../../engine/roster.ts";
 import { skaterOffense, skaterDefense } from "../../engine/playerPower.ts";
 import type { Lineup, PlayerId, LineF, PairD, SkaterAttributes } from "../../engine/types.ts";
 import { peekSeason } from "../season/seasonSession.ts";
+import { splitRoster } from "../../engine/minors.ts";
 import { injuredSet, currentDay } from "../../engine/season/season.ts";
 
 export default function LineupEditor({ tri }: { tri: string }) {
@@ -11,9 +12,17 @@ export default function LineupEditor({ tri }: { tri: string }) {
   const setLineup = useGm((s) => s.setLineup);
   const clearLineup = useGm((s) => s.clearLineup);
 
+  const assignments = useGm((s) => s.assignments);
   const pool = usePlayerPool();
-  const roster = rosterOf(tri, pool);
-  const lineup = lineups[tri] ?? autoLineupFor(effectivePlayers(pool), tri);
+  const fullRoster = rosterOf(tri, pool);
+  const minors = new Set(splitRoster(fullRoster, assignments).minors.map((p) => p.id));
+  const roster = fullRoster.filter((p) => !minors.has(p.id)); // only the NHL roster dresses
+  const auto = autoLineupFor(effectivePlayers(pool), tri, minors);
+  const saved = lineups[tri];
+  // older saved lineups have no second units — show (and save) the auto ones
+  const lineup: Lineup = saved
+    ? { ...saved, powerPlay2: saved.powerPlay2?.length ? saved.powerPlay2 : auto.powerPlay2, penaltyKill2: saved.penaltyKill2?.length ? saved.penaltyKill2 : auto.penaltyKill2 }
+    : auto;
   const skaters = roster.filter((p) => p.skater).sort((a, b) => b.overall - a.overall);
   const goalies = roster.filter((p) => p.goalie).sort((a, b) => b.overall - a.overall);
 
@@ -42,8 +51,11 @@ export default function LineupEditor({ tri }: { tri: string }) {
 
   const setF = (i: number, id: PlayerId) => commit({ forwardLines: unflattenF(swapInto(fwd, i, id)) });
   const setD = (i: number, id: PlayerId) => commit({ defensePairs: unflattenD(swapInto(def, i, id)) });
-  const setPP = (i: number, id: PlayerId) => { const n = swapInto(lineup.powerPlay1, i, id); commit({ powerPlay1: n as PlayerId[] }); };
-  const setPK = (i: number, id: PlayerId) => { const n = swapInto(lineup.penaltyKill1, i, id); commit({ penaltyKill1: n as PlayerId[] }); };
+  type UnitKey = "powerPlay1" | "powerPlay2" | "penaltyKill1" | "penaltyKill2";
+  const setUnit = (key: UnitKey, i: number, id: PlayerId) => {
+    const n = swapInto(lineup[key] ?? [], i, id).filter((x): x is PlayerId => x != null);
+    commit({ [key]: n } as Partial<Lineup>);
+  };
 
   const Slot = ({ value, onChange, pool }: { value: PlayerId | null; onChange: (id: PlayerId) => void; pool: typeof skaters }) => (
     <select
@@ -115,27 +127,40 @@ export default function LineupEditor({ tri }: { tri: string }) {
         })}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
-        <div>
-          <div style={label}>GOALTENDING</div>
-          <div style={{ display: "grid", gap: 6 }}>
-            <Slot value={lineup.starter} pool={goalies} onChange={(id) => commit({ starter: id })} />
-            <Slot value={lineup.backup} pool={goalies} onChange={(id) => commit({ backup: id })} />
-          </div>
-        </div>
-        <div>
-          <div style={label}>POWER PLAY (PP1)</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-            {[0, 1, 2, 3, 4].map((i) => <Slot key={i} value={lineup.powerPlay1[i] ?? null} pool={skaters} onChange={(id) => setPP(i, id)} />)}
-          </div>
+      <div style={section}>
+        <div style={label}>GOALTENDING &nbsp; <span style={{ color: "#567" }}>STARTER · BACKUP</span></div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+          <Slot value={lineup.starter} pool={goalies} onChange={(id) => commit({ starter: id })} />
+          <Slot value={lineup.backup} pool={goalies} onChange={(id) => commit({ backup: id })} />
         </div>
       </div>
 
-      <div style={{ marginTop: 14 }}>
-        <div style={label}>PENALTY KILL (PK1)</div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 6 }}>
-          {[0, 1, 2, 3].map((i) => <Slot key={i} value={lineup.penaltyKill1[i] ?? null} pool={skaters} onChange={(id) => setPK(i, id)} />)}
-        </div>
+      <div style={section}>
+        <div style={label}>POWER PLAY &nbsp; <span style={{ color: "#567" }}>PP1 takes the first ~70s, PP2 the rest</span></div>
+        {(["powerPlay1", "powerPlay2"] as const).map((key, u) => {
+          const ids = lineup[key] ?? [];
+          return (
+            <div key={key} style={{ display: "grid", gridTemplateColumns: "30px repeat(5, 1fr) 34px", gap: 6, alignItems: "center", marginBottom: 6 }}>
+              <span style={{ color: "var(--muted)", fontSize: 11 }}>PP{u + 1}</span>
+              {[0, 1, 2, 3, 4].map((i) => <Slot key={i} value={ids[i] ?? null} pool={skaters} onChange={(id) => setUnit(key, i, id)} />)}
+              {rating(lineOff(ids), "O")}
+            </div>
+          );
+        })}
+      </div>
+
+      <div>
+        <div style={label}>PENALTY KILL &nbsp; <span style={{ color: "#567" }}>PK1 kills the first minute, PK2 the second</span></div>
+        {(["penaltyKill1", "penaltyKill2"] as const).map((key, u) => {
+          const ids = lineup[key] ?? [];
+          return (
+            <div key={key} style={{ display: "grid", gridTemplateColumns: "30px repeat(4, 1fr) 34px", gap: 6, alignItems: "center", marginBottom: 6 }}>
+              <span style={{ color: "var(--muted)", fontSize: 11 }}>PK{u + 1}</span>
+              {[0, 1, 2, 3].map((i) => <Slot key={i} value={ids[i] ?? null} pool={skaters} onChange={(id) => setUnit(key, i, id)} />)}
+              {rating(pairDef(ids), "D")}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

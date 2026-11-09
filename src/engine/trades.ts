@@ -9,7 +9,7 @@
  * age.
  */
 import type { LeaguePlayer } from "./roster.ts";
-import { SALARY_CAP } from "./contracts.ts";
+
 
 export interface DraftPickAsset {
   id: string; // e.g. "EDM-2027-R1"
@@ -67,6 +67,7 @@ export interface TradeSides {
   youSendValue: number;
   yourCapBefore: number;
   partnerCapBefore: number;
+  cap: number; // this season's upper limit
 }
 
 /** The AI partner's view of the proposal. */
@@ -78,9 +79,9 @@ export function evaluateTrade(t: TradeSides): TradeVerdict {
   const partnerCapAfter = t.partnerCapBefore + capInHits - capOutHits;
   const yourCapAfter = t.yourCapBefore + capOutHits - capInHits;
   // A team may stay over the cap only if a trade doesn't make it worse.
-  const yourCapLegal = yourCapAfter <= SALARY_CAP || yourCapAfter <= t.yourCapBefore;
+  const yourCapLegal = yourCapAfter <= t.cap || yourCapAfter <= t.yourCapBefore;
 
-  const partnerCapOk = partnerCapAfter <= SALARY_CAP || partnerCapAfter <= t.partnerCapBefore;
+  const partnerCapOk = partnerCapAfter <= t.cap || partnerCapAfter <= t.partnerCapBefore;
   const TOL = 3; // AI tolerates a small value loss for a fair deal
 
   let accept = true;

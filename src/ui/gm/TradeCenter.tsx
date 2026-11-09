@@ -1,12 +1,13 @@
-import { useState } from "react";
-import { useGm, usePlayerPool, deadCapTotal } from "../store.ts";
+import { useMemo, useState } from "react";
+import { useGm, usePlayerPool, capUsedFor, tradablePickYear, currentCap } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { teamColor } from "../teamColors.ts";
-import { SALARY_CAP, formatCap } from "../../engine/contracts.ts";
-import { generatePicks, pickValue, valueOfPlayer, teamCapUsed, evaluateTrade } from "../../engine/trades.ts";
+import { formatCap } from "../../engine/contracts.ts";
+import { generatePicks, pickValue, valueOfPlayer, evaluateTrade } from "../../engine/trades.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
+import OffersPanel from "./OffersPanel.tsx";
+import PlayerLink from "../PlayerLink.tsx";
 
-const ALL_PICKS = generatePicks(TEAMS.map((t) => t.tri));
 
 export default function TradeCenter() {
   const teamTri = useGm((s) => s.teamTri);
@@ -14,7 +15,11 @@ export default function TradeCenter() {
   const pickOwners = useGm((s) => s.pickOwners);
   const executeTrade = useGm((s) => s.executeTrade);
   const deadCap = useGm((s) => s.deadCap);
+  const assignments = useGm((s) => s.assignments);
   const tradingLocked = useGm((s) => s.tradeDeadline.passed);
+  const SALARY_CAP = useGm((s) => currentCap(s));
+  const pickYear = useGm((s) => tradablePickYear(s));
+  const ALL_PICKS = useMemo(() => generatePicks(TEAMS.map((t) => t.tri), pickYear), [pickYear]);
 
   const [partnerSel, setPartnerSel] = useState("");
   const [sendP, setSendP] = useState<Set<number>>(new Set());
@@ -56,7 +61,9 @@ export default function TradeCenter() {
   const verdict = evaluateTrade({
     youReceive: recvdPlayers, youSend: sentPlayers,
     youReceiveValue: recvValue, youSendValue: sendValue,
-    yourCapBefore: teamCapUsed(yourPlayers) + deadCapTotal(deadCap[you]), partnerCapBefore: teamCapUsed(partnerPlayers) + deadCapTotal(deadCap[partner]),
+    yourCapBefore: capUsedFor(you, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
+    partnerCapBefore: capUsedFor(partner, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
+    cap: SALARY_CAP,
   });
 
   const nothingSelected = sentPlayers.length + recvdPlayers.length + sentPicks.length + recvdPicks.length === 0;
@@ -83,7 +90,7 @@ export default function TradeCenter() {
           return (
             <div key={p.id} onClick={() => tog(p.id)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 6px", borderRadius: 6, cursor: "pointer", background: on ? accent + "22" : "transparent", borderLeft: `3px solid ${on ? accent : "transparent"}` }}>
               <input type="checkbox" readOnly checked={on} />
-              <span style={{ flex: 1, fontSize: 12.5 }}><span style={{ color: "var(--muted)", marginRight: 5 }}>{p.pos}</span>{p.name}</span>
+              <span style={{ flex: 1, fontSize: 12.5 }}><span style={{ color: "var(--muted)", marginRight: 5 }}>{p.pos}</span><PlayerLink id={p.id} name={p.name} /></span>
               <span style={{ fontWeight: 800, fontSize: 12.5 }}>{p.overall}</span>
               <span style={{ color: "var(--muted)", fontSize: 11, width: 56, textAlign: "right" }}>{p.contract ? formatCap(p.contract.capHit) : ""}</span>
               <span style={{ color: accent, fontSize: 11, width: 34, textAlign: "right" }}>{valueOfPlayer(p).toFixed(0)}</span>
@@ -117,6 +124,7 @@ export default function TradeCenter() {
           🔒 The trade deadline has passed. The trade window reopens in the offseason.
         </div>
       )}
+      <OffersPanel />
 
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 14 }}>
         {col(

@@ -27,7 +27,7 @@ npm run typecheck
 | **Ratings** — EA NHL 27 attributes fused with live NHL stats + a hidden FM-style potential/development layer | `src/engine/ratings.ts` |
 | **Match engine** — seeded, possession-based sim emitting a full event stream (calibrated to NHL averages) | `src/engine/sim/` |
 | **Match viewer** — animated scoreboard, 2D rink, play-by-play, box score | `src/ui/MatchViewer.tsx` |
-| **Season** — 82-game schedule, standings, NHL playoff bracket to a champion | `src/engine/season/`, `src/ui/season/` |
+| **Season** — 84-game schedule, standings, NHL playoff bracket to a champion | `src/engine/season/`, `src/ui/season/` |
 | **GM tools** — roster, salary cap, lineup editor | `src/ui/gm/TeamPage.tsx` |
 | **Trades** — asset valuation + AI accept/reject, cap-aware | `src/engine/trades.ts`, `src/ui/gm/TradeCenter.tsx` |
 | **Trade deadline** — buyers/sellers, AI rental deals, a countdown, and a closed window until the offseason | `src/engine/season/deadline.ts`, `src/ui/season/SeasonDashboard.tsx` |
@@ -38,6 +38,21 @@ npm run typecheck
 | **Buyouts** — shed a contract for dead cap (NHL-style, spread over double the term) to free up space | `src/engine/contracts.ts` (`buyoutTerms`), `src/ui/gm/TeamPage.tsx` |
 | **Extensions** — re-sign your own players before they expire; negotiate term (capped by age) at a market AAV | `src/engine/offseason/freeagency.ts` (`extensionContract`), `src/ui/gm/TeamPage.tsx` |
 | **Tactics** — style, forecheck, line deployment and goalie workload, plus "adapt to the score"; in-game fatigue by stamina; backups get starts; changes apply mid-season | `src/engine/tactics.ts`, `src/engine/sim/engine.ts`, `src/ui/gm/TacticsPanel.tsx`, `src/ui/season/seasonSession.ts` |
+| **Minor leagues** — 23-man NHL roster plus an affiliate; call up / send down, emergency call-ups for injuries, buried cap relief, playing-time development | `src/engine/minors.ts`, `src/ui/gm/TeamPage.tsx` |
+| **Scouting** — prospects show estimated ranges; spend 40 assignments per class to sharpen reports; noisy consensus board; AI teams draft off their own imperfect boards | `src/engine/offseason/scouting.ts`, `src/ui/gm/DraftRoom.tsx` |
+| **Season saves** — the season in progress survives tab switches and page reloads (compact save: results, standings, stats, injuries, bracket) | `src/ui/season/seasonSession.ts` |
+| **Morale** — role vs. talent, deployment, winning and contract shape each player's mood; affects on-ice play, re-sign/extension price (or refusal), and trade requests | `src/engine/morale.ts`, `src/ui/morale.ts` |
+| **AI trade offers** — other GMs call with fair, cap-legal proposals (positional needs, contenders vs. rebuilders, players who've asked out); accept or decline from the Trade Center; traded picks now change hands at the draft | `src/engine/season/offers.ts`, `src/ui/gm/OffersPanel.tsx` |
+| **Cap growth & compliance** — real announced caps ($104M 2026–27, $113.5M 2027–28) then ~3–6%/yr; new contracts scale with the cap; AI clubs get compliant before each season; you can't open a season over the cap | `src/engine/contracts.ts` (`capForYear`), `src/ui/store.ts` (`aiCapCompliance`) |
+| **Second special-teams units** — PP1/PP2 and PK1/PK2 split power plays and kills by time; auto units with realistic F/D shapes; editable in the lineup editor | `src/engine/lineup.ts`, `src/engine/sim/engine.ts`, `src/ui/gm/LineupEditor.tsx` |
+| **Player profiles & careers** — click any player name (roster, trades, FA, offers, leaders, awards, box scores, history) for ratings, contract, status/mood, outlook, trophies and season-by-season career stats | `src/ui/PlayerCard.tsx`, `src/ui/PlayerLink.tsx`, store `careers` |
+| **Smarter AI clubs** — AI coaches fit tactics to their rosters (league-relative depth, strength, goalie tandem, fitness); develop young prospects in the minors; trade with each other year-round by positional need (League News feed) | `src/engine/aiCoach.ts`, `src/engine/season/aiTrades.ts`, `src/engine/minors.ts` (`aiAssignments`) |
+| **Schedule & box scores** — your 84-game schedule with results and running record; play next game / sim to any date; full box scores (scoring summary, skaters, goalies) for every game you play, playoffs included, saved with the season | `src/ui/season/Schedule.tsx`, `src/engine/season/boxscore.ts` |
+| **Watch your games live** — 📺 Watch on your next game sims the league to that day and plays your game back on the rink (result counts; box score unlocks at the final horn) | `src/ui/season/LiveGame.tsx`, `src/ui/GamePlayback.tsx` |
+| **Playoffs game by game** — Sim Game plays one night of every live series; watch or sim each of your playoff games from the Schedule; separate playoff stats & leaders; Conn Smythe trophy | `src/engine/season/playoffs.ts` (`simPlayoffDay`), `src/engine/season/awards.ts` (`computeConnSmythe`) |
+| **Balance pass** — sim tuned to recent NHL stat norms (scoring, save %, assists, leaders, PP%); `node --import tsx scripts/balance.ts [seasons]` prints the report | `src/engine/sim/engine.ts` (`CONFIG`), `scripts/balance.ts` |
+| **Pulling the goalie** — trailing teams pull late in the 3rd for a 6-on-5; empty-net goals (not charged to the goalie, EN-tagged in play-by-play/box scores); a Late / Normal / Early coaching setting; AI underdogs pull early | `src/engine/sim/engine.ts` (`updatePull`), `src/engine/tactics.ts` (`PULL_SECONDS`) |
+| **League stats** — sortable skater & goalie tables; current season (regular season or playoffs) and past seasons from career records; filter by team, position, min GP; name search | `src/ui/season/Stats.tsx` |
 
 ## Data
 

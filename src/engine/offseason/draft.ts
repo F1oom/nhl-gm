@@ -37,12 +37,12 @@ export function prospectValue(p: LeaguePlayer): number {
   return playerTradeValue(p.overall, p.age ?? 18, p.potential ?? p.overall);
 }
 
-/** The AI's pick: best available by projected value. */
-export function aiSelect(available: LeaguePlayer[]): LeaguePlayer {
+/** Best available by a team's own valuation (defaults to true projected value). */
+export function aiSelect(available: LeaguePlayer[], valueOf: (p: LeaguePlayer) => number = prospectValue): LeaguePlayer {
   let best = available[0];
-  let bestV = prospectValue(best);
+  let bestV = valueOf(best);
   for (let i = 1; i < available.length; i++) {
-    const v = prospectValue(available[i]);
+    const v = valueOf(available[i]);
     if (v > bestV) { best = available[i]; bestV = v; }
   }
   return best;

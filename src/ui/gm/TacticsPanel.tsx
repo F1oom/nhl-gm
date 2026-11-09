@@ -1,4 +1,5 @@
 import { useGm } from "../store.ts";
+import { REGULAR_SEASON_GAMES } from "../../engine/season/schedule.ts";
 import { DEFAULT_TACTICS, BACKUP_SHARE, TACTIC_LABELS, type Tactics } from "../../engine/tactics.ts";
 
 type Key = keyof typeof TACTIC_LABELS;
@@ -24,9 +25,14 @@ const HELP: Record<Key, Record<string, string>> = {
     normal: "A typical starter / backup split.",
     split: "Backup gets close to half the starts; the starter stays fresh.",
   },
+  goaliePull: {
+    conservative: "Pull late (~1:15 down one): fewer empty-netters against, less time to tie it.",
+    normal: "Pull around 2:10 down one, 3:10 down two.",
+    aggressive: "Pull early (~3:20 down one): more time with six attackers, more empty-netters against.",
+  },
 };
 
-const TITLES: Record<Key, string> = { style: "STYLE", forecheck: "FORECHECK", deployment: "LINE DEPLOYMENT", goalieWorkload: "GOALIE WORKLOAD" };
+const TITLES: Record<Key, string> = { style: "STYLE", forecheck: "FORECHECK", deployment: "LINE DEPLOYMENT", goalieWorkload: "GOALIE WORKLOAD", goaliePull: "PULLING THE GOALIE" };
 
 export default function TacticsPanel({ tri }: { tri: string }) {
   const saved = useGm((s) => s.tactics[tri]);
@@ -36,7 +42,7 @@ export default function TacticsPanel({ tri }: { tri: string }) {
   const isDefault = (Object.keys(DEFAULT_TACTICS) as (keyof Tactics)[]).every((k) => t[k] === DEFAULT_TACTICS[k]);
 
   const label: React.CSSProperties = { fontSize: 12, letterSpacing: 1, color: "var(--muted)", fontWeight: 700, marginBottom: 6 };
-  const starts = Math.round(82 * (1 - BACKUP_SHARE[t.goalieWorkload]));
+  const starts = Math.round(REGULAR_SEASON_GAMES * (1 - BACKUP_SHARE[t.goalieWorkload]));
 
   const Seg = ({ k }: { k: Key }) => {
     const opts = Object.entries(TACTIC_LABELS[k]) as [string, string][];
@@ -45,7 +51,7 @@ export default function TacticsPanel({ tri }: { tri: string }) {
       <div>
         <div style={label}>
           {TITLES[k]}
-          {k === "goalieWorkload" && <span style={{ color: "#567", fontWeight: 600, letterSpacing: 0 }}> &nbsp;· starter ≈ {starts} of 82 starts</span>}
+          {k === "goalieWorkload" && <span style={{ color: "#567", fontWeight: 600, letterSpacing: 0 }}> &nbsp;· starter ≈ {starts} of {REGULAR_SEASON_GAMES} starts</span>}
         </div>
         <div role="radiogroup" aria-label={TITLES[k]} style={{ display: "grid", gridTemplateColumns: `repeat(${opts.length}, 1fr)`, gap: 4, background: "#0e151d", padding: 3, borderRadius: 8, border: "1px solid #1f2b38" }}>
           {opts.map(([v, text]) => (
@@ -76,6 +82,7 @@ export default function TacticsPanel({ tri }: { tri: string }) {
         <Seg k="forecheck" />
         <Seg k="deployment" />
         <Seg k="goalieWorkload" />
+        <Seg k="goaliePull" />
       </div>
       <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, marginTop: 4, cursor: "pointer" }}>
         <input type="checkbox" checked={t.adaptive} onChange={(e) => set({ adaptive: e.target.checked })} />

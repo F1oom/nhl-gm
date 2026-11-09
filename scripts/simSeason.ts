@@ -1,5 +1,5 @@
 /**
- * Validates the season engine: sims a full 82-game regular season + playoffs,
+ * Validates the season engine: sims a full 84-game regular season + playoffs,
  * checks schedule integrity, and prints standings, leaders, and the champion.
  *
  * Run:  node --import tsx scripts/simSeason.ts
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { createSeason, simRegularSeason } from "../src/engine/season/season.ts";
 import { simPlayoffs } from "../src/engine/season/playoffs.ts";
+import { REGULAR_SEASON_GAMES } from "../src/engine/season/schedule.ts";
 import { rank } from "../src/engine/season/standings.ts";
 import type { LeaguePlayer, LeagueTeam } from "../src/engine/roster.ts";
 
@@ -24,8 +25,8 @@ const regMs = Date.now() - t0;
 
 // --- schedule integrity ---
 const gps = season.teams.map((t) => season.records[t.tri].gp);
-const allPlay82 = gps.every((g) => g === 82);
-console.log(`\nRegular season done in ${regMs}ms. Every team played 82? ${allPlay82} (min ${Math.min(...gps)}, max ${Math.max(...gps)})`);
+const allPlayFull = gps.every((g) => g === REGULAR_SEASON_GAMES);
+console.log(`\nRegular season done in ${regMs}ms. Every team played ${REGULAR_SEASON_GAMES}? ${allPlayFull} (min ${Math.min(...gps)}, max ${Math.max(...gps)})`);
 
 // --- standings: top of each division ---
 console.log("\n=== Division leaders ===");
