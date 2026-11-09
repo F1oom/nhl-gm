@@ -1,7 +1,7 @@
 import { useReducer, useRef } from "react";
 import leagueData from "../../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
-import { createSeason, simDay, simRegularSeason, currentDay, type Season } from "../../engine/season/season.ts";
+import { createSeason, simDay, simRegularSeason, currentDay, activeInjuries, type Season } from "../../engine/season/season.ts";
 import { simPlayoffRound, simPlayoffs } from "../../engine/season/playoffs.ts";
 import { rank, conferenceField } from "../../engine/season/standings.ts";
 import StandingsTable from "./StandingsTable.tsx";
@@ -30,6 +30,7 @@ export default function SeasonDashboard() {
   const enterOffseason = useGm((s) => s.enterOffseason);
   const runTradeDeadline = useGm((s) => s.runTradeDeadline);
   const deadline = useGm((s) => s.tradeDeadline);
+  const myTeam = useGm((s) => s.teamTri);
   const draftActive = useGm((s) => !!s.draft);
   const faActive = useGm((s) => !!s.fa);
   const draftIncomplete = useGm((s) => !!s.draft && s.draft.onClock < s.draft.order.length);
@@ -72,6 +73,11 @@ export default function SeasonDashboard() {
   const phaseLabel = season.phase === "regular" ? `Day ${day} / ${season.totalDays}` : season.phase === "playoffs" ? "Playoffs" : "Season complete";
 
   const recent = season.schedule.slice(Math.max(0, season.nextGame - 8), season.nextGame).reverse();
+
+  const injuries = activeInjuries(season);
+  const myInjuries = myTeam ? injuries.filter((i) => i.team === myTeam) : [];
+  const shownInjuries = [...myInjuries, ...injuries.filter((i) => i.team !== myTeam)].slice(0, 14);
+  const injDay = currentDay(season);
 
   return (
     <div style={{ maxWidth: 1160, margin: "0 auto", padding: "20px 20px 60px" }}>
@@ -137,6 +143,26 @@ export default function SeasonDashboard() {
             </div>
           )}
           <Leaders stats={season.playerStats} />
+          {injuries.length > 0 && (
+            <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: "12px 14px" }}>
+              <h3 style={{ fontSize: 13, letterSpacing: 1, color: "var(--muted)", margin: "0 0 8px" }}>
+                🚑 INJURIES ({injuries.length}{myInjuries.length > 0 ? ` · ${myInjuries.length} on your team` : ""})
+              </h3>
+              {shownInjuries.map((i) => {
+                const mine = i.team === myTeam;
+                return (
+                  <div key={i.playerId} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: "1px solid #182230", fontSize: 12, background: mine ? "#17241b" : "transparent" }}>
+                    <span style={{ width: 6, height: 6, borderRadius: 2, background: teamColor(i.team).primary, flexShrink: 0 }} />
+                    <span style={{ color: "var(--muted)", width: 22 }}>{i.pos}</span>
+                    <span style={{ flex: 1 }}>{i.name} <span style={{ color: "var(--muted)" }}>({i.team})</span></span>
+                    <span style={{ color: "var(--muted)", fontSize: 11 }}>{i.type}</span>
+                    <span style={{ color: "#e0a064", fontSize: 11, width: 52, textAlign: "right" }}>out {Math.max(1, i.returnDay - injDay)}d</span>
+                  </div>
+                );
+              })}
+              {injuries.length > shownInjuries.length && <div style={{ color: "var(--muted)", fontSize: 11, paddingTop: 6 }}>+{injuries.length - shownInjuries.length} more</div>}
+            </div>
+          )}
           <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: "12px 14px" }}>
             <h3 style={{ fontSize: 13, letterSpacing: 1, color: "var(--muted)", margin: "0 0 8px" }}>LATEST RESULTS</h3>
             {recent.length === 0 && <div style={{ color: "var(--muted)", fontSize: 13 }}>Press “Sim Day” to begin the season.</div>}

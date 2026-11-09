@@ -11,6 +11,8 @@ import type { ScheduledGame, TeamRecord, SeasonPlayerStat, Phase, GameResult } f
 import { createRecords, applyResult } from "./standings.ts";
 import { generateSchedule } from "./schedule.ts";
 import { createPlayoffs, type Playoffs } from "./playoffs.ts";
+import { rollGameInjuries, type Injury, type InjuryCandidate } from "./injuries.ts";
+import { Rng } from "../sim/rng.ts";
 
 export interface Season {
   year: number;
@@ -24,6 +26,7 @@ export interface Season {
   totalDays: number;
   phase: Phase;
   playoffs?: Playoffs;
+  injuries: Record<number, Injury>;
 }
 
 export function createSeason(
@@ -40,7 +43,21 @@ export function createSeason(
     nextGame: 0,
     totalDays: schedule.length ? schedule[schedule.length - 1].day + 1 : 0,
     phase: "regular",
+    injuries: {},
   };
+}
+
+/** Players currently sidelined — injured and not yet past their return day. */
+export function injuredSet(season: Season, day: number): Set<number> {
+  const ids = new Set<number>();
+  for (const id in season.injuries) if (season.injuries[id].returnDay > day) ids.add(Number(id));
+  return ids;
+}
+
+/** All injuries still active as of the current day, soonest to return first. */
+export function activeInjuries(season: Season): Injury[] {
+  const day = currentDay(season);
+  return Object.values(season.injuries).filter((i) => i.returnDay > day).sort((a, b) => a.returnDay - b.returnDay);
 }
 
 export function gameSeed(season: Season, gameId: number): number {
@@ -52,7 +69,8 @@ export function simScheduledGame(season: Season, game: ScheduledGame) {
   if (game.result) return;
   const home = season.simTeams.get(game.homeTri)!;
   const away = season.simTeams.get(game.awayTri)!;
-  const res = simulateGame(home, away, gameSeed(season, game.id));
+  const hurt = injuredSet(season, game.day);
+  const res = simulateGame(home, away, gameSeed(season, game.id), hurt);
   const result: GameResult = {
     homeGoals: res.final.home, awayGoals: res.final.away,
     winner: res.winner, endedIn: res.endedIn,
@@ -61,6 +79,18 @@ export function simScheduledGame(season: Season, game: ScheduledGame) {
   applyResult(season.records, game.homeTri, game.awayTri, result);
   accumulate(season.playerStats, res.home, game.homeTri);
   accumulate(season.playerStats, res.away, game.awayTri);
+
+  // New injuries from this game (regular season only — no one wants a playoff
+  // run derailed by the dice; injuries carry over as records regardless).
+  if (season.phase === "regular") {
+    const candidates: InjuryCandidate[] = [];
+    for (const sk of res.home.skaters) if (sk.toiSeconds > 0) candidates.push({ id: sk.id, name: sk.name, team: game.homeTri, pos: sk.pos });
+    for (const sk of res.away.skaters) if (sk.toiSeconds > 0) candidates.push({ id: sk.id, name: sk.name, team: game.awayTri, pos: sk.pos });
+    for (const g of res.home.goalies) if (g.toiSeconds > 0) candidates.push({ id: g.id, name: g.name, team: game.homeTri, pos: "G" });
+    for (const g of res.away.goalies) if (g.toiSeconds > 0) candidates.push({ id: g.id, name: g.name, team: game.awayTri, pos: "G" });
+    const injRng = new Rng((gameSeed(season, game.id) ^ 0x51515151) >>> 0);
+    for (const inj of rollGameInjuries(candidates, game.day, injRng, hurt)) season.injuries[inj.playerId] = inj;
+  }
 }
 
 /** Sim every game on the current day; returns those games. Transitions to playoffs when the season ends. */

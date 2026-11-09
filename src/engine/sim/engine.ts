@@ -121,8 +121,8 @@ interface GStat { sa: number; sv: number; ga: number; toi: number }
 // Simulation
 // ---------------------------------------------------------------------------
 
-export function simulateGame(home: SimTeam, away: SimTeam, seed = 1): SimResult {
-  return new GameSim(home, away, seed).run();
+export function simulateGame(home: SimTeam, away: SimTeam, seed = 1, injured?: ReadonlySet<PlayerId>): SimResult {
+  return new GameSim(home, away, seed, injured).run();
 }
 
 class GameSim {
@@ -142,9 +142,11 @@ class GameSim {
   private pGoals: Record<Side, number> = { home: 0, away: 0 }; // power-play goals
   private ppCount: Record<Side, number> = { home: 0, away: 0 };
 
-  constructor(private home: SimTeam, private away: SimTeam, seed: number) {
+  private injured: ReadonlySet<PlayerId>;
+  constructor(private home: SimTeam, private away: SimTeam, seed: number, injured?: ReadonlySet<PlayerId>) {
     this.rng = new Rng(seed);
     this.seed = seed;
+    this.injured = injured ?? new Set();
   }
   private seed: number;
 
@@ -177,8 +179,9 @@ class GameSim {
     // Prefer the named starter, then any goalie; as an emergency fallback (a team
     // with no goalie at all), press the least-skilled skater into net so the sim
     // never crashes — composition should keep this from happening.
-    const g = (gid && t.players.get(gid))
-      || [...t.players.values()].find((p) => p.isGoalie)
+    const g = (gid && !this.injured.has(gid) && t.players.get(gid))
+      || [...t.players.values()].find((p) => p.isGoalie && !this.injured.has(p.id))
+      || [...t.players.values()].find((p) => p.isGoalie) // last healthy goalie unavailable — dress anyone
       || [...t.players.values()].sort((a, b) => (a.offense + a.defense) - (b.offense + b.defense))[0];
     return g as Agg;
   }
@@ -186,7 +189,7 @@ class GameSim {
   /** Resolve the current on-ice skaters for a side given strength + rotation. */
   private onIce(side: Side, myCount: number, oppCount: number): Agg[] {
     const t = this.team(side);
-    const get = (id: PlayerId | null) => (id ? t.players.get(id) : undefined);
+    const get = (id: PlayerId | null) => (id && !this.injured.has(id) ? t.players.get(id) : undefined);
     let ids: (PlayerId | null)[];
 
     if (this.period >= 4) {
@@ -208,10 +211,17 @@ class GameSim {
       const a = get(id);
       if (a && !a.isGoalie && !used.has(a.id)) { chosen.push(a); used.add(a.id); }
     }
-    // fill to required count from the skater pool (handles nulls / short rosters)
+    // fill to required count from the skater pool (handles nulls / short rosters / injuries)
     for (const id of t.skaterPool) {
       if (chosen.length >= myCount) break;
-      if (!used.has(id)) { chosen.push(t.players.get(id)!); used.add(id); }
+      if (!used.has(id) && !this.injured.has(id)) { chosen.push(t.players.get(id)!); used.add(id); }
+    }
+    // last resort: if injuries left us short, dress anyone healthy-or-not so play continues
+    if (chosen.length < myCount) {
+      for (const id of t.skaterPool) {
+        if (chosen.length >= myCount) break;
+        if (!used.has(id)) { chosen.push(t.players.get(id)!); used.add(id); }
+      }
     }
     return chosen.slice(0, myCount);
   }

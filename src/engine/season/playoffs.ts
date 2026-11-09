@@ -69,12 +69,15 @@ export function simPlayoffs(season: Season) {
 function simSeries(season: Season, s: Series, roundIdx: number, seriesIdx: number) {
   // best-of-7, 2-2-1-1-1 home ice to the higher seed
   const homeOrder: TeamId[] = [s.high, s.high, s.low, s.low, s.high, s.low, s.high];
+  // Season-ending injuries (return day beyond the schedule) carry into the playoffs.
+  const hurt = new Set<number>();
+  for (const id in season.injuries) if (season.injuries[id].returnDay > season.totalDays) hurt.add(Number(id));
   let g = 0;
   while (s.highWins < 4 && s.lowWins < 4) {
     const homeTri = homeOrder[g];
     const awayTri = homeTri === s.high ? s.low : s.high;
     const seed = (Math.imul(season.seed ^ 0x51ed, 2654435761) + roundIdx * 100003 + seriesIdx * 1009 + g * 17) >>> 0;
-    const res = simulateGame(season.simTeams.get(homeTri)!, season.simTeams.get(awayTri)!, seed);
+    const res = simulateGame(season.simTeams.get(homeTri)!, season.simTeams.get(awayTri)!, seed, hurt);
     s.games.push({ homeGoals: res.final.home, awayGoals: res.final.away, winner: res.winner, endedIn: res.endedIn });
     if (res.winner === s.high) s.highWins++; else s.lowWins++;
     g++;

@@ -31,6 +31,7 @@ npm run typecheck
 | **GM tools** — roster, salary cap, lineup editor | `src/ui/gm/TeamPage.tsx` |
 | **Trades** — asset valuation + AI accept/reject, cap-aware | `src/engine/trades.ts`, `src/ui/gm/TradeCenter.tsx` |
 | **Trade deadline** — buyers/sellers, AI rental deals, a countdown, and a closed window until the offseason | `src/engine/season/deadline.ts`, `src/ui/season/SeasonDashboard.tsx` |
+| **Injuries** — players get hurt in games and miss time (day-to-day to season-ending); the hurt sit out, depth fills in | `src/engine/season/injuries.ts`, `src/engine/sim/engine.ts` |
 | **Draft & offseason** — development/aging, prospect class, lottery draft | `src/engine/offseason/`, `src/ui/gm/DraftRoom.tsx` |
 | **Free agency** — contract expiry, re-signings, a cap-aware open market, AI bidding, retirements | `src/engine/offseason/freeagency.ts`, `src/ui/gm/FreeAgency.tsx` |
 | **Buyouts** — shed a contract for dead cap (NHL-style, spread over double the term) to free up space | `src/engine/contracts.ts` (`buyoutTerms`), `src/ui/gm/TeamPage.tsx` |
@@ -53,4 +54,5 @@ Validation harnesses: `scripts/simGame.ts`, `scripts/simSeason.ts`, `scripts/tes
 - Contracts, the salary cap, trade values, and draft prospects are **modeled**, not real data.
 - The full offseason loop runs: development → retirements → the entry draft → free agency → next season. When free agency opens, every team trims to a 23-man active roster (training-camp cuts); cut depth returns to the open market and can be re-signed.
 - Three-quarters of the way through the regular season, the trade deadline hits: contenders buy veteran rentals from sellers, your trade window closes until the offseason, and the league's moves are reported.
+- Players pick up injuries during games (rolled deterministically from the game seed, so replays match). The injured sit out every game until their return day and depth players fill in; the Season dashboard shows a live injury report.
 - Planned next: prospect call-ups from junior, deeper position-specific development, injuries.
