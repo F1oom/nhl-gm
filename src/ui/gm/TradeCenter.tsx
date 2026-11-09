@@ -14,6 +14,7 @@ export default function TradeCenter() {
   const pickOwners = useGm((s) => s.pickOwners);
   const executeTrade = useGm((s) => s.executeTrade);
   const deadCap = useGm((s) => s.deadCap);
+  const tradingLocked = useGm((s) => s.tradeDeadline.passed);
 
   const [partnerSel, setPartnerSel] = useState("");
   const [sendP, setSendP] = useState<Set<number>>(new Set());
@@ -61,6 +62,7 @@ export default function TradeCenter() {
   const nothingSelected = sentPlayers.length + recvdPlayers.length + sentPicks.length + recvdPicks.length === 0;
 
   const propose = () => {
+    if (tradingLocked) { setResponse({ ok: false, text: "The trade deadline has passed — the window reopens in the offseason." }); return; }
     if (!verdict.yourCapLegal) { setResponse({ ok: false, text: "This would put your team over the salary cap." }); return; }
     if (verdict.accept) {
       executeTrade({ you, partner, sendPlayers: [...sendP], recvPlayers: [...recvP], sendPicks: [...sendPk], recvPicks: [...recvPk] });
@@ -110,6 +112,11 @@ export default function TradeCenter() {
     <div style={{ maxWidth: 1040, margin: "0 auto", padding: "20px 20px 60px" }}>
       <h1 style={{ fontSize: 24, marginBottom: 4 }}>Trade Center</h1>
       <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 0 }}>Select assets from each side. The other GM accepts only if the value works for them and it fits their cap.</p>
+      {tradingLocked && (
+        <div style={{ background: "#241a1a", border: "1px solid #3a2e1e", borderRadius: 10, padding: "10px 14px", margin: "10px 0", fontSize: 13, color: "#e0a064" }}>
+          🔒 The trade deadline has passed. The trade window reopens in the offseason.
+        </div>
+      )}
 
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 14 }}>
         {col(
@@ -146,7 +153,7 @@ export default function TradeCenter() {
           Your cap after: {formatCap(verdict.yourCapAfter)} / {formatCap(SALARY_CAP)} {verdict.yourCapLegal ? "" : "— over the cap!"} · {teamByTri(partner)!.short} after: {formatCap(verdict.partnerCapAfter)}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <button style={btn} disabled={nothingSelected} onClick={propose}>Propose Trade</button>
+          <button style={{ ...btn, ...(tradingLocked ? { background: "#2a3a4a", cursor: "not-allowed" } : {}) }} disabled={nothingSelected || tradingLocked} onClick={propose}>Propose Trade</button>
           {!nothingSelected && <button onClick={resetSel} style={{ background: "transparent", border: "1px solid #2a3a4a", color: "var(--muted)", padding: "9px 14px", borderRadius: 8, cursor: "pointer" }}>Clear</button>}
           {response && <span style={{ fontWeight: 600, color: response.ok ? "#4ad17a" : "#e0a064" }}>{response.text}</span>}
         </div>

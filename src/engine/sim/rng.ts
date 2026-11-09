@@ -45,4 +45,14 @@ export class Rng {
   weightedPick<T>(items: T[], weightOf: (item: T) => number): T {
     return items[this.weightedIndex(items.map(weightOf))];
   }
+
+  /** A shuffled copy of `items` (Fisher–Yates). */
+  shuffle<T>(items: T[]): T[] {
+    const a = [...items];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = this.int(0, i);
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
 }

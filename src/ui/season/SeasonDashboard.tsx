@@ -9,6 +9,8 @@ import Leaders from "./Leaders.tsx";
 import PlayoffBracket from "./PlayoffBracket.tsx";
 import { useGm } from "../store.ts";
 import { effectivePlayers } from "../league.ts";
+import { DEADLINE_FRACTION } from "../../engine/season/deadline.ts";
+import { teamColor } from "../teamColors.ts";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 const DIVISIONS = ["Metropolitan", "Atlantic", "Central", "Pacific"];
@@ -26,6 +28,8 @@ export default function SeasonDashboard() {
   const seasonYear = useGm((s) => s.seasonYear);
   const seasonEpoch = useGm((s) => s.seasonEpoch);
   const enterOffseason = useGm((s) => s.enterOffseason);
+  const runTradeDeadline = useGm((s) => s.runTradeDeadline);
+  const deadline = useGm((s) => s.tradeDeadline);
   const draftActive = useGm((s) => !!s.draft);
   const faActive = useGm((s) => !!s.fa);
   const draftIncomplete = useGm((s) => !!s.draft && s.draft.onClock < s.draft.order.length);
@@ -34,8 +38,16 @@ export default function SeasonDashboard() {
     seasonRef.current = { epoch: seasonEpoch, season: makeSeason(seasonYear * 1000 + 1, seasonYear) };
   }
   const season = seasonRef.current.season;
+  const deadlineDay = Math.floor(season.totalDays * DEADLINE_FRACTION);
+  const deadlineRunThisYear = deadline.passed && deadline.year === seasonYear;
 
-  const run = (fn: (s: Season) => void) => { fn(season); force(); };
+  const run = (fn: (s: Season) => void) => {
+    fn(season);
+    if (currentDay(season) >= deadlineDay && !(useGm.getState().tradeDeadline.passed && useGm.getState().tradeDeadline.year === seasonYear)) {
+      runTradeDeadline(season.records); // the league makes its deadline moves
+    }
+    force();
+  };
   const newSeason = () => { seasonRef.current = { epoch: seasonEpoch, season: makeSeason(Math.floor(Math.random() * 1e6), seasonYear) }; force(); };
   const goOffseason = () => {
     const worstFirst = rank(LEAGUE.teams.map((t) => t.tri), season.records).reverse();
@@ -66,6 +78,11 @@ export default function SeasonDashboard() {
       <header style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 16 }}>
         <h1 style={{ fontSize: 22, margin: 0 }}>🏒 {season.year}–{(season.year + 1) % 100} Season</h1>
         <span style={{ color: "var(--muted)", fontSize: 13 }}>{phaseLabel}</span>
+        {season.phase === "regular" && (
+          deadlineRunThisYear
+            ? <span style={{ fontSize: 12, color: "#e0a064", fontWeight: 600 }}>🔒 Trade deadline passed</span>
+            : <span style={{ fontSize: 12, color: day >= deadlineDay - 10 ? "#e0a064" : "var(--muted)", fontWeight: 600 }}>🔄 Trade deadline in {Math.max(0, deadlineDay - day)}d</span>
+        )}
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
           {season.phase === "regular" && <>
             <button style={btn} onClick={() => run(simDay)}>Sim Day</button>
@@ -103,6 +120,22 @@ export default function SeasonDashboard() {
         </div>
 
         <div style={{ display: "grid", gap: 14 }}>
+          {deadlineRunThisYear && (
+            <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #3a2e1e", padding: "12px 14px" }}>
+              <h3 style={{ fontSize: 13, letterSpacing: 1, color: "#e0a064", margin: "0 0 8px" }}>🔥 TRADE DEADLINE</h3>
+              {deadline.report.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5 }}>Quiet deadline — no major moves.</div>}
+              {deadline.report.map((d) => (
+                <div key={d.playerId} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: "1px solid #182230", fontSize: 12 }}>
+                  <span style={{ width: 6, height: 6, borderRadius: 2, background: teamColor(d.toTeam).primary, flexShrink: 0 }} />
+                  <span style={{ flex: 1 }}>
+                    <strong>{d.playerName}</strong> <span style={{ color: "var(--muted)" }}>({d.pos} {d.overall})</span>{" "}
+                    {d.fromTeam} <span style={{ color: "var(--muted)" }}>→</span> {d.toTeam}
+                  </span>
+                  <span style={{ color: "var(--muted)", fontSize: 11, flexShrink: 0 }}>{d.pickLabel}</span>
+                </div>
+              ))}
+            </div>
+          )}
           <Leaders stats={season.playerStats} />
           <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: "12px 14px" }}>
             <h3 style={{ fontSize: 13, letterSpacing: 1, color: "var(--muted)", margin: "0 0 8px" }}>LATEST RESULTS</h3>

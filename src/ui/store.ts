@@ -13,7 +13,9 @@ import { generateProspectClass } from "../engine/offseason/prospects.ts";
 import { buildDraftOrder, aiSelect, type DraftPickMade } from "../engine/offseason/draft.ts";
 import { devDelta, retires } from "../engine/offseason/development.ts";
 import { faAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, FA_TEAM, type MarketTeam } from "../engine/offseason/freeagency.ts";
-import { valueOfPlayer } from "../engine/trades.ts";
+import { valueOfPlayer, generatePicks } from "../engine/trades.ts";
+import { generateDeadlineTrades, type DeadlineDeal } from "../engine/season/deadline.ts";
+import type { TeamRecord } from "../engine/season/types.ts";
 import { SALARY_CAP, buyoutTerms } from "../engine/contracts.ts";
 
 /** A dead-money charge carried by a team after buying out a contract. */
@@ -47,6 +49,12 @@ export interface FaState {
   trimmed?: boolean; // training-camp cuts applied (rosters capped to the limit)
 }
 
+export interface TradeDeadlineState {
+  year: number; // season the deadline event belongs to
+  passed: boolean; // the deadline has hit — the user's trade window is closed
+  report: DeadlineDeal[]; // the league's deadline moves, for display
+}
+
 interface TradePayload { you: string; partner: string; sendPlayers: number[]; recvPlayers: number[]; sendPicks: string[]; recvPicks: string[] }
 
 interface GmState {
@@ -59,6 +67,7 @@ interface GmState {
   contracts: Record<number, Contract>; // re-signings & free-agent deals
   retired: number[]; // players who have retired — out of the league
   deadCap: Record<string, DeadCapCharge[]>; // buyout dead money, per team
+  tradeDeadline: TradeDeadlineState;
   draft: DraftState | null;
   fa: FaState | null;
   seasonYear: number;
@@ -68,6 +77,7 @@ interface GmState {
   setLineup: (tri: string, lineup: Lineup) => void;
   clearLineup: (tri: string) => void;
   executeTrade: (t: TradePayload) => void;
+  runTradeDeadline: (records: Record<string, TeamRecord>) => void;
   enterOffseason: (worstFirst: string[]) => void;
   draftSelect: (playerId: number) => void;
   draftAutoTo: (myTri: string) => void;
@@ -93,6 +103,7 @@ export const useGm = create<GmState>()(
       contracts: {},
       retired: [],
       deadCap: {},
+      tradeDeadline: { year: 0, passed: false, report: [] },
       draft: null,
       fa: null,
       seasonYear: 2026,
@@ -113,6 +124,24 @@ export const useGm = create<GmState>()(
         delete lineups[t.you];
         delete lineups[t.partner];
         return { rosters, pickOwners, lineups };
+      }),
+
+      runTradeDeadline: (records) => set((s) => {
+        if (s.tradeDeadline.passed && s.tradeDeadline.year === s.seasonYear) return {}; // once per season
+        const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired };
+        const players = allPlayers(pool);
+        const aiTeams = [...new Set(players.map((p) => p.team))].filter((t) => t && t !== FA_TEAM && t !== s.teamTri);
+        const picks = generatePicks([...aiTeams, s.teamTri ?? ""].filter(Boolean), s.seasonYear + 1);
+        const pickOwner = (id: string, orig: string) => s.pickOwners[id] ?? orig;
+        const deals = generateDeadlineTrades(players, records, aiTeams, picks, pickOwner, s.seasonYear, new Rng(s.seasonYear * 5501 + 41));
+
+        const rosters = { ...s.rosters };
+        const pickOwners = { ...s.pickOwners };
+        for (const d of deals) {
+          rosters[d.playerId] = d.toTeam;
+          if (d.pickId) pickOwners[d.pickId] = d.fromTeam;
+        }
+        return { rosters, pickOwners, tradeDeadline: { year: s.seasonYear, passed: true, report: deals } };
       }),
 
       enterOffseason: (worstFirst) => set((s) => {
@@ -177,6 +206,7 @@ export const useGm = create<GmState>()(
         const order = buildDraftOrder(worstFirst, new Rng(year * 101 + 7), 7);
         return {
           playerMods, contracts, rosters, retired, deadCap,
+          tradeDeadline: { ...s.tradeDeadline, passed: false }, // trade window reopens for the offseason
           draft: { year, order, pool, picks: [], onClock: 0 },
           fa: { year, yourExpiring, signed: [] },
         };
@@ -352,10 +382,10 @@ export const useGm = create<GmState>()(
           if (washed.length) retired = [...retired, ...washed];
         }
 
-        return { rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1 };
+        return { rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1, tradeDeadline: { year, passed: false, report: [] } };
       }),
 
-      resetFranchise: () => set({ rosters: {}, pickOwners: {}, lineups: {}, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0 }),
+      resetFranchise: () => set({ rosters: {}, pickOwners: {}, lineups: {}, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0 }),
     }),
     { name: "nhl-gm-v1" },
   ),
