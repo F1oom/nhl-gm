@@ -3,13 +3,14 @@ import { teamByTri } from "../league.ts";
 import { teamColor } from "../teamColors.ts";
 import { prospectValue } from "../../engine/offseason/draft.ts";
 
-export default function DraftRoom() {
+type View = "team" | "trades" | "season" | "draft" | "freeagency" | "match";
+
+export default function DraftRoom({ go }: { go?: (v: View) => void }) {
   const draft = useGm((s) => s.draft);
   const you = useGm((s) => s.teamTri);
   const draftSelect = useGm((s) => s.draftSelect);
   const draftAutoTo = useGm((s) => s.draftAutoTo);
   const draftSimRest = useGm((s) => s.draftSimRest);
-  const startNextSeason = useGm((s) => s.startNextSeason);
 
   if (!draft) {
     return <div style={{ maxWidth: 640, margin: "60px auto", textAlign: "center", color: "var(--muted)" }}>
@@ -38,7 +39,7 @@ export default function DraftRoom() {
         <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
           {!complete && !yourPick && <button style={btn} onClick={() => you && draftAutoTo(you)}>Advance to my pick →</button>}
           {!complete && <button style={btn2} onClick={draftSimRest}>Sim entire draft</button>}
-          {complete && <button style={btn} onClick={startNextSeason}>Start {draft.year}–{(draft.year + 1) % 100} Season →</button>}
+          {complete && <button style={btn} onClick={() => go?.("freeagency")}>Open Free Agency →</button>}
         </div>
       </header>
 

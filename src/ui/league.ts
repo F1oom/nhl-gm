@@ -1,7 +1,7 @@
 /** Shared access to the league data, composed with GM changes (trades, development, draft). */
 import leagueData from "../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
-import type { SkaterAttributes, GoalieAttributes } from "../engine/types.ts";
+import type { SkaterAttributes, GoalieAttributes, Contract } from "../engine/types.ts";
 
 export const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 export const TEAMS = [...LEAGUE.teams].sort((a, b) => a.name.localeCompare(b.name));
@@ -23,6 +23,8 @@ export interface PlayerPool {
   rosters: Record<number, string>;
   playerMods: Record<number, PlayerMod>;
   prospects: LeaguePlayer[];
+  contracts?: Record<number, Contract>; // offseason re-signings & free-agent deals
+  retired?: number[]; // players who have hung them up — out of the league
 }
 
 const clampAttr = (x: number) => Math.max(30, Math.min(99, Math.round(x)));
@@ -33,8 +35,8 @@ function bump(attrs: Record<string, number>, delta: number): Record<string, numb
   return out;
 }
 
-function applyMods(p: LeaguePlayer, mod: PlayerMod | undefined, team: string): LeaguePlayer {
-  if (!mod && team === p.team) return p;
+function applyMods(p: LeaguePlayer, mod: PlayerMod | undefined, team: string, contract: Contract | undefined): LeaguePlayer {
+  if (!mod && !contract && team === p.team) return p;
   const np: LeaguePlayer = { ...p, team };
   if (mod) {
     np.age = (p.age ?? 27) + mod.ageDelta;
@@ -42,16 +44,20 @@ function applyMods(p: LeaguePlayer, mod: PlayerMod | undefined, team: string): L
     if (p.skater) np.skater = bump(p.skater as unknown as Record<string, number>, mod.ovrDelta) as unknown as SkaterAttributes;
     if (p.goalie) np.goalie = bump(p.goalie as unknown as Record<string, number>, mod.ovrDelta) as unknown as GoalieAttributes;
   }
+  if (contract) np.contract = contract;
   return np;
 }
 
-/** The whole league's players, with trades, development, and drafted prospects applied. */
+/** The whole league's players, with trades, development, drafted prospects, and contracts applied. */
 export function allPlayers(g: PlayerPool): LeaguePlayer[] {
   const mods = g.playerMods ?? {};
   const rosters = g.rosters ?? {};
-  const base = LEAGUE.players.map((p) => applyMods(p, mods[p.id], rosters[p.id] ?? p.team));
-  const pros = (g.prospects ?? []).map((p) => applyMods(p, mods[p.id], rosters[p.id] ?? p.team));
-  return pros.length ? [...base, ...pros] : base;
+  const contracts = g.contracts ?? {};
+  const retired = g.retired && g.retired.length ? new Set(g.retired) : null;
+  const base = LEAGUE.players.map((p) => applyMods(p, mods[p.id], rosters[p.id] ?? p.team, contracts[p.id]));
+  const pros = (g.prospects ?? []).map((p) => applyMods(p, mods[p.id], rosters[p.id] ?? p.team, contracts[p.id]));
+  const all = pros.length ? [...base, ...pros] : base;
+  return retired ? all.filter((p) => !retired.has(p.id)) : all;
 }
 
 export function effectivePlayers(g: PlayerPool): LeaguePlayer[] {

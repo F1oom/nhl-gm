@@ -17,7 +17,7 @@ const shortName = (tri: string) => LEAGUE.teams.find((t) => t.tri === tri)?.shor
 function makeSeason(seed: number, year: number) {
   // Trades, development, drafted rookies, and your custom lineups are all applied.
   const gm = useGm.getState();
-  const players = effectivePlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects });
+  const players = effectivePlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired });
   return createSeason(players, LEAGUE.teams, year, seed, gm.lineups);
 }
 
@@ -27,6 +27,8 @@ export default function SeasonDashboard() {
   const seasonEpoch = useGm((s) => s.seasonEpoch);
   const enterOffseason = useGm((s) => s.enterOffseason);
   const draftActive = useGm((s) => !!s.draft);
+  const faActive = useGm((s) => !!s.fa);
+  const draftIncomplete = useGm((s) => !!s.draft && s.draft.onClock < s.draft.order.length);
   const seasonRef = useRef<{ epoch: number; season: Season } | null>(null);
   if (!seasonRef.current || seasonRef.current.epoch !== seasonEpoch) {
     seasonRef.current = { epoch: seasonEpoch, season: makeSeason(seasonYear * 1000 + 1, seasonYear) };
@@ -74,11 +76,13 @@ export default function SeasonDashboard() {
             <button style={btn} onClick={() => run(simPlayoffRound)}>Sim Round</button>
             <button style={btn2} onClick={() => run(simPlayoffs)}>Sim to Cup</button>
           </>}
-          {season.phase === "complete" && !draftActive && (
+          {season.phase === "complete" && !draftActive && !faActive && (
             <button style={btn} onClick={goOffseason}>Enter Offseason →</button>
           )}
-          {draftActive && (
-            <span style={{ fontSize: 13, color: "#d8a13a", fontWeight: 600, alignSelf: "center" }}>Draft in progress — open the Draft tab</span>
+          {(draftActive || faActive) && (
+            <span style={{ fontSize: 13, color: "#d8a13a", fontWeight: 600, alignSelf: "center" }}>
+              Offseason in progress — open the {draftIncomplete ? "Draft" : "Free Agency"} tab
+            </span>
           )}
           <button style={btn2} onClick={newSeason}>↻ Replay Season</button>
         </div>

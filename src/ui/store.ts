@@ -6,12 +6,20 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
-import type { Lineup } from "../engine/types.ts";
+import type { Lineup, Contract } from "../engine/types.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
-import { allPlayers } from "./league.ts";
+import { allPlayers, rosterOf } from "./league.ts";
 import { generateProspectClass } from "../engine/offseason/prospects.ts";
 import { buildDraftOrder, aiSelect, type DraftPickMade } from "../engine/offseason/draft.ts";
-import { devDelta } from "../engine/offseason/development.ts";
+import { devDelta, retires } from "../engine/offseason/development.ts";
+import { faAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, FA_TEAM, type MarketTeam } from "../engine/offseason/freeagency.ts";
+import { valueOfPlayer } from "../engine/trades.ts";
+import { SALARY_CAP } from "../engine/contracts.ts";
+
+/** Active-roster size each team trims to when free agency opens. */
+const ROSTER_LIMIT = 23;
+/** Cap on the unsigned free-agent pool; the least valuable beyond it wash out. */
+const FA_POOL_CAP = 140;
 import { Rng } from "../engine/sim/rng.ts";
 
 export interface PlayerMod { ageDelta: number; ovrDelta: number }
@@ -24,16 +32,26 @@ export interface DraftState {
   onClock: number;
 }
 
+export interface FaState {
+  year: number;
+  yourExpiring: number[]; // your players whose deals lapsed, awaiting re-sign / release
+  signed: number[]; // ids you signed or re-signed this offseason (log)
+  trimmed?: boolean; // training-camp cuts applied (rosters capped to the limit)
+}
+
 interface TradePayload { you: string; partner: string; sendPlayers: number[]; recvPlayers: number[]; sendPicks: string[]; recvPicks: string[] }
 
 interface GmState {
   teamTri: string | null;
   lineups: Record<string, Lineup>;
-  rosters: Record<number, string>; // traded players → team
+  rosters: Record<number, string>; // traded / free-agent players → team
   pickOwners: Record<string, string>;
   playerMods: Record<number, PlayerMod>; // offseason development
   prospects: LeaguePlayer[]; // drafted prospects that have joined teams
+  contracts: Record<number, Contract>; // re-signings & free-agent deals
+  retired: number[]; // players who have retired — out of the league
   draft: DraftState | null;
+  fa: FaState | null;
   seasonYear: number;
   seasonEpoch: number; // bump to force a fresh season
 
@@ -45,6 +63,10 @@ interface GmState {
   draftSelect: (playerId: number) => void;
   draftAutoTo: (myTri: string) => void;
   draftSimRest: () => void;
+  openFreeAgency: () => void;
+  signFreeAgent: (playerId: number) => void;
+  resignPlayer: (playerId: number) => void;
+  releasePlayer: (playerId: number) => void;
   startNextSeason: () => void;
   resetFranchise: () => void;
 }
@@ -58,7 +80,10 @@ export const useGm = create<GmState>()(
       pickOwners: {},
       playerMods: {},
       prospects: [],
+      contracts: {},
+      retired: [],
       draft: null,
+      fa: null,
       seasonYear: 2026,
       seasonEpoch: 0,
 
@@ -80,19 +105,52 @@ export const useGm = create<GmState>()(
       }),
 
       enterOffseason: (worstFirst) => set((s) => {
-        // 1) develop every current player (toward potential / decline with age)
-        const current = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects });
+        const year = s.seasonYear + 1;
+        const current = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
         const playerMods = { ...s.playerMods };
+        const contracts = { ...s.contracts };
+        const rosters = { ...s.rosters };
+        const retired = [...s.retired];
+        const yourExpiring: number[] = [];
+        const rng = new Rng(year * 7013 + 29);
+
         for (const p of current) {
+          // 1) develop every player (climb toward potential / decline with age)
           const d = devDelta(p.overall, p.age ?? 27, p.potential ?? p.overall);
           const prev = playerMods[p.id] ?? { ageDelta: 0, ovrDelta: 0 };
           playerMods[p.id] = { ageDelta: prev.ageDelta + 1, ovrDelta: prev.ovrDelta + d };
+
+          // 2) retirements — age and attrition take players out of the league
+          const newAge = (p.age ?? 27) + 1;
+          if (retires(newAge, p.overall + d, p.team === FA_TEAM)) { retired.push(p.id); continue; }
+          if (p.team === FA_TEAM) continue; // already a free agent — leave for the market
+
+          // 3) tick contracts down a year; expiring deals trigger free agency
+          const c = p.contract;
+          if (!c) continue;
+          const yearsRemaining = c.yearsRemaining - 1;
+          if (yearsRemaining > 0) { contracts[p.id] = { ...c, yearsRemaining }; continue; }
+
+          if (p.team === s.teamTri) {
+            // your call in the Free Agency room — re-sign or let walk
+            contracts[p.id] = lapsedContract(c);
+            yourExpiring.push(p.id);
+          } else if (aiResign(p.overall, p.age ?? 27, rng)) {
+            contracts[p.id] = faAsk(p, year); // AI keeps its own guy
+          } else {
+            contracts[p.id] = lapsedContract(c); // hits the open market
+            rosters[p.id] = FA_TEAM;
+          }
         }
-        // 2) new draft class + order
-        const year = s.seasonYear + 1;
+
+        // 3) new draft class + order
         const pool = generateProspectClass(year, 240, year);
         const order = buildDraftOrder(worstFirst, new Rng(year * 101 + 7), 7);
-        return { playerMods, draft: { year, order, pool, picks: [], onClock: 0 } };
+        return {
+          playerMods, contracts, rosters, retired,
+          draft: { year, order, pool, picks: [], onClock: 0 },
+          fa: { year, yourExpiring, signed: [] },
+        };
       }),
 
       draftSelect: (playerId) => set((s) => {
@@ -129,13 +187,110 @@ export const useGm = create<GmState>()(
         return st;
       }),
 
-      startNextSeason: () => set((s) => ({
-        draft: null,
-        seasonYear: s.draft?.year ?? s.seasonYear + 1,
-        seasonEpoch: s.seasonEpoch + 1,
-      })),
+      openFreeAgency: () => set((s) => {
+        if (!s.fa || s.fa.trimmed) return {};
+        // Training-camp cuts: every team keeps its 23 most valuable players
+        // (value rewards youth/upside, so prospects aren't cut for aging depth);
+        // the surplus is released to the open market, where it can be re-signed.
+        const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired };
+        const everyone = allPlayers(pool);
+        const rosters = { ...s.rosters };
+        const contracts = { ...s.contracts };
+        const pending = new Set(s.fa.yourExpiring); // your un-decided expiring players are handled separately
+        const teamTris = [...new Set(everyone.map((p) => p.team))].filter((t) => t && t !== FA_TEAM);
+        for (const tri of teamTris) {
+          const roster = everyone
+            .filter((p) => p.team === tri && !pending.has(p.id))
+            .sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a));
+          for (let i = ROSTER_LIMIT; i < roster.length; i++) {
+            const p = roster[i];
+            rosters[p.id] = FA_TEAM;
+            if (p.contract) contracts[p.id] = lapsedContract(p.contract);
+          }
+        }
+        return { rosters, contracts, fa: { ...s.fa, trimmed: true } };
+      }),
 
-      resetFranchise: () => set({ rosters: {}, pickOwners: {}, lineups: {}, playerMods: {}, prospects: [], draft: null, seasonYear: 2026, seasonEpoch: 0 }),
+      signFreeAgent: (playerId) => set((s) => {
+        if (!s.teamTri || !s.fa) return {};
+        const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired };
+        const p = allPlayers(pool).find((x) => x.id === playerId);
+        if (!p || p.team !== FA_TEAM) return {};
+        const deal = faAsk(p, s.fa.year);
+        const capUsed = rosterOf(s.teamTri, pool).reduce((sum, x) => sum + (x.contract?.capHit ?? 0), 0);
+        if (capUsed + deal.capHit > SALARY_CAP) return {}; // can't fit it — UI blocks this too
+        return {
+          rosters: { ...s.rosters, [playerId]: s.teamTri },
+          contracts: { ...s.contracts, [playerId]: deal },
+          fa: { ...s.fa, signed: [...s.fa.signed, playerId] },
+        };
+      }),
+
+      resignPlayer: (playerId) => set((s) => {
+        if (!s.teamTri || !s.fa) return {};
+        const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired };
+        const p = allPlayers(pool).find((x) => x.id === playerId);
+        if (!p) return {};
+        const deal = faAsk(p, s.fa.year);
+        const capUsed = rosterOf(s.teamTri, pool).reduce((sum, x) => sum + (x.contract?.capHit ?? 0), 0);
+        if (capUsed + deal.capHit > SALARY_CAP) return {};
+        return {
+          contracts: { ...s.contracts, [playerId]: deal },
+          fa: { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), signed: [...s.fa.signed, playerId] },
+        };
+      }),
+
+      releasePlayer: (playerId) => set((s) => {
+        if (!s.fa) return {};
+        return {
+          rosters: { ...s.rosters, [playerId]: FA_TEAM },
+          fa: { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId) },
+        };
+      }),
+
+      startNextSeason: () => set((s) => {
+        const year = s.draft?.year ?? s.fa?.year ?? s.seasonYear + 1;
+        let rosters = s.rosters;
+        let contracts = s.contracts;
+        let retired = s.retired;
+
+        // AI free agency: teams sign UFAs who upgrade them, bumping their weakest
+        // player; then the unsigned pool is capped so the league stays balanced.
+        if (s.fa) {
+          const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired };
+          const everyone = allPlayers(pool);
+          const byId = new Map(everyone.map((p) => [p.id, p]));
+          const teamTris = [...new Set(everyone.map((p) => p.team))].filter((t) => t && t !== FA_TEAM);
+          const teams: MarketTeam[] = teamTris.map((tri) => {
+            const roster = everyone.filter((p) => p.team === tri);
+            return {
+              tri,
+              capUsed: roster.reduce((sum, p) => sum + (p.contract?.capHit ?? 0), 0),
+              players: roster.map((p) => ({ id: p.id, value: valueOfPlayer(p), capHit: p.contract?.capHit ?? 0 })),
+            };
+          });
+          const freeAgents = everyone.filter((p) => p.team === FA_TEAM);
+          const { signings, released } = aiSignMarket(freeAgents, teams, year, new Rng(year * 3301 + 11));
+
+          rosters = { ...rosters };
+          contracts = { ...contracts };
+          for (const sg of signings) { rosters[sg.playerId] = sg.team; contracts[sg.playerId] = sg.contract; }
+          for (const id of released) {
+            rosters[id] = FA_TEAM;
+            const c = byId.get(id)?.contract;
+            if (c) contracts[id] = lapsedContract(c);
+          }
+
+          // Wash out the least valuable unsigned players beyond the pool cap.
+          const poolNow = allPlayers({ rosters, playerMods: s.playerMods, prospects: s.prospects, contracts, retired: s.retired }).filter((p) => p.team === FA_TEAM);
+          const washed = overflowRetirees(poolNow, FA_POOL_CAP);
+          if (washed.length) retired = [...retired, ...washed];
+        }
+
+        return { rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1 };
+      }),
+
+      resetFranchise: () => set({ rosters: {}, pickOwners: {}, lineups: {}, playerMods: {}, prospects: [], contracts: {}, retired: [], draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0 }),
     }),
     { name: "nhl-gm-v1" },
   ),
@@ -151,4 +306,4 @@ function applyPick(s: GmState, d: DraftState, sel: LeaguePlayer): Partial<GmStat
 
 /** Slices that compose the live player pool, with stable identity. */
 export const usePlayerPool = () =>
-  useGm(useShallow((s) => ({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects })));
+  useGm(useShallow((s) => ({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired })));

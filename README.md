@@ -31,6 +31,7 @@ npm run typecheck
 | **GM tools** — roster, salary cap, lineup editor | `src/ui/gm/TeamPage.tsx` |
 | **Trades** — asset valuation + AI accept/reject, cap-aware | `src/engine/trades.ts`, `src/ui/gm/TradeCenter.tsx` |
 | **Draft & offseason** — development/aging, prospect class, lottery draft | `src/engine/offseason/`, `src/ui/gm/DraftRoom.tsx` |
+| **Free agency** — contract expiry, re-signings, a cap-aware open market, AI bidding, retirements | `src/engine/offseason/freeagency.ts`, `src/ui/gm/FreeAgency.tsx` |
 
 ## Data
 
@@ -48,4 +49,5 @@ Validation harnesses: `scripts/simGame.ts`, `scripts/simSeason.ts`, `scripts/tes
 
 - Player names and statistics are facts and free to use; player headshots and team logos are licensed likeness — fine for personal use, not for distribution.
 - Contracts, the salary cap, trade values, and draft prospects are **modeled**, not real data.
-- Planned next: free agency / re-signing, prospect call-ups, deeper development.
+- The full offseason loop runs: development → retirements → the entry draft → free agency → next season. When free agency opens, every team trims to a 23-man active roster (training-camp cuts); cut depth returns to the open market and can be re-signed.
+- Planned next: contract buyouts, prospect call-ups from junior, deeper position-specific development.

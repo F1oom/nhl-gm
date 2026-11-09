@@ -4,13 +4,15 @@ import SeasonDashboard from "./ui/season/SeasonDashboard.tsx";
 import TeamPage from "./ui/gm/TeamPage.tsx";
 import TradeCenter from "./ui/gm/TradeCenter.tsx";
 import DraftRoom from "./ui/gm/DraftRoom.tsx";
+import FreeAgency from "./ui/gm/FreeAgency.tsx";
 import { useGm } from "./ui/store.ts";
 
-type View = "team" | "trades" | "season" | "draft" | "match";
+type View = "team" | "trades" | "season" | "draft" | "freeagency" | "match";
 
 export default function App() {
   const [view, setView] = useState<View>("team");
   const draftActive = useGm((s) => !!s.draft);
+  const faActive = useGm((s) => !!s.fa);
 
   const tab = (v: View, label: string) => (
     <button
@@ -34,9 +36,10 @@ export default function App() {
         {tab("trades", "Trades")}
         {tab("season", "Season")}
         {tab("draft", draftActive ? "Draft 🔴" : "Draft")}
+        {tab("freeagency", faActive ? "Free Agency 🔴" : "Free Agency")}
         {tab("match", "Watch a Game")}
       </nav>
-      {view === "team" ? <TeamPage /> : view === "trades" ? <TradeCenter /> : view === "season" ? <SeasonDashboard /> : view === "draft" ? <DraftRoom /> : <MatchViewer />}
+      {view === "team" ? <TeamPage /> : view === "trades" ? <TradeCenter /> : view === "season" ? <SeasonDashboard /> : view === "draft" ? <DraftRoom go={setView} /> : view === "freeagency" ? <FreeAgency go={setView} /> : <MatchViewer />}
     </div>
   );
 }
