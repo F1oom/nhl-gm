@@ -1,6 +1,7 @@
-import { useGm, usePlayerPool } from "../store.ts";
+import { useState } from "react";
+import { useGm, usePlayerPool, deadCapTotal } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
-import { SALARY_CAP, formatCap } from "../../engine/contracts.ts";
+import { SALARY_CAP, formatCap, buyoutTerms } from "../../engine/contracts.ts";
 import { teamColor } from "../teamColors.ts";
 import LineupEditor from "./LineupEditor.tsx";
 
@@ -28,15 +29,23 @@ function TeamPicker() {
 export default function TeamPage() {
   const teamTri = useGm((s) => s.teamTri);
   const setTeam = useGm((s) => s.setTeam);
+  const buyoutPlayer = useGm((s) => s.buyoutPlayer);
+  const deadCap = useGm((s) => s.deadCap);
   const pool = usePlayerPool();
+  const [confirmBuyout, setConfirmBuyout] = useState<number | null>(null);
   if (!teamTri) return <TeamPicker />;
 
   const team = teamByTri(teamTri)!;
   const roster = rosterOf(teamTri, pool).sort((a, b) => (POS_ORDER[a.pos] - POS_ORDER[b.pos]) || b.overall - a.overall);
-  const capUsed = roster.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
+  const charges = deadCap[teamTri] ?? [];
+  const dead = deadCapTotal(charges);
+  const capUsed = roster.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0) + dead;
   const capPct = Math.min(100, (capUsed / SALARY_CAP) * 100);
   const space = SALARY_CAP - capUsed;
   const color = teamColor(teamTri).primary;
+
+  const confirmP = confirmBuyout != null ? roster.find((p) => p.id === confirmBuyout) : undefined;
+  const confirmTerms = confirmP?.contract ? buyoutTerms(confirmP.contract.capHit, confirmP.contract.yearsRemaining, confirmP.age ?? 27) : null;
 
   const td: React.CSSProperties = { textAlign: "right", padding: "4px 8px", fontVariantNumeric: "tabular-nums" };
   const th: React.CSSProperties = { textAlign: "right", padding: "6px 8px", color: "var(--muted)", fontSize: 11, fontWeight: 600 };
@@ -59,7 +68,31 @@ export default function TeamPage() {
         <div style={{ height: 8, borderRadius: 4, background: "#0d141c", overflow: "hidden" }}>
           <div style={{ width: `${capPct}%`, height: "100%", background: capUsed > SALARY_CAP ? "#e06464" : color }} />
         </div>
+        {charges.length > 0 && (
+          <div style={{ marginTop: 10, fontSize: 11.5, color: "var(--muted)" }}>
+            <span style={{ color: "#e0a064", fontWeight: 600 }}>Dead cap {formatCap(dead)}</span>
+            {" — "}
+            {charges.map((c, i) => (
+              <span key={c.id}>{i > 0 && ", "}{c.name} {formatCap(c.annual)} ({c.years}y)</span>
+            ))}
+          </div>
+        )}
       </div>
+
+      {confirmP && confirmTerms && (
+        <div style={{ background: "#241a1a", border: "1px solid #9e3f3f", borderRadius: 12, padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 13.5 }}>
+            Buy out <strong>{confirmP.name}</strong>? You shed {formatCap(confirmP.contract!.capHit)}/yr now, but carry{" "}
+            <span style={{ color: "#e0a064", fontWeight: 600 }}>{formatCap(confirmTerms.annualCapHit)} dead cap for {confirmTerms.years} years</span>. This can't be undone.
+          </span>
+          <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+            <button onClick={() => { buyoutPlayer(confirmP.id); setConfirmBuyout(null); }}
+              style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "#9e3f3f", color: "#fff", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>Confirm buyout</button>
+            <button onClick={() => setConfirmBuyout(null)}
+              style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #2a3a4a", background: "transparent", color: "var(--muted)", cursor: "pointer", fontSize: 13 }}>Cancel</button>
+          </span>
+        </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.15fr)", gap: 16, alignItems: "start" }}>
         {/* roster */}
@@ -72,10 +105,14 @@ export default function TeamPage() {
                 <th style={th}>Pos</th><th style={th}>Age</th>
                 <th style={{ ...th, color: "var(--ink)" }}>OVR</th><th style={th}>POT</th>
                 <th style={th}>Cap Hit</th><th style={th}>Yrs</th><th style={th}>Exp</th>
+                <th style={th}></th>
               </tr>
             </thead>
             <tbody>
-              {roster.map((p) => (
+              {roster.map((p) => {
+                const canBuyout = !!p.contract && p.contract.yearsRemaining >= 1;
+                const terms = canBuyout ? buyoutTerms(p.contract!.capHit, p.contract!.yearsRemaining, p.age ?? 27) : null;
+                return (
                 <tr key={p.id} style={{ borderTop: "1px solid #182230" }}>
                   <td style={{ padding: "4px 8px" }}>{p.name}</td>
                   <td style={{ ...td, color: "var(--muted)" }}>{p.pos}</td>
@@ -85,8 +122,15 @@ export default function TeamPage() {
                   <td style={td}>{p.contract ? formatCap(p.contract.capHit) : "—"}</td>
                   <td style={td}>{p.contract?.yearsRemaining ?? "—"}</td>
                   <td style={{ ...td, color: "var(--muted)" }}>{p.contract?.expiryStatus ?? ""}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap" }}>
+                    {canBuyout && (
+                      <button onClick={() => setConfirmBuyout(confirmBuyout === p.id ? null : p.id)} title={`Dead cap ${formatCap(terms!.annualCapHit)}/yr for ${terms!.years}y`}
+                        style={{ padding: "2px 8px", borderRadius: 6, border: `1px solid ${confirmBuyout === p.id ? "#9e3f3f" : "#3a2a2a"}`, background: confirmBuyout === p.id ? "#2a1a1a" : "transparent", color: "#c98a6a", cursor: "pointer", fontSize: 11 }}>Buy out</button>
+                    )}
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

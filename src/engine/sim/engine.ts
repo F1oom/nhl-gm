@@ -174,7 +174,12 @@ class GameSim {
   private goalieOf(side: Side): Agg {
     const t = this.team(side);
     const gid = t.lineup.starter;
-    const g = (gid && t.players.get(gid)) || [...t.players.values()].find((p) => p.isGoalie);
+    // Prefer the named starter, then any goalie; as an emergency fallback (a team
+    // with no goalie at all), press the least-skilled skater into net so the sim
+    // never crashes — composition should keep this from happening.
+    const g = (gid && t.players.get(gid))
+      || [...t.players.values()].find((p) => p.isGoalie)
+      || [...t.players.values()].sort((a, b) => (a.offense + a.defense) - (b.offense + b.defense))[0];
     return g as Agg;
   }
 

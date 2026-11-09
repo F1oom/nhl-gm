@@ -41,3 +41,23 @@ export function generateContract(id: number, overall: number, age: number): Cont
 export function formatCap(dollars: number): string {
   return `$${(dollars / 1_000_000).toFixed(2)}M`;
 }
+
+export interface BuyoutTerms {
+  annualCapHit: number; // dead-money charge per year
+  years: number; // number of years the dead money is carried
+  totalCost: number; // total dead money paid out
+}
+
+/**
+ * The cost of buying out a contract. Following the NHL's model: a team owes a
+ * fraction of the remaining salary (two-thirds at 26+, a third when younger),
+ * spread as dead cap over twice the remaining term. You shed most of the cap
+ * hit now and carry a smaller charge for longer — relief at a price.
+ */
+export function buyoutTerms(capHit: number, yearsRemaining: number, age: number): BuyoutTerms {
+  const years = Math.max(1, yearsRemaining * 2);
+  const fraction = age >= 26 ? 2 / 3 : 1 / 3;
+  const owed = capHit * yearsRemaining * fraction;
+  const annualCapHit = Math.max(0, Math.round(owed / years / 25_000) * 25_000);
+  return { annualCapHit, years, totalCost: annualCapHit * years };
+}

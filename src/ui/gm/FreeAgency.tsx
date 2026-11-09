@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useGm, usePlayerPool } from "../store.ts";
+import { useGm, usePlayerPool, deadCapTotal } from "../store.ts";
 import { allPlayers, rosterOf, teamByTri } from "../league.ts";
 import { SALARY_CAP, formatCap } from "../../engine/contracts.ts";
 import { faAsk, FA_TEAM } from "../../engine/offseason/freeagency.ts";
@@ -19,6 +19,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   const releasePlayer = useGm((s) => s.releasePlayer);
   const openFreeAgency = useGm((s) => s.openFreeAgency);
   const startNextSeason = useGm((s) => s.startNextSeason);
+  const deadCap = useGm((s) => s.deadCap);
   const [posFilter, setPosFilter] = useState<(typeof POS_FILTERS)[number]>("ALL");
 
   // Run training-camp cuts once when the market opens (idempotent via fa.trimmed).
@@ -37,7 +38,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
 
   const everyone = allPlayers(pool);
   const roster = you ? rosterOf(you, pool) : [];
-  const capUsed = roster.reduce((sum, p) => sum + (p.contract?.capHit ?? 0), 0);
+  const capUsed = roster.reduce((sum, p) => sum + (p.contract?.capHit ?? 0), 0) + (you ? deadCapTotal(deadCap[you]) : 0);
   const space = SALARY_CAP - capUsed;
   const color = you ? teamColor(you).primary : "var(--accent)";
 

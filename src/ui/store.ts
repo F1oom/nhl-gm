@@ -14,7 +14,15 @@ import { buildDraftOrder, aiSelect, type DraftPickMade } from "../engine/offseas
 import { devDelta, retires } from "../engine/offseason/development.ts";
 import { faAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, FA_TEAM, type MarketTeam } from "../engine/offseason/freeagency.ts";
 import { valueOfPlayer } from "../engine/trades.ts";
-import { SALARY_CAP } from "../engine/contracts.ts";
+import { SALARY_CAP, buyoutTerms } from "../engine/contracts.ts";
+
+/** A dead-money charge carried by a team after buying out a contract. */
+export interface DeadCapCharge { id: number; name: string; annual: number; years: number }
+
+/** Total dead cap a team currently carries from buyouts. */
+export function deadCapTotal(charges?: DeadCapCharge[]): number {
+  return (charges ?? []).reduce((sum, c) => sum + (c.years > 0 ? c.annual : 0), 0);
+}
 
 /** Active-roster size each team trims to when free agency opens. */
 const ROSTER_LIMIT = 23;
@@ -50,6 +58,7 @@ interface GmState {
   prospects: LeaguePlayer[]; // drafted prospects that have joined teams
   contracts: Record<number, Contract>; // re-signings & free-agent deals
   retired: number[]; // players who have retired — out of the league
+  deadCap: Record<string, DeadCapCharge[]>; // buyout dead money, per team
   draft: DraftState | null;
   fa: FaState | null;
   seasonYear: number;
@@ -67,6 +76,7 @@ interface GmState {
   signFreeAgent: (playerId: number) => void;
   resignPlayer: (playerId: number) => void;
   releasePlayer: (playerId: number) => void;
+  buyoutPlayer: (playerId: number) => void;
   startNextSeason: () => void;
   resetFranchise: () => void;
 }
@@ -82,6 +92,7 @@ export const useGm = create<GmState>()(
       prospects: [],
       contracts: {},
       retired: [],
+      deadCap: {},
       draft: null,
       fa: null,
       seasonYear: 2026,
@@ -114,6 +125,17 @@ export const useGm = create<GmState>()(
         const yourExpiring: number[] = [];
         const rng = new Rng(year * 7013 + 29);
 
+        // Protect each team's two best goalies from retiring — a club never loses
+        // all its netminders in one summer.
+        const goaliesByTeam: Record<string, LeaguePlayer[]> = {};
+        for (const p of current) {
+          if (p.pos === "G" && p.team && p.team !== FA_TEAM) (goaliesByTeam[p.team] ??= []).push(p);
+        }
+        const protectedGoalies = new Set<number>();
+        for (const tri in goaliesByTeam) {
+          goaliesByTeam[tri].sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a)).slice(0, 2).forEach((p) => protectedGoalies.add(p.id));
+        }
+
         for (const p of current) {
           // 1) develop every player (climb toward potential / decline with age)
           const d = devDelta(p.overall, p.age ?? 27, p.potential ?? p.overall);
@@ -122,7 +144,7 @@ export const useGm = create<GmState>()(
 
           // 2) retirements — age and attrition take players out of the league
           const newAge = (p.age ?? 27) + 1;
-          if (retires(newAge, p.overall + d, p.team === FA_TEAM)) { retired.push(p.id); continue; }
+          if (!protectedGoalies.has(p.id) && retires(newAge, p.overall + d, p.team === FA_TEAM)) { retired.push(p.id); continue; }
           if (p.team === FA_TEAM) continue; // already a free agent — leave for the market
 
           // 3) tick contracts down a year; expiring deals trigger free agency
@@ -144,10 +166,17 @@ export const useGm = create<GmState>()(
         }
 
         // 3) new draft class + order
+        // 4) buyout dead money ticks down a year; charges that run out drop off
+        const deadCap: Record<string, DeadCapCharge[]> = {};
+        for (const [tri, charges] of Object.entries(s.deadCap)) {
+          const next = charges.map((c) => ({ ...c, years: c.years - 1 })).filter((c) => c.years > 0);
+          if (next.length) deadCap[tri] = next;
+        }
+
         const pool = generateProspectClass(year, 240, year);
         const order = buildDraftOrder(worstFirst, new Rng(year * 101 + 7), 7);
         return {
-          playerMods, contracts, rosters, retired,
+          playerMods, contracts, rosters, retired, deadCap,
           draft: { year, order, pool, picks: [], onClock: 0 },
           fa: { year, yourExpiring, signed: [] },
         };
@@ -199,16 +228,36 @@ export const useGm = create<GmState>()(
         const pending = new Set(s.fa.yourExpiring); // your un-decided expiring players are handled separately
         const teamTris = [...new Set(everyone.map((p) => p.team))].filter((t) => t && t !== FA_TEAM);
         for (const tri of teamTris) {
-          const roster = everyone
-            .filter((p) => p.team === tri && !pending.has(p.id))
-            .sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a));
-          for (let i = ROSTER_LIMIT; i < roster.length; i++) {
-            const p = roster[i];
+          const roster = everyone.filter((p) => p.team === tri && !pending.has(p.id));
+          const goalies = roster.filter((p) => p.pos === "G").sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a));
+          // Always protect the two best netminders, then fill the rest of the roster
+          // by value; the surplus (least valuable) is released to the market.
+          const keep = new Set(goalies.slice(0, 2).map((p) => p.id));
+          const rest = roster.filter((p) => !keep.has(p.id)).sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a));
+          for (const p of rest) { if (keep.size >= ROSTER_LIMIT) break; keep.add(p.id); }
+          for (const p of roster) {
+            if (keep.has(p.id)) continue;
             rosters[p.id] = FA_TEAM;
             if (p.contract) contracts[p.id] = lapsedContract(p.contract);
           }
         }
         return { rosters, contracts, fa: { ...s.fa, trimmed: true } };
+      }),
+
+      buyoutPlayer: (playerId) => set((s) => {
+        if (!s.teamTri) return {};
+        const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired };
+        const p = allPlayers(pool).find((x) => x.id === playerId);
+        if (!p || p.team !== s.teamTri || !p.contract || p.contract.yearsRemaining < 1) return {};
+        const terms = buyoutTerms(p.contract.capHit, p.contract.yearsRemaining, p.age ?? 27);
+        const charges = [...(s.deadCap[s.teamTri] ?? []), { id: p.id, name: p.name, annual: terms.annualCapHit, years: terms.years }];
+        const lineups = { ...s.lineups }; delete lineups[s.teamTri]; // rebuild without the departed player
+        return {
+          rosters: { ...s.rosters, [playerId]: FA_TEAM },
+          contracts: { ...s.contracts, [playerId]: lapsedContract(p.contract) },
+          deadCap: { ...s.deadCap, [s.teamTri]: charges },
+          lineups,
+        };
       }),
 
       signFreeAgent: (playerId) => set((s) => {
@@ -217,7 +266,7 @@ export const useGm = create<GmState>()(
         const p = allPlayers(pool).find((x) => x.id === playerId);
         if (!p || p.team !== FA_TEAM) return {};
         const deal = faAsk(p, s.fa.year);
-        const capUsed = rosterOf(s.teamTri, pool).reduce((sum, x) => sum + (x.contract?.capHit ?? 0), 0);
+        const capUsed = rosterOf(s.teamTri, pool).reduce((sum, x) => sum + (x.contract?.capHit ?? 0), 0) + deadCapTotal(s.deadCap[s.teamTri]);
         if (capUsed + deal.capHit > SALARY_CAP) return {}; // can't fit it — UI blocks this too
         return {
           rosters: { ...s.rosters, [playerId]: s.teamTri },
@@ -232,7 +281,7 @@ export const useGm = create<GmState>()(
         const p = allPlayers(pool).find((x) => x.id === playerId);
         if (!p) return {};
         const deal = faAsk(p, s.fa.year);
-        const capUsed = rosterOf(s.teamTri, pool).reduce((sum, x) => sum + (x.contract?.capHit ?? 0), 0);
+        const capUsed = rosterOf(s.teamTri, pool).reduce((sum, x) => sum + (x.contract?.capHit ?? 0), 0) + deadCapTotal(s.deadCap[s.teamTri]);
         if (capUsed + deal.capHit > SALARY_CAP) return {};
         return {
           contracts: { ...s.contracts, [playerId]: deal },
@@ -242,9 +291,11 @@ export const useGm = create<GmState>()(
 
       releasePlayer: (playerId) => set((s) => {
         if (!s.fa) return {};
+        const lineups = { ...s.lineups }; if (s.teamTri) delete lineups[s.teamTri];
         return {
           rosters: { ...s.rosters, [playerId]: FA_TEAM },
           fa: { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId) },
+          lineups,
         };
       }),
 
@@ -266,7 +317,7 @@ export const useGm = create<GmState>()(
             return {
               tri,
               capUsed: roster.reduce((sum, p) => sum + (p.contract?.capHit ?? 0), 0),
-              players: roster.map((p) => ({ id: p.id, value: valueOfPlayer(p), capHit: p.contract?.capHit ?? 0 })),
+              players: roster.map((p) => ({ id: p.id, value: valueOfPlayer(p), capHit: p.contract?.capHit ?? 0, isGoalie: p.pos === "G" })),
             };
           });
           const freeAgents = everyone.filter((p) => p.team === FA_TEAM);
@@ -281,6 +332,20 @@ export const useGm = create<GmState>()(
             if (c) contracts[id] = lapsedContract(c);
           }
 
+          // Safety net: any team left without a goalie (retirements, trades, an old
+          // save) signs the best available free-agent netminder.
+          const afterSignings = allPlayers({ rosters, playerMods: s.playerMods, prospects: s.prospects, contracts, retired: s.retired });
+          const goalieCount: Record<string, number> = {};
+          for (const p of afterSignings) if (p.pos === "G" && p.team !== FA_TEAM) goalieCount[p.team] = (goalieCount[p.team] ?? 0) + 1;
+          const spareGoalies = afterSignings.filter((p) => p.team === FA_TEAM && p.pos === "G").sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a));
+          let gi = 0;
+          for (const tri of teamTris) {
+            if ((goalieCount[tri] ?? 0) >= 1 || gi >= spareGoalies.length) continue;
+            const g = spareGoalies[gi++];
+            rosters[g.id] = tri;
+            contracts[g.id] = faAsk(g, year);
+          }
+
           // Wash out the least valuable unsigned players beyond the pool cap.
           const poolNow = allPlayers({ rosters, playerMods: s.playerMods, prospects: s.prospects, contracts, retired: s.retired }).filter((p) => p.team === FA_TEAM);
           const washed = overflowRetirees(poolNow, FA_POOL_CAP);
@@ -290,7 +355,7 @@ export const useGm = create<GmState>()(
         return { rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1 };
       }),
 
-      resetFranchise: () => set({ rosters: {}, pickOwners: {}, lineups: {}, playerMods: {}, prospects: [], contracts: {}, retired: [], draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0 }),
+      resetFranchise: () => set({ rosters: {}, pickOwners: {}, lineups: {}, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0 }),
     }),
     { name: "nhl-gm-v1" },
   ),

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useGm, usePlayerPool } from "../store.ts";
+import { useGm, usePlayerPool, deadCapTotal } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { teamColor } from "../teamColors.ts";
 import { SALARY_CAP, formatCap } from "../../engine/contracts.ts";
@@ -13,6 +13,7 @@ export default function TradeCenter() {
   const pool = usePlayerPool();
   const pickOwners = useGm((s) => s.pickOwners);
   const executeTrade = useGm((s) => s.executeTrade);
+  const deadCap = useGm((s) => s.deadCap);
 
   const [partnerSel, setPartnerSel] = useState("");
   const [sendP, setSendP] = useState<Set<number>>(new Set());
@@ -54,7 +55,7 @@ export default function TradeCenter() {
   const verdict = evaluateTrade({
     youReceive: recvdPlayers, youSend: sentPlayers,
     youReceiveValue: recvValue, youSendValue: sendValue,
-    yourCapBefore: teamCapUsed(yourPlayers), partnerCapBefore: teamCapUsed(partnerPlayers),
+    yourCapBefore: teamCapUsed(yourPlayers) + deadCapTotal(deadCap[you]), partnerCapBefore: teamCapUsed(partnerPlayers) + deadCapTotal(deadCap[partner]),
   });
 
   const nothingSelected = sentPlayers.length + recvdPlayers.length + sentPicks.length + recvdPicks.length === 0;

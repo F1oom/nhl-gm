@@ -89,7 +89,7 @@ export interface MarketSigning {
   contract: Contract;
 }
 
-export interface RosterEntry { id: number; value: number; capHit: number }
+export interface RosterEntry { id: number; value: number; capHit: number; isGoalie: boolean }
 export interface MarketTeam { tri: string; capUsed: number; players: RosterEntry[] }
 
 export interface MarketMoves {
@@ -120,11 +120,18 @@ export function aiSignMarket(
     const ask = faAsk(p, year);
 
     // The team that gains the most by swapping its weakest player for this one.
+    // Never bump a goalie (teams must keep their netminders), so weigh the worst
+    // skater — unless the incoming player is a goalie, which bumps the worst anyway.
     let best: { team: MarketTeam; idx: number; gain: number } | null = null;
     for (const team of teams) {
       if (!team.players.length) continue;
-      let wi = 0;
-      for (let i = 1; i < team.players.length; i++) if (team.players[i].value < team.players[wi].value) wi = i;
+      let wi = -1;
+      for (let i = 0; i < team.players.length; i++) {
+        if (!p.pos && team.players[i].isGoalie) continue; // guard (p.pos always set in practice)
+        if (team.players[i].isGoalie && p.pos !== "G") continue; // protect netminders
+        if (wi < 0 || team.players[i].value < team.players[wi].value) wi = i;
+      }
+      if (wi < 0) continue;
       const worst = team.players[wi];
       if (worst.value >= v) continue; // not an upgrade
       if (team.capUsed - worst.capHit + ask.capHit > SALARY_CAP) continue; // won't fit
@@ -140,7 +147,7 @@ export function aiSignMarket(
     released.push(worst.id);
     team.capUsed = team.capUsed - worst.capHit + ask.capHit;
     team.players.splice(idx, 1);
-    team.players.push({ id: p.id, value: v, capHit: ask.capHit });
+    team.players.push({ id: p.id, value: v, capHit: ask.capHit, isGoalie: p.pos === "G" });
   }
   return { signings, released };
 }
