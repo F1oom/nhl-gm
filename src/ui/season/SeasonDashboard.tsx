@@ -1,4 +1,4 @@
-import { useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import leagueData from "../../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
 import { createSeason, simDay, simRegularSeason, currentDay, activeInjuries, type Season } from "../../engine/season/season.ts";
@@ -10,6 +10,7 @@ import PlayoffBracket from "./PlayoffBracket.tsx";
 import { useGm } from "../store.ts";
 import { effectivePlayers } from "../league.ts";
 import { DEADLINE_FRACTION } from "../../engine/season/deadline.ts";
+import { computeAwards } from "../../engine/season/awards.ts";
 import { teamColor } from "../teamColors.ts";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
@@ -31,6 +32,7 @@ export default function SeasonDashboard() {
   const runTradeDeadline = useGm((s) => s.runTradeDeadline);
   const deadline = useGm((s) => s.tradeDeadline);
   const myTeam = useGm((s) => s.teamTri);
+  const recordSeason = useGm((s) => s.recordSeason);
   const draftActive = useGm((s) => !!s.draft);
   const faActive = useGm((s) => !!s.fa);
   const draftIncomplete = useGm((s) => !!s.draft && s.draft.onClock < s.draft.order.length);
@@ -79,6 +81,29 @@ export default function SeasonDashboard() {
   const shownInjuries = [...myInjuries, ...injuries.filter((i) => i.team !== myTeam)].slice(0, 14);
   const injDay = currentDay(season);
 
+  const complete = season.phase === "complete";
+  const champion = season.playoffs?.champion ?? null;
+  const awards = complete ? computeAwards(season.playerStats, season.records) : null;
+  const userResult = (() => {
+    if (!myTeam || !complete) return "";
+    if (champion === myTeam) return "🏆 Won the Stanley Cup";
+    const po = season.playoffs;
+    if (po) {
+      for (let r = po.rounds.length - 1; r >= 0; r--) {
+        const series = po.rounds[r].find((s) => s.high === myTeam || s.low === myTeam);
+        if (series) return series.winner && series.winner !== myTeam ? `Lost in the ${po.roundNames[r]}` : `Reached the ${po.roundNames[r]}`;
+      }
+    }
+    return "Missed the playoffs";
+  })();
+
+  useEffect(() => {
+    if (complete && awards && champion) {
+      recordSeason({ year: season.year, champion, userTeam: myTeam, userResult, awards });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [complete, season.year]);
+
   return (
     <div style={{ maxWidth: 1160, margin: "0 auto", padding: "20px 20px 60px" }}>
       <header style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 16 }}>
@@ -114,6 +139,35 @@ export default function SeasonDashboard() {
       {season.playoffs && (
         <div style={{ marginBottom: 18 }}>
           <PlayoffBracket playoffs={season.playoffs} nameOf={shortName} />
+        </div>
+      )}
+
+      {complete && awards && (
+        <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #3a3320", padding: "14px 18px", marginBottom: 18 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+            <h3 style={{ fontSize: 14, letterSpacing: 1, color: "#e8c766", margin: 0 }}>🏆 {season.year}–{(season.year + 1) % 100} AWARDS</h3>
+            {champion && <span style={{ fontSize: 13 }}><strong style={{ color: "#e8c766" }}>{shortName(champion)}</strong> win the Stanley Cup</span>}
+            {userResult && <span style={{ marginLeft: "auto", fontSize: 12.5, color: "var(--muted)" }}>Your season: <span style={{ color: "var(--ink)" }}>{userResult}</span></span>}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
+            {[
+              { t: "Presidents' Trophy", n: shortName(awards.presidentsTeam), tm: awards.presidentsTeam, d: awards.presidentsDetail },
+              ...(awards.hart ? [{ t: "Hart (MVP)", n: awards.hart.name, tm: awards.hart.team, d: `${awards.hart.team} · ${awards.hart.detail}` }] : []),
+              ...(awards.artRoss ? [{ t: "Art Ross", n: awards.artRoss.name, tm: awards.artRoss.team, d: `${awards.artRoss.team} · ${awards.artRoss.detail}` }] : []),
+              ...(awards.rocket ? [{ t: "Rocket Richard", n: awards.rocket.name, tm: awards.rocket.team, d: `${awards.rocket.team} · ${awards.rocket.detail}` }] : []),
+              ...(awards.norris ? [{ t: "Norris (top D)", n: awards.norris.name, tm: awards.norris.team, d: `${awards.norris.team} · ${awards.norris.detail}` }] : []),
+              ...(awards.vezina ? [{ t: "Vezina (top G)", n: awards.vezina.name, tm: awards.vezina.team, d: `${awards.vezina.team} · ${awards.vezina.detail}` }] : []),
+            ].map((a) => (
+              <div key={a.t} style={{ background: "#141a22", borderRadius: 8, border: "1px solid #223", padding: "8px 10px", display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <span style={{ width: 4, alignSelf: "stretch", borderRadius: 2, background: teamColor(a.tm).primary, flexShrink: 0 }} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 10.5, letterSpacing: 0.5, color: "#e8c766", textTransform: "uppercase" }}>{a.t}</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.n}</div>
+                  <div style={{ fontSize: 11, color: "var(--muted)" }}>{a.d}</div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
