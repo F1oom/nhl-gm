@@ -3,6 +3,8 @@ import { rosterOf, effectivePlayers, playerById } from "../league.ts";
 import { autoLineupFor } from "../../engine/roster.ts";
 import { skaterOffense, skaterDefense } from "../../engine/playerPower.ts";
 import type { Lineup, PlayerId, LineF, PairD, SkaterAttributes } from "../../engine/types.ts";
+import { peekSeason } from "../season/seasonSession.ts";
+import { injuredSet, currentDay } from "../../engine/season/season.ts";
 
 export default function LineupEditor({ tri }: { tri: string }) {
   const lineups = useGm((s) => s.lineups);
@@ -14,6 +16,12 @@ export default function LineupEditor({ tri }: { tri: string }) {
   const lineup = lineups[tri] ?? autoLineupFor(effectivePlayers(pool), tri);
   const skaters = roster.filter((p) => p.skater).sort((a, b) => b.overall - a.overall);
   const goalies = roster.filter((p) => p.goalie).sort((a, b) => b.overall - a.overall);
+
+  // Injured players (from the season in progress) are flagged; the coach dresses depth in their place.
+  const season = peekSeason();
+  const hurt = season && season.phase !== "complete" ? injuredSet(season, currentDay(season)) : new Set<number>();
+  const usedIds = new Set([...lineup.forwardLines.flat(), ...lineup.defensePairs.flat(), lineup.starter]);
+  const hurtInLineup = roster.filter((p) => hurt.has(p.id) && usedIds.has(p.id));
 
   const fwd = lineup.forwardLines.flat();
   const def = lineup.defensePairs.flat();
@@ -44,7 +52,7 @@ export default function LineupEditor({ tri }: { tri: string }) {
       style={{ background: "#121a24", color: "var(--ink)", border: "1px solid #223", borderRadius: 6, padding: "5px 6px", fontSize: 12.5, width: "100%" }}
     >
       {value == null && <option value="">— empty —</option>}
-      {pool.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.overall} {p.pos}</option>)}
+      {pool.map((p) => <option key={p.id} value={p.id}>{hurt.has(p.id) ? "🚑 " : ""}{p.name} · {p.overall} {p.pos}</option>)}
     </select>
   );
 
@@ -72,6 +80,12 @@ export default function LineupEditor({ tri }: { tri: string }) {
           Reset to auto
         </button>
       </div>
+
+      {hurtInLineup.length > 0 && (
+        <div style={{ fontSize: 12, color: "#e0a0a0", background: "#2a1a1a", border: "1px solid #4a2a2a", borderRadius: 8, padding: "7px 10px", marginBottom: 12 }}>
+          🚑 {hurtInLineup.map((p) => p.name).join(", ")} {hurtInLineup.length === 1 ? "is" : "are"} injured — depth players will dress in {hurtInLineup.length === 1 ? "that spot" : "those spots"} until you change it.
+        </div>
+      )}
 
       <div style={section}>
         <div style={label}>FORWARD LINES &nbsp; <span style={{ color: "#567" }}>LW · C · RW</span></div>

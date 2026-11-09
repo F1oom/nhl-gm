@@ -37,6 +37,7 @@ npm run typecheck
 | **Free agency** — contract expiry, re-signings, a cap-aware open market, AI bidding, retirements | `src/engine/offseason/freeagency.ts`, `src/ui/gm/FreeAgency.tsx` |
 | **Buyouts** — shed a contract for dead cap (NHL-style, spread over double the term) to free up space | `src/engine/contracts.ts` (`buyoutTerms`), `src/ui/gm/TeamPage.tsx` |
 | **Extensions** — re-sign your own players before they expire; negotiate term (capped by age) at a market AAV | `src/engine/offseason/freeagency.ts` (`extensionContract`), `src/ui/gm/TeamPage.tsx` |
+| **Tactics** — style, forecheck, line deployment and goalie workload, plus "adapt to the score"; in-game fatigue by stamina; backups get starts; changes apply mid-season | `src/engine/tactics.ts`, `src/engine/sim/engine.ts`, `src/ui/gm/TacticsPanel.tsx`, `src/ui/season/seasonSession.ts` |
 
 ## Data
 

@@ -1,14 +1,14 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer } from "react";
 import leagueData from "../../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
-import { createSeason, simDay, simRegularSeason, currentDay, activeInjuries, type Season } from "../../engine/season/season.ts";
+import { simDay, simRegularSeason, currentDay, activeInjuries, type Season } from "../../engine/season/season.ts";
+import { getSeason, newSeason as freshSeason, syncSeason } from "./seasonSession.ts";
 import { simPlayoffRound, simPlayoffs } from "../../engine/season/playoffs.ts";
 import { rank, conferenceField } from "../../engine/season/standings.ts";
 import StandingsTable from "./StandingsTable.tsx";
 import Leaders from "./Leaders.tsx";
 import PlayoffBracket from "./PlayoffBracket.tsx";
 import { useGm } from "../store.ts";
-import { effectivePlayers } from "../league.ts";
 import { DEADLINE_FRACTION } from "../../engine/season/deadline.ts";
 import { computeAwards } from "../../engine/season/awards.ts";
 import { teamColor } from "../teamColors.ts";
@@ -16,13 +16,6 @@ import { teamColor } from "../teamColors.ts";
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 const DIVISIONS = ["Metropolitan", "Atlantic", "Central", "Pacific"];
 const shortName = (tri: string) => LEAGUE.teams.find((t) => t.tri === tri)?.short ?? tri;
-
-function makeSeason(seed: number, year: number) {
-  // Trades, development, drafted rookies, and your custom lineups are all applied.
-  const gm = useGm.getState();
-  const players = effectivePlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired });
-  return createSeason(players, LEAGUE.teams, year, seed, gm.lineups);
-}
 
 export default function SeasonDashboard() {
   const [, force] = useReducer((x) => x + 1, 0);
@@ -36,22 +29,19 @@ export default function SeasonDashboard() {
   const draftActive = useGm((s) => !!s.draft);
   const faActive = useGm((s) => !!s.fa);
   const draftIncomplete = useGm((s) => !!s.draft && s.draft.onClock < s.draft.order.length);
-  const seasonRef = useRef<{ epoch: number; season: Season } | null>(null);
-  if (!seasonRef.current || seasonRef.current.epoch !== seasonEpoch) {
-    seasonRef.current = { epoch: seasonEpoch, season: makeSeason(seasonYear * 1000 + 1, seasonYear) };
-  }
-  const season = seasonRef.current.season;
+  const season = getSeason(seasonEpoch, seasonYear);
   const deadlineDay = Math.floor(season.totalDays * DEADLINE_FRACTION);
   const deadlineRunThisYear = deadline.passed && deadline.year === seasonYear;
 
   const run = (fn: (s: Season) => void) => {
+    syncSeason(season); // trades, signings, lines and tactics apply from the next game
     fn(season);
     if (currentDay(season) >= deadlineDay && !(useGm.getState().tradeDeadline.passed && useGm.getState().tradeDeadline.year === seasonYear)) {
       runTradeDeadline(season.records); // the league makes its deadline moves
     }
     force();
   };
-  const newSeason = () => { seasonRef.current = { epoch: seasonEpoch, season: makeSeason(Math.floor(Math.random() * 1e6), seasonYear) }; force(); };
+  const newSeason = () => { freshSeason(seasonEpoch, seasonYear); force(); };
   const goOffseason = () => {
     const worstFirst = rank(LEAGUE.teams.map((t) => t.tri), season.records).reverse();
     enterOffseason(worstFirst);

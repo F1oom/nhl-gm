@@ -7,6 +7,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
 import type { Lineup, Contract } from "../engine/types.ts";
+import type { Tactics } from "../engine/tactics.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import { allPlayers, rosterOf } from "./league.ts";
 import { generateProspectClass } from "../engine/offseason/prospects.ts";
@@ -69,6 +70,7 @@ interface TradePayload { you: string; partner: string; sendPlayers: number[]; re
 interface GmState {
   teamTri: string | null;
   lineups: Record<string, Lineup>;
+  tactics: Record<string, Tactics>; // coaching settings (teams without one use the defaults)
   rosters: Record<number, string>; // traded / free-agent players → team
   pickOwners: Record<string, string>;
   playerMods: Record<number, PlayerMod>; // offseason development
@@ -86,6 +88,7 @@ interface GmState {
   setTeam: (tri: string) => void;
   setLineup: (tri: string, lineup: Lineup) => void;
   clearLineup: (tri: string) => void;
+  setTactics: (tri: string, tactics: Tactics) => void;
   executeTrade: (t: TradePayload) => void;
   runTradeDeadline: (records: Record<string, TeamRecord>) => void;
   recordSeason: (record: SeasonRecord) => void;
@@ -108,6 +111,7 @@ export const useGm = create<GmState>()(
     (set) => ({
       teamTri: null,
       lineups: {},
+      tactics: {},
       rosters: {},
       pickOwners: {},
       playerMods: {},
@@ -125,6 +129,7 @@ export const useGm = create<GmState>()(
       setTeam: (tri) => set({ teamTri: tri }),
       setLineup: (tri, lineup) => set((s) => ({ lineups: { ...s.lineups, [tri]: lineup } })),
       clearLineup: (tri) => set((s) => { const n = { ...s.lineups }; delete n[tri]; return { lineups: n }; }),
+      setTactics: (tri, tactics) => set((s) => ({ tactics: { ...s.tactics, [tri]: tactics } })),
 
       executeTrade: (t) => set((s) => {
         const rosters = { ...s.rosters };
@@ -414,7 +419,7 @@ export const useGm = create<GmState>()(
         return { rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1, tradeDeadline: { year, passed: false, report: [] } };
       }),
 
-      resetFranchise: () => set({ rosters: {}, pickOwners: {}, lineups: {}, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0 }),
+      resetFranchise: () => set({ rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0 }),
     }),
     { name: "nhl-gm-v1" },
   ),

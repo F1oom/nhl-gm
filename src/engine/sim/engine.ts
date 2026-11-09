@@ -16,6 +16,10 @@
 import type { Lineup, PlayerId, TeamId, Position, SkaterAttributes, GoalieAttributes, Handedness } from "../types.ts";
 import { skaterOffense, skaterDefense, goalieQuality } from "../playerPower.ts";
 import { Rng } from "./rng.ts";
+import {
+  DEFAULT_TACTICS, STYLE_EFFECT, FORECHECK_EFFECT, DEPLOYMENT_SHIFTS, starterFatigue, skaterFatigue,
+  type Tactics, type Style,
+} from "../tactics.ts";
 import type { GameEvent, SimResult, TeamBox, SkaterLine, GoalieLine, Zone, Strength } from "./events.ts";
 
 // ---------------------------------------------------------------------------
@@ -37,6 +41,9 @@ export interface SimTeam {
   lineup: Lineup;
   players: Map<PlayerId, Agg>;
   skaterPool: PlayerId[]; // all skaters, best-first (fallback filling)
+  tactics: Tactics;
+  /** Quality penalty to the lineup's starter from their workload (see tactics). */
+  starterFatigue: { id: PlayerId | null; penalty: number };
 }
 
 /** Precomputed per-player aggregates the engine consumes. */
@@ -55,9 +62,10 @@ interface Agg {
   discipline: number;
   shotBlocking: number;
   goalie: number; // quality (0 for skaters)
+  stamina: number;
 }
 
-export function makeSimTeam(id: TeamId, name: string, roster: SimRosterPlayer[], lineup: Lineup): SimTeam {
+export function makeSimTeam(id: TeamId, name: string, roster: SimRosterPlayer[], lineup: Lineup, tactics: Tactics = DEFAULT_TACTICS): SimTeam {
   const players = new Map<PlayerId, Agg>();
   for (const p of roster) {
     const s = p.skater;
@@ -77,13 +85,18 @@ export function makeSimTeam(id: TeamId, name: string, roster: SimRosterPlayer[],
       discipline: s?.discipline ?? 70,
       shotBlocking: s?.shotBlocking ?? 50,
       goalie: g ? goalieQuality(g) : 0,
+      stamina: (s?.stamina ?? g?.stamina) ?? 70,
     });
   }
   const skaterPool = [...players.values()]
     .filter((p) => !p.isGoalie)
     .sort((a, b) => b.offense + b.defense - (a.offense + a.defense))
     .map((p) => p.id);
-  return { id, name, lineup, players, skaterPool };
+  const starter = lineup.starter != null ? players.get(lineup.starter) : undefined;
+  return {
+    id, name, lineup, players, skaterPool, tactics,
+    starterFatigue: { id: starter?.id ?? null, penalty: starter ? starterFatigue(tactics.goalieWorkload, starter.stamina) : 0 },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -101,7 +114,7 @@ const CONFIG = {
   shotAttemptPerDiff: 0.004,
   blockBase: 0.2,
   missBase: 0.26,
-  goalBase: 0.092, // league shooting % on net
+  goalBase: 0.0885, // league shooting % on net (backups now get ~28% of starts)
   goalPerSkill: 1 / 540,
   goalPerDiff: 1 / 1100,
   penaltyBase: 0.03,
@@ -147,6 +160,11 @@ class GameSim {
     this.rng = new Rng(seed);
     this.seed = seed;
     this.injured = injured ?? new Set();
+    for (const side of ["home", "away"] as Side[]) {
+      const dep = DEPLOYMENT_SHIFTS[this.team(side).tactics.deployment];
+      this.rot[side].nextFwd = CONFIG.fwdShift * dep.fwd[0];
+      this.rot[side].nextDef = CONFIG.defShift * dep.def[0];
+    }
   }
   private seed: number;
 
@@ -226,15 +244,37 @@ class GameSim {
     return chosen.slice(0, myCount);
   }
 
-  private unitOffense(sk: Agg[]): number {
+  /** Rating lost to tiredness: ice time so far vs. the player's stamina. */
+  private fatigue(side: Side, p: Agg): number {
+    const toi = this.stat[side].get(p.id)?.toi ?? 0;
+    return skaterFatigue(toi, p.stamina, FORECHECK_EFFECT[this.team(side).tactics.forecheck].fatigue);
+  }
+  private unitOffense(side: Side, sk: Agg[]): number {
     let num = 0, den = 0;
-    for (const p of sk) { const w = p.pos === "D" ? 0.6 : 1; num += p.offense * w; den += w; }
+    for (const p of sk) { const w = p.pos === "D" ? 0.6 : 1; num += (p.offense - this.fatigue(side, p)) * w; den += w; }
     return den ? num / den : 50;
   }
-  private unitDefense(sk: Agg[]): number {
+  private unitDefense(side: Side, sk: Agg[]): number {
     let num = 0, den = 0;
-    for (const p of sk) { const w = p.pos === "D" ? 1 : 0.7; num += p.defense * w; den += w; }
+    for (const p of sk) { const w = p.pos === "D" ? 1 : 0.7; num += (p.defense - this.fatigue(side, p)) * w; den += w; }
     return den ? num / den : 50;
+  }
+
+  /** Base style, or — if adaptive — chase/protect in the last 10 minutes of the 3rd. */
+  private styleOf(side: Side): Style {
+    const t = this.team(side).tactics;
+    if (t.adaptive && this.period === 3 && this.clock >= 2 * CONFIG.periodLength + 600) {
+      const lead = this.score[side] - this.score[this.other(side)];
+      if (lead < 0) return "offensive";
+      if (lead > 0) return "defensive";
+    }
+    return t.style;
+  }
+
+  /** Goalie quality in this game, less any workload fatigue on the regular starter. */
+  private goalieRating(side: Side, g: Agg): number {
+    const f = this.team(side).starterFatigue;
+    return g.goalie - (f.id === g.id ? f.penalty : 0);
   }
 
   private emit(e: GameEvent) { this.events.push(e); }
@@ -244,8 +284,9 @@ class GameSim {
   private advanceRotation() {
     for (const side of ["home", "away"] as Side[]) {
       const r = this.rot[side];
-      while (this.clock >= r.nextFwd) { r.fwd = (r.fwd + 1) % 4; r.nextFwd += CONFIG.fwdShift; }
-      while (this.clock >= r.nextDef) { r.def = (r.def + 1) % 3; r.nextDef += CONFIG.defShift; }
+      const dep = DEPLOYMENT_SHIFTS[this.team(side).tactics.deployment];
+      while (this.clock >= r.nextFwd) { r.fwd = (r.fwd + 1) % 4; r.nextFwd += CONFIG.fwdShift * dep.fwd[r.fwd]; }
+      while (this.clock >= r.nextDef) { r.def = (r.def + 1) % 3; r.nextDef += CONFIG.defShift * dep.def[r.def]; }
     }
   }
 
@@ -311,20 +352,26 @@ class GameSim {
     void localClock;
 
     const strength: Strength = myCount > oppCount ? "PP" : myCount < oppCount ? "PK" : "EV";
-    const O = this.unitOffense(atk);
-    const D = this.unitDefense(def);
+    const atkStyle = STYLE_EFFECT[this.styleOf(attacking)];
+    const defStyle = STYLE_EFFECT[this.styleOf(defending)];
+    const forecheck = FORECHECK_EFFECT[this.team(defending).tactics.forecheck];
+    const O = this.unitOffense(attacking, atk) + atkStyle.offense;
+    const D = this.unitDefense(defending, def) + defStyle.defense;
     const diff = O - D;
 
-    // drawn penalty?
-    if (this.period < 4 && this.rng.chance(CONFIG.penaltyBase + Math.max(0, diff) * 0.0004)) {
+    // drawn penalty? (an aggressive forecheck takes more of them)
+    if (this.period < 4 && this.rng.chance((CONFIG.penaltyBase + Math.max(0, diff) * 0.0004) * forecheck.penalty)) {
       this.drawPenalty(defending, def);
       return attacking; // keep pressuring
     }
 
     // shot attempt?
-    const pAttempt = clamp01(CONFIG.shotAttemptBase + diff * CONFIG.shotAttemptPerDiff + (strength === "PP" ? 0.12 : strength === "PK" ? -0.12 : 0));
+    const pAttempt = clamp01(
+      CONFIG.shotAttemptBase + diff * CONFIG.shotAttemptPerDiff + (strength === "PP" ? 0.12 : strength === "PK" ? -0.12 : 0)
+      + (strength === "EV" ? atkStyle.attempt + defStyle.oppAttempt + forecheck.oppAttempt : 0),
+    );
     if (!this.rng.chance(pAttempt)) {
-      if (this.rng.chance(0.25)) {
+      if (this.rng.chance(forecheck.takeaway)) {
         const taker = this.rng.weightedPick(def, (p) => p.defense);
         this.emit({ clock: this.clock, period: this.period, type: "takeaway", team: this.team(defending).id, byPlayer: taker.id });
       }
@@ -352,7 +399,7 @@ class GameSim {
     const danger = dangerOf(diff, this.rng);
     let pGoal =
       CONFIG.goalBase +
-      (shooter.finishing - goalie.goalie) * CONFIG.goalPerSkill +
+      (shooter.finishing - this.goalieRating(defending, goalie)) * CONFIG.goalPerSkill +
       diff * CONFIG.goalPerDiff +
       (danger === "high" ? 0.05 : danger === "med" ? 0.015 : 0) +
       (strength === "PP" ? CONFIG.ppGoalBonus : strength === "PK" ? -CONFIG.pkGoalPenalty : 0);
@@ -462,10 +509,11 @@ class GameSim {
     const hShoot = shooters("home"), aShoot = shooters("away");
     const hG = this.goalieOf("home"), aG = this.goalieOf("away");
     let hGoals = 0, aGoals = 0, round = 0;
-    const attempt = (sh: Agg, g: Agg) => this.rng.chance(clamp(0.33 + (sh.finishing - g.goalie) / 300, 0.1, 0.6));
+    const attempt = (sh: Agg, g: number) => this.rng.chance(clamp(0.33 + (sh.finishing - g) / 300, 0.1, 0.6));
+    const hQ = this.goalieRating("home", hG), aQ = this.goalieRating("away", aG);
     while (round < 3 || hGoals === aGoals) {
-      if (attempt(hShoot[round % hShoot.length], aG)) hGoals++;
-      if (attempt(aShoot[round % aShoot.length], hG)) aGoals++;
+      if (attempt(hShoot[round % hShoot.length], aQ)) hGoals++;
+      if (attempt(aShoot[round % aShoot.length], hQ)) aGoals++;
       round++;
       if (round >= 3 && hGoals !== aGoals) break;
     }

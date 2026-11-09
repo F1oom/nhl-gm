@@ -13,6 +13,8 @@ import { generateSchedule } from "./schedule.ts";
 import { createPlayoffs, type Playoffs } from "./playoffs.ts";
 import { rollGameInjuries, type Injury, type InjuryCandidate } from "./injuries.ts";
 import { Rng } from "../sim/rng.ts";
+import type { Lineup } from "../types.ts";
+import { BACKUP_SHARE, type Tactics } from "../tactics.ts";
 
 export interface Season {
   year: number;
@@ -31,10 +33,10 @@ export interface Season {
 
 export function createSeason(
   players: LeaguePlayer[], teams: LeagueTeam[], year = 2026, seed = 2026,
-  overrides?: Record<TeamId, import("../types.ts").Lineup>,
+  overrides?: Record<TeamId, Lineup>,
+  tactics?: Record<TeamId, Tactics>,
 ): Season {
-  const simTeams = new Map<TeamId, SimTeam>();
-  for (const t of teams) simTeams.set(t.tri, buildSimTeam(players, t, overrides?.[t.tri]));
+  const simTeams = buildSimTeams(players, teams, overrides, tactics);
   const schedule = generateSchedule(teams, seed);
   return {
     year, seed, teams, simTeams, schedule,
@@ -45,6 +47,38 @@ export function createSeason(
     phase: "regular",
     injuries: {},
   };
+}
+
+export function buildSimTeams(
+  players: LeaguePlayer[], teams: LeagueTeam[],
+  overrides?: Record<TeamId, Lineup>, tactics?: Record<TeamId, Tactics>,
+): Map<TeamId, SimTeam> {
+  const simTeams = new Map<TeamId, SimTeam>();
+  for (const t of teams) simTeams.set(t.tri, buildSimTeam(players, t, overrides?.[t.tri], tactics?.[t.tri]));
+  return simTeams;
+}
+
+/**
+ * Re-sync a season in progress with the current rosters, lineups and tactics,
+ * so trades, signings and coaching changes take effect from the next game.
+ */
+export function refreshSimTeams(
+  season: Season, players: LeaguePlayer[],
+  overrides?: Record<TeamId, Lineup>, tactics?: Record<TeamId, Tactics>,
+) {
+  season.simTeams = buildSimTeams(players, season.teams, overrides, tactics);
+}
+
+/**
+ * Who starts in net tonight: usually the starter, sometimes the backup
+ * (more often under a lighter workload). Returns the team with the goalies
+ * swapped when the backup gets the start.
+ */
+export function goalieForGame(team: SimTeam, rng: Rng, hurt: ReadonlySet<number>): SimTeam {
+  const { starter, backup } = team.lineup;
+  if (starter == null || backup == null || hurt.has(backup)) return team;
+  if (!rng.chance(BACKUP_SHARE[team.tactics.goalieWorkload])) return team;
+  return { ...team, lineup: { ...team.lineup, starter: backup, backup: starter } };
 }
 
 /** Players currently sidelined — injured and not yet past their return day. */
@@ -67,9 +101,10 @@ export function gameSeed(season: Season, gameId: number): number {
 /** Sim a single scheduled game: updates its result, standings, and player stats. */
 export function simScheduledGame(season: Season, game: ScheduledGame) {
   if (game.result) return;
-  const home = season.simTeams.get(game.homeTri)!;
-  const away = season.simTeams.get(game.awayTri)!;
   const hurt = injuredSet(season, game.day);
+  const gRng = new Rng((gameSeed(season, game.id) ^ 0x60a1e5) >>> 0);
+  const home = goalieForGame(season.simTeams.get(game.homeTri)!, gRng, hurt);
+  const away = goalieForGame(season.simTeams.get(game.awayTri)!, gRng, hurt);
   const res = simulateGame(home, away, gameSeed(season, game.id), hurt);
   const result: GameResult = {
     homeGoals: res.final.home, awayGoals: res.final.away,

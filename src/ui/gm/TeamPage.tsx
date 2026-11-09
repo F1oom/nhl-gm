@@ -5,6 +5,7 @@ import { SALARY_CAP, formatCap, buyoutTerms } from "../../engine/contracts.ts";
 import { extensionContract, maxExtensionYears } from "../../engine/offseason/freeagency.ts";
 import { teamColor } from "../teamColors.ts";
 import LineupEditor from "./LineupEditor.tsx";
+import TacticsPanel from "./TacticsPanel.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
 
@@ -173,7 +174,10 @@ export default function TeamPage() {
           </table>
         </div>
 
-        <LineupEditor tri={teamTri} />
+        <div style={{ display: "grid", gap: 16, minWidth: 0 }}>
+          <TacticsPanel tri={teamTri} />
+          <LineupEditor tri={teamTri} />
+        </div>
       </div>
     </div>
   );

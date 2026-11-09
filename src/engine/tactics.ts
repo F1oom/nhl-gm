@@ -1,0 +1,88 @@
+/**
+ * Team tactics: the coaching dials a GM sets on top of the lineup. Each one is
+ * a trade-off, not a free upgrade —
+ *
+ *  - Style:      offensive teams create more but leave more behind; defensive
+ *                teams choke games down at the cost of their own chances.
+ *  - Forecheck:  an aggressive forecheck forces turnovers but draws more
+ *                penalties and tires skaters faster; passive is the reverse.
+ *  - Deployment: how ice time is spread. Riding the top lines puts your stars
+ *                out more, but they fatigue late in games; rolling four lines
+ *                keeps legs fresh but gives the 4th line real minutes.
+ *  - Goalie workload: how often the starter plays. A heavy workload means more
+ *                starts for your best goalie but a tired one (less so for
+ *                high-stamina goalies); a split leans on the backup.
+ *  - Adaptive:   late in the 3rd, chase the game when trailing and shut it
+ *                down when leading, regardless of base style.
+ */
+export type Style = "offensive" | "balanced" | "defensive";
+export type Forecheck = "passive" | "normal" | "aggressive";
+export type Deployment = "ride" | "balanced" | "roll";
+export type GoalieWorkload = "heavy" | "normal" | "split";
+
+export interface Tactics {
+  style: Style;
+  forecheck: Forecheck;
+  deployment: Deployment;
+  goalieWorkload: GoalieWorkload;
+  adaptive: boolean;
+}
+
+export const DEFAULT_TACTICS: Tactics = {
+  style: "balanced",
+  forecheck: "normal",
+  deployment: "balanced",
+  goalieWorkload: "normal",
+  adaptive: true,
+};
+
+/**
+ * Style, applied from each side's point of view: `offense`/`attempt` when it
+ * has the puck, `defense`/`oppAttempt` when the other team does.
+ */
+export const STYLE_EFFECT: Record<Style, { offense: number; defense: number; attempt: number; oppAttempt: number }> = {
+  offensive: { offense: 2, defense: -3, attempt: 0.035, oppAttempt: 0.025 },
+  balanced: { offense: 0, defense: 0, attempt: 0, oppAttempt: 0 },
+  defensive: { offense: -2, defense: 3.5, attempt: -0.03, oppAttempt: -0.04 },
+};
+
+/** Applied from the DEFENDING team's forecheck to the attacking possession. */
+export const FORECHECK_EFFECT: Record<Forecheck, { oppAttempt: number; penalty: number; fatigue: number; takeaway: number }> = {
+  passive: { oppAttempt: 0.02, penalty: 0.7, fatigue: 0.8, takeaway: 0.18 },
+  normal: { oppAttempt: 0, penalty: 1, fatigue: 1, takeaway: 0.25 },
+  aggressive: { oppAttempt: -0.03, penalty: 1.35, fatigue: 1.2, takeaway: 0.35 },
+};
+
+/** Shift-length multipliers per forward line / defense pair (each set averages 1). */
+export const DEPLOYMENT_SHIFTS: Record<Deployment, { fwd: [number, number, number, number]; def: [number, number, number] }> = {
+  ride: { fwd: [1.35, 1.1, 0.9, 0.65], def: [1.25, 1.0, 0.75] },
+  balanced: { fwd: [1.12, 1.04, 0.96, 0.88], def: [1.1, 1.0, 0.9] },
+  roll: { fwd: [1, 1, 1, 1], def: [1, 1, 1] },
+};
+
+/** Share of regular-season starts handed to the backup. */
+export const BACKUP_SHARE: Record<GoalieWorkload, number> = { heavy: 0.12, normal: 0.28, split: 0.45 };
+
+/** Per-point-of-missing-stamina quality penalty to an overworked starter. */
+const WORKLOAD_FATIGUE: Record<GoalieWorkload, number> = { heavy: 0.1, normal: 0.03, split: 0 };
+
+/** How much the starter's quality drops under a workload, given their stamina. */
+export function starterFatigue(workload: GoalieWorkload, stamina: number): number {
+  return Math.max(0, 90 - stamina) * WORKLOAD_FATIGUE[workload];
+}
+
+/**
+ * In-game skater fatigue: a rating penalty once a player's ice time passes a
+ * stamina-based threshold (≈15 min at 60 stamina, ≈18 min at 90).
+ */
+export function skaterFatigue(toiSeconds: number, stamina: number, rate = 1): number {
+  const threshold = 12 + stamina * 0.065; // minutes
+  return Math.max(0, toiSeconds / 60 - threshold) * 1.0 * rate;
+}
+
+export const TACTIC_LABELS = {
+  style: { offensive: "Offensive", balanced: "Balanced", defensive: "Defensive" },
+  forecheck: { passive: "Passive", normal: "Normal", aggressive: "Aggressive" },
+  deployment: { ride: "Ride top lines", balanced: "Balanced", roll: "Roll four lines" },
+  goalieWorkload: { heavy: "Heavy", normal: "Normal", split: "Split" },
+} as const;

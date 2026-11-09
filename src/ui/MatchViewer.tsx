@@ -26,13 +26,14 @@ export default function MatchViewer() {
   const [tab, setTab] = useState<"watch" | "box">("watch");
 
   const lineups = useGm((s) => s.lineups);
+  const tactics = useGm((s) => s.tactics);
   const pool = usePlayerPool();
   const result: SimResult = useMemo(() => {
     const players = effectivePlayers(pool);
-    const home = buildSimTeam(players, TEAMS.find((t) => t.tri === homeTri)!, lineups[homeTri]);
-    const away = buildSimTeam(players, TEAMS.find((t) => t.tri === awayTri)!, lineups[awayTri]);
+    const home = buildSimTeam(players, TEAMS.find((t) => t.tri === homeTri)!, lineups[homeTri], tactics[homeTri]);
+    const away = buildSimTeam(players, TEAMS.find((t) => t.tri === awayTri)!, lineups[awayTri], tactics[awayTri]);
     return simulateGame(home, away, seed);
-  }, [homeTri, awayTri, seed, lineups, pool]);
+  }, [homeTri, awayTri, seed, lineups, tactics, pool]);
 
   const [state, controls] = useMatchPlayback(result, homeTri, awayTri);
   useEffect(() => { controls.play(); }, [result]); // autoplay each new sim

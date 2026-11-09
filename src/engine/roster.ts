@@ -5,6 +5,7 @@
 import type { Position, Handedness, SkaterAttributes, GoalieAttributes, Lineup, Contract } from "./types.ts";
 import { buildAutoLineup, type RosterPlayer } from "./lineup.ts";
 import { makeSimTeam, type SimTeam, type SimRosterPlayer } from "./sim/engine.ts";
+import type { Tactics } from "./tactics.ts";
 
 export interface LeaguePlayer {
   id: number;
@@ -31,7 +32,7 @@ export interface LeagueTeam {
   division: string;
 }
 
-export function buildSimTeam(players: LeaguePlayer[], team: LeagueTeam, override?: Lineup): SimTeam {
+export function buildSimTeam(players: LeaguePlayer[], team: LeagueTeam, override?: Lineup, tactics?: Tactics): SimTeam {
   const roster: SimRosterPlayer[] = players
     .filter((p) => p.team === team.tri)
     .map((p) => ({
@@ -45,7 +46,7 @@ export function buildSimTeam(players: LeaguePlayer[], team: LeagueTeam, override
     shoots: p.shoots, skater: p.skater, goalie: p.goalie,
   }));
 
-  return makeSimTeam(team.tri, team.name, roster, override ?? buildAutoLineup(forLineup));
+  return makeSimTeam(team.tri, team.name, roster, sanitizeLineup(override, roster) ?? buildAutoLineup(forLineup), tactics);
 }
 
 /** Build a team's default auto-lineup (used to seed the lineup editor). */
@@ -56,4 +57,24 @@ export function autoLineupFor(players: LeaguePlayer[], tri: string): Lineup {
     skater: p.skater ?? undefined, goalie: p.goalie ?? undefined,
   }));
   return buildAutoLineup(forLineup);
+}
+
+/**
+ * A saved custom lineup can go stale (a player traded, released or retired).
+ * Drop ids no longer on the roster — the engine fills empty slots from depth.
+ */
+function sanitizeLineup(l: Lineup | undefined, roster: SimRosterPlayer[]): Lineup | undefined {
+  if (!l) return undefined;
+  const on = new Set(roster.map((p) => p.id));
+  const k = (id: number | null) => (id != null && on.has(id) ? id : null);
+  const goalies = roster.filter((p) => p.pos === "G").map((p) => p.id);
+  const starter = k(l.starter) ?? goalies.find((g) => g !== l.backup) ?? null;
+  return {
+    forwardLines: l.forwardLines.map((ln) => ln.map(k)) as Lineup["forwardLines"],
+    defensePairs: l.defensePairs.map((pr) => pr.map(k)) as Lineup["defensePairs"],
+    starter,
+    backup: k(l.backup) ?? goalies.find((g) => g !== starter) ?? null,
+    powerPlay1: l.powerPlay1.filter((id) => on.has(id)),
+    penaltyKill1: l.penaltyKill1.filter((id) => on.has(id)),
+  };
 }
