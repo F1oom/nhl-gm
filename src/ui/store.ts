@@ -12,7 +12,7 @@ import { allPlayers, rosterOf } from "./league.ts";
 import { generateProspectClass } from "../engine/offseason/prospects.ts";
 import { buildDraftOrder, aiSelect, type DraftPickMade } from "../engine/offseason/draft.ts";
 import { devDelta, retires } from "../engine/offseason/development.ts";
-import { faAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, FA_TEAM, type MarketTeam } from "../engine/offseason/freeagency.ts";
+import { faAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, extensionContract, FA_TEAM, type MarketTeam } from "../engine/offseason/freeagency.ts";
 import { valueOfPlayer, generatePicks } from "../engine/trades.ts";
 import { generateDeadlineTrades, type DeadlineDeal } from "../engine/season/deadline.ts";
 import type { SeasonAwards } from "../engine/season/awards.ts";
@@ -98,6 +98,7 @@ interface GmState {
   resignPlayer: (playerId: number) => void;
   releasePlayer: (playerId: number) => void;
   buyoutPlayer: (playerId: number) => void;
+  extendPlayer: (playerId: number, years: number) => void;
   startNextSeason: () => void;
   resetFranchise: () => void;
 }
@@ -305,6 +306,17 @@ export const useGm = create<GmState>()(
           deadCap: { ...s.deadCap, [s.teamTri]: charges },
           lineups,
         };
+      }),
+
+      extendPlayer: (playerId, years) => set((s) => {
+        if (!s.teamTri) return {};
+        const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired };
+        const p = allPlayers(pool).find((x) => x.id === playerId);
+        if (!p || p.team !== s.teamTri || !p.contract) return {};
+        const deal = extensionContract(p, years);
+        const capOthers = rosterOf(s.teamTri, pool).reduce((sum, x) => sum + (x.id === playerId ? 0 : (x.contract?.capHit ?? 0)), 0) + deadCapTotal(s.deadCap[s.teamTri]);
+        if (capOthers + deal.capHit > SALARY_CAP) return {}; // can't fit it — UI blocks this too
+        return { contracts: { ...s.contracts, [playerId]: deal } };
       }),
 
       signFreeAgent: (playerId) => set((s) => {

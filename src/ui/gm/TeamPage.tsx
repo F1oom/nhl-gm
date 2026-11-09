@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useGm, usePlayerPool, deadCapTotal } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { SALARY_CAP, formatCap, buyoutTerms } from "../../engine/contracts.ts";
+import { extensionContract, maxExtensionYears } from "../../engine/offseason/freeagency.ts";
 import { teamColor } from "../teamColors.ts";
 import LineupEditor from "./LineupEditor.tsx";
 
@@ -30,9 +31,12 @@ export default function TeamPage() {
   const teamTri = useGm((s) => s.teamTri);
   const setTeam = useGm((s) => s.setTeam);
   const buyoutPlayer = useGm((s) => s.buyoutPlayer);
+  const extendPlayer = useGm((s) => s.extendPlayer);
   const deadCap = useGm((s) => s.deadCap);
   const pool = usePlayerPool();
   const [confirmBuyout, setConfirmBuyout] = useState<number | null>(null);
+  const [extendId, setExtendId] = useState<number | null>(null);
+  const [extendYears, setExtendYears] = useState(4);
   if (!teamTri) return <TeamPicker />;
 
   const team = teamByTri(teamTri)!;
@@ -46,6 +50,13 @@ export default function TeamPage() {
 
   const confirmP = confirmBuyout != null ? roster.find((p) => p.id === confirmBuyout) : undefined;
   const confirmTerms = confirmP?.contract ? buyoutTerms(confirmP.contract.capHit, confirmP.contract.yearsRemaining, confirmP.age ?? 27) : null;
+
+  const extendP = extendId != null ? roster.find((p) => p.id === extendId) : undefined;
+  const extMax = extendP ? maxExtensionYears(extendP.age ?? 27) : 8;
+  const extYears = Math.min(extendYears, extMax);
+  const extendDeal = extendP ? extensionContract(extendP, extYears) : null;
+  const extendAfford = extendP && extendDeal ? (capUsed - (extendP.contract?.capHit ?? 0)) + extendDeal.capHit <= SALARY_CAP : false;
+  const openExtend = (p: typeof roster[number]) => { setConfirmBuyout(null); setExtendYears(Math.min(4, maxExtensionYears(p.age ?? 27))); setExtendId(p.id); };
 
   const td: React.CSSProperties = { textAlign: "right", padding: "4px 8px", fontVariantNumeric: "tabular-nums" };
   const th: React.CSSProperties = { textAlign: "right", padding: "6px 8px", color: "var(--muted)", fontSize: 11, fontWeight: 600 };
@@ -78,6 +89,29 @@ export default function TeamPage() {
           </div>
         )}
       </div>
+
+      {extendP && extendDeal && (
+        <div style={{ background: "#16231b", border: "1px solid #2f9e5e", borderRadius: 12, padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 13.5 }}>Extend <strong>{extendP.name}</strong> <span style={{ color: "var(--muted)" }}>({extendP.pos}, {extendP.age}, {extendP.overall} OVR)</span></span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <button onClick={() => setExtendYears((y) => Math.max(1, Math.min(extMax, y) - 1))} disabled={extYears <= 1}
+              style={{ width: 26, height: 26, borderRadius: 6, border: "1px solid #2a3a4a", background: "#1a2430", color: "var(--ink)", cursor: extYears <= 1 ? "not-allowed" : "pointer", fontSize: 15 }}>−</button>
+            <span style={{ minWidth: 86, textAlign: "center", fontSize: 13 }}><strong>{extYears}</strong> year{extYears === 1 ? "" : "s"}</span>
+            <button onClick={() => setExtendYears((y) => Math.min(extMax, y + 1))} disabled={extYears >= extMax}
+              style={{ width: 26, height: 26, borderRadius: 6, border: "1px solid #2a3a4a", background: "#1a2430", color: "var(--ink)", cursor: extYears >= extMax ? "not-allowed" : "pointer", fontSize: 15 }}>+</button>
+          </span>
+          <span style={{ fontSize: 13 }}>
+            <strong>{formatCap(extendDeal.capHit)}</strong>/yr · <span style={{ color: "var(--muted)" }}>{formatCap(extendDeal.capHit * extYears)} total</span>
+            {!extendAfford && <span style={{ color: "#e06464", marginLeft: 8 }}>over the cap</span>}
+          </span>
+          <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+            <button onClick={() => { extendPlayer(extendP.id, extYears); setExtendId(null); }} disabled={!extendAfford}
+              style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: extendAfford ? "#2f9e5e" : "#2a3a4a", color: "#fff", cursor: extendAfford ? "pointer" : "not-allowed", fontSize: 13, fontWeight: 700 }}>Sign extension</button>
+            <button onClick={() => setExtendId(null)}
+              style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #2a3a4a", background: "transparent", color: "var(--muted)", cursor: "pointer", fontSize: 13 }}>Cancel</button>
+          </span>
+        </div>
+      )}
 
       {confirmP && confirmTerms && (
         <div style={{ background: "#241a1a", border: "1px solid #9e3f3f", borderRadius: 12, padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -123,6 +157,10 @@ export default function TeamPage() {
                   <td style={td}>{p.contract?.yearsRemaining ?? "—"}</td>
                   <td style={{ ...td, color: "var(--muted)" }}>{p.contract?.expiryStatus ?? ""}</td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>
+                    {!!p.contract && p.contract.yearsRemaining <= 2 && (
+                      <button onClick={() => (extendId === p.id ? setExtendId(null) : openExtend(p))} title="Negotiate a contract extension"
+                        style={{ padding: "2px 8px", borderRadius: 6, border: `1px solid ${extendId === p.id ? "#2f9e5e" : "#2a3a4a"}`, background: extendId === p.id ? "#17241b" : "transparent", color: "#5ec98a", cursor: "pointer", fontSize: 11, marginRight: 5 }}>Extend</button>
+                    )}
                     {canBuyout && (
                       <button onClick={() => setConfirmBuyout(confirmBuyout === p.id ? null : p.id)} title={`Dead cap ${formatCap(terms!.annualCapHit)}/yr for ${terms!.years}y`}
                         style={{ padding: "2px 8px", borderRadius: 6, border: `1px solid ${confirmBuyout === p.id ? "#9e3f3f" : "#3a2a2a"}`, background: confirmBuyout === p.id ? "#2a1a1a" : "transparent", color: "#c98a6a", cursor: "pointer", fontSize: 11 }}>Buy out</button>

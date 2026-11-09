@@ -75,6 +75,33 @@ export function faAsk(p: LeaguePlayer, year: number): Contract {
   };
 }
 
+/** The longest extension a player will sign, by age — veterans want shorter deals. */
+export function maxExtensionYears(age: number): number {
+  return age >= 34 ? 3 : age >= 31 ? 5 : age >= 27 ? 7 : 8;
+}
+
+/**
+ * The contract a player signs when extended early. Roughly his open-market
+ * value, with a small per-year discount on long deals (the player trades a bit
+ * of money for security), so locking up a core player a touch below market is
+ * the reward for doing it before he reaches free agency.
+ */
+export function extensionContract(p: LeaguePlayer, years: number): Contract {
+  const age = p.age ?? 27;
+  const yrs = Math.max(1, Math.min(maxExtensionYears(age), Math.round(years)));
+  const base = marketAav(p.overall, age);
+  const termAdj = 1 - Math.max(0, yrs - 4) * 0.015; // up to ~6% off on an 8-year deal
+  const aav = Math.max(LEAGUE_MIN, Math.round((base * termAdj) / 25_000) * 25_000);
+  return {
+    capHit: aav,
+    yearsTotal: yrs,
+    yearsRemaining: yrs,
+    clause: clauseFor(p.overall),
+    entryLevel: false,
+    expiryStatus: age + yrs >= 29 ? "UFA" : "RFA",
+  };
+}
+
 /** Whether an AI team re-signs its own expiring player rather than let them walk. */
 export function aiResign(overall: number, age: number, rng: Rng): boolean {
   let p = overall >= 85 ? 0.96 : overall >= 80 ? 0.86 : overall >= 75 ? 0.66 : overall >= 70 ? 0.46 : 0.22;
