@@ -1,16 +1,21 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGm, usePlayerPool, capUsedFor, tradablePickYear, currentCap } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { formatCap } from "../../engine/contracts.ts";
 import { generatePicks, pickValue, valueOfPlayer, evaluateTrade } from "../../engine/trades.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import OffersPanel from "./OffersPanel.tsx";
+import TradeBlock from "./TradeBlock.tsx";
+import WaiverWire from "./WaiverWire.tsx";
 import { PageHead, TeamTag } from "../kit.tsx";
+import { useNav } from "../nav.ts";
+import TeamLink from "../TeamLink.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 
 
 export default function TradeCenter() {
   const teamTri = useGm((s) => s.teamTri);
+  const offseasonWire = useGm((s) => !!s.draft || !!s.fa); // the waiver wire runs in season only
   const pool = usePlayerPool();
   const pickOwners = useGm((s) => s.pickOwners);
   const executeTrade = useGm((s) => s.executeTrade);
@@ -21,7 +26,10 @@ export default function TradeCenter() {
   const pickYear = useGm((s) => tradablePickYear(s));
   const ALL_PICKS = useMemo(() => generatePicks(TEAMS.map((t) => t.tri), pickYear), [pickYear]);
 
-  const [partnerSel, setPartnerSel] = useState("");
+  const tradePartner = useNav((s) => s.tradePartner);
+  const [partnerSel, setPartnerSel] = useState(tradePartner ?? "");
+  // arriving from a club page's "Propose a trade": start with that team
+  useEffect(() => { if (tradePartner) { setPartnerSel(tradePartner); useNav.setState({ tradePartner: null }); } }, [tradePartner]);
   const [sendP, setSendP] = useState<Set<number>>(new Set());
   const [recvP, setRecvP] = useState<Set<number>>(new Set());
   const [sendPk, setSendPk] = useState<Set<string>>(new Set());
@@ -125,17 +133,19 @@ export default function TradeCenter() {
       <PageHead title="Trades" sub="Pick what each side gives. The other GM accepts only if the value works for them and the deal fits their cap." />
       {tradingLocked && <div className="callout warn" style={{ marginBottom: "var(--sp-4)" }}>The trade deadline has passed. The window reopens in the offseason.</div>}
       <OffersPanel />
+      {!tradingLocked && <TradeBlock />}
+      {!offseasonWire && <WaiverWire />}
 
       <div className="cols cols-2" style={{ marginBottom: "var(--sp-4)" }}>
         {col(<TeamTag tri={you} label={`${teamByTri(you)!.short} give`} />, null, yourPlayers, yourPicks, sendP, sendPk, (id) => sel(sendP, id, setSendP), (id) => sel(sendPk, id, setSendPk))}
-        {col(<TeamTag tri={partner} label={`${teamByTri(partner)!.short} give`} />,
+        {col(<span className="row" style={{ gap: 6 }}><TeamLink tri={partner} label={teamByTri(partner)!.short} /> give</span>,
           <select className="field" aria-label="Trade partner" value={partner} onChange={(e) => { setPartnerSel(e.target.value); resetSel(); }}>
             {TEAMS.filter((t) => t.tri !== you).map((t) => <option key={t.tri} value={t.tri}>{t.name}</option>)}
           </select>,
           partnerPlayers, partnerPicks, recvP, recvPk, (id) => sel(recvP, id, setRecvP), (id) => sel(recvPk, id, setRecvPk))}
       </div>
 
-      <section className="sheet sheet-pad dock">
+      <section className={`sheet sheet-pad ${nothingSelected ? "" : "dock"}`}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           <div className="stat"><div className="v">{sendValue.toFixed(0)}</div><div className="k">value you give, {formatCap(sendCap)} in salary</div></div>
           <div className="stat"><div className="v">{recvValue.toFixed(0)}</div><div className="k">value you get, {formatCap(recvCap)} in salary</div></div>

@@ -2,7 +2,8 @@ import { useGm } from "./store.ts";
 import { teamByTri } from "./league.ts";
 import PlayerLink from "./PlayerLink.tsx";
 import type { AwardWinner } from "../engine/season/awards.ts";
-import { PageHead, TeamTag, seasonLabel } from "./kit.tsx";
+import { PageHead, seasonLabel } from "./kit.tsx";
+import TeamLink from "./TeamLink.tsx";
 
 const shortName = (tri: string) => teamByTri(tri)?.short ?? tri;
 const AWARDS = [
@@ -44,8 +45,8 @@ export default function History() {
                 {seasons.map((s) => (
                   <tr key={s.year} className={s.champion === s.userTeam ? "mine" : undefined} style={{ verticalAlign: "top" }}>
                     <td className="l strong">{seasonLabel(s.year)}</td>
-                    <td className="l strong"><TeamTag tri={s.champion} label={shortName(s.champion)} /></td>
-                    <td className="l"><TeamTag tri={s.awards.presidentsTeam} label={shortName(s.awards.presidentsTeam)} /><div className="xs faint">{s.awards.presidentsDetail}</div></td>
+                    <td className="l strong"><TeamLink tri={s.champion} label={shortName(s.champion)} /></td>
+                    <td className="l"><TeamLink tri={s.awards.presidentsTeam} label={shortName(s.awards.presidentsTeam)} /><div className="xs faint">{s.awards.presidentsDetail}</div></td>
                     {AWARDS.map(([k]) => <td key={k} className="l">{winner(s.awards[k])}</td>)}
                     <td className="l">{s.userTeam ? <>{shortName(s.userTeam)}<div className="xs muted">{s.userResult.replace(/^\W+\s*/u, "")}</div></> : <span className="faint">—</span>}</td>
                   </tr>

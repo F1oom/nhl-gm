@@ -56,7 +56,7 @@ export function marketYears(overall: number, age: number, rng: Rng): number {
   return 1 + rng.int(0, 2);
 }
 
-function clauseFor(overall: number): Contract["clause"] {
+export function clauseFor(overall: number): Contract["clause"] {
   return overall >= 90 ? "NMC" : overall >= 85 ? "NTC" : "none";
 }
 

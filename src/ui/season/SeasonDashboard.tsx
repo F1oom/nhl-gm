@@ -12,9 +12,12 @@ import { useGm, usePlayerPool, capUsedFor } from "../store.ts";
 import { allPlayers } from "../league.ts";
 import { capForYear, formatCap } from "../../engine/contracts.ts";
 import { DEADLINE_FRACTION } from "../../engine/season/deadline.ts";
+import { baseDraftOrder } from "../../engine/offseason/draft.ts";
 import { computeAwards, computeConnSmythe } from "../../engine/season/awards.ts";
 import PlayerLink from "../PlayerLink.tsx";
-import { PageHead, Sheet, TeamTag, seasonLabel } from "../kit.tsx";
+import { PageHead, Sheet, seasonLabel } from "../kit.tsx";
+import TeamLink from "../TeamLink.tsx";
+import { useNav } from "../nav.ts";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 const DIVISIONS = ["Metropolitan", "Atlantic", "Central", "Pacific"];
@@ -37,6 +40,8 @@ export default function SeasonDashboard() {
   const deadCap = useGm((s) => s.deadCap);
   const capReport = useGm((s) => s.capReport);
   const transactions = useGm((s) => s.transactions);
+  const go = useNav((s) => s.go);
+  const ownerReview = useGm((s) => s.owner.reviews.find((r) => r.year === seasonYear && r.team === s.teamTri));
   const season = getSeason(seasonEpoch, seasonYear);
   // Opening night requires a cap-compliant roster.
   const cap = capForYear(seasonYear);
@@ -50,7 +55,8 @@ export default function SeasonDashboard() {
   const newSeason = () => { freshSeason(seasonEpoch, seasonYear); force(); };
   const goOffseason = () => {
     const worstFirst = rank(LEAGUE.teams.map((t) => t.tri), season.records).reverse();
-    enterOffseason(worstFirst);
+    const base = baseDraftOrder(worstFirst, season.playoffs); // non-playoff teams, then by playoff exit
+    enterOffseason(base.order, base.lotteryTeams);
   };
 
   // playoff-cut highlighting
@@ -137,6 +143,15 @@ export default function SeasonDashboard() {
         {capReport && capReport.year === season.year && capReport.released > 0 && season.nextGame === 0 && (
           <div className="callout"><span className="muted">To get under the {formatCap(cap)} cap, AI teams released {capReport.released} contract{capReport.released === 1 ? "" : "s"}. Clubs with room signed the best of them.</span></div>
         )}
+        {complete && ownerReview && (
+          <div className={`callout ${ownerReview.trustAfter >= ownerReview.trustBefore ? "good" : ownerReview.trustAfter < 40 ? "bad" : "warn"}`}>
+            <span>
+              <strong>The owner's review: {ownerReview.outcomes.filter((o) => o.met).length} of {ownerReview.outcomes.length} goals met.</strong>{" "}
+              {ownerReview.verdict} Trust {ownerReview.trustBefore} to {ownerReview.trustAfter}.
+            </span>
+            <span className="actions"><button className="btn btn-sm" onClick={() => go("owner")}>See the review</button></span>
+          </div>
+        )}
         {season.playoffs && <PlayoffBracket playoffs={season.playoffs} nameOf={shortName} mine={myTeam} />}
         {complete && awards && (
           <section className="sheet">
@@ -151,7 +166,7 @@ export default function SeasonDashboard() {
                   <tr key={a.t}>
                     <td className="l muted" style={{ width: 240 }}>{a.t}</td>
                     <td className="l strong">{a.id != null ? <PlayerLink id={a.id} name={a.n} /> : a.n}</td>
-                    <td className="l"><TeamTag tri={a.tm} /></td>
+                    <td className="l"><TeamLink tri={a.tm} /></td>
                     <td className="l dim">{a.d}</td>
                   </tr>
                 ))}
@@ -227,11 +242,11 @@ export default function SeasonDashboard() {
                 <tbody>
                   {recent.map((g) => g.result && (
                     <tr key={g.id}>
-                      <td className="l"><TeamTag tri={g.awayTri} /></td>
+                      <td className="l"><TeamLink tri={g.awayTri} /></td>
                       <td className={g.result.awayGoals > g.result.homeGoals ? "strong" : ""}>{g.result.awayGoals}</td>
                       <td className="c faint">at</td>
                       <td className={g.result.homeGoals > g.result.awayGoals ? "strong" : ""}>{g.result.homeGoals}</td>
-                      <td className="l"><TeamTag tri={g.homeTri} /></td>
+                      <td className="l"><TeamLink tri={g.homeTri} /></td>
                       <td className="dim">{g.result.endedIn !== "REG" ? g.result.endedIn : ""}</td>
                     </tr>
                   ))}

@@ -4,7 +4,7 @@ import { formatCap } from "../../engine/contracts.ts";
 import { valueOfPlayer, pickValue } from "../../engine/trades.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import PlayerLink from "../PlayerLink.tsx";
-import { TeamTag } from "../kit.tsx";
+import TeamLink from "../TeamLink.tsx";
 
 const pickLabel = (id: string) => {
   const [team, year, r] = id.split("-");
@@ -47,7 +47,7 @@ export default function OffersPanel() {
           return (
             <div key={o.id} style={{ padding: "var(--sp-3) 0" }}>
               <div className="row" style={{ marginBottom: 6 }}>
-                <TeamTag tri={o.from} label={<strong>{teamByTri(o.from)?.name ?? o.from}</strong>} />
+                <TeamLink tri={o.from} label={<strong>{teamByTri(o.from)?.name ?? o.from}</strong>} />
                 <span className="muted small">{o.reason}</span>
               </div>
               <div className="cols cols-2" style={{ gap: "var(--sp-4)" }}>

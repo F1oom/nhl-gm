@@ -60,11 +60,16 @@ export interface SimContext {
   tactics?: Record<TeamId, Tactics>;
   minors?: ReadonlySet<number>;
   ratingAdj?: ReadonlyMap<number, number>;
+  specialTeams?: Record<TeamId, number>; // coaching on the power play / penalty kill
 }
 
 export function buildSimTeams(players: LeaguePlayer[], teams: LeagueTeam[], ctx: SimContext = {}): Map<TeamId, SimTeam> {
   const simTeams = new Map<TeamId, SimTeam>();
-  for (const t of teams) simTeams.set(t.tri, buildSimTeam(players, t, ctx.lineups?.[t.tri], ctx.tactics?.[t.tri], ctx.minors, ctx.ratingAdj));
+  for (const t of teams) {
+    const team = buildSimTeam(players, t, ctx.lineups?.[t.tri], ctx.tactics?.[t.tri], ctx.minors, ctx.ratingAdj);
+    team.specialTeams = ctx.specialTeams?.[t.tri];
+    simTeams.set(t.tri, team);
+  }
   return simTeams;
 }
 

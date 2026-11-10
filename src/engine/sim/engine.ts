@@ -49,6 +49,8 @@ export interface SimTeam {
   tactics: Tactics;
   /** Quality penalty to the lineup's starter from their workload (see tactics). */
   starterFatigue: { id: PlayerId | null; penalty: number };
+  /** Coaching on special teams: share of the PP bonus added on the power play / denied on the kill. */
+  specialTeams?: number;
 }
 
 /** Precomputed per-player aggregates the engine consumes. */
@@ -529,7 +531,7 @@ class GameSim {
       (this.goalieRating(defending, goalie) - GOALIE_AVG) * CONFIG.goalieSkill +
       diff * CONFIG.goalPerDiff +
       (danger === "high" ? 0.05 : danger === "med" ? 0.015 : 0) +
-      (strength === "PP" ? CONFIG.ppGoalBonus : strength === "PK" ? -CONFIG.pkGoalPenalty : 0);
+      (strength === "PP" ? CONFIG.ppGoalBonus * (1 + (this.team(attacking).specialTeams ?? 0) - (this.team(defending).specialTeams ?? 0)) : strength === "PK" ? -CONFIG.pkGoalPenalty : 0);
     pGoal = clamp(pGoal, 0.01, 0.4);
 
     if (this.rng.chance(pGoal)) {

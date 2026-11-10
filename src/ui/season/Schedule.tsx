@@ -17,6 +17,7 @@ import LiveGame from "./LiveGame.tsx";
 import type { SimResult } from "../../engine/sim/events.ts";
 import BoxScore from "../BoxScore.tsx";
 import PlayerLink from "../PlayerLink.tsx";
+import TeamLink from "../TeamLink.tsx";
 import { PageHead, TeamTag, seasonLabel } from "../kit.tsx";
 
 interface Row {
@@ -63,7 +64,7 @@ function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) 
                     return (
                       <tr key={i}>
                         <td className="l dim" style={{ width: 90 }}>{periodStr(p)} {clockStr(sec)}</td>
-                        <td className="l" style={{ width: 60 }}><TeamTag tri={tri} /></td>
+                        <td className="l" style={{ width: 60 }}><TeamLink tri={tri} /></td>
                         <td className="l">
                           <PlayerLink id={scorer} name={info(scorer).name} bold />
                           <span className="muted"> {(a1 || a2) ? `(${[a1, a2].filter(Boolean).map((x) => info(x).name).join(", ")})` : "(unassisted)"}</span>
@@ -188,7 +189,7 @@ export default function Schedule() {
       <tr key={r.key} className={isNext ? "mine" : undefined}>
         <td className="l dim" style={{ width: 36 }}>{r.label}</td>
         {r.day !== undefined && <td className="l dim" style={{ width: 70 }}>Day {r.day + 1}</td>}
-        <td className="l"><span className="faint" style={{ display: "inline-block", width: 22 }}>{homeGame ? "vs" : "at"}</span><TeamTag tri={opp} label={teamByTri(opp)?.name ?? opp} /></td>
+        <td className="l"><span className="faint" style={{ display: "inline-block", width: 22 }}>{homeGame ? "vs" : "at"}</span><TeamLink tri={opp} label={teamByTri(opp)?.name ?? opp} /></td>
         <td className="l">{result(r)}</td>
         {r.day !== undefined && <td className="dim">{r.rec ?? ""}</td>}
         <td>

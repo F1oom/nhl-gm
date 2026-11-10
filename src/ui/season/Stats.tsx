@@ -10,7 +10,8 @@ import type { SeasonPlayerStat } from "../../engine/season/types.ts";
 import type { Position } from "../../engine/types.ts";
 import { getSeason } from "./seasonSession.ts";
 import PlayerLink from "../PlayerLink.tsx";
-import { PageHead, TeamTag, seasonLabel } from "../kit.tsx";
+import { PageHead, seasonLabel } from "../kit.tsx";
+import TeamLink from "../TeamLink.tsx";
 
 type Kind = "skaters" | "goalies";
 type Part = "regular" | "playoffs";
@@ -180,7 +181,7 @@ export default function Stats() {
                   <tr key={s.id} className={s.team === you ? "mine" : undefined}>
                     <td className="l dim">{i + 1}</td>
                     <td className="l"><PlayerLink id={s.id} name={s.name} /></td>
-                    <td className="l"><TeamTag tri={s.team} /></td>
+                    <td className="l"><TeamLink tri={s.team} /></td>
                     {kind === "skaters" && <td className="l dim">{s.pos}</td>}
                     {cols.map((c) => {
                       const v = c.get(s);

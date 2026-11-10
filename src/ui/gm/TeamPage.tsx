@@ -1,15 +1,16 @@
 import { useState } from "react";
-import { useGm, usePlayerPool, deadCapTotal, withPrice, currentCap, capYear } from "../store.ts";
+import { useGm, usePlayerPool, deadCapTotal, currentCap, capYear, needsWaivers } from "../store.ts";
+import { currentDay } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
 import { splitRoster, dressedSet, capCharge, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { formatCap, buyoutTerms } from "../../engine/contracts.ts";
-import { extensionContract, maxExtensionYears } from "../../engine/offseason/freeagency.ts";
 import { teamColor } from "../teamColors.ts";
 import LineupEditor from "./LineupEditor.tsx";
 import TacticsPanel from "./TacticsPanel.tsx";
 import PlayerLink from "../PlayerLink.tsx";
+import Negotiation from "./Negotiation.tsx";
 import { PageHead, Seg, Meter, seasonLabel } from "../kit.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
@@ -45,10 +46,15 @@ export default function TeamPage() {
   const teamTri = useGm((s) => s.teamTri);
   const setTeam = useGm((s) => s.setTeam);
   const buyoutPlayer = useGm((s) => s.buyoutPlayer);
-  const extendPlayer = useGm((s) => s.extendPlayer);
   const deadCap = useGm((s) => s.deadCap);
   const assignments = useGm((s) => s.assignments);
   const assignPlayer = useGm((s) => s.assignPlayer);
+  const waivePlayer = useGm((s) => s.waivePlayer);
+  const waivers = useGm((s) => s.waivers);
+  const clearedWaivers = useGm((s) => s.clearedWaivers);
+  const careers = useGm((s) => s.careers);
+  const seasonYear = useGm((s) => s.seasonYear);
+  const offseasonNow = useGm((s) => !!s.draft || !!s.fa);
   const SALARY_CAP = useGm((s) => currentCap(s));
   const yearOfCap = useGm((s) => capYear(s));
   // re-render when your lines or tactics change — both feed morale
@@ -58,7 +64,6 @@ export default function TeamPage() {
   const [tab, setTab] = useState<"roster" | "lines">("roster");
   const [confirmBuyout, setConfirmBuyout] = useState<number | null>(null);
   const [extendId, setExtendId] = useState<number | null>(null);
-  const [extendYears, setExtendYears] = useState(4);
   if (!teamTri) return <TeamPicker />;
 
   const team = teamByTri(teamTri)!;
@@ -92,14 +97,14 @@ export default function TeamPage() {
   const confirmTerms = confirmP?.contract ? buyoutTerms(confirmP.contract.capHit, confirmP.contract.yearsRemaining, confirmP.age ?? 27) : null;
 
   const extendP = extendId != null ? roster.find((p) => p.id === extendId) : undefined;
-  const extMax = extendP ? maxExtensionYears(extendP.age ?? 27) : 8;
-  const extYears = Math.min(extendYears, extMax);
   const extendMorale = extendP ? morale?.get(extendP.id) : undefined;
   const extendMult = extendMorale ? moralePriceMult(extendMorale.score) : 1;
-  const extendDeal = extendP && extendMult != null ? withPrice(extensionContract(extendP, extYears, yearOfCap + 1), extendMult) : null;
-  const extendAfford = extendP && extendDeal ? (capUsed - charge(extendP)) + extendDeal.capHit <= SALARY_CAP : false;
-  const openExtend = (p: typeof roster[number]) => { setConfirmBuyout(null); setExtendYears(Math.min(4, maxExtensionYears(p.age ?? 27))); setExtendId(p.id); };
+  const openExtend = (p: typeof roster[number]) => { setConfirmBuyout(null); setExtendId(p.id); };
 
+  const season = peekSeason();
+  // waivers apply in the regular season (training camp included), not in the offseason
+  const waiverSeason = !offseasonNow && !!season && season.year === seasonYear && season.phase === "regular";
+  const onWire = new Set(waivers.filter((w) => w.from === teamTri).map((w) => w.playerId));
   const rowFor = (p: typeof roster[number]) => {
     const canBuyout = !!p.contract && p.contract.yearsRemaining >= 1;
     const terms = canBuyout ? buyoutTerms(p.contract!.capHit, p.contract!.yearsRemaining, p.age ?? 27) : null;
@@ -115,6 +120,7 @@ export default function TeamPage() {
             {assignments[p.id] && <button className="link xs" onClick={() => assignPlayer(p.id, null)} title="You placed this player. Click to let the coach decide.">pinned</button>}
             {dev && <span className={`badge ${dev.tone}`} title={dev.tip}>{dev.text}</span>}
             {mo && wantsTrade(mo.score) && <span className="badge bad" title="Has asked to be traded">Wants out</span>}
+            {onWire.has(p.id) && <span className="badge warn" title="Other teams can claim him until the next day is played">On waivers</span>}
           </span>
         </td>
         <td className="l dim">{p.pos}</td>
@@ -132,7 +138,12 @@ export default function TeamPage() {
           <span className={`row row-actions ${extendId === p.id || confirmBuyout === p.id ? "on" : ""}`} style={{ justifyContent: "flex-end", gap: 2 }}>
             {inMinors
               ? <button className="btn btn-sm btn-quiet" onClick={() => assignPlayer(p.id, "NHL")} disabled={pinnedNhl >= NHL_ROSTER_MAX} title="Call up to the NHL roster (the coach sends down the 23rd man)">Call up</button>
-              : <button className="btn btn-sm btn-quiet" onClick={() => assignPlayer(p.id, "AHL")} title="Send to the minors (the coach calls up the best minor-leaguer)">Send down</button>}
+              : onWire.has(p.id) ? null
+              : waiverSeason && needsWaivers({ careers, clearedWaivers, seasonYear }, p)
+                ? <button className="btn btn-sm btn-quiet" title="He has to clear waivers to go down: any team can claim him for a day" onClick={() => {
+                    if (confirm(`${p.name} must clear waivers to go to the minors. For one day any team can claim him, contract and all. Place him on waivers?`)) waivePlayer(p.id, currentDay(season!));
+                  }}>Waive</button>
+                : <button className="btn btn-sm btn-quiet" onClick={() => assignPlayer(p.id, "AHL")} title="Send to the minors (the coach calls up the best minor-leaguer)">Send down</button>}
             {!!p.contract && p.contract.yearsRemaining <= 2 && (
               <button className="btn btn-sm btn-quiet" aria-pressed={extendId === p.id} onClick={() => (extendId === p.id ? setExtendId(null) : openExtend(p))} title="Negotiate a contract extension">Extend</button>
             )}
@@ -181,25 +192,8 @@ export default function TeamPage() {
         </div>
       )}
 
-      {extendP && extendDeal && (
-        <div className="callout" style={{ marginBottom: "var(--sp-4)" }}>
-          <span>Extend <strong>{extendP.name}</strong> <span className="muted">({extendP.pos}, {extendP.age}, {extendP.overall} overall)</span></span>
-          <span className="row">
-            <button className="btn btn-sm" aria-label="One year fewer" onClick={() => setExtendYears((y) => Math.max(1, Math.min(extMax, y) - 1))} disabled={extYears <= 1}>−</button>
-            <strong style={{ minWidth: 64, textAlign: "center" }}>{extYears} year{extYears === 1 ? "" : "s"}</strong>
-            <button className="btn btn-sm" aria-label="One year more" onClick={() => setExtendYears((y) => Math.min(extMax, y + 1))} disabled={extYears >= extMax}>+</button>
-          </span>
-          <span>
-            <strong>{formatCap(extendDeal.capHit)}</strong> a year, <span className="muted">{formatCap(extendDeal.capHit * extYears)} total</span>
-            {extendMult != null && extendMult < 1 && <span className="good-t"> with a hometown discount</span>}
-            {extendMult != null && extendMult > 1 && <span className="warn-t"> (12% premium: he's unhappy)</span>}
-            {!extendAfford && <span className="bad-t"> Doesn't fit under the cap.</span>}
-          </span>
-          <span className="actions">
-            <button className="btn btn-primary" onClick={() => { extendPlayer(extendP.id, extYears, extendMult ?? 1); setExtendId(null); }} disabled={!extendAfford}>Sign extension</button>
-            <button className="btn" onClick={() => setExtendId(null)}>Cancel</button>
-          </span>
-        </div>
+      {extendP && extendMult != null && (
+        <Negotiation key={`extend-${extendP.id}`} playerId={extendP.id} kind="extend" moodMult={extendMult} onClose={() => setExtendId(null)} />
       )}
 
       {confirmP && confirmTerms && (

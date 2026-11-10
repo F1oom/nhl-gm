@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useGm, draftClassYear } from "../store.ts";
+import { useGm, draftClassYear, type DraftState } from "../store.ts";
 import { teamByTri } from "../league.ts";
 import { generateProspectClass } from "../../engine/offseason/prospects.ts";
 import {
@@ -116,6 +116,15 @@ export default function DraftRoom({ go }: { go?: (v: View) => void }) {
     );
   }
 
+  if (draft.lottery && !draft.lotteryRevealed) {
+    return (
+      <>
+        <PageHead title={`${draft.year} draft lottery`} sub="The 16 teams that missed the playoffs are drawn for the first two picks. The worst record has the best odds, but no team can jump more than 10 spots." />
+        <LotteryNight draft={draft} you={you} />
+      </>
+    );
+  }
+
   const complete = draft.onClock >= draft.order.length;
   const onClockTeam = draft.order[draft.onClock];
   const yourPick = onClockTeam === you;
@@ -167,6 +176,91 @@ export default function DraftRoom({ go }: { go?: (v: View) => void }) {
               </table>
             )}
           </div>
+        </section>
+      </div>
+    </>
+  );
+}
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+
+/**
+ * Lottery night: the picks are revealed from 16th up to 1st, like the TV show,
+ * with each team's slot before the draw so you can see who jumped and who fell.
+ */
+function LotteryNight({ draft, you }: { draft: DraftState; you: string | null }) {
+  const lot = draft.lottery!;
+  const revealLottery = useGm((s) => s.revealLottery);
+  const n = lot.field.length;
+  const [shown, setShown] = useState(0); // picks revealed, counting up from the bottom
+  const done = shown >= n;
+  const yourSlot = you ? lot.field.indexOf(you) : -1;
+  const yourPick = you ? lot.order.indexOf(you) : -1;
+  const owner = (i: number) => draft.order[i]; // traded picks belong to someone else
+  const name = (t: string) => teamByTri(t)?.name ?? t;
+
+  return (
+    <>
+      <div className={`callout ${done && yourPick >= 0 ? (yourPick < yourSlot ? "good" : yourPick > yourSlot ? "warn" : "") : ""}`} style={{ marginBottom: "var(--sp-4)" }}>
+        <span>
+          {yourSlot < 0 ? <>You made the playoffs, so you're not in the lottery. Your first pick is {ordinal(draft.order.indexOf(you ?? "") + 1)} overall.</>
+            : !done ? <>You go in with the {ordinal(yourSlot + 1)}-worst record and a <strong>{lot.odds[yourSlot]}%</strong> chance at the first pick.</>
+            : yourPick < yourSlot ? <><strong>You moved up!</strong> You pick {ordinal(yourPick + 1)}, up from {ordinal(yourSlot + 1)}.</>
+            : yourPick > yourSlot ? <>Bad luck. You drop to {ordinal(yourPick + 1)}, from {ordinal(yourSlot + 1)}.</>
+            : <>No change: you pick {ordinal(yourPick + 1)}.</>}
+        </span>
+        <span className="actions">
+          {!done && <button className="btn btn-sm btn-primary" onClick={() => setShown(shown + 1)}>{shown >= n - 2 ? `Reveal pick ${n - shown}` : "Reveal the next pick"}</button>}
+          {!done && <button className="btn btn-sm" onClick={() => setShown(n)}>Reveal all</button>}
+          {done && <button className="btn btn-sm btn-primary" onClick={revealLottery}>On to the draft</button>}
+        </span>
+      </div>
+
+      <div className="cols cols-2">
+        <section className="sheet">
+          <div className="sheet-head"><h2>Lottery results</h2><span className="note">{done ? "Final" : `${shown} of ${n} revealed`}</span></div>
+          <table className="tbl">
+            <thead><tr><th className="l">Pick</th><th className="l">Team</th><th>Before the draw</th></tr></thead>
+            <tbody>
+              {lot.order.map((t, i) => {
+                const revealed = i >= n - shown;
+                const from = lot.field.indexOf(t);
+                const moved = from - i;
+                const fresh = revealed && i === n - shown;
+                return (
+                  <tr key={i} className={`${revealed && (t === you || owner(i) === you) ? "mine" : ""} ${fresh ? "lottery-fresh" : ""}`}>
+                    <td className="l strong" style={{ width: 60 }}>{i + 1}</td>
+                    <td className="l">
+                      {revealed ? <>
+                        <TeamTag tri={t} label={<strong>{name(t)}</strong>} />
+                        {owner(i) !== t && <span className="faint small"> pick owned by {teamByTri(owner(i))?.short ?? owner(i)}</span>}
+                      </> : <span className="faint">To be revealed</span>}
+                    </td>
+                    <td className={revealed ? (moved > 0 ? "good-t" : moved < 0 ? "bad-t" : "dim") : "faint"}>
+                      {revealed ? `${ordinal(from + 1)}${moved > 0 ? `, up ${moved}` : moved < 0 ? `, down ${-moved}` : ""}` : ""}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="sheet">
+          <div className="sheet-head"><h2>The odds</h2><span className="note">Chance at the first pick</span></div>
+          <table className="tbl compact">
+            <tbody>
+              {lot.field.map((t, i) => (
+                <tr key={t} className={t === you ? "mine" : undefined}>
+                  <td className="l dim" style={{ width: 44 }}>{i + 1}</td>
+                  <td className="l"><TeamTag tri={t} label={name(t)} /></td>
+                  <td>{lot.odds[i]}%</td>
+                  <td style={{ width: 120 }}><div className="meter"><span style={{ width: `${(lot.odds[i] / lot.odds[0]) * 100}%` }} /></div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="sheet-foot small muted">Two picks are drawn. A team that wins from further than 10 spots back moves up 10, and the pick goes to the best-placed team left.</div>
         </section>
       </div>
     </>

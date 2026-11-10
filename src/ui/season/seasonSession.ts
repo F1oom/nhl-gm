@@ -13,7 +13,8 @@ import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
 import { createSeason, refreshSimTeams, currentDay, simDay, type Season } from "../../engine/season/season.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
 import type { GameResult } from "../../engine/season/types.ts";
-import { useGm, SEASON_SAVE_KEY } from "../store.ts";
+import { useGm, SEASON_SAVE_KEY, staffFor } from "../store.ts";
+import { staffRatingAdj, specialTeams } from "../../engine/coaches.ts";
 import { effectivePlayers } from "../league.ts";
 import { minorsSet } from "../../engine/minors.ts";
 import { DEADLINE_FRACTION } from "../../engine/season/deadline.ts";
@@ -22,6 +23,8 @@ import { aiTacticsMap } from "../../engine/aiCoach.ts";
 import type { SimContext } from "../../engine/season/season.ts";
 import { wantsTrade, type Morale } from "../../engine/morale.ts";
 import { teamMorale, moraleAdjustments } from "../morale.ts";
+import { ensureOwnerGoals, runOwnerReview } from "../ownerOffice.ts";
+import { snapshot, afterSim } from "../inbox.ts";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 
@@ -50,11 +53,18 @@ function simContext(players: LeaguePlayer[], season: Season | null): SimContext 
   const minors = minorsSet(players, gm.assignments, gm.teamTri);
   // AI clubs coach to their rosters; your tactics are yours
   const mine = gm.teamTri && gm.tactics[gm.teamTri] ? { [gm.teamTri]: gm.tactics[gm.teamTri] } : {};
-  return {
-    lineups: gm.lineups, tactics: { ...aiTacticsMap(players, minors, gm.teamTri), ...mine },
-    minors,
-    ratingAdj: morale ? moraleAdjustments(morale) : undefined,
-  };
+  const tactics = { ...aiTacticsMap(players, minors, gm.teamTri), ...mine };
+  // coaching: the head coach (and his system's fit) and goalie coach lift players on the ice;
+  // the special-teams assistant works the power play and penalty kill
+  const ratingAdj = new Map<number, number>(morale ? moraleAdjustments(morale) : []);
+  const special: Record<string, number> = {};
+  for (const t of LEAGUE.teams) {
+    const staff = staffFor(gm, t.tri);
+    const adj = staffRatingAdj(staff, tactics[t.tri]?.style);
+    special[t.tri] = specialTeams(staff);
+    for (const p of players) if (p.team === t.tri) ratingAdj.set(p.id, (ratingAdj.get(p.id) ?? 0) + (p.pos === "G" ? adj.goalie : adj.skater));
+  }
+  return { lineups: gm.lineups, tactics, minors, ratingAdj, specialTeams: special };
 }
 
 function make(seed: number, year: number): Season {
@@ -219,13 +229,20 @@ export function playPlayoffNight(): { res: SimResult; key: string; home: string;
 export function simWith(fn: (s: Season) => void) {
   const season = current?.season;
   if (!season) return;
+  ensureOwnerGoals(); // the owner's expectations are set before the first puck drops
   syncSeason(season);
+  const before = snapshot(season);
+  const wasRegular = season.phase === "regular";
   fn(season);
+  // the waiver wire: claims settle and AI clubs waive players as the days pass
+  if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records });
   const gm = useGm.getState();
   const deadlineDay = Math.floor(season.totalDays * DEADLINE_FRACTION);
   if (currentDay(season) >= deadlineDay && !(gm.tradeDeadline.passed && gm.tradeDeadline.year === season.year)) {
     gm.runTradeDeadline(season.records); // the league makes its deadline moves
   }
   saveSeason();
+  runOwnerReview(season); // season over: the owner reviews your year
   refreshTradeOffers();
+  afterSim(before, season); // injuries, milestones, results and the like go to your inbox
 }

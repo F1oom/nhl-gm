@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useGm, usePlayerPool, capUsedFor, withPrice } from "../store.ts";
+import { useGm, usePlayerPool, capUsedFor, withPrice, talkFor } from "../store.ts";
+import Negotiation from "./Negotiation.tsx";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { moralePriceMult, type Mood } from "../../engine/morale.ts";
 import { allPlayers, rosterOf } from "../league.ts";
@@ -18,8 +19,8 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   const fa = useGm((s) => s.fa);
   const you = useGm((s) => s.teamTri);
   const pool = usePlayerPool();
-  const signFreeAgent = useGm((s) => s.signFreeAgent);
-  const resignPlayer = useGm((s) => s.resignPlayer);
+  const gmState = useGm();
+  const [talking, setTalking] = useState<{ id: number; kind: "resign" | "fa" } | null>(null);
   const releasePlayer = useGm((s) => s.releasePlayer);
   const openFreeAgency = useGm((s) => s.openFreeAgency);
   const startNextSeason = useGm((s) => s.startNextSeason);
@@ -96,6 +97,12 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
         </section>
       )}
 
+      {talking && (
+        <Negotiation key={`${talking.kind}-${talking.id}`} playerId={talking.id} kind={talking.kind}
+          moodMult={talking.kind === "resign" ? (() => { const r = resignAsk(everyone.find((x) => x.id === talking.id)!); return r.mult; })() : 1}
+          onClose={() => setTalking(null)} />
+      )}
+
       <div className="cols cols-wide">
         <section className="sheet">
           <div className="sheet-head"><h2>Your expiring contracts</h2><span className="note">{expiring.length}</span></div>
@@ -117,8 +124,8 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                         <td>{ask ? <>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></> : <span className="bad-t small">won't negotiate</span>}</td>
                         <td>
                           <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
-                            {ask && <button className="btn btn-sm btn-primary" disabled={!ok} onClick={() => resignPlayer(p.id, mult ?? 1)}
-                              title={!ok ? "Not enough cap space" : mult! < 1 ? "Hometown discount" : mult! > 1 ? "He wants a premium to stay" : undefined}>Re-sign</button>}
+                            {ask && <button className="btn btn-sm btn-primary" aria-pressed={talking?.id === p.id} disabled={!ok && !talkFor(gmState, p.id, "resign")} onClick={() => setTalking({ id: p.id, kind: "resign" })}
+                              title={!ok ? "Not enough cap space for his ask" : mult! < 1 ? "He'd give you a hometown discount" : mult! > 1 ? "He wants a premium to stay" : undefined}>Negotiate</button>}
                             <button className="btn btn-sm btn-quiet" onClick={() => releasePlayer(p.id)}>Let go</button>
                           </span>
                         </td>
@@ -143,13 +150,16 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                 <tbody>
                   {market.map((p) => {
                     const ask = faAsk(p, fa.year);
-                    const afford = canAfford(ask.capHit);
+                    const afford = canAfford(ask.capHit * 0.85); // room to work a deal
+                    const t = talkFor(gmState, p.id, "fa");
+                    const closed = !!t && t.status !== "open";
                     return (
                       <tr key={p.id}>
                         <td className="l"><PlayerLink id={p.id} name={p.name} /></td>
                         {playerCells(p)}
                         <td>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></td>
-                        <td><button className="btn btn-sm" disabled={!afford} onClick={() => signFreeAgent(p.id)} title={afford ? undefined : "Not enough cap space"}>Sign</button></td>
+                        <td>{closed ? <span className="small faint">Not talking</span>
+                          : <button className="btn btn-sm" aria-pressed={talking?.id === p.id} disabled={!afford} onClick={() => setTalking({ id: p.id, kind: "fa" })} title={afford ? undefined : "Not enough cap space"}>{t ? "Talks open" : "Negotiate"}</button>}</td>
                       </tr>
                     );
                   })}

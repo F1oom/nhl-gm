@@ -1,5 +1,5 @@
 import type { TeamRecord } from "../../engine/season/types.ts";
-import { teamColor } from "../teamColors.ts";
+import TeamLink from "../TeamLink.tsx";
 
 interface Props {
   title: string;
@@ -30,8 +30,7 @@ export default function StandingsTable({ title, rows, nameOf, clinch, wildcard, 
                 <td className="l">
                   <span className="row" style={{ gap: 0 }}>
                     <span className="dim" style={{ width: 16 }}>{i + 1}</span>
-                    <span className="chip-team" style={{ background: teamColor(r.tri).primary }} />
-                    {nameOf(r.tri)}
+                    <TeamLink tri={r.tri} label={nameOf(r.tri)} />
                     {spot && <span className={`badge ${spot === "division" ? "good" : "warn"}`} style={{ marginLeft: 6 }} title={spot === "division" ? "In a division playoff spot" : "In a wild-card spot"}>{spot === "division" ? "x" : "wc"}</span>}
                   </span>
                 </td>

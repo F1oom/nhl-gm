@@ -100,6 +100,8 @@ button, input, select { font: inherit; color: inherit; }
 .side-team .stripe { border-radius: 3px; background: var(--accent); }
 .side-team .name { font-family: var(--cond); font-weight: 600; font-size: var(--fs-lg); line-height: 1.1; }
 .side-team .meta { color: var(--ink-2); font-size: var(--fs-sm); margin-top: 2px; }
+.side-job { display: block; margin-top: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-sm); color: var(--ink-2); cursor: pointer; text-align: left; }
+.side-job:hover { color: var(--ink); text-decoration: underline; }
 .side-group { margin-bottom: var(--sp-4); }
 .side-group-label { font-size: var(--fs-xs); color: var(--ink-3); padding: 0 var(--sp-2); margin-bottom: var(--sp-1); }
 .side-link {
@@ -268,6 +270,38 @@ label.inline { display: inline-flex; gap: var(--sp-2); align-items: center; colo
 /* player name link */
 .plink { cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
 .plink:hover { text-decoration-color: var(--accent); color: var(--accent); }
+
+/* draft lottery: the pick just revealed */
+@keyframes lottery-in { from { background: var(--accent-wash); } to { background: transparent; } }
+.lottery-fresh td { animation: lottery-in 1.6s ease-out; }
+
+/* inbox: message list + reading pane */
+.inbox { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.inbox-list { max-height: calc(100vh - 190px); overflow-y: auto; }
+.inbox-read { position: sticky; top: var(--sp-4); min-height: 240px; }
+.inbox-year { padding: var(--sp-2) var(--sp-4) 4px; font-size: var(--fs-xs); color: var(--ink-3); background: var(--sheet-2); border-bottom: 1px solid var(--rule); }
+.inbox-item { display: flex; gap: var(--sp-2); width: 100%; padding: var(--sp-2) var(--sp-4); border: 0; border-bottom: 1px solid var(--rule); background: none; font: inherit; color: var(--ink-2); text-align: left; cursor: pointer; }
+.inbox-item:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.inbox-item[aria-current="true"] { background: var(--accent-wash); box-shadow: inset 3px 0 0 var(--accent); }
+.inbox-item.unread { color: var(--ink); }
+.inbox-item.unread .inbox-title { font-weight: 600; }
+.inbox-main { display: flex; flex-direction: column; min-width: 0; }
+.inbox-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-meta { font-size: var(--fs-xs); color: var(--ink-3); margin-top: 1px; }
+.inbox-dot { flex: none; width: 7px; height: 7px; margin-top: 7px; border-radius: 50%; background: transparent; }
+.inbox-item.unread .inbox-dot { background: var(--accent); }
+.inbox-item.unread .inbox-dot.good { background: var(--good); }
+.inbox-item.unread .inbox-dot.warn { background: var(--warn); }
+.inbox-item.unread .inbox-dot.bad { background: var(--bad); }
+.inbox-back { display: none; margin-bottom: var(--sp-2); }
+@media (max-width: 860px) {
+  .inbox { grid-template-columns: minmax(0, 1fr); }
+  .inbox-list { max-height: none; }
+  .inbox .inbox-read { display: none; position: static; }
+  .inbox.reading .inbox-list { display: none; }
+  .inbox.reading .inbox-read { display: block; }
+  .inbox-back { display: inline-flex; }
+}
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (max-width: 860px) {
