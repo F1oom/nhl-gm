@@ -13,8 +13,8 @@ import { allPlayers } from "../league.ts";
 import { capForYear, formatCap } from "../../engine/contracts.ts";
 import { DEADLINE_FRACTION } from "../../engine/season/deadline.ts";
 import { computeAwards, computeConnSmythe } from "../../engine/season/awards.ts";
-import { teamColor } from "../teamColors.ts";
 import PlayerLink from "../PlayerLink.tsx";
+import { PageHead, Sheet, TeamTag, seasonLabel } from "../kit.tsx";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 const DIVISIONS = ["Metropolitan", "Atlantic", "Central", "Pacific"];
@@ -64,13 +64,8 @@ export default function SeasonDashboard() {
     }
   }
 
-  const btn: React.CSSProperties = { padding: "8px 14px", borderRadius: 8, border: "1px solid #2a3a4a", cursor: "pointer", background: "var(--accent)", color: "#fff", fontSize: 13, fontWeight: 600 };
-  const btn2: React.CSSProperties = { ...btn, background: "#1a2430", color: "var(--ink)" };
-  const locked: React.CSSProperties = { opacity: 0.4, cursor: "not-allowed" };
-
   const day = currentDay(season);
-  const phaseLabel = season.phase === "regular" ? `Day ${day} / ${season.totalDays}` : season.phase === "playoffs" ? "Playoffs" : "Season complete";
-
+  const phaseLabel = season.phase === "regular" ? `day ${day} of ${season.totalDays}` : season.phase === "playoffs" ? "playoffs" : "complete";
   const recent = season.schedule.slice(Math.max(0, season.nextGame - 8), season.nextGame).reverse();
 
   // this season's AI-to-AI trades (and last summer's), newest first
@@ -85,7 +80,7 @@ export default function SeasonDashboard() {
   const awards = complete ? { ...computeAwards(season.playerStats, season.records), connSmythe: computeConnSmythe(season.playoffStats ?? {}, season.playoffs?.champion ?? null) } : null;
   const userResult = (() => {
     if (!myTeam || !complete) return "";
-    if (champion === myTeam) return "🏆 Won the Stanley Cup";
+    if (champion === myTeam) return "Won the Stanley Cup";
     const po = season.playoffs;
     if (po) {
       for (let r = po.rounds.length - 1; r >= 0; r--) {
@@ -104,166 +99,148 @@ export default function SeasonDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [complete, season.year]);
 
+  const awardRows = awards ? [
+    { t: "Presidents' Trophy", n: shortName(awards.presidentsTeam), tm: awards.presidentsTeam, d: awards.presidentsDetail, id: undefined as number | undefined },
+    ...([["Hart Trophy", "MVP", awards.hart], ["Art Ross", "points", awards.artRoss], ["Rocket Richard", "goals", awards.rocket], ["Norris Trophy", "top defenseman", awards.norris], ["Vezina Trophy", "top goalie", awards.vezina], ["Conn Smythe", "playoff MVP", awards.connSmythe]] as const)
+      .flatMap(([t, what, a]) => (a ? [{ t: `${t}, ${what}`, n: a.name, id: a.playerId as number | undefined, tm: a.team, d: a.detail }] : [])),
+  ] : [];
+  const deadlineNote = season.phase !== "regular" ? "" : deadlineRunThisYear ? " The trade deadline has passed." : ` Trade deadline in ${Math.max(0, deadlineDay - day)} days.`;
+
   return (
-    <div style={{ maxWidth: 1160, margin: "0 auto", padding: "20px 20px 60px" }}>
-      <header style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 16 }}>
-        <h1 style={{ fontSize: 22, margin: 0 }}>🏒 {season.year}–{(season.year + 1) % 100} Season</h1>
-        <span style={{ color: "var(--muted)", fontSize: 13 }}>{phaseLabel}</span>
-        {season.phase === "regular" && (
-          deadlineRunThisYear
-            ? <span style={{ fontSize: 12, color: "#e0a064", fontWeight: 600 }}>🔒 Trade deadline passed</span>
-            : <span style={{ fontSize: 12, color: day >= deadlineDay - 10 ? "#e0a064" : "var(--muted)", fontWeight: 600 }}>🔄 Trade deadline in {Math.max(0, deadlineDay - day)}d</span>
-        )}
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
+    <>
+      <PageHead
+        title="Standings"
+        sub={`${seasonLabel(season.year)} season, ${phaseLabel}.${deadlineNote}`}
+        actions={<>
           {season.phase === "regular" && <>
-            <button style={{ ...btn, ...(overCapAtOpening ? locked : {}) }} disabled={overCapAtOpening} onClick={() => run(simDay)}>Sim Day</button>
-            <button style={{ ...btn2, ...(overCapAtOpening ? locked : {}) }} disabled={overCapAtOpening} onClick={() => run((s) => { for (let i = 0; i < 7 && s.phase === "regular"; i++) simDay(s); })}>Sim Week</button>
-            <button style={{ ...btn2, ...(overCapAtOpening ? locked : {}) }} disabled={overCapAtOpening} onClick={() => run(simRegularSeason)}>Sim to Playoffs</button>
+            <button className="btn btn-primary" disabled={overCapAtOpening} onClick={() => run(simDay)}>Sim a day</button>
+            <button className="btn" disabled={overCapAtOpening} onClick={() => run((s) => { for (let i = 0; i < 7 && s.phase === "regular"; i++) simDay(s); })}>Sim a week</button>
+            <button className="btn" disabled={overCapAtOpening} onClick={() => run(simRegularSeason)}>Sim to playoffs</button>
           </>}
           {season.phase === "playoffs" && <>
-            <button style={btn} onClick={() => run((s) => simPlayoffDay(s))} title="One game in every series still alive">Sim Game</button>
-            <button style={btn2} onClick={() => run(simPlayoffRound)}>Sim Round</button>
-            <button style={btn2} onClick={() => run(simPlayoffs)}>Sim to Cup</button>
+            <button className="btn btn-primary" onClick={() => run((s) => simPlayoffDay(s))} title="One game in every series still alive">Sim a game</button>
+            <button className="btn" onClick={() => run(simPlayoffRound)}>Sim the round</button>
+            <button className="btn" onClick={() => run(simPlayoffs)}>Sim to the Cup</button>
           </>}
-          {season.phase === "complete" && !draftActive && !faActive && (
-            <button style={btn} onClick={goOffseason}>Enter Offseason →</button>
-          )}
-          {(draftActive || faActive) && (
-            <span style={{ fontSize: 13, color: "#d8a13a", fontWeight: 600, alignSelf: "center" }}>
-              Offseason in progress — open the {draftIncomplete ? "Draft" : "Free Agency"} tab
-            </span>
-          )}
-          <button style={btn2} onClick={newSeason}>↻ Replay Season</button>
-        </div>
-      </header>
-      {overCapAtOpening && (
-        <div style={{ background: "#241a1a", border: "1px solid #9e3f3f", borderRadius: 12, padding: "12px 16px", marginBottom: 14, fontSize: 13.5 }}>
-          🚫 <strong>You're {formatCap(myCap - cap)} over the {season.year}–{String((season.year + 1) % 100).padStart(2, "0")} cap</strong> ({formatCap(myCap)} of {formatCap(cap)}).
-          Every team must be cap-compliant by opening night. Get under by trading salary, buying out a contract, or sending players to the minors (buried relief) on <strong>My Team</strong>.
-        </div>
-      )}
-      {capReport && capReport.year === season.year && capReport.released > 0 && season.nextGame === 0 && (
-        <div style={{ background: "var(--panel)", border: "1px solid #223", borderRadius: 12, padding: "10px 16px", marginBottom: 14, fontSize: 12.5, color: "var(--muted)" }}>
-          💼 Cap compliance: AI teams released {capReport.released} contract{capReport.released === 1 ? "" : "s"} to get under the {formatCap(cap)} cap; clubs with room snapped up the best of them.
-        </div>
-      )}
+          {complete && !draftActive && !faActive && <button className="btn btn-primary" onClick={goOffseason}>Start the offseason</button>}
+          <button className="btn btn-quiet" onClick={newSeason} title="Throw this season away and replay it from day one">Replay season</button>
+        </>}
+      />
 
-      {season.playoffs && (
-        <div style={{ marginBottom: 18 }}>
-          <PlayoffBracket playoffs={season.playoffs} nameOf={shortName} />
-        </div>
-      )}
-
-      {complete && awards && (
-        <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #3a3320", padding: "14px 18px", marginBottom: 18 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-            <h3 style={{ fontSize: 14, letterSpacing: 1, color: "#e8c766", margin: 0 }}>🏆 {season.year}–{(season.year + 1) % 100} AWARDS</h3>
-            {champion && <span style={{ fontSize: 13 }}><strong style={{ color: "#e8c766" }}>{shortName(champion)}</strong> win the Stanley Cup</span>}
-            {userResult && <span style={{ marginLeft: "auto", fontSize: 12.5, color: "var(--muted)" }}>Your season: <span style={{ color: "var(--ink)" }}>{userResult}</span></span>}
+      <div className="stack" style={{ marginBottom: "var(--sp-4)" }}>
+        {(draftActive || faActive) && <div className="callout">The offseason is under way. Continue in {draftIncomplete ? "Draft & scouting" : "Free agency"}.</div>}
+        {overCapAtOpening && (
+          <div className="callout bad">
+            <span><strong>You're {formatCap(myCap - cap)} over the {seasonLabel(season.year)} cap</strong> ({formatCap(myCap)} of {formatCap(cap)}). Every team must be under the cap by opening night. Trade salary, buy out a contract, or send players to the minors from Roster & lines.</span>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
-            {[
-              { t: "Presidents' Trophy", n: shortName(awards.presidentsTeam), tm: awards.presidentsTeam, d: awards.presidentsDetail, id: undefined as number | undefined },
-              ...(awards.hart ? [{ t: "Hart (MVP)", n: awards.hart.name, id: awards.hart.playerId, tm: awards.hart.team, d: `${awards.hart.team} · ${awards.hart.detail}` }] : []),
-              ...(awards.artRoss ? [{ t: "Art Ross", n: awards.artRoss.name, id: awards.artRoss.playerId, tm: awards.artRoss.team, d: `${awards.artRoss.team} · ${awards.artRoss.detail}` }] : []),
-              ...(awards.rocket ? [{ t: "Rocket Richard", n: awards.rocket.name, id: awards.rocket.playerId, tm: awards.rocket.team, d: `${awards.rocket.team} · ${awards.rocket.detail}` }] : []),
-              ...(awards.norris ? [{ t: "Norris (top D)", n: awards.norris.name, id: awards.norris.playerId, tm: awards.norris.team, d: `${awards.norris.team} · ${awards.norris.detail}` }] : []),
-              ...(awards.vezina ? [{ t: "Vezina (top G)", n: awards.vezina.name, id: awards.vezina.playerId, tm: awards.vezina.team, d: `${awards.vezina.team} · ${awards.vezina.detail}` }] : []),
-              ...(awards.connSmythe ? [{ t: "Conn Smythe (playoff MVP)", n: awards.connSmythe.name, id: awards.connSmythe.playerId, tm: awards.connSmythe.team, d: `${awards.connSmythe.team} · ${awards.connSmythe.detail}` }] : []),
-            ].map((a) => (
-              <div key={a.t} style={{ background: "#141a22", borderRadius: 8, border: "1px solid #223", padding: "8px 10px", display: "flex", gap: 8, alignItems: "flex-start" }}>
-                <span style={{ width: 4, alignSelf: "stretch", borderRadius: 2, background: teamColor(a.tm).primary, flexShrink: 0 }} />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 10.5, letterSpacing: 0.5, color: "#e8c766", textTransform: "uppercase" }}>{a.t}</div>
-                  <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.id != null ? <PlayerLink id={a.id} name={a.n} /> : a.n}</div>
-                  <div style={{ fontSize: 11, color: "var(--muted)" }}>{a.d}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+        )}
+        {capReport && capReport.year === season.year && capReport.released > 0 && season.nextGame === 0 && (
+          <div className="callout"><span className="muted">To get under the {formatCap(cap)} cap, AI teams released {capReport.released} contract{capReport.released === 1 ? "" : "s"}. Clubs with room signed the best of them.</span></div>
+        )}
+        {season.playoffs && <PlayoffBracket playoffs={season.playoffs} nameOf={shortName} mine={myTeam} />}
+        {complete && awards && (
+          <section className="sheet">
+            <div className="sheet-head">
+              <h2>{seasonLabel(season.year)} awards</h2>
+              {champion && <span className="note">{shortName(champion)} win the Stanley Cup</span>}
+              {userResult && <span className="tools small muted">Your season: <strong style={{ color: "var(--ink)" }}>{userResult}</strong></span>}
+            </div>
+            <table className="tbl">
+              <tbody>
+                {awardRows.map((a) => (
+                  <tr key={a.t}>
+                    <td className="l muted" style={{ width: 240 }}>{a.t}</td>
+                    <td className="l strong">{a.id != null ? <PlayerLink id={a.id} name={a.n} /> : a.n}</td>
+                    <td className="l"><TeamTag tri={a.tm} /></td>
+                    <td className="l dim">{a.d}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+      </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2.2fr) minmax(240px, 1fr)", gap: 16, alignItems: "start" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+      <div className="stack">
+        <div className="cols cols-2">
           {DIVISIONS.map((d) => {
             const tris = rank(LEAGUE.teams.filter((t) => t.division === d).map((t) => t.tri), season.records);
-            return <StandingsTable key={d} title={d} rows={tris.map((tri) => season.records[tri])} nameOf={shortName} clinch={clinch} wildcard={wildcard} />;
+            return <StandingsTable key={d} title={d} rows={tris.map((tri) => season.records[tri])} nameOf={shortName} clinch={clinch} wildcard={wildcard} mine={myTeam} />;
           })}
+          <p className="small faint" style={{ gridColumn: "1 / -1" }}>
+            <span className="badge good">x</span> holds a division playoff spot &nbsp;&nbsp; <span className="badge warn">wc</span> holds a wild-card spot
+          </p>
         </div>
 
-        <div style={{ display: "grid", gap: 14 }}>
+        <div className="cols cols-3">
           {deadlineRunThisYear && (
-            <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #3a2e1e", padding: "12px 14px" }}>
-              <h3 style={{ fontSize: 13, letterSpacing: 1, color: "#e0a064", margin: "0 0 8px" }}>🔥 TRADE DEADLINE</h3>
-              {deadline.report.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5 }}>Quiet deadline — no major moves.</div>}
-              {deadline.report.map((d) => (
-                <div key={d.playerId} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: "1px solid #182230", fontSize: 12 }}>
-                  <span style={{ width: 6, height: 6, borderRadius: 2, background: teamColor(d.toTeam).primary, flexShrink: 0 }} />
-                  <span style={{ flex: 1 }}>
-                    <strong>{d.playerName}</strong> <span style={{ color: "var(--muted)" }}>({d.pos} {d.overall})</span>{" "}
-                    {d.fromTeam} <span style={{ color: "var(--muted)" }}>→</span> {d.toTeam}
-                  </span>
-                  <span style={{ color: "var(--muted)", fontSize: 11, flexShrink: 0 }}>{d.pickLabel}</span>
-                </div>
-              ))}
-            </div>
+            <Sheet title="Deadline deals" pad={false}>
+              {deadline.report.length === 0 ? <div className="empty">A quiet deadline. No major moves.</div> : (
+                <table className="tbl compact">
+                  <tbody>
+                    {deadline.report.map((d) => (
+                      <tr key={d.playerId}>
+                        <td className="l"><strong>{d.playerName}</strong> <span className="faint small">{d.pos} {d.overall}</span></td>
+                        <td className="l small">{d.fromTeam} to {d.toTeam}</td>
+                        <td className="dim small">{d.pickLabel}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Sheet>
           )}
           {season.phase !== "regular" && Object.keys(season.playoffStats ?? {}).length > 0 && (
-            <Leaders stats={season.playoffStats} title="🏆 PLAYOFF SCORING" goalieTitle="PLAYOFF GOALTENDING (SV%)" minShots={60} />
+            <Leaders stats={season.playoffStats} title="Playoff scoring" goalieTitle="Playoff goaltending" minShots={60} />
           )}
-          <Leaders stats={season.playerStats} title={season.phase === "regular" ? "SCORING LEADERS" : "REGULAR-SEASON SCORING"} />
+          <Leaders stats={season.playerStats} title={season.phase === "regular" ? "Scoring leaders" : "Regular-season scoring"} />
           {news.length > 0 && (
-            <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: "12px 14px" }}>
-              <h3 style={{ fontSize: 13, letterSpacing: 1, color: "var(--muted)", margin: "0 0 8px" }}>📰 LEAGUE NEWS</h3>
-              {news.map((t) => (
-                <div key={`${t.year}-${t.phase}-${t.day}-${t.players[0]}`} style={{ display: "flex", alignItems: "flex-start", gap: 6, padding: "4px 0", borderTop: "1px solid #182230", fontSize: 12 }}>
-                  <span style={{ display: "inline-flex", gap: 2, paddingTop: 4, flexShrink: 0 }}>
-                    <span style={{ width: 6, height: 6, borderRadius: 2, background: teamColor(t.teams[0]).primary }} />
-                    <span style={{ width: 6, height: 6, borderRadius: 2, background: teamColor(t.teams[1]).primary }} />
-                  </span>
-                  <span style={{ flex: 1 }}>{t.text}</span>
-                  <span style={{ color: "var(--muted)", fontSize: 11, flexShrink: 0 }}>{t.phase === "offseason" ? "summer" : `day ${t.day}`}</span>
-                </div>
-              ))}
-            </div>
+            <Sheet title="League news" pad={false}>
+              <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+                {news.map((t) => (
+                  <div key={`${t.year}-${t.phase}-${t.day}-${t.players[0]}`} className="small">
+                    {t.text} <span className="faint">{t.phase === "offseason" ? "(summer)" : `(day ${t.day})`}</span>
+                  </div>
+                ))}
+              </div>
+            </Sheet>
           )}
           {injuries.length > 0 && (
-            <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: "12px 14px" }}>
-              <h3 style={{ fontSize: 13, letterSpacing: 1, color: "var(--muted)", margin: "0 0 8px" }}>
-                🚑 INJURIES ({injuries.length}{myInjuries.length > 0 ? ` · ${myInjuries.length} on your team` : ""})
-              </h3>
-              {shownInjuries.map((i) => {
-                const mine = i.team === myTeam;
-                return (
-                  <div key={i.playerId} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: "1px solid #182230", fontSize: 12, background: mine ? "#17241b" : "transparent" }}>
-                    <span style={{ width: 6, height: 6, borderRadius: 2, background: teamColor(i.team).primary, flexShrink: 0 }} />
-                    <span style={{ color: "var(--muted)", width: 22 }}>{i.pos}</span>
-                    <span style={{ flex: 1 }}><PlayerLink id={i.playerId} name={i.name} /> <span style={{ color: "var(--muted)" }}>({i.team})</span></span>
-                    <span style={{ color: "var(--muted)", fontSize: 11 }}>{i.type}</span>
-                    <span style={{ color: "#e0a064", fontSize: 11, width: 52, textAlign: "right" }}>out {Math.max(1, i.returnDay - injDay)}d</span>
-                  </div>
-                );
-              })}
-              {injuries.length > shownInjuries.length && <div style={{ color: "var(--muted)", fontSize: 11, paddingTop: 6 }}>+{injuries.length - shownInjuries.length} more</div>}
-            </div>
+            <Sheet title="Injuries" note={`${injuries.length} out${myInjuries.length ? `, ${myInjuries.length} on your team` : ""}`} pad={false}
+              foot={injuries.length > shownInjuries.length ? `${injuries.length - shownInjuries.length} more not shown` : undefined}>
+              <table className="tbl compact">
+                <tbody>
+                  {shownInjuries.map((i) => (
+                    <tr key={i.playerId} className={i.team === myTeam ? "mine" : undefined}>
+                      <td className="l"><PlayerLink id={i.playerId} name={i.name} /> <span className="faint small">{i.pos}, {i.team}</span></td>
+                      <td className="l dim small">{i.type}</td>
+                      <td className="warn-t small">{Math.max(1, i.returnDay - injDay)} days</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Sheet>
           )}
-          <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: "12px 14px" }}>
-            <h3 style={{ fontSize: 13, letterSpacing: 1, color: "var(--muted)", margin: "0 0 8px" }}>LATEST RESULTS</h3>
-            {recent.length === 0 && <div style={{ color: "var(--muted)", fontSize: 13 }}>Press “Sim Day” to begin the season.</div>}
-            {recent.map((g) => g.result && (
-              <div key={g.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, padding: "4px 0", borderTop: "1px solid #182230" }}>
-                <span>{g.awayTri} {g.result.awayGoals} — {g.result.homeGoals} {g.homeTri}</span>
-                <span style={{ color: "var(--muted)" }}>{g.result.endedIn !== "REG" ? g.result.endedIn : ""}</span>
-              </div>
-            ))}
-          </div>
-          <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.6 }}>
-            <span style={{ display: "inline-block", width: 8, height: 8, background: "#2f9e5e", borderRadius: 2, marginRight: 5 }} /> division spot&nbsp;&nbsp;
-            <span style={{ display: "inline-block", width: 8, height: 8, background: "#d8a13a", borderRadius: 2, marginRight: 5 }} /> wild card
-          </div>
+          <Sheet title="Latest results" pad={false}>
+            {recent.length === 0 ? <div className="empty">No games yet. Sim a day to open the season.</div> : (
+              <table className="tbl compact">
+                <tbody>
+                  {recent.map((g) => g.result && (
+                    <tr key={g.id}>
+                      <td className="l"><TeamTag tri={g.awayTri} /></td>
+                      <td className={g.result.awayGoals > g.result.homeGoals ? "strong" : ""}>{g.result.awayGoals}</td>
+                      <td className="c faint">at</td>
+                      <td className={g.result.homeGoals > g.result.awayGoals ? "strong" : ""}>{g.result.homeGoals}</td>
+                      <td className="l"><TeamTag tri={g.homeTri} /></td>
+                      <td className="dim">{g.result.endedIn !== "REG" ? g.result.endedIn : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Sheet>
         </div>
       </div>
-    </div>
+    </>
   );
 }

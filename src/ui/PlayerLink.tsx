@@ -7,12 +7,11 @@ export default function PlayerLink({ id, name, bold }: { id: number; name: strin
     <span
       role="button"
       tabIndex={0}
+      className="plink"
       onClick={(e) => { e.stopPropagation(); open(id); }}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); open(id); } }}
       title="View player profile"
-      style={{ cursor: "pointer", fontWeight: bold ? 700 : undefined, textDecorationLine: "underline", textDecorationColor: "#2a3a4a", textUnderlineOffset: 3 }}
-      onMouseEnter={(e) => { e.currentTarget.style.textDecorationColor = "var(--accent)"; }}
-      onMouseLeave={(e) => { e.currentTarget.style.textDecorationColor = "#2a3a4a"; }}
+      style={bold ? { fontWeight: 600 } : undefined}
     >
       {name}
     </span>

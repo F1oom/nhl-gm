@@ -56,3 +56,27 @@ export function readableColor(tri: string): string {
   }
   return `rgb(${r}, ${g}, ${b})`;
 }
+
+/** Relative luminance (WCAG) of a hex color. */
+function luminance(hex: string): number {
+  const h = hex.replace("#", "");
+  const ch = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+
+function darken(hex: string, amt: number): string {
+  const h = hex.replace("#", "");
+  const v = [0, 2, 4].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - amt)));
+  return "#" + v.map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * A team's color made usable as the UI accent on white: light colors (golds,
+ * silvers, sky blues) are darkened until white text on them — and the color as
+ * text on white — reaches ~4.5:1 contrast. Very dark colors pass as they are.
+ */
+export function accentColor(tri: string): string {
+  let c = teamColor(tri).primary;
+  for (let i = 0; i < 12 && (1.05 / (luminance(c) + 0.05)) < 4.5; i++) c = darken(c, 0.12);
+  return c;
+}

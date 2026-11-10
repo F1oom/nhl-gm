@@ -10,6 +10,7 @@ import type { SimResult } from "../engine/sim/events.ts";
 import { useGm, usePlayerPool } from "./store.ts";
 import { effectivePlayers } from "./league.ts";
 import GamePlayback from "./GamePlayback.tsx";
+import { PageHead } from "./kit.tsx";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 const TEAMS = [...LEAGUE.teams].sort((a, b) => a.name.localeCompare(b.name));
@@ -38,29 +39,23 @@ export default function MatchViewer() {
     return simulateGame(home, away, seed);
   }, [homeTri, awayTri, seed, lineups, tactics, assignments, myTri, pool]);
 
-  const sel: React.CSSProperties = {
-    background: "#1a2430", color: "var(--ink)", border: "1px solid #2a3a4a", borderRadius: 8, padding: "7px 10px", fontSize: 14,
-  };
-  const btn: React.CSSProperties = { padding: "7px 14px", borderRadius: 8, border: "1px solid #2a3a4a", cursor: "pointer", background: "#1a2430", color: "var(--ink)", fontSize: 13, fontWeight: 600 };
-
   return (
-    <div style={{ maxWidth: 1040, margin: "0 auto", padding: "20px 20px 60px" }}>
-      <header style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 18 }}>
-        <h1 style={{ fontSize: 24, margin: 0 }}>🏒 NHL GM</h1>
-        <span style={{ color: "var(--muted)", fontSize: 13 }}>Match Viewer</span>
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <select style={sel} value={awayTri} onChange={(e) => setAwayTri(e.target.value)}>
+    <>
+      <PageHead
+        title="Exhibition game"
+        sub="Pick any two teams and watch a one-off game. It doesn't count toward the season."
+        actions={<>
+          <select className="field" aria-label="Away team" value={awayTri} onChange={(e) => setAwayTri(e.target.value)}>
             {TEAMS.map((t) => <option key={t.tri} value={t.tri}>{t.name}</option>)}
           </select>
-          <span style={{ color: "var(--muted)" }}>@</span>
-          <select style={sel} value={homeTri} onChange={(e) => setHomeTri(e.target.value)}>
+          <span className="faint">at</span>
+          <select className="field" aria-label="Home team" value={homeTri} onChange={(e) => setHomeTri(e.target.value)}>
             {TEAMS.map((t) => <option key={t.tri} value={t.tri}>{t.name}</option>)}
           </select>
-          <button style={btn} onClick={() => setSeed(Math.floor(Math.random() * 1e6))}>⟳ Sim game</button>
-        </div>
-      </header>
-
+          <button className="btn" onClick={() => setSeed(Math.floor(Math.random() * 1e6))}>Play a new game</button>
+        </>}
+      />
       <GamePlayback result={result} homeTri={homeTri} awayTri={awayTri} nameOf={nameOf} />
-    </div>
+    </>
   );
 }

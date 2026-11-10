@@ -6,11 +6,11 @@
 import { useMemo, useState } from "react";
 import { useGm, usePlayerPool } from "../store.ts";
 import { allPlayers, playerById, TEAMS } from "../league.ts";
-import { teamColor } from "../teamColors.ts";
 import type { SeasonPlayerStat } from "../../engine/season/types.ts";
 import type { Position } from "../../engine/types.ts";
 import { getSeason } from "./seasonSession.ts";
 import PlayerLink from "../PlayerLink.tsx";
+import { PageHead, TeamTag, seasonLabel } from "../kit.tsx";
 
 type Kind = "skaters" | "goalies";
 type Part = "regular" | "playoffs";
@@ -114,95 +114,90 @@ export default function Stats() {
   const setKindAndSort = (k: Kind) => { setKind(k); setSort(k === "skaters" ? { key: "p", dir: -1 } : { key: "sv", dir: -1 }); if (k === "goalies" && minGp === 0) setMinGp(part === "playoffs" ? 3 : 10); if (k === "skaters") setMinGp(0); };
   const clickSort = (key: string) => setSort((s) => (s.key === key ? { key, dir: (s.dir * -1) as Dir } : { key, dir: LOWER_IS_BETTER.has(key) ? 1 : -1 }));
 
-  const chip = (active: boolean): React.CSSProperties => ({ padding: "5px 11px", borderRadius: 7, border: "1px solid #2a3a4a", background: active ? "var(--accent)" : "transparent", color: active ? "#fff" : "var(--muted)", cursor: "pointer", fontSize: 12.5, fontWeight: 600 });
-  const sel: React.CSSProperties = { background: "#1a2430", color: "var(--ink)", border: "1px solid #2a3a4a", borderRadius: 7, padding: "5px 8px", fontSize: 12.5 };
-  const th: React.CSSProperties = { textAlign: "right", padding: "6px 8px", fontSize: 11, fontWeight: 700, color: "var(--muted)", cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" };
-  const td: React.CSSProperties = { textAlign: "right", padding: "5px 8px", fontSize: 12.5, fontVariantNumeric: "tabular-nums", borderTop: "1px solid #182230" };
-  const seasonLabel = (y: number) => `${y}–${String((y + 1) % 100).padStart(2, "0")}`;
   const playoffsAvailable = year == null && Object.keys(season.playoffStats ?? {}).length > 0;
 
   return (
-    <div style={{ maxWidth: 1080, margin: "0 auto", padding: "20px 20px 60px" }}>
-      <header style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
-        <h1 style={{ fontSize: 22, margin: 0 }}>League stats</h1>
-        <select style={sel} value={year ?? ""} onChange={(e) => { const y = e.target.value ? Number(e.target.value) : null; setYear(y); if (y != null) setPart("regular"); setLimit(50); }} aria-label="Season">
-          <option value="">{seasonLabel(season.year)} (current)</option>
-          {pastYears.map((y) => <option key={y} value={y}>{seasonLabel(y)}</option>)}
-        </select>
-        <span style={{ display: "inline-flex", gap: 6 }}>
-          <button style={chip(part === "regular")} onClick={() => setPart("regular")}>Regular season</button>
-          <button style={{ ...chip(part === "playoffs"), ...(playoffsAvailable ? {} : { opacity: 0.4, cursor: "not-allowed" }) }} disabled={!playoffsAvailable}
-            title={playoffsAvailable ? undefined : year != null ? "Playoff stats are kept for the current season" : "No playoff games yet"} onClick={() => { setPart("playoffs"); if (kind === "goalies") setMinGp(3); }}>Playoffs</button>
-        </span>
-        <span style={{ marginLeft: "auto", display: "inline-flex", gap: 6 }}>
-          <button style={chip(kind === "skaters")} onClick={() => setKindAndSort("skaters")}>Skaters</button>
-          <button style={chip(kind === "goalies")} onClick={() => setKindAndSort("goalies")}>Goalies</button>
-        </span>
-      </header>
+    <>
+      <PageHead
+        title="League stats"
+        sub="Click a column heading to sort. A player's team is where he started the season."
+        actions={<>
+          <select className="field" value={year ?? ""} onChange={(e) => { const y = e.target.value ? Number(e.target.value) : null; setYear(y); if (y != null) setPart("regular"); setLimit(50); }} aria-label="Season">
+            <option value="">{seasonLabel(season.year)} (current)</option>
+            {pastYears.map((y) => <option key={y} value={y}>{seasonLabel(y)}</option>)}
+          </select>
+          <div className="seg" role="radiogroup" aria-label="Part of season">
+            <button type="button" role="radio" aria-checked={part === "regular"} onClick={() => setPart("regular")}>Regular season</button>
+            <button type="button" role="radio" aria-checked={part === "playoffs"} disabled={!playoffsAvailable}
+              title={playoffsAvailable ? undefined : year != null ? "Playoff stats are kept for the current season only" : "No playoff games yet"}
+              onClick={() => { setPart("playoffs"); if (kind === "goalies") setMinGp(3); }}>Playoffs</button>
+          </div>
+          <div className="seg" role="radiogroup" aria-label="Player type">
+            <button type="button" role="radio" aria-checked={kind === "skaters"} onClick={() => setKindAndSort("skaters")}>Skaters</button>
+            <button type="button" role="radio" aria-checked={kind === "goalies"} onClick={() => setKindAndSort("goalies")}>Goalies</button>
+          </div>
+        </>}
+      />
 
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-        <select style={sel} value={team} onChange={(e) => { setTeam(e.target.value); setLimit(50); }} aria-label="Team">
-          <option value="All">All teams</option>
-          {you && <option value={you}>★ My team</option>}
-          {TEAMS.map((t) => <option key={t.tri} value={t.tri}>{t.name}</option>)}
-        </select>
-        {kind === "skaters" && (
-          <span style={{ display: "inline-flex", gap: 4 }}>
-            {POS_FILTERS.map((p) => <button key={p} style={chip(pos === p)} onClick={() => setPos(p)}>{p}</button>)}
-          </span>
-        )}
-        <label style={{ fontSize: 12.5, color: "var(--muted)", display: "inline-flex", gap: 6, alignItems: "center" }}>
-          Min GP <input type="number" min={0} max={84} value={minGp} onChange={(e) => setMinGp(Math.max(0, Number(e.target.value) || 0))} style={{ ...sel, width: 56 }} />
-        </label>
-        <input placeholder="Search player…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ ...sel, width: 180, marginLeft: "auto" }} aria-label="Search player" />
-      </div>
-
-      <div style={{ background: "var(--panel)", border: "1px solid #223", borderRadius: 12, padding: "4px 10px 10px", overflowX: "auto" }}>
+      <section className="sheet">
+        <div className="sheet-head" style={{ flexWrap: "wrap", alignItems: "center" }}>
+          <select className="field" value={team} onChange={(e) => { setTeam(e.target.value); setLimit(50); }} aria-label="Team">
+            <option value="All">All teams</option>
+            {you && <option value={you}>My team</option>}
+            {TEAMS.map((t) => <option key={t.tri} value={t.tri}>{t.name}</option>)}
+          </select>
+          {kind === "skaters" && (
+            <div className="seg" role="radiogroup" aria-label="Position">
+              {POS_FILTERS.map((p) => <button key={p} type="button" role="radio" aria-checked={pos === p} onClick={() => setPos(p)}>{p}</button>)}
+            </div>
+          )}
+          <label className="inline">
+            Minimum games <input className="field" type="number" min={0} max={84} value={minGp} onChange={(e) => setMinGp(Math.max(0, Number(e.target.value) || 0))} style={{ width: 64 }} />
+          </label>
+          <div className="tools">
+            <input className="field" placeholder="Search players" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 200 }} aria-label="Search players" />
+          </div>
+        </div>
         {rows.length === 0 ? (
-          <div style={{ color: "var(--muted)", fontSize: 13, padding: 14 }}>{lines.length === 0 ? "No games played yet this season." : "No players match these filters."}</div>
+          <div className="empty">{lines.length === 0 ? "No games played yet this season." : "No players match these filters."}</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                <th style={{ ...th, textAlign: "left", cursor: "default" }}>#</th>
-                <th style={{ ...th, textAlign: "left", cursor: "default" }}>Player</th>
-                <th style={{ ...th, textAlign: "left", cursor: "default" }}>Team</th>
-                {kind === "skaters" && <th style={{ ...th, textAlign: "left", cursor: "default" }}>Pos</th>}
-                {cols.map((c) => (
-                  <th key={c.key} style={{ ...th, color: sortCol.key === c.key ? "var(--ink)" : "var(--muted)" }} title={c.title} onClick={() => clickSort(c.key)}
-                    aria-sort={sortCol.key === c.key ? (sort.dir === -1 ? "descending" : "ascending") : undefined}>
-                    {c.label}{sortCol.key === c.key ? (sort.dir === -1 ? " ▼" : " ▲") : ""}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.slice(0, limit).map(({ s }, i) => (
-                <tr key={s.id} style={{ background: s.team === you ? "#17241b" : undefined }}>
-                  <td style={{ ...td, textAlign: "left", color: "var(--muted)" }}>{i + 1}</td>
-                  <td style={{ ...td, textAlign: "left" }}><PlayerLink id={s.id} name={s.name} /></td>
-                  <td style={{ ...td, textAlign: "left" }}>
-                    <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 2, background: teamColor(s.team).primary, marginRight: 6 }} />{s.team}
-                  </td>
-                  {kind === "skaters" && <td style={{ ...td, textAlign: "left", color: "var(--muted)" }}>{s.pos}</td>}
-                  {cols.map((c) => {
-                    const v = c.get(s);
-                    return <td key={c.key} style={{ ...td, fontWeight: sortCol.key === c.key ? 700 : undefined }}>{c.fmt ? c.fmt(v) : v}</td>;
-                  })}
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th className="l">#</th><th className="l">Player</th><th className="l">Team</th>
+                  {kind === "skaters" && <th className="l">Pos</th>}
+                  {cols.map((c) => (
+                    <th key={c.key} className="sortable" title={c.title} onClick={() => clickSort(c.key)}
+                      aria-sort={sortCol.key === c.key ? (sort.dir === -1 ? "descending" : "ascending") : undefined}>
+                      {c.label}{sortCol.key === c.key ? (sort.dir === -1 ? " ↓" : " ↑") : ""}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {rows.length > limit && (
-          <div style={{ textAlign: "center", paddingTop: 8 }}>
-            <button onClick={() => setLimit((l) => l + 50)} style={{ ...chip(false), color: "var(--ink)" }}>Show more ({rows.length - limit} left)</button>
+              </thead>
+              <tbody>
+                {rows.slice(0, limit).map(({ s }, i) => (
+                  <tr key={s.id} className={s.team === you ? "mine" : undefined}>
+                    <td className="l dim">{i + 1}</td>
+                    <td className="l"><PlayerLink id={s.id} name={s.name} /></td>
+                    <td className="l"><TeamTag tri={s.team} /></td>
+                    {kind === "skaters" && <td className="l dim">{s.pos}</td>}
+                    {cols.map((c) => {
+                      const v = c.get(s);
+                      return <td key={c.key} className={sortCol.key === c.key ? "strong" : undefined}>{c.fmt ? c.fmt(v) : v}</td>;
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-      </div>
-      <div style={{ fontSize: 11.5, color: "#567", marginTop: 8 }}>
-        Click a column to sort. Team shows where the player started the season. Past seasons come from career records (regular season); your team is highlighted.
-      </div>
-    </div>
+        {rows.length > limit && (
+          <div className="sheet-foot" style={{ textAlign: "center" }}>
+            <button className="btn btn-sm" onClick={() => setLimit((l) => l + 50)}>Show 50 more ({rows.length - limit} left)</button>
+          </div>
+        )}
+      </section>
+    </>
   );
 }

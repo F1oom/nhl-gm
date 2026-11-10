@@ -1,7 +1,7 @@
 import type { SeasonPlayerStat } from "../../engine/season/types.ts";
 import PlayerLink from "../PlayerLink.tsx";
 
-export default function Leaders({ stats, title = "SCORING LEADERS", goalieTitle = "GOALTENDING (SV%)", minShots = 200 }: {
+export default function Leaders({ stats, title = "Scoring leaders", goalieTitle = "Goaltending", minShots = 200 }: {
   stats: Record<number, SeasonPlayerStat>; title?: string; goalieTitle?: string; minShots?: number;
 }) {
   const all = Object.values(stats);
@@ -12,42 +12,31 @@ export default function Leaders({ stats, title = "SCORING LEADERS", goalieTitle 
     .sort((a, b) => b.svp - a.svp)
     .slice(0, 5);
 
-  const wrap: React.CSSProperties = { background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: "12px 14px" };
-  const td: React.CSSProperties = { textAlign: "right", padding: "4px 5px", fontVariantNumeric: "tabular-nums" };
-
   return (
-    <div style={{ display: "grid", gap: 14 }}>
-      <div style={wrap}>
-        <h3 style={{ fontSize: 13, letterSpacing: 1, color: "var(--muted)", margin: "0 0 8px" }}>{title}</h3>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
-          <tbody>
-            {skaters.map((p, i) => (
-              <tr key={p.id} style={{ borderTop: i ? "1px solid #182230" : "none" }}>
-                <td style={{ color: "var(--muted)", width: 18 }}>{i + 1}</td>
-                <td style={{ padding: "4px 5px" }}><PlayerLink id={p.id} name={p.name} /> <span style={{ color: "var(--muted)" }}>{p.team}</span></td>
-                <td style={td}>{p.g}G</td><td style={td}>{p.a}A</td>
-                <td style={{ ...td, fontWeight: 800 }}>{p.p}</td>
-              </tr>
-            ))}
-            {skaters.length === 0 && <tr><td style={{ color: "var(--muted)", padding: 6 }}>No games played yet.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      <div style={wrap}>
-        <h3 style={{ fontSize: 13, letterSpacing: 1, color: "var(--muted)", margin: "0 0 8px" }}>{goalieTitle}</h3>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
-          <tbody>
-            {goalies.map(({ p, svp }, i) => (
-              <tr key={p.id} style={{ borderTop: i ? "1px solid #182230" : "none" }}>
-                <td style={{ padding: "4px 5px" }}><PlayerLink id={p.id} name={p.name} /> <span style={{ color: "var(--muted)" }}>{p.team}</span></td>
-                <td style={{ ...td, fontWeight: 800 }}>{svp.toFixed(3)}</td>
-                <td style={td}>{p.gWins}W</td><td style={td}>{p.shutouts} SO</td>
-              </tr>
-            ))}
-            {goalies.length === 0 && <tr><td style={{ color: "var(--muted)", padding: 6 }}>—</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <section className="sheet">
+      <div className="sheet-head"><h3>{title}</h3></div>
+      <table className="tbl compact">
+        <thead><tr><th className="l">Skater</th><th>G</th><th>A</th><th>P</th></tr></thead>
+        <tbody>
+          {skaters.map((p, i) => (
+            <tr key={p.id}>
+              <td className="l"><span className="dim" style={{ display: "inline-block", width: 18 }}>{i + 1}</span><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.team}</span></td>
+              <td>{p.g}</td><td>{p.a}</td><td className="strong">{p.p}</td>
+            </tr>
+          ))}
+          {skaters.length === 0 && <tr><td className="l dim" colSpan={4}>No games played yet.</td></tr>}
+        </tbody>
+        <thead><tr><th className="l">{goalieTitle}</th><th>W</th><th>SO</th><th>SV%</th></tr></thead>
+        <tbody>
+          {goalies.map(({ p, svp }) => (
+            <tr key={p.id}>
+              <td className="l"><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.team}</span></td>
+              <td>{p.gWins}</td><td>{p.shutouts}</td><td className="strong">{svp.toFixed(3).replace(/^0/, "")}</td>
+            </tr>
+          ))}
+          {goalies.length === 0 && <tr><td className="l dim" colSpan={4}>Not enough games yet.</td></tr>}
+        </tbody>
+      </table>
+    </section>
   );
 }

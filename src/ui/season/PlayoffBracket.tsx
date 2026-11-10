@@ -1,47 +1,42 @@
 import type { Playoffs, Series } from "../../engine/season/playoffs.ts";
-import { teamColor, readableColor } from "../teamColors.ts";
+import { teamColor } from "../teamColors.ts";
 
-function SeriesCard({ s }: { s: Series }) {
+function SeriesBox({ s, mine }: { s: Series; mine?: string | null }) {
   const row = (tri: string, wins: number) => {
-    const isWinner = s.winner === tri;
-    const dim = s.winner && !isWinner;
+    const won = s.winner === tri;
+    const out = !!s.winner && !won;
     return (
-      <div style={{ display: "flex", alignItems: "center", gap: 7, padding: "3px 0", opacity: dim ? 0.5 : 1 }}>
-        <span style={{ width: 8, height: 8, borderRadius: 2, background: teamColor(tri).primary }} />
-        <span style={{ fontWeight: isWinner ? 800 : 500, color: isWinner ? readableColor(tri) : "var(--ink)", fontSize: 12.5 }}>{tri}</span>
-        <span style={{ marginLeft: "auto", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{wins}</span>
+      <div className="row" style={{ padding: "3px 0", color: out ? "var(--ink-3)" : undefined, fontWeight: won ? 600 : 400 }}>
+        <span className="chip-team" style={{ background: teamColor(tri).primary, opacity: out ? 0.4 : 1 }} />
+        <span style={{ textDecoration: tri === mine ? "underline" : undefined, textUnderlineOffset: 3 }}>{tri}</span>
+        <span style={{ marginLeft: "auto" }} className="num">{wins}</span>
       </div>
     );
   };
   return (
-    <div style={{ background: "#121a24", border: "1px solid #223", borderRadius: 8, padding: "7px 10px", minWidth: 128 }} title={s.label}>
+    <div style={{ border: "1px solid var(--rule)", borderRadius: "var(--r-ctl)", padding: "6px 10px", background: "var(--sheet)" }} title={s.label}>
       {row(s.high, s.highWins)}
+      <div style={{ borderTop: "1px solid var(--rule)" }} />
       {row(s.low, s.lowWins)}
     </div>
   );
 }
 
-export default function PlayoffBracket({ playoffs, nameOf }: { playoffs: Playoffs; nameOf: (t: string) => string }) {
+export default function PlayoffBracket({ playoffs, nameOf, mine }: { playoffs: Playoffs; nameOf: (t: string) => string; mine?: string | null }) {
   return (
-    <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: 16 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-        <h3 style={{ fontSize: 15, margin: 0 }}>🏆 Stanley Cup Playoffs</h3>
-        {playoffs.champion && (
-          <span style={{ marginLeft: "auto", fontWeight: 800, color: readableColor(playoffs.champion) }}>
-            Champion: {nameOf(playoffs.champion)}
-          </span>
-        )}
+    <section className="sheet">
+      <div className="sheet-head">
+        <h2>Stanley Cup playoffs</h2>
+        {playoffs.champion && <span className="note">{nameOf(playoffs.champion)} win the Cup</span>}
       </div>
-      <div style={{ display: "flex", gap: 18, overflowX: "auto", paddingBottom: 6 }}>
+      <div className="sheet-body" style={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(132px, 1fr)", gap: "var(--sp-4)", overflowX: "auto" }}>
         {playoffs.rounds.map((round, ri) => (
-          <div key={ri} style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 140 }}>
-            <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--muted)", fontWeight: 700 }}>
-              {playoffs.roundNames[ri]?.toUpperCase()}
-            </div>
-            {round.map((s, si) => <SeriesCard key={si} s={s} />)}
+          <div key={ri} style={{ display: "grid", gap: "var(--sp-2)", alignContent: "space-around" }}>
+            <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)" }}>{playoffs.roundNames[ri]}</h3>
+            {round.map((s, si) => <SeriesBox key={si} s={s} mine={mine} />)}
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

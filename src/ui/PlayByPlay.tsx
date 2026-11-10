@@ -23,32 +23,40 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
     .reverse();
 
   return (
-    <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: 14, height: 360, overflowY: "auto" }}>
-      <h3 style={{ fontSize: 12, color: "var(--muted)", letterSpacing: 1, margin: "0 0 10px" }}>PLAY-BY-PLAY</h3>
-      {rows.length === 0 && <div style={{ color: "var(--muted)", fontSize: 13 }}>Press play to start the game…</div>}
-      {rows.map((e, i) => {
-        const color = "team" in e ? (e.team === homeTri ? homeColor : awayColor) : "var(--muted)";
-        let icon = "", text = "";
-        if (e.type === "goal") {
-          icon = "🚨";
-          const assists = e.assists.map(nameOf).join(", ");
-          text = `${nameOf(e.scorer)}${assists ? ` (${assists})` : " (unassisted)"}${e.strength === "PP" ? " · PP" : e.strength === "PK" ? " · SH" : ""}${e.emptyNet ? " · EN" : ""}`;
-        } else if (e.type === "penalty") {
-          icon = "⛔";
-          text = `${nameOf(e.offender)} — ${e.infraction} (${e.minutes} min)`;
-        } else if (e.type === "periodStart") {
-          icon = "🏒"; text = e.label;
-        } else if (e.type === "gameEnd") {
-          icon = "🏁"; text = "Final whistle";
-        }
-        return (
-          <div key={i} style={{ display: "flex", gap: 10, padding: "6px 0", borderBottom: "1px solid #1c2733", alignItems: "baseline" }}>
-            <span style={{ fontSize: 11, color: "var(--muted)", fontVariantNumeric: "tabular-nums", minWidth: 56 }}>{stamp(e, periodStartClocks)}</span>
-            <span style={{ fontSize: 15 }}>{icon}</span>
-            <span style={{ fontSize: 13, color }}>{text}</span>
-          </div>
-        );
-      })}
-    </div>
+    <section className="sheet" style={{ display: "flex", flexDirection: "column", maxHeight: 420 }}>
+      <div className="sheet-head"><h3>Play by play</h3></div>
+      <div style={{ overflowY: "auto", padding: "0 var(--sp-4)" }}>
+        {rows.length === 0 && <div className="empty" style={{ padding: "var(--sp-3) 0" }}>Press play to start the game.</div>}
+        <div className="list">
+          {rows.map((e, i) => {
+            const teamColor = "team" in e ? (e.team === homeTri ? homeColor : awayColor) : undefined;
+            let kind = "", text = "";
+            if (e.type === "goal") {
+              kind = "Goal";
+              const assists = e.assists.map(nameOf).join(", ");
+              const tags = [e.strength === "PP" ? "power play" : e.strength === "PK" ? "short-handed" : "", e.emptyNet ? "empty net" : ""].filter(Boolean).join(", ");
+              text = `${nameOf(e.scorer)}${assists ? `, assisted by ${assists}` : ", unassisted"}${tags ? ` (${tags})` : ""}`;
+            } else if (e.type === "penalty") {
+              kind = "Penalty";
+              text = `${nameOf(e.offender)}, ${e.infraction.toLowerCase()}, ${e.minutes} minutes`;
+            } else if (e.type === "periodStart") {
+              kind = ""; text = `Start of ${e.label.toLowerCase().startsWith("period") ? e.label.toLowerCase() : e.label}`;
+            } else if (e.type === "gameEnd") {
+              kind = ""; text = "Final horn";
+            }
+            return (
+              <div key={i} className="row" style={{ alignItems: "baseline", gap: "var(--sp-3)" }}>
+                <span className="faint small num" style={{ minWidth: 60 }}>{stamp(e, periodStartClocks)}</span>
+                {teamColor && <span className="chip-team" style={{ background: teamColor, marginRight: 0 }} />}
+                <span className="small">
+                  {kind && <strong className={kind === "Goal" ? "" : "warn-t"} style={{ marginRight: 6 }}>{kind}</strong>}
+                  <span className={kind ? "" : "muted"}>{text}</span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
   );
 }

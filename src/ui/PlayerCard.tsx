@@ -13,7 +13,7 @@ import { valueOfPlayer } from "../engine/trades.ts";
 import { devDelta } from "../engine/offseason/development.ts";
 import { splitRoster, aiAssignments } from "../engine/minors.ts";
 import { skaterOffense, skaterDefense, goalieQuality } from "../engine/playerPower.ts";
-import { MOOD_COLOR, wantsTrade } from "../engine/morale.ts";
+import { wantsTrade } from "../engine/morale.ts";
 import { peekSeason, myTeamMorale } from "./season/seasonSession.ts";
 import { currentDay } from "../engine/season/season.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
@@ -30,16 +30,14 @@ const GOALIE_ATTRS: [keyof GoalieAttributes, string][] = [
   ["reboundControl", "Rebound control"], ["puckHandling", "Puck handling"], ["composure", "Composure"], ["stamina", "Stamina"],
 ];
 
-const barColor = (v: number) => (v >= 85 ? "#4ad17a" : v >= 75 ? "#8fd16a" : v >= 65 ? "#d8c13a" : v >= 55 ? "#e0a064" : "#e06464");
+const barColor = (v: number) => (v >= 85 ? "var(--good)" : v >= 75 ? "var(--accent)" : v >= 60 ? "var(--ink-3)" : "var(--warn)");
 
 function Bar({ label, value }: { label: string; value: number }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "112px 1fr 26px", gap: 8, alignItems: "center", fontSize: 12, marginBottom: 3 }}>
-      <span style={{ color: "var(--muted)" }}>{label}</span>
-      <span style={{ height: 6, background: "#0d141c", borderRadius: 3, overflow: "hidden" }}>
-        <span style={{ display: "block", width: `${value}%`, height: "100%", background: barColor(value) }} />
-      </span>
-      <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{value}</span>
+    <div className="bar">
+      <span className="muted">{label}</span>
+      <span className="track"><span className="fill" style={{ width: `${value}%`, background: barColor(value) }} /></span>
+      <span className="num" style={{ textAlign: "right", fontWeight: 600 }}>{value}</span>
     </div>
   );
 }
@@ -100,147 +98,137 @@ export default function PlayerCard() {
   }
   const isG = p.pos === "G";
   const sum = (i: number) => rows.reduce((s, r) => s + (r[i] as number), 0);
-  const td: React.CSSProperties = { textAlign: "right", padding: "4px 6px", fontVariantNumeric: "tabular-nums" };
-  const th: React.CSSProperties = { ...td, color: "var(--muted)", fontSize: 11, fontWeight: 600 };
   const seasonLabel = (y: number) => `${y}–${String((y + 1) % 100).padStart(2, "0")}`;
-
   const sk = p.skater, gk = p.goalie;
   const c = p.contract;
+  const svp = (sv: number, sa: number) => (sa ? (sv / sa).toFixed(3).replace(/^0/, "") : "—");
 
   return (
-    <div onClick={close} style={{ position: "fixed", inset: 0, background: "rgba(4,8,12,0.72)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 16px", overflowY: "auto" }}>
-      <div role="dialog" aria-label={`${p.name} profile`} onClick={(e) => e.stopPropagation()}
-        style={{ width: "min(860px, 100%)", background: "var(--bg)", border: "1px solid #223", borderRadius: 14, overflow: "hidden", boxShadow: "0 20px 60px rgba(0,0,0,0.5)" }}>
-        {/* header */}
-        <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 20px", borderBottom: "1px solid #1c2733", background: `linear-gradient(90deg, ${color}33, transparent 60%)` }}>
-          <span style={{ width: 8, alignSelf: "stretch", borderRadius: 3, background: color }} />
+    <div className="scrim" onClick={close}>
+      <div className="dialog" role="dialog" aria-label={`${p.name} profile`} onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-head" style={{ alignItems: "stretch" }}>
+          <span style={{ width: 6, borderRadius: 3, background: color }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 22, fontWeight: 800 }}>{p.name} {p.jersey != null && <span style={{ color: "var(--muted)", fontWeight: 600, fontSize: 16 }}>#{p.jersey}</span>}</div>
-            <div style={{ color: "var(--muted)", fontSize: 13, marginTop: 2 }}>
-              {p.pos} · {age} years old · shoots {p.shoots ?? "—"} · {isRetired ? "Retired" : team ? teamByTri(team)?.name : "Free agent"}
-              {team && inMinors && " (minors)"}
+            <h2 style={{ fontSize: "var(--fs-xl)" }}>{p.name}{p.jersey != null && <span className="faint" style={{ fontWeight: 500 }}> #{p.jersey}</span>}</h2>
+            <div className="muted" style={{ marginTop: 2 }}>
+              {p.pos}, age {age}, shoots {p.shoots === "L" ? "left" : p.shoots === "R" ? "right" : "—"}. {isRetired ? "Retired" : team ? teamByTri(team)?.name : "Free agent"}{team && inMinors ? " (in the minors)" : ""}
             </div>
           </div>
-          <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1 }}>{p.overall}</div>
-            <div style={{ fontSize: 11, color: "var(--muted)" }}>OVR{pot > p.overall && <span style={{ color: "#4ad17a" }}> · POT {pot}</span>}</div>
+          <div className="stats" style={{ gap: "var(--sp-5)", alignItems: "center" }}>
+            <div className="stat"><div className="v">{p.overall}</div><div className="k">overall</div></div>
+            {pot > p.overall && <div className="stat"><div className="v good-t">{pot}</div><div className="k">ceiling</div></div>}
           </div>
-          <button onClick={close} aria-label="Close" style={{ marginLeft: 8, width: 30, height: 30, borderRadius: 8, border: "1px solid #2a3a4a", background: "#1a2430", color: "var(--ink)", cursor: "pointer", fontSize: 15 }}>✕</button>
+          <button className="btn btn-quiet" onClick={close} aria-label="Close profile" style={{ alignSelf: "center" }}>Close</button>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 1fr)", gap: 18, padding: "16px 20px" }}>
-          {/* ratings */}
-          <div>
-            {sk && SKATER_GROUPS.map(([g, attrs]) => (
-              <div key={g} style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--muted)", marginBottom: 4 }}>{g.toUpperCase()}</div>
-                {attrs.map(([k, label]) => <Bar key={k} label={label} value={sk[k]} />)}
-              </div>
-            ))}
-            {gk && (
-              <div>
-                <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--muted)", marginBottom: 4 }}>GOALTENDING</div>
-                {GOALIE_ATTRS.map(([k, label]) => <Bar key={k} label={label} value={gk[k]} />)}
-              </div>
-            )}
-            <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
-              {sk && <>Sim ratings: offense <strong style={{ color: "var(--ink)" }}>{Math.round(skaterOffense(sk))}</strong> · defense <strong style={{ color: "var(--ink)" }}>{Math.round(skaterDefense(sk))}</strong></>}
-              {gk && <>Sim rating: goaltending <strong style={{ color: "var(--ink)" }}>{Math.round(goalieQuality(gk))}</strong></>}
+        <div className="dialog-body">
+          <div className="cols cols-wide" style={{ marginBottom: "var(--sp-4)" }}>
+            <div>
+              {sk && SKATER_GROUPS.map(([g, attrs]) => (
+                <div key={g} style={{ marginBottom: "var(--sp-3)" }}>
+                  <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>{g}</h3>
+                  {attrs.map(([k, label]) => <Bar key={k} label={label} value={sk[k]} />)}
+                </div>
+              ))}
+              {gk && (
+                <div>
+                  <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>Goaltending</h3>
+                  {GOALIE_ATTRS.map(([k, label]) => <Bar key={k} label={label} value={gk[k]} />)}
+                </div>
+              )}
+              <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
+                {sk && <>The sim rates him {Math.round(skaterOffense(sk))} on offense and {Math.round(skaterDefense(sk))} on defense.</>}
+                {gk && <>The sim rates his goaltending {Math.round(goalieQuality(gk))}.</>}
+              </p>
+            </div>
+
+            <div className="stack" style={{ gap: "var(--sp-3)" }}>
+              {injured && <div className="callout bad"><span><strong>Injured:</strong> {injured.type.toLowerCase()} ({injured.severity}), out about {injured.returnDay - currentDay(season!)} more days.</span></div>}
+              {mood && (
+                <div className={`callout ${mood.score >= 70 ? "good" : mood.score < 32 ? "bad" : mood.score < 50 ? "warn" : ""}`}>
+                  <div>
+                    <strong>{mood.mood}</strong> <span className="muted">(morale {mood.score}){wantsTrade(mood.score) ? ", has asked to be traded" : ""}</span>
+                    <div className="small muted" style={{ marginTop: 2 }}>{mood.factors.length ? mood.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta} ${f.label}`).join("; ") : "No complaints."}</div>
+                  </div>
+                </div>
+              )}
+              <section className="sheet sheet-pad">
+                <h3 style={{ marginBottom: "var(--sp-2)" }}>Contract</h3>
+                {c && c.yearsRemaining > 0 ? (
+                  <dl className="kv" style={{ margin: 0 }}>
+                    <dt>Cap hit</dt><dd className="strong">{formatCap(c.capHit)}</dd>
+                    <dt>Years left</dt><dd>{c.yearsRemaining} of {c.yearsTotal}</dd>
+                    <dt>When it ends</dt><dd>{c.expiryStatus === "UFA" ? "Unrestricted free agent" : "Restricted free agent"}</dd>
+                    {c.clause !== "none" && <><dt>Clause</dt><dd>{c.clause === "NMC" ? "No-movement" : "No-trade"}</dd></>}
+                    {c.entryLevel && <><dt>Type</dt><dd>Entry-level</dd></>}
+                    {!isRetired && <><dt>Trade value</dt><dd>{valueOfPlayer(p).toFixed(0)}</dd></>}
+                  </dl>
+                ) : <p className="muted">{isRetired ? "Retired." : "Not under contract."}</p>}
+              </section>
+              <section className="sheet sheet-pad">
+                <h3 style={{ marginBottom: "var(--sp-2)" }}>Outlook</h3>
+                <p>{outlook}.</p>
+                {mine && inMinors && age <= 21 && pot > p.overall && <p className="small good-t" style={{ marginTop: 4 }}>Big minutes in the minors add +1 this year.</p>}
+              </section>
+              {trophies.length > 0 && (
+                <section className="sheet sheet-pad">
+                  <h3 style={{ marginBottom: "var(--sp-2)" }}>Trophies</h3>
+                  {trophies.map((t) => <div key={t}>{t}</div>)}
+                </section>
+              )}
             </div>
           </div>
 
-          {/* status / contract / outlook */}
-          <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
-            {(injured || mood) && (
-              <div style={{ display: "grid", gap: 6 }}>
-                {injured && <div style={{ fontSize: 12.5, background: "#2a1a1a", border: "1px solid #4a2a2a", borderRadius: 8, padding: "7px 10px" }}>🚑 {injured.type} ({injured.severity}) — out about {injured.returnDay - currentDay(season!)} more days</div>}
-                {mood && (
-                  <div style={{ fontSize: 12.5, background: "#0f1720", border: "1px solid #223", borderRadius: 8, padding: "7px 10px" }}>
-                    <span style={{ color: MOOD_COLOR[mood.mood], fontWeight: 700 }}>● {mood.mood} ({mood.score})</span>
-                    {wantsTrade(mood.score) && <span style={{ color: "#e06464" }}> · has asked to be traded</span>}
-                    <div style={{ color: "var(--muted)", marginTop: 3 }}>{mood.factors.length ? mood.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta} ${f.label}`).join(" · ") : "No complaints"}</div>
-                  </div>
-                )}
+          <section className="sheet">
+            <div className="sheet-head"><h3>Career, regular season</h3></div>
+            {rows.length === 0 ? <div className="empty">No games in your league yet. His stats build up season by season as you play.</div> : (
+              <div className="tbl-wrap">
+                <table className="tbl compact">
+                  <thead>
+                    <tr>
+                      <th className="l">Season</th><th className="l">Team</th><th>GP</th>
+                      {isG ? <><th>W</th><th>L</th><th>OTL</th><th>SV%</th><th>GAA</th><th>SO</th></>
+                        : <><th>G</th><th>A</th><th>P</th><th>+/-</th><th>PIM</th><th>S</th><th>S%</th></>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r[0]} className={r.live ? "mine" : undefined}>
+                        <td className="l">{seasonLabel(r[0])}{r.live && <span className="faint"> (in progress)</span>}</td>
+                        <td className="l">{r[1]}</td>
+                        <td>{r[2]}</td>
+                        {isG ? <>
+                          <td>{r[8]}</td><td>{r[9]}</td><td>{r[10]}</td>
+                          <td>{svp(r[11], r[12])}</td>
+                          <td>{r[2] ? ((r[12] - r[11]) / r[2]).toFixed(2) : "—"}</td>
+                          <td>{r[13]}</td>
+                        </> : <>
+                          <td>{r[3]}</td><td>{r[4]}</td><td className="strong">{r[3] + r[4]}</td>
+                          <td>{r[5] > 0 ? `+${r[5]}` : r[5]}</td><td>{r[6]}</td><td>{r[7]}</td>
+                          <td>{r[7] ? ((r[3] / r[7]) * 100).toFixed(1) : "—"}</td>
+                        </>}
+                      </tr>
+                    ))}
+                    {rows.length > 1 && (
+                      <tr className="group">
+                        <td>Totals</td><td /><td style={{ textAlign: "right" }}>{sum(2)}</td>
+                        {isG ? <>
+                          <td style={{ textAlign: "right" }}>{sum(8)}</td><td style={{ textAlign: "right" }}>{sum(9)}</td><td style={{ textAlign: "right" }}>{sum(10)}</td>
+                          <td style={{ textAlign: "right" }}>{svp(sum(11), sum(12))}</td>
+                          <td style={{ textAlign: "right" }}>{sum(2) ? ((sum(12) - sum(11)) / sum(2)).toFixed(2) : "—"}</td>
+                          <td style={{ textAlign: "right" }}>{sum(13)}</td>
+                        </> : <>
+                          <td style={{ textAlign: "right" }}>{sum(3)}</td><td style={{ textAlign: "right" }}>{sum(4)}</td><td style={{ textAlign: "right" }}>{sum(3) + sum(4)}</td>
+                          <td style={{ textAlign: "right" }}>{sum(5) > 0 ? `+${sum(5)}` : sum(5)}</td><td style={{ textAlign: "right" }}>{sum(6)}</td><td style={{ textAlign: "right" }}>{sum(7)}</td>
+                          <td style={{ textAlign: "right" }}>{sum(7) ? ((sum(3) / sum(7)) * 100).toFixed(1) : "—"}</td>
+                        </>}
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
             )}
-            <div style={{ background: "var(--panel)", border: "1px solid #223", borderRadius: 10, padding: "10px 12px", fontSize: 12.5 }}>
-              <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--muted)", marginBottom: 6 }}>CONTRACT</div>
-              {c && c.yearsRemaining > 0 ? (
-                <>
-                  <div><strong style={{ fontSize: 15 }}>{formatCap(c.capHit)}</strong> <span style={{ color: "var(--muted)" }}>× {c.yearsRemaining} more year{c.yearsRemaining === 1 ? "" : "s"} (of {c.yearsTotal})</span></div>
-                  <div style={{ color: "var(--muted)", marginTop: 3 }}>
-                    Then {c.expiryStatus}{c.clause !== "none" ? ` · ${c.clause}` : ""}{c.entryLevel ? " · entry-level" : ""}
-                  </div>
-                </>
-              ) : <div style={{ color: "var(--muted)" }}>{isRetired ? "Retired" : "Unsigned"}</div>}
-              {!isRetired && <div style={{ color: "var(--muted)", marginTop: 3 }}>Trade value <strong style={{ color: "var(--ink)" }}>{valueOfPlayer(p).toFixed(0)}</strong></div>}
-            </div>
-            <div style={{ background: "var(--panel)", border: "1px solid #223", borderRadius: 10, padding: "10px 12px", fontSize: 12.5 }}>
-              <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--muted)", marginBottom: 6 }}>OUTLOOK</div>
-              <div>{outlook}</div>
-              {mine && inMinors && age <= 21 && pot > p.overall && <div style={{ color: "#4ad17a", marginTop: 3 }}>Big minutes in the minors: +1 extra this year</div>}
-            </div>
-            {trophies.length > 0 && (
-              <div style={{ background: "var(--panel)", border: "1px solid #223", borderRadius: 10, padding: "10px 12px", fontSize: 12.5 }}>
-                <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--muted)", marginBottom: 6 }}>TROPHIES</div>
-                {trophies.map((t) => <div key={t}>🏆 {t}</div>)}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* career */}
-        <div style={{ padding: "0 20px 18px" }}>
-          <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--muted)", marginBottom: 6 }}>CAREER (REGULAR SEASON)</div>
-          {rows.length === 0 ? (
-            <div style={{ color: "var(--muted)", fontSize: 12.5 }}>No games played in your league yet. Stats build up season by season as you play.</div>
-          ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
-                <thead>
-                  <tr>
-                    <th style={{ ...th, textAlign: "left" }}>Season</th><th style={{ ...th, textAlign: "left" }}>Team</th><th style={th}>GP</th>
-                    {isG ? <><th style={th}>W</th><th style={th}>L</th><th style={th}>OTL</th><th style={th}>SV%</th><th style={th}>GAA</th><th style={th}>SO</th></>
-                      : <><th style={th}>G</th><th style={th}>A</th><th style={th}>P</th><th style={th}>+/-</th><th style={th}>PIM</th><th style={th}>S</th><th style={th}>S%</th></>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r[0]} style={{ borderTop: "1px solid #182230", fontStyle: r.live ? "italic" : undefined }}>
-                      <td style={{ ...td, textAlign: "left" }}>{seasonLabel(r[0])}{r.live && <span style={{ color: "var(--muted)" }}> (in progress)</span>}</td>
-                      <td style={{ ...td, textAlign: "left" }}>{r[1]}</td>
-                      <td style={td}>{r[2]}</td>
-                      {isG ? <>
-                        <td style={td}>{r[8]}</td><td style={td}>{r[9]}</td><td style={td}>{r[10]}</td>
-                        <td style={td}>{r[12] ? (r[11] / r[12]).toFixed(3).replace(/^0/, "") : "—"}</td>
-                        <td style={td}>{r[2] ? ((r[12] - r[11]) / r[2]).toFixed(2) : "—"}</td>
-                        <td style={td}>{r[13]}</td>
-                      </> : <>
-                        <td style={td}>{r[3]}</td><td style={td}>{r[4]}</td><td style={{ ...td, fontWeight: 700 }}>{r[3] + r[4]}</td>
-                        <td style={td}>{r[5] > 0 ? `+${r[5]}` : r[5]}</td><td style={td}>{r[6]}</td><td style={td}>{r[7]}</td>
-                        <td style={td}>{r[7] ? ((r[3] / r[7]) * 100).toFixed(1) : "—"}</td>
-                      </>}
-                    </tr>
-                  ))}
-                  {rows.length > 1 && (
-                    <tr style={{ borderTop: "1px solid #2a3a4a", fontWeight: 700 }}>
-                      <td style={{ ...td, textAlign: "left" }}>Totals</td><td style={td} /><td style={td}>{sum(2)}</td>
-                      {isG ? <>
-                        <td style={td}>{sum(8)}</td><td style={td}>{sum(9)}</td><td style={td}>{sum(10)}</td>
-                        <td style={td}>{sum(12) ? (sum(11) / sum(12)).toFixed(3).replace(/^0/, "") : "—"}</td>
-                        <td style={td}>{sum(2) ? ((sum(12) - sum(11)) / sum(2)).toFixed(2) : "—"}</td>
-                        <td style={td}>{sum(13)}</td>
-                      </> : <>
-                        <td style={td}>{sum(3)}</td><td style={td}>{sum(4)}</td><td style={td}>{sum(3) + sum(4)}</td>
-                        <td style={td}>{sum(5) > 0 ? `+${sum(5)}` : sum(5)}</td><td style={td}>{sum(6)}</td><td style={td}>{sum(7)}</td>
-                        <td style={td}>{sum(7) ? ((sum(3) / sum(7)) * 100).toFixed(1) : "—"}</td>
-                      </>}
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
+          </section>
         </div>
       </div>
     </div>

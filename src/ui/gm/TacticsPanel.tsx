@@ -32,7 +32,7 @@ const HELP: Record<Key, Record<string, string>> = {
   },
 };
 
-const TITLES: Record<Key, string> = { style: "STYLE", forecheck: "FORECHECK", deployment: "LINE DEPLOYMENT", goalieWorkload: "GOALIE WORKLOAD", goaliePull: "PULLING THE GOALIE" };
+const TITLES: Record<Key, string> = { style: "Style", forecheck: "Forecheck", deployment: "Line deployment", goalieWorkload: "Goalie workload", goaliePull: "Pulling the goalie" };
 
 export default function TacticsPanel({ tri }: { tri: string }) {
   const saved = useGm((s) => s.tactics[tri]);
@@ -41,54 +41,48 @@ export default function TacticsPanel({ tri }: { tri: string }) {
   const set = (patch: Partial<Tactics>) => setTactics(tri, { ...t, ...patch });
   const isDefault = (Object.keys(DEFAULT_TACTICS) as (keyof Tactics)[]).every((k) => t[k] === DEFAULT_TACTICS[k]);
 
-  const label: React.CSSProperties = { fontSize: 12, letterSpacing: 1, color: "var(--muted)", fontWeight: 700, marginBottom: 6 };
   const starts = Math.round(REGULAR_SEASON_GAMES * (1 - BACKUP_SHARE[t.goalieWorkload]));
 
-  const Seg = ({ k }: { k: Key }) => {
+  const Row = ({ k }: { k: Key }) => {
     const opts = Object.entries(TACTIC_LABELS[k]) as [string, string][];
     const value = t[k] as string;
     return (
-      <div>
-        <div style={label}>
-          {TITLES[k]}
-          {k === "goalieWorkload" && <span style={{ color: "#567", fontWeight: 600, letterSpacing: 0 }}> &nbsp;· starter ≈ {starts} of {REGULAR_SEASON_GAMES} starts</span>}
+      <div style={{ padding: "var(--sp-3) 0", borderBottom: "1px solid var(--rule)" }}>
+        <div className="row-wrap" style={{ justifyContent: "space-between" }}>
+          <h3 style={{ fontSize: "var(--fs-base)" }}>{TITLES[k]}</h3>
+          <div className="seg" role="radiogroup" aria-label={TITLES[k]}>
+            {opts.map(([v, text]) => (
+              <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => set({ [k]: v } as Partial<Tactics>)}>{text}</button>
+            ))}
+          </div>
         </div>
-        <div role="radiogroup" aria-label={TITLES[k]} style={{ display: "grid", gridTemplateColumns: `repeat(${opts.length}, 1fr)`, gap: 4, background: "#0e151d", padding: 3, borderRadius: 8, border: "1px solid #1f2b38" }}>
-          {opts.map(([v, text]) => (
-            <button key={v} role="radio" aria-checked={value === v} onClick={() => set({ [k]: v } as Partial<Tactics>)}
-              style={{ padding: "6px 4px", borderRadius: 6, border: "none", cursor: "pointer", fontSize: 12.5, fontWeight: 600,
-                background: value === v ? "var(--accent)" : "transparent", color: value === v ? "#fff" : "var(--muted)" }}>
-              {text}
-            </button>
-          ))}
-        </div>
-        <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 5, minHeight: 30, lineHeight: 1.35 }}>{HELP[k][value]}</div>
+        <p className="small muted" style={{ marginTop: 6 }}>
+          {HELP[k][value]}
+          {k === "goalieWorkload" && ` The starter gets about ${starts} of ${REGULAR_SEASON_GAMES} starts.`}
+        </p>
       </div>
     );
   };
 
   return (
-    <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: 16 }}>
-      <div style={{ display: "flex", alignItems: "center", marginBottom: 12 }}>
-        <h3 style={{ fontSize: 15, margin: 0 }}>Tactics</h3>
-        <span style={{ marginLeft: 10, fontSize: 12, color: isDefault ? "var(--muted)" : "#d8a13a" }}>{isDefault ? "Default" : "Custom"}</span>
-        <button onClick={() => setTactics(tri, DEFAULT_TACTICS)} disabled={isDefault}
-          style={{ marginLeft: "auto", padding: "5px 10px", borderRadius: 6, border: "1px solid #2a3a4a", background: "#1a2430", color: "var(--ink)", fontSize: 12, cursor: isDefault ? "default" : "pointer", opacity: isDefault ? 0.5 : 1 }}>
-          Reset
-        </button>
+    <section className="sheet">
+      <div className="sheet-head">
+        <h2>Tactics</h2>
+        <span className="note">{isDefault ? "Standard" : "Your settings"}</span>
+        <div className="tools"><button className="btn btn-sm" onClick={() => setTactics(tri, DEFAULT_TACTICS)} disabled={isDefault}>Reset</button></div>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px 18px" }}>
-        <Seg k="style" />
-        <Seg k="forecheck" />
-        <Seg k="deployment" />
-        <Seg k="goalieWorkload" />
-        <Seg k="goaliePull" />
+      <div style={{ padding: "0 var(--sp-4) var(--sp-3)" }}>
+        <Row k="style" />
+        <Row k="forecheck" />
+        <Row k="deployment" />
+        <Row k="goalieWorkload" />
+        <Row k="goaliePull" />
+        <label className="row" style={{ paddingTop: "var(--sp-3)", cursor: "pointer", alignItems: "flex-start" }}>
+          <input type="checkbox" checked={t.adaptive} onChange={(e) => set({ adaptive: e.target.checked })} style={{ marginTop: 3 }} />
+          <span><strong>Adapt to the score.</strong> <span className="muted">In the last 10 minutes, chase when trailing and lock it down when leading.</span></span>
+        </label>
       </div>
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, marginTop: 4, cursor: "pointer" }}>
-        <input type="checkbox" checked={t.adaptive} onChange={(e) => set({ adaptive: e.target.checked })} />
-        <span><b>Adapt to the score</b> <span style={{ color: "var(--muted)" }}>— last 10 minutes: chase when trailing, lock it down when leading</span></span>
-      </label>
-      <div style={{ fontSize: 11.5, color: "#567", marginTop: 10 }}>Changes take effect from your next game, including mid-season.</div>
-    </div>
+      <div className="sheet-foot">Changes apply from your next game, mid-season included.</div>
+    </section>
   );
 }

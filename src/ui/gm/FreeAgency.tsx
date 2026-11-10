@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import { useGm, usePlayerPool, capUsedFor, withPrice } from "../store.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
-import { moralePriceMult, MOOD_COLOR } from "../../engine/morale.ts";
-import { allPlayers, rosterOf, teamByTri } from "../league.ts";
+import { moralePriceMult, type Mood } from "../../engine/morale.ts";
+import { allPlayers, rosterOf } from "../league.ts";
 import { capForYear, formatCap } from "../../engine/contracts.ts";
 import { faAsk, FA_TEAM } from "../../engine/offseason/freeagency.ts";
-import { teamColor } from "../teamColors.ts";
+import type { LeaguePlayer } from "../../engine/roster.ts";
+import type { View } from "../../App.tsx";
 import PlayerLink from "../PlayerLink.tsx";
-
-type View = "team" | "trades" | "season" | "draft" | "freeagency" | "match";
+import { PageHead, Seg, Meter, seasonLabel } from "../kit.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
-const POS_FILTERS = ["ALL", "C", "LW", "RW", "D", "G"] as const;
+const POS_FILTERS = ["All", "C", "LW", "RW", "D", "G"] as const;
+const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good", Happy: "good", Content: "", Unhappy: "warn", Furious: "bad" };
 
 export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   const fa = useGm((s) => s.fa);
@@ -25,154 +26,139 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   const deadCap = useGm((s) => s.deadCap);
   const assignments = useGm((s) => s.assignments);
   const SALARY_CAP = capForYear(fa?.year ?? 2026); // next season's cap applies to this market
-  const [posFilter, setPosFilter] = useState<(typeof POS_FILTERS)[number]>("ALL");
+  const [posFilter, setPosFilter] = useState<(typeof POS_FILTERS)[number]>("All");
 
   // Run training-camp cuts once when the market opens (idempotent via fa.trimmed).
   useEffect(() => {
     if (fa && !fa.trimmed) openFreeAgency();
   }, [fa, openFreeAgency]);
 
-  const btn: React.CSSProperties = { padding: "8px 14px", borderRadius: 8, border: "1px solid #2a3a4a", cursor: "pointer", background: "var(--accent)", color: "#fff", fontSize: 13, fontWeight: 600 };
-  const btn2: React.CSSProperties = { ...btn, background: "#1a2430", color: "var(--ink)" };
-
   if (!fa) {
-    return <div style={{ maxWidth: 640, margin: "60px auto", textAlign: "center", color: "var(--muted)" }}>
-      No open free agency. Finish a season, run the offseason, and complete the <strong>Draft</strong> to open the market.
-    </div>;
+    return (
+      <>
+        <PageHead title="Free agency" />
+        <section className="sheet"><div className="empty">The market is closed. It opens after the draft, once you've finished a season and started the offseason.</div></section>
+      </>
+    );
   }
 
   const everyone = allPlayers(pool);
   const roster = you ? rosterOf(you, pool) : [];
   const capUsed = you ? capUsedFor(you, everyone, assignments, you, deadCap) : 0;
   const space = SALARY_CAP - capUsed;
-  const color = you ? teamColor(you).primary : "var(--accent)";
+  const over = capUsed > SALARY_CAP;
 
   const expiring = fa.yourExpiring
     .map((id) => everyone.find((p) => p.id === id))
-    .filter((p): p is NonNullable<typeof p> => !!p);
+    .filter((p): p is NonNullable<typeof p> => !!p)
+    .sort((a, b) => (POS_ORDER[a.pos] - POS_ORDER[b.pos]) || b.overall - a.overall);
 
   const market = everyone
-    .filter((p) => p.team === FA_TEAM && (posFilter === "ALL" || p.pos === posFilter))
+    .filter((p) => p.team === FA_TEAM && (posFilter === "All" || p.pos === posFilter))
     .sort((a, b) => b.overall - a.overall)
     .slice(0, 120);
 
   const canAfford = (capHit: number) => capUsed + capHit <= SALARY_CAP;
-
   const finish = () => { startNextSeason(); go?.("season"); };
 
   // Your own players' asks depend on their mood: discount if happy, premium if not, no deal if furious.
   const morale = myTeamMorale(peekSeason(), everyone);
-  const moodOf = (id: number) => morale?.get(id);
-  const resignAsk = (p: NonNullable<ReturnType<typeof everyone.find>>) => {
-    const mult = moodOf(p.id) ? moralePriceMult(moodOf(p.id)!.score) : 1;
-    return { mult, ask: mult == null ? null : withPrice(faAsk(p, fa.year), mult) };
+  const resignAsk = (p: LeaguePlayer) => {
+    const mo = morale?.get(p.id);
+    const mult = mo ? moralePriceMult(mo.score) : 1;
+    return { mo, mult, ask: mult == null ? null : withPrice(faAsk(p, fa.year), mult) };
   };
 
-  const row = (
-    p: NonNullable<ReturnType<typeof everyone.find>>,
-    action: React.ReactNode,
-    askOverride?: ReturnType<typeof faAsk> | null,
-  ) => {
-    const ask = askOverride ?? faAsk(p, fa.year);
-    const mo = askOverride !== undefined ? moodOf(p.id) : undefined;
-    return (
-      <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 4px", borderTop: "1px solid #182230" }}>
-        <span style={{ color: "var(--muted)", fontSize: 12, width: 26 }}>{p.pos}</span>
-        <span style={{ flex: 1, fontSize: 13 }}>
-          <PlayerLink id={p.id} name={p.name} />
-          {mo && <span title={mo.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta}  ${f.label}`).join("\n") || "No complaints"} style={{ marginLeft: 6, fontSize: 11, color: MOOD_COLOR[mo.mood], cursor: "help" }}>● {mo.mood}</span>}
-        </span>
-        <span style={{ color: "var(--muted)", fontSize: 12, width: 34, textAlign: "right" }}>{p.age ?? "—"}y</span>
-        <span style={{ fontSize: 12.5, width: 64, textAlign: "right" }}>
-          <strong>{p.overall}</strong>{(p.potential ?? 0) > p.overall && <span style={{ color: "#4ad17a" }}> →{p.potential}</span>}
-        </span>
-        <span style={{ fontSize: 12.5, width: 130, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-          {formatCap(ask.capHit)} <span style={{ color: "var(--muted)" }}>× {ask.yearsTotal}y</span>
-        </span>
-        <span style={{ width: 150, textAlign: "right" }}>{action}</span>
-      </div>
-    );
-  };
+  const playerCells = (p: LeaguePlayer) => <>
+    <td className="l dim">{p.pos}</td>
+    <td>{p.age ?? "—"}</td>
+    <td className="strong">{p.overall}</td>
+    <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "—"}</td>
+  </>;
 
   return (
-    <div style={{ maxWidth: 1080, margin: "0 auto", padding: "20px 20px 60px" }}>
-      <header style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 14 }}>
-        <h1 style={{ fontSize: 24, margin: 0 }}>{fa.year} Free Agency</h1>
-        <span style={{ color: "var(--muted)", fontSize: 13 }}>Teams are trimmed to 30 contracts (23 NHL + minors) — re-sign your players, shop the open market, cut depth can be re-signed.</span>
-        <div style={{ marginLeft: "auto" }}>
-          <button style={{ ...btn, ...(capUsed > SALARY_CAP ? { opacity: 0.4, cursor: "not-allowed" } : {}) }} disabled={capUsed > SALARY_CAP} onClick={finish}
-            title={capUsed > SALARY_CAP ? "Get under next season's cap first" : undefined}>Start {fa.year}–{(fa.year + 1) % 100} Season →</button>
-        </div>
-      </header>
+    <>
+      <PageHead
+        title={`${fa.year} free agency`}
+        sub="Teams are cut down to 30 contracts (23 NHL plus the minors). Re-sign your own players, then shop the open market."
+        actions={<button className="btn btn-primary" disabled={over} onClick={finish} title={over ? "Get under next season's cap first" : undefined}>Start the {seasonLabel(fa.year)} season</button>}
+      />
 
-      {/* cap summary */}
       {you && (
-        <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: "12px 16px", marginBottom: 14 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 8 }}>
-            <span><span style={{ width: 10, height: 20, borderRadius: 3, background: color, display: "inline-block", verticalAlign: "middle", marginRight: 8 }} /><strong>{teamByTri(you)?.short ?? you}</strong> · <strong>{formatCap(capUsed)}</strong> <span style={{ color: "var(--muted)" }}>of {formatCap(SALARY_CAP)}</span></span>
-            <span style={{ color: space >= 0 ? "#4ad17a" : "#e06464" }}>{space >= 0 ? formatCap(space) + " cap space" : formatCap(-space) + " over"} · {roster.length} players</span>
+        <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
+          <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
+            <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of next season's {formatCap(SALARY_CAP)} cap</div></div>
+            <div className="stat"><div className={`v ${space >= 0 ? "" : "bad-t"}`}>{formatCap(Math.abs(space))}</div><div className="k">{space >= 0 ? "cap space" : "over the cap"}</div></div>
+            <div className="stat"><div className="v">{roster.length}</div><div className="k">players under contract</div></div>
           </div>
-          <div style={{ height: 8, borderRadius: 4, background: "#0d141c", overflow: "hidden" }}>
-            <div style={{ width: `${Math.min(100, (capUsed / SALARY_CAP) * 100)}%`, height: "100%", background: capUsed > SALARY_CAP ? "#e06464" : color }} />
-          </div>
-        </div>
+          <Meter pct={(capUsed / SALARY_CAP) * 100} over={over} />
+          {over && <p className="small bad-t" style={{ marginTop: "var(--sp-2)" }}>You can't start the season over the cap. Let players walk, or trade or buy out salary.</p>}
+        </section>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.3fr)", gap: 16, alignItems: "start" }}>
-        {/* your expiring players */}
-        <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: "12px 14px" }}>
-          <h3 style={{ fontSize: 13, letterSpacing: 1, color: "var(--muted)", margin: "0 0 8px" }}>
-            YOUR EXPIRING CONTRACTS ({expiring.length})
-          </h3>
-          {expiring.length === 0 && <div style={{ color: "var(--muted)", fontSize: 13, padding: "6px 0" }}>No expiring contracts — your core is locked up.</div>}
-          <div style={{ maxHeight: 460, overflowY: "auto" }}>
-            {[...expiring].sort((a, b) => (POS_ORDER[a.pos] - POS_ORDER[b.pos]) || b.overall - a.overall).map((p) => {
-              const { mult, ask } = resignAsk(p);
-              const ok = !!ask && canAfford(ask.capHit);
-              return row(p, (
-                <span style={{ display: "inline-flex", gap: 6 }}>
-                  {ask ? (
-                    <button
-                      style={{ ...btn, padding: "3px 10px", fontSize: 12, opacity: ok ? 1 : 0.4, cursor: ok ? "pointer" : "not-allowed" }}
-                      disabled={!ok}
-                      onClick={() => resignPlayer(p.id, mult ?? 1)}
-                      title={!ok ? "Not enough cap space" : mult! < 1 ? "Re-sign — hometown discount" : mult! > 1 ? "Re-sign — he wants a premium to stay" : "Re-sign"}
-                    >Re-sign</button>
-                  ) : (
-                    <span title="He's furious and won't negotiate" style={{ fontSize: 11.5, color: "#e06464", alignSelf: "center" }}>Won't re-sign</span>
-                  )}
-                  <button style={{ ...btn2, padding: "3px 10px", fontSize: 12 }} onClick={() => releasePlayer(p.id)}>Let walk</button>
-                </span>
-              ), ask);
-            })}
-          </div>
-        </div>
+      <div className="cols cols-wide">
+        <section className="sheet">
+          <div className="sheet-head"><h2>Your expiring contracts</h2><span className="note">{expiring.length}</span></div>
+          {expiring.length === 0 ? <div className="empty">No expiring contracts. Your core is locked up.</div> : (
+            <div className="tbl-wrap">
+              <table className="tbl compact">
+                <thead><tr><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th><th>Asking</th><th /></tr></thead>
+                <tbody>
+                  {expiring.map((p) => {
+                    const { mo, mult, ask } = resignAsk(p);
+                    const ok = !!ask && canAfford(ask.capHit);
+                    return (
+                      <tr key={p.id}>
+                        <td className="l">
+                          <PlayerLink id={p.id} name={p.name} />
+                          {mo && MOOD_TONE[mo.mood] && <span className={`badge ${MOOD_TONE[mo.mood]}`} style={{ marginLeft: 6 }} title={mo.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta}  ${f.label}`).join("\n") || "No complaints"}>{mo.mood}</span>}
+                        </td>
+                        {playerCells(p)}
+                        <td>{ask ? <>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></> : <span className="bad-t small">won't negotiate</span>}</td>
+                        <td>
+                          <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
+                            {ask && <button className="btn btn-sm btn-primary" disabled={!ok} onClick={() => resignPlayer(p.id, mult ?? 1)}
+                              title={!ok ? "Not enough cap space" : mult! < 1 ? "Hometown discount" : mult! > 1 ? "He wants a premium to stay" : undefined}>Re-sign</button>}
+                            <button className="btn btn-sm btn-quiet" onClick={() => releasePlayer(p.id)}>Let go</button>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
-        {/* open market */}
-        <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: "12px 14px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <h3 style={{ fontSize: 13, letterSpacing: 1, color: "var(--muted)", margin: 0, flex: 1 }}>OPEN MARKET ({market.length})</h3>
-            {POS_FILTERS.map((f) => (
-              <button key={f} onClick={() => setPosFilter(f)}
-                style={{ padding: "2px 8px", borderRadius: 6, border: "1px solid #2a3a4a", fontSize: 11, cursor: "pointer", background: posFilter === f ? "var(--accent)" : "transparent", color: posFilter === f ? "#fff" : "var(--muted)" }}>{f}</button>
-            ))}
+        <section className="sheet">
+          <div className="sheet-head">
+            <h2>Open market</h2>
+            <div className="tools"><Seg label="Position" value={posFilter} onChange={setPosFilter} options={POS_FILTERS.map((f) => ({ v: f, label: f }))} /></div>
           </div>
-          <div style={{ maxHeight: 460, overflowY: "auto" }}>
-            {market.map((p) => {
-              const afford = canAfford(faAsk(p, fa.year).capHit);
-              return row(p, (
-                <button
-                  style={{ ...btn, padding: "3px 12px", fontSize: 12, opacity: afford ? 1 : 0.4, cursor: afford ? "pointer" : "not-allowed" }}
-                  disabled={!afford}
-                  onClick={() => signFreeAgent(p.id)}
-                  title={afford ? "Sign" : "Not enough cap space"}
-                >Sign</button>
-              ));
-            })}
-            {market.length === 0 && <div style={{ color: "var(--muted)", fontSize: 13, padding: 6 }}>No free agents available at this position.</div>}
-          </div>
-        </div>
+          {market.length === 0 ? <div className="empty">No free agents left at this position.</div> : (
+            <div className="tbl-wrap" style={{ maxHeight: 620, overflowY: "auto" }}>
+              <table className="tbl compact">
+                <thead><tr><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th><th>Asking</th><th /></tr></thead>
+                <tbody>
+                  {market.map((p) => {
+                    const ask = faAsk(p, fa.year);
+                    const afford = canAfford(ask.capHit);
+                    return (
+                      <tr key={p.id}>
+                        <td className="l"><PlayerLink id={p.id} name={p.name} /></td>
+                        {playerCells(p)}
+                        <td>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></td>
+                        <td><button className="btn btn-sm" disabled={!afford} onClick={() => signFreeAgent(p.id)} title={afford ? undefined : "Not enough cap space"}>Sign</button></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
-    </div>
+    </>
   );
 }

@@ -7,7 +7,7 @@ import { peekSeason } from "../season/seasonSession.ts";
 import { splitRoster } from "../../engine/minors.ts";
 import { injuredSet, currentDay } from "../../engine/season/season.ts";
 
-export default function LineupEditor({ tri }: { tri: string }) {
+export default function LineupEditor({ tri, part = "lines" }: { tri: string; part?: "lines" | "special" }) {
   const lineups = useGm((s) => s.lineups);
   const setLineup = useGm((s) => s.setLineup);
   const clearLineup = useGm((s) => s.clearLineup);
@@ -57,14 +57,10 @@ export default function LineupEditor({ tri }: { tri: string }) {
     commit({ [key]: n } as Partial<Lineup>);
   };
 
-  const Slot = ({ value, onChange, pool }: { value: PlayerId | null; onChange: (id: PlayerId) => void; pool: typeof skaters }) => (
-    <select
-      value={value ?? ""}
-      onChange={(e) => onChange(Number(e.target.value))}
-      style={{ background: "#121a24", color: "var(--ink)", border: "1px solid #223", borderRadius: 6, padding: "5px 6px", fontSize: 12.5, width: "100%" }}
-    >
-      {value == null && <option value="">— empty —</option>}
-      {pool.map((p) => <option key={p.id} value={p.id}>{hurt.has(p.id) ? "🚑 " : ""}{p.name} · {p.overall} {p.pos}</option>)}
+  const Slot = ({ value, onChange, pool, label }: { value: PlayerId | null; onChange: (id: PlayerId) => void; pool: typeof skaters; label: string }) => (
+    <select className="field compact" aria-label={label} value={value ?? ""} onChange={(e) => onChange(Number(e.target.value))}>
+      {value == null && <option value="">Empty</option>}
+      {pool.map((p) => <option key={p.id} value={p.id}>{p.name.split(" ").slice(1).join(" ") || p.name} ({p.overall} {p.pos}){hurt.has(p.id) ? ", injured" : ""}</option>)}
     </select>
   );
 
@@ -75,93 +71,98 @@ export default function LineupEditor({ tri }: { tri: string }) {
   const lineOff = (ids: (PlayerId | null)[]) => avg(attrsOf(ids).map(skaterOffense));
   const pairDef = (ids: (PlayerId | null)[]) => avg(attrsOf(ids).map(skaterDefense));
 
-  const section: React.CSSProperties = { marginBottom: 16 };
-  const label: React.CSSProperties = { fontSize: 12, letterSpacing: 1, color: "var(--muted)", fontWeight: 700, marginBottom: 8 };
-  const rating = (n: number, kind: "O" | "D") => (
-    <span style={{ fontSize: 11, fontWeight: 700, color: kind === "O" ? "#4ad17a" : "#5aa8ff", whiteSpace: "nowrap" }}>{kind}{n}</span>
-  );
+  const unitRows = (keys: readonly ("powerPlay1" | "powerPlay2" | "penaltyKill1" | "penaltyKill2")[], size: number, name: string, kind: "O" | "D") =>
+    keys.map((key, u) => {
+      const ids = lineup[key] ?? [];
+      return (
+        <tr key={key}>
+          <td className="l dim">{name}{u + 1}</td>
+          {Array.from({ length: size }, (_, i) => <td key={i} className="l"><Slot label={`${name}${u + 1} slot ${i + 1}`} value={ids[i] ?? null} pool={skaters} onChange={(id) => setUnit(key, i, id)} /></td>)}
+          {size < 5 && <td />}
+          <td className="dim">{kind === "O" ? lineOff(ids) : pairDef(ids)}</td>
+        </tr>
+      );
+    });
+
+  if (part === "special") {
+    return (
+      <section className="sheet">
+        <div className="sheet-head">
+          <h2>Special teams</h2>
+          <span className="note">PP1 takes the first ~80 seconds of a power play, PK1 the first minute of a kill</span>
+        </div>
+        <div className="tbl-wrap" style={{ padding: "0 var(--sp-2) var(--sp-2)" }}>
+          <table className="tbl compact">
+            <thead><tr><th className="l">Unit</th><th className="l" colSpan={5}>Players</th><th title="Average offense (power play) or defense (penalty kill)">Rating</th></tr></thead>
+            <tbody>
+              {unitRows(["powerPlay1", "powerPlay2"] as const, 5, "PP", "O")}
+              {unitRows(["penaltyKill1", "penaltyKill2"] as const, 4, "PK", "D")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    );
+  }
 
   return (
-    <div style={{ background: "var(--panel)", borderRadius: 12, border: "1px solid #223", padding: 16 }}>
-      <div style={{ display: "flex", alignItems: "center", marginBottom: 14 }}>
-        <h3 style={{ fontSize: 15, margin: 0 }}>Lineup</h3>
-        <span style={{ marginLeft: 10, fontSize: 12, color: lineups[tri] ? "#d8a13a" : "var(--muted)" }}>
-          {lineups[tri] ? "Custom lineup" : "Auto lineup"}
-        </span>
-        <button onClick={() => clearLineup(tri)} style={{ marginLeft: "auto", padding: "5px 10px", borderRadius: 6, border: "1px solid #2a3a4a", background: "#1a2430", color: "var(--ink)", fontSize: 12, cursor: "pointer" }}>
-          Reset to auto
-        </button>
+    <section className="sheet">
+      <div className="sheet-head">
+        <h2>Lines</h2>
+        <span className="note">{lineups[tri] ? "Your lineup" : "Coach's lineup"}</span>
+        <div className="tools"><button className="btn btn-sm" onClick={() => clearLineup(tri)} disabled={!lineups[tri]}>Let the coach set it</button></div>
       </div>
-
       {hurtInLineup.length > 0 && (
-        <div style={{ fontSize: 12, color: "#e0a0a0", background: "#2a1a1a", border: "1px solid #4a2a2a", borderRadius: 8, padding: "7px 10px", marginBottom: 12 }}>
-          🚑 {hurtInLineup.map((p) => p.name).join(", ")} {hurtInLineup.length === 1 ? "is" : "are"} injured — depth players will dress in {hurtInLineup.length === 1 ? "that spot" : "those spots"} until you change it.
+        <div className="callout warn" style={{ margin: "var(--sp-3) var(--sp-4) 0" }}>
+          <span>{hurtInLineup.map((p) => p.name).join(", ")} {hurtInLineup.length === 1 ? "is" : "are"} injured. Depth players dress in {hurtInLineup.length === 1 ? "that spot" : "those spots"} until you change it.</span>
         </div>
       )}
-
-      <div style={section}>
-        <div style={label}>FORWARD LINES &nbsp; <span style={{ color: "#567" }}>LW · C · RW</span></div>
-        {[0, 1, 2, 3].map((l) => {
-          const ids = [fwd[l * 3], fwd[l * 3 + 1], fwd[l * 3 + 2]];
-          return (
-            <div key={l} style={{ display: "grid", gridTemplateColumns: "20px 1fr 1fr 1fr 34px", gap: 6, alignItems: "center", marginBottom: 6 }}>
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>{l + 1}</span>
-              {[0, 1, 2].map((k) => <Slot key={k} value={ids[k]} pool={skaters} onChange={(id) => setF(l * 3 + k, id)} />)}
-              {rating(lineOff(ids), "O")}
-            </div>
-          );
-        })}
+      <div className="tbl-wrap" style={{ padding: "0 var(--sp-2) var(--sp-2)" }}>
+        <table className="tbl compact">
+          <thead>
+            <tr><th className="l">Forwards</th><th className="l">Left wing</th><th className="l">Center</th><th className="l">Right wing</th><th /><th title="Average offense of the unit">Off</th></tr>
+          </thead>
+          <tbody>
+            {[0, 1, 2, 3].map((l) => {
+              const ids = [fwd[l * 3], fwd[l * 3 + 1], fwd[l * 3 + 2]];
+              return (
+                <tr key={l}>
+                  <td className="l dim">Line {l + 1}</td>
+                  {[0, 1, 2].map((k) => <td key={k} className="l"><Slot label={`Line ${l + 1} ${["left wing", "center", "right wing"][k]}`} value={ids[k]} pool={skaters} onChange={(id) => setF(l * 3 + k, id)} /></td>)}
+                  <td />
+                  <td className="dim">{lineOff(ids)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <thead>
+            <tr><th className="l">Defense</th><th className="l">Left</th><th className="l">Right</th><th /><th /><th title="Average defense of the pair">Def</th></tr>
+          </thead>
+          <tbody>
+            {[0, 1, 2].map((pr) => {
+              const ids = [def[pr * 2], def[pr * 2 + 1]];
+              return (
+                <tr key={pr}>
+                  <td className="l dim">Pair {pr + 1}</td>
+                  {[0, 1].map((k) => <td key={k} className="l"><Slot label={`Pair ${pr + 1} ${k ? "right" : "left"}`} value={ids[k]} pool={skaters} onChange={(id) => setD(pr * 2 + k, id)} /></td>)}
+                  <td /><td />
+                  <td className="dim">{pairDef(ids)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <thead>
+            <tr><th className="l">Goal</th><th className="l">Starter</th><th className="l">Backup</th><th /><th /><th /></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td className="l dim">Net</td>
+              <td className="l"><Slot label="Starting goalie" value={lineup.starter} pool={goalies} onChange={(id) => commit({ starter: id })} /></td>
+              <td className="l"><Slot label="Backup goalie" value={lineup.backup} pool={goalies} onChange={(id) => commit({ backup: id })} /></td>
+              <td /><td /><td />
+            </tr>
+          </tbody>
+        </table>
       </div>
-
-      <div style={section}>
-        <div style={label}>DEFENSE PAIRS &nbsp; <span style={{ color: "#567" }}>LD · RD</span></div>
-        {[0, 1, 2].map((p) => {
-          const ids = [def[p * 2], def[p * 2 + 1]];
-          return (
-            <div key={p} style={{ display: "grid", gridTemplateColumns: "20px 1fr 1fr 34px", gap: 6, alignItems: "center", marginBottom: 6 }}>
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>{p + 1}</span>
-              {[0, 1].map((k) => <Slot key={k} value={ids[k]} pool={skaters} onChange={(id) => setD(p * 2 + k, id)} />)}
-              {rating(pairDef(ids), "D")}
-            </div>
-          );
-        })}
-      </div>
-
-      <div style={section}>
-        <div style={label}>GOALTENDING &nbsp; <span style={{ color: "#567" }}>STARTER · BACKUP</span></div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-          <Slot value={lineup.starter} pool={goalies} onChange={(id) => commit({ starter: id })} />
-          <Slot value={lineup.backup} pool={goalies} onChange={(id) => commit({ backup: id })} />
-        </div>
-      </div>
-
-      <div style={section}>
-        <div style={label}>POWER PLAY &nbsp; <span style={{ color: "#567" }}>PP1 takes the first ~70s, PP2 the rest</span></div>
-        {(["powerPlay1", "powerPlay2"] as const).map((key, u) => {
-          const ids = lineup[key] ?? [];
-          return (
-            <div key={key} style={{ display: "grid", gridTemplateColumns: "30px repeat(5, 1fr) 34px", gap: 6, alignItems: "center", marginBottom: 6 }}>
-              <span style={{ color: "var(--muted)", fontSize: 11 }}>PP{u + 1}</span>
-              {[0, 1, 2, 3, 4].map((i) => <Slot key={i} value={ids[i] ?? null} pool={skaters} onChange={(id) => setUnit(key, i, id)} />)}
-              {rating(lineOff(ids), "O")}
-            </div>
-          );
-        })}
-      </div>
-
-      <div>
-        <div style={label}>PENALTY KILL &nbsp; <span style={{ color: "#567" }}>PK1 kills the first minute, PK2 the second</span></div>
-        {(["penaltyKill1", "penaltyKill2"] as const).map((key, u) => {
-          const ids = lineup[key] ?? [];
-          return (
-            <div key={key} style={{ display: "grid", gridTemplateColumns: "30px repeat(4, 1fr) 34px", gap: 6, alignItems: "center", marginBottom: 6 }}>
-              <span style={{ color: "var(--muted)", fontSize: 11 }}>PK{u + 1}</span>
-              {[0, 1, 2, 3].map((i) => <Slot key={i} value={ids[i] ?? null} pool={skaters} onChange={(id) => setUnit(key, i, id)} />)}
-              {rating(pairDef(ids), "D")}
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    </section>
   );
 }
