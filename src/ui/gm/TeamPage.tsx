@@ -8,7 +8,7 @@ import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
 import { splitRoster, dressedSet, capCharge, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { formatCap, buyoutTerms } from "../../engine/contracts.ts";
-import { teamColor } from "../teamColors.ts";
+import { barColor } from "../teamColors.ts";
 import LineupEditor from "./LineupEditor.tsx";
 import TacticsPanel from "./TacticsPanel.tsx";
 import PlayerLink from "../PlayerLink.tsx";
@@ -20,6 +20,7 @@ import { CaptaincyPanel, ChemistryPanel } from "./Leadership.tsx";
 import { captaincyFor } from "../store.ts";
 import { chemistryLabel } from "../../engine/chemistry.ts";
 import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "../kit.tsx";
+import TeamLogo from "../TeamLogo.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
 const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good-t", Happy: "good-t", Content: "faint", Unhappy: "warn-t", Furious: "bad-t" };
@@ -37,7 +38,8 @@ function TeamPicker() {
             <div className="list" style={{ padding: "0 var(--sp-4)" }}>
               {teams.map((t) => (
                 <button key={t.tri} onClick={() => setTeam(t.tri)} className="row" style={{ border: 0, background: "none", cursor: "pointer", textAlign: "left", width: "100%" }}>
-                  <span style={{ width: 6, height: 22, borderRadius: 2, background: teamColor(t.tri).primary }} />
+                  <span style={{ width: 6, height: 22, borderRadius: 2, background: barColor(t.tri) }} />
+                  <TeamLogo tri={t.tri} size={26} />
                   <span style={{ fontWeight: 500 }}>{t.name}</span>
                   <span className="faint small" style={{ marginLeft: "auto" }}>{t.division}</span>
                 </button>

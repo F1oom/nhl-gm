@@ -8,7 +8,7 @@ import TeamLink from "./TeamLink.tsx";
 import Modal from "./Modal.tsx";
 import { useGm, usePlayerPool, type CareerRow } from "./store.ts";
 import { allPlayers, playerById, teamByTri } from "./league.ts";
-import { teamColor } from "./teamColors.ts";
+import { barColor as teamBar } from "./teamColors.ts";
 import { formatCap } from "../engine/contracts.ts";
 import { valueOfPlayer } from "../engine/trades.ts";
 import { devDelta } from "../engine/offseason/development.ts";
@@ -70,7 +70,7 @@ export default function PlayerCard() {
   if (!p) return null;
   const isRetired = retired.includes(id);
   const team = isRetired ? null : p.team && p.team !== "FA" ? p.team : null;
-  const color = team ? teamColor(team).primary : "#456";
+  const color = team ? teamBar(team) : "#456";
   const age = p.age ?? 27;
   const pot = p.potential ?? p.overall;
 

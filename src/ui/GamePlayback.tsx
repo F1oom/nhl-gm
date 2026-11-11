@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SimResult } from "../engine/sim/events.ts";
 import { useMatchPlayback } from "./useMatchPlayback.ts";
-import { teamColor } from "./teamColors.ts";
+import { teamColor, barColor } from "./teamColors.ts";
 import { teamByTri } from "./league.ts";
 import { nationName } from "../engine/intl.ts";
 import Scoreboard from "./Scoreboard.tsx";
@@ -33,6 +33,7 @@ export default function GamePlayback({ result, homeTri, awayTri, nameOf, autopla
   const awayMeta = teamByTri(awayTri) ?? { name: nationName(awayTri), short: nationName(awayTri) };
   const hc = teamColor(homeTri).primary;
   const ac = teamColor(awayTri).primary;
+  const hb = barColor(homeTri), ab = barColor(awayTri); // read on the dark panels
 
   const periodStartClocks = useMemo(() => {
     const m = new Map<number, number>();
@@ -45,7 +46,7 @@ export default function GamePlayback({ result, homeTri, awayTri, nameOf, autopla
 
   return (
     <div className="stack">
-      <Scoreboard home={{ tri: homeTri, name: homeMeta.name }} away={{ tri: awayTri, name: awayMeta.name }} homeColor={hc} awayColor={ac} state={state} otLength={result.otLength} />
+      <Scoreboard home={{ tri: homeTri, name: homeMeta.name }} away={{ tri: awayTri, name: awayMeta.name }} homeColor={hb} awayColor={ab} state={state} otLength={result.otLength} />
 
       <div className="row-wrap">
         {state.running
@@ -71,10 +72,10 @@ export default function GamePlayback({ result, homeTri, awayTri, nameOf, autopla
               <span>{homeMeta.short} attack right</span>
             </div>
           </section>
-          <PlayByPlay revealed={state.revealed} periodStartClocks={periodStartClocks} nameOf={nameOf} homeTri={homeTri} homeColor={hc} awayColor={ac} otLength={result.otLength} />
+          <PlayByPlay revealed={state.revealed} periodStartClocks={periodStartClocks} nameOf={nameOf} homeTri={homeTri} homeColor={hb} awayColor={ab} otLength={result.otLength} />
         </div>
       ) : (
-        <BoxScore away={result.away} home={result.home} awayName={awayMeta.name} homeName={homeMeta.name} awayColor={ac} homeColor={hc} />
+        <BoxScore away={result.away} home={result.home} awayName={awayMeta.name} homeName={homeMeta.name} awayColor={ab} homeColor={hb} />
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import type { Playoffs, Series } from "../../engine/season/playoffs.ts";
-import { teamColor } from "../teamColors.ts";
+import TeamLogo from "../TeamLogo.tsx";
 
 function SeriesBox({ s, mine }: { s: Series; mine?: string | null }) {
   const row = (tri: string, wins: number) => {
@@ -7,7 +7,7 @@ function SeriesBox({ s, mine }: { s: Series; mine?: string | null }) {
     const out = !!s.winner && !won;
     return (
       <div className="row" style={{ padding: "3px 0", color: out ? "var(--ink-3)" : undefined, fontWeight: won ? 600 : 400 }}>
-        <span className="chip-team" style={{ background: teamColor(tri).primary, opacity: out ? 0.4 : 1 }} />
+        <TeamLogo tri={tri} size={18} dim={out} />
         <span style={{ textDecoration: tri === mine ? "underline" : undefined, textUnderlineOffset: 3 }}>{tri}</span>
         <span style={{ marginLeft: "auto" }} className="num">{wins}</span>
       </div>

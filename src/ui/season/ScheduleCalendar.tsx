@@ -9,8 +9,8 @@ import type { Season } from "../../engine/season/season.ts";
 import type { GameResult } from "../../engine/season/types.ts";
 import { seasonCalendar, dateOf, fmtDay, MONTHS, WEEKDAYS } from "../../engine/season/calendar.ts";
 import { teamByTri } from "../league.ts";
-import { teamColor } from "../teamColors.ts";
 import TeamLink from "../TeamLink.tsx";
+import TeamLogo from "../TeamLogo.tsx";
 
 export interface CalRow { key: string; day?: number; home: string; away: string; result?: GameResult; gameId?: number; rec?: string; label: string }
 
@@ -98,7 +98,7 @@ export default function ScheduleCalendar({ season, you, rows, nextKey, canSim, o
               <span className="cal-date">{new Date(date).getUTCDate()}</span>
               {r ? (
                 <span className="cal-game">
-                  <span className="cal-opp"><span className="chip-team" style={{ background: teamColor(opp).primary }} />{home ? "vs" : "@"} {teamByTri(opp)?.short ?? opp}</span>
+                  <span className="cal-opp"><TeamLogo tri={opp} size={16} /> {home ? "vs" : "@"} {teamByTri(opp)?.short ?? opp}</span>
                   {res ? <span className={`cal-res ${won ? "good-t" : res.endedIn === "REG" ? "bad-t" : "warn-t"}`}>{won ? "W" : res.endedIn === "REG" ? "L" : "OTL"} {mine}-{theirs}{res.endedIn !== "REG" ? ` ${res.endedIn}` : ""}</span>
                     : r.key === nextKey ? <span className="cal-res accent-t">Next game</span> : null}
                 </span>

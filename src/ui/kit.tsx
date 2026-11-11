@@ -1,6 +1,6 @@
 /** Small shared building blocks for the front-office design system (see index.css). */
 import { useState, type ReactNode } from "react";
-import { teamColor } from "./teamColors.ts";
+import TeamLogo from "./TeamLogo.tsx";
 
 export function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
@@ -50,8 +50,8 @@ export function Seg<T extends string>({ value, options, onChange, label, disable
 /** Team color marker, optionally followed by the tri-code or a name. */
 export function TeamTag({ tri, label }: { tri: string; label?: ReactNode }) {
   return (
-    <span className="row" style={{ display: "inline-flex", gap: 0 }}>
-      <span className="chip-team" style={{ background: teamColor(tri).primary }} />
+    <span className="row" style={{ display: "inline-flex", gap: 6 }}>
+      <TeamLogo tri={tri} size={18} />
       {label ?? tri}
     </span>
   );

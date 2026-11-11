@@ -1,5 +1,6 @@
 import type { PlaybackState } from "./useMatchPlayback.ts";
 import { periodClock, periodLabel } from "./format.ts";
+import TeamLogo from "./TeamLogo.tsx";
 
 interface Props {
   home: { tri: string; name: string };
@@ -10,10 +11,11 @@ interface Props {
   otLength?: number;
 }
 
-function Side({ name, color, goals, align }: { name: string; color: string; goals: number; align: "left" | "right" }) {
+function Side({ tri, name, color, goals, align }: { tri: string; name: string; color: string; goals: number; align: "left" | "right" }) {
   return (
     <div className="row" style={{ gap: "var(--sp-3)", flexDirection: align === "right" ? "row-reverse" : "row", minWidth: 0 }}>
       <span style={{ width: 6, alignSelf: "stretch", borderRadius: 3, background: color }} />
+      <TeamLogo tri={tri} size={56} />
       <div style={{ textAlign: align, minWidth: 0 }}>
         <div className="muted" style={{ fontFamily: "var(--cond)", fontWeight: 600, fontSize: "var(--fs-md)" }}>{name}</div>
         <div className="num" style={{ fontFamily: "var(--cond)", fontWeight: 600, fontSize: 48, lineHeight: 1 }}>{goals}</div>
@@ -33,7 +35,7 @@ export default function Scoreboard({ home, away, homeColor, awayColor, state, ot
 
   return (
     <section className="sheet sheet-pad" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: "var(--sp-4)" }}>
-      <Side name={away.name} color={awayColor} goals={state.awayGoals} align="left" />
+      <Side tri={away.tri} name={away.name} color={awayColor} goals={state.awayGoals} align="left" />
       <div style={{ textAlign: "center", minWidth: 140 }}>
         <div className="num" style={{ fontFamily: "var(--cond)", fontWeight: 600, fontSize: "var(--fs-2xl)", lineHeight: 1 }}>
           {state.done ? "Final" : periodClock(state.periodElapsed, state.period, otLength)}
@@ -41,7 +43,7 @@ export default function Scoreboard({ home, away, homeColor, awayColor, state, ot
         <div className="muted small" style={{ marginTop: 4 }}>{state.done ? "" : `${periodLabel(state.period)} period`}</div>
         <div className={`small ${homeAdv || awayAdv ? "warn-t" : "faint"}`} style={{ marginTop: 4, fontWeight: 500 }}>{strength}</div>
       </div>
-      <Side name={home.name} color={homeColor} goals={state.homeGoals} align="right" />
+      <Side tri={home.tri} name={home.name} color={homeColor} goals={state.homeGoals} align="right" />
     </section>
   );
 }

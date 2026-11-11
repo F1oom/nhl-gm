@@ -12,7 +12,7 @@ import { breakInfo, breakDay } from "./breakOffice.ts";
 import { nationName, table, STAGE_LABEL, WORLD_CUP_STAGE, WORLD_CUP_GROUP_CITY, ROSTER_LEAD_DAYS, type IntlGame, type Stage } from "../engine/intl.ts";
 import { replayGame, type BreakRecord } from "../engine/intlRun.ts";
 import { currentDay } from "../engine/season/season.ts";
-import { teamColor } from "./teamColors.ts";
+import { barColor } from "./teamColors.ts";
 import GamePlayback from "./GamePlayback.tsx";
 import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
@@ -102,7 +102,7 @@ export default function BreakPage() {
           <div className="stats">
             {rec.podium.slice(0, rec.kind === "olympics" ? 3 : 2).map((c, i) => (
               <div key={c} className="stat">
-                <div className="v" style={{ color: teamColor(c).primary }}>{nationName(c)}</div>
+                <div className="v" style={{ color: barColor(c) }}>{nationName(c)}</div>
                 <div className="k">{rec.kind === "olympics" ? `${MEDAL[i]} medal` : i === 0 ? "Champion" : "Runner-up"}{mineCount(c) ? `, with ${mineCount(c)} of your players` : ""}</div>
               </div>
             ))}

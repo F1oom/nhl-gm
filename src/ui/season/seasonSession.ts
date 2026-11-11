@@ -9,6 +9,7 @@
  * playoff bracket.
  */
 import leagueData from "../../data/generated/league.json";
+import { create } from "zustand";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
 import { createSeason, refreshSimTeams, currentDay, simDay, type Season } from "../../engine/season/season.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
@@ -268,6 +269,9 @@ export function playPlayoffNight(): { res: SimResult; key: string; home: string;
  * around it: apply the latest roster/lineup/tactics, trigger the trade deadline
  * if we've passed it, save, and let the league make its moves and calls.
  */
+/** Bumps after every sim, so any screen showing the season (the top bar, Home) redraws. */
+export const useSeasonTick = create<{ n: number }>(() => ({ n: 0 }));
+
 export function simWith(fn: (s: Season) => void) {
   const season = current?.season;
   if (!season) return;
@@ -294,6 +298,7 @@ export function simWith(fn: (s: Season) => void) {
   afterNews(before, season); // Around the League: big nights, streaks, injuries, milestones, weekly columns
   afterPress(before, season); // press conferences, fan mood and the beat writers' headlines
   if (wasRegular) { trackChemistry(season); updateRankings(season, season.phase !== "regular"); } // a final ranking when the regular season ends
+  useSeasonTick.setState((t) => ({ n: t.n + 1 }));
 }
 
 /** Chemistry drifts with results and the room's mood; reshuffled lines knock it down. */

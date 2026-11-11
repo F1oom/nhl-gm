@@ -9,7 +9,7 @@ import { useGm } from "./store.ts";
 import { wjcPlayers, wjcDays } from "./prospectOffice.ts";
 import { groupTable, replayWjcGame, wjcFor, wjcNation, WJC_SEEDS_2027, WJC_STAGE_LABEL, nextSeeds, type WjcGame, type WjcRecord } from "../engine/wjc.ts";
 import { fmtDay } from "../engine/season/calendar.ts";
-import { teamColor } from "./teamColors.ts";
+import { barColor } from "./teamColors.ts";
 import GamePlayback from "./GamePlayback.tsx";
 import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
@@ -83,7 +83,7 @@ export default function WjcPage() {
           <div className="stats">
             {rec.final.slice(0, 3).map((c, i) => (
               <div key={c} className="stat">
-                <div className="v" style={{ color: teamColor(c).primary }}>{wjcNation(c)}</div>
+                <div className="v" style={{ color: barColor(c) }}>{wjcNation(c)}</div>
                 <div className="k">{MEDAL[i]} medal{mineCount(c) ? `, with ${mineCount(c)} of your prospects` : ""}</div>
               </div>
             ))}

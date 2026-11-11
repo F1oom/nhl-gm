@@ -1,7 +1,7 @@
 /** Which page is showing (UI-only state, never saved): lets any component navigate. */
 import { create } from "zustand";
 
-export type View = "team" | "trades" | "season" | "schedule" | "stats" | "draft" | "freeagency" | "history" | "match" | "club" | "owner" | "inbox" | "staff" | "training" | "rankings" | "press" | "break" | "hall" | "news" | "prospects" | "wjc" | "deadline" | "career";
+export type View = "home" | "team" | "trades" | "season" | "schedule" | "stats" | "draft" | "freeagency" | "history" | "match" | "club" | "owner" | "inbox" | "staff" | "training" | "rankings" | "press" | "break" | "hall" | "news" | "prospects" | "wjc" | "deadline" | "career";
 
 interface NavState {
   view: View;
@@ -13,7 +13,7 @@ interface NavState {
 }
 
 export const useNav = create<NavState>((set) => ({
-  view: "team",
+  view: "home",
   club: null,
   tradePartner: null,
   go: (view) => { set({ view }); window.scrollTo(0, 0); },

@@ -1,0 +1,224 @@
+/**
+ * The top bar: your club, the four sections (each a menu of its pages, with
+ * the current section's pages as tabs underneath), search, the scoreboard
+ * (your next game, or your last result) and the sim control, which always
+ * offers the next sensible step: a day, a week, to the next stop, through the
+ * playoffs, or on to the offseason.
+ */
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNav, type View } from "./nav.ts";
+import { useGm, capUsedFor, currentCap } from "./store.ts";
+import { allPlayers, teamByTri } from "./league.ts";
+import { getSeason, simWith, useSeasonTick } from "./season/seasonSession.ts";
+import { currentDay, simDay, simRegularSeason, type Season } from "../engine/season/season.ts";
+import { simPlayoffDay, simPlayoffRound, simPlayoffs } from "../engine/season/playoffs.ts";
+import { fmtDay } from "../engine/season/calendar.ts";
+import { breakStop, breakInfo } from "./breakOffice.ts";
+import { deadlineStop } from "./deskOffice.ts";
+import { capForYear, DATA_SEASON, OPENING_GRACE } from "../engine/contracts.ts";
+import { jobStatus } from "../engine/owner.ts";
+import { barColor } from "./teamColors.ts";
+import TeamLogo from "./TeamLogo.tsx";
+
+export interface NavItem { v: View; label: string }
+export interface NavSection { id: string; label: string; items: NavItem[] }
+
+export const SECTIONS: NavSection[] = [
+  { id: "home", label: "Home", items: [{ v: "home", label: "Home" }] },
+  { id: "club", label: "Club", items: [{ v: "team", label: "Roster & lines" }, { v: "prospects", label: "Prospects" }, { v: "staff", label: "Coaching staff" }, { v: "training", label: "Training" }, { v: "owner", label: "Owner" }, { v: "career", label: "Your career" }] },
+  { id: "office", label: "Office", items: [{ v: "inbox", label: "Inbox" }, { v: "trades", label: "Trades" }, { v: "deadline", label: "Deadline desk" }, { v: "freeagency", label: "Free agency" }, { v: "draft", label: "Draft & scouting" }, { v: "press", label: "Press room" }] },
+  { id: "league", label: "League", items: [{ v: "season", label: "Standings" }, { v: "schedule", label: "Schedule" }, { v: "stats", label: "League stats" }, { v: "rankings", label: "Power rankings" }, { v: "news", label: "Around the league" }, { v: "wjc", label: "World Juniors" }, { v: "break", label: "Midseason break" }, { v: "hall", label: "Hall of Fame" }, { v: "history", label: "Record book" }, { v: "match", label: "Exhibition game" }] },
+];
+export const sectionOf = (v: View) => SECTIONS.find((s) => s.items.some((i) => i.v === v)) ?? (v === "club" ? SECTIONS[3] : SECTIONS[0]);
+
+/** Which pages show right now (some only exist part of the year), and their badges. */
+function useNavState() {
+  const view = useNav((s) => s.view);
+  const unread = useGm((s) => s.inbox.reduce((n, m) => n + (m.read ? 0 : 1), 0));
+  const offerCount = useGm((s) => s.tradeOffers.length);
+  const pressWaiting = useGm((s) => s.press?.pending.length ?? 0);
+  const draftActive = useGm((s) => !!s.draft);
+  const faActive = useGm((s) => !!s.fa);
+  const breakHappened = useGm((s) => !!s.breaks?.[s.seasonYear]?.played && !s.draft && !s.fa);
+  const hasWjc = useGm((s) => Object.keys(s.wjc ?? {}).length > 0);
+  const deskOn = useGm((s) => s.desk?.year === s.seasonYear && !s.draft && !s.fa);
+  const newsUnread = useGm((s) => { const i = (s.news ?? []).findIndex((n) => n.id === s.newsSeen); return i < 0 ? (s.news ?? []).length : i; });
+  const shown = (v: View) => (v !== "break" || breakHappened || view === "break") && (v !== "wjc" || hasWjc || view === "wjc") && (v !== "deadline" || deskOn || view === "deadline");
+  const badge = (v: View): { n?: number; dot?: boolean } | null => {
+    if (v === "news" && newsUnread) return { n: newsUnread };
+    if (v === "press" && pressWaiting) return { n: pressWaiting };
+    if (v === "inbox" && unread) return { n: unread };
+    if (v === "trades" && offerCount) return { n: offerCount };
+    if ((v === "draft" && draftActive) || (v === "freeagency" && faActive)) return { dot: true };
+    return null;
+  };
+  return { view, shown, badge };
+}
+
+function Badge({ b, label }: { b: { n?: number; dot?: boolean } | null; label: string }) {
+  if (!b) return null;
+  if (b.dot) return <span className="dot" aria-label="open now" />;
+  return <span className="count" aria-label={`${b.n} ${label}`}>{b.n! > 99 ? "99+" : b.n}</span>;
+}
+
+export default function TopBar({ onSearch }: { onSearch: () => void }) {
+  const go = useNav((s) => s.go);
+  const teamTri = useGm((s) => s.teamTri);
+  const fired = useGm((s) => !!s.owner.fired);
+  const trust = useGm((s) => s.owner.trust);
+  const { view, shown, badge } = useNavState();
+  const [open, setOpen] = useState<string | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  useSeasonTick((t) => t.n); // redraw after every sim
+  // close a menu on outside click or Escape
+  useEffect(() => {
+    if (!open) return;
+    // on a phone the menus hang below the row of sections (wherever it ends)
+    const row = barRef.current?.querySelector(".sections")?.getBoundingClientRect();
+    if (row) document.documentElement.style.setProperty("--menu-top", `${Math.round(row.bottom)}px`);
+    const click = (e: MouseEvent) => { if (!barRef.current?.contains(e.target as Node)) setOpen(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(null); };
+    document.addEventListener("mousedown", click); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", click); document.removeEventListener("keydown", key); };
+  }, [open]);
+
+  const team = teamTri ? teamByTri(teamTri) : null;
+  const current = sectionOf(view);
+  const job = jobStatus(trust);
+  const sectionBadge = (s: NavSection) => s.items.filter((i) => shown(i.v)).reduce((n, i) => n + (badge(i.v)?.n ?? 0), 0);
+  const pick = (v: View) => { setOpen(null); go(v); };
+
+  return (
+    <header className="topbar" ref={barRef}>
+      <div className="topbar-main">
+        <button className="club-mark" onClick={() => pick(team ? "home" : "team")} title={team ? `${team.name}: home` : "Pick your club"}>
+          <span className="stripe" />
+          {team && <TeamLogo tri={team.tri} size={34} />}
+          <span className="tri">{team?.tri ?? "GM"}</span>
+          {team && <span className="meta"><b>{team.name}</b><br />{fired ? "Out of a job" : <>Job: <span className={job.tone ? `${job.tone}-t` : ""}>{job.label}</span></>}</span>}
+        </button>
+        {!fired && team && (
+          <nav className="sections" aria-label="Main navigation">
+            {SECTIONS.map((s) => {
+              const n = sectionBadge(s);
+              if (s.id === "home") return <div key={s.id} className="section"><button className="section-btn" aria-current={current.id === "home" ? "true" : undefined} onClick={() => pick("home")}>Home</button></div>;
+              return (
+                <div key={s.id} className="section">
+                  <button className="section-btn" aria-current={current.id === s.id ? "true" : undefined} aria-expanded={open === s.id} aria-haspopup="menu"
+                    onClick={() => setOpen(open === s.id ? null : s.id)}>
+                    {s.label}{n > 0 && <span className="count" aria-label={`${n} new`}>{n > 99 ? "99+" : n}</span>}<span className="caret" aria-hidden>▾</span>
+                  </button>
+                  {open === s.id && (
+                    <div className="menu" role="menu">
+                      {s.items.filter((i) => shown(i.v)).map((i) => (
+                        <button key={i.v} role="menuitem" aria-current={view === i.v ? "page" : undefined} onClick={() => pick(i.v)}>{i.label}<Badge b={badge(i.v)} label="new" /></button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+        )}
+        <div className="topbar-tools">
+          {!fired && <button className="top-search" onClick={onSearch} aria-keyshortcuts="Control+K"><span aria-hidden>⌕</span><span className="label">Search</span><kbd>Ctrl K</kbd></button>}
+          {team && !fired && <Scoreboard you={team.tri} />}
+          {team && !fired && <SimControl you={team.tri} open={open === "sim"} setOpen={(o) => setOpen(o ? "sim" : null)} />}
+        </div>
+      </div>
+      {team && !fired && current.id !== "home" && (
+        <nav className="subnav" aria-label={`${current.label} pages`}>
+          {current.items.filter((i) => shown(i.v)).map((i) => (
+            <button key={i.v} aria-current={view === i.v ? "page" : undefined} onClick={() => pick(i.v)}>{i.label}<Badge b={badge(i.v)} label="new" /></button>
+          ))}
+        </nav>
+      )}
+    </header>
+  );
+}
+
+/** Your next game, scoreboard-style (or your last result once there are no more). */
+function Scoreboard({ you }: { you: string }) {
+  const go = useNav((s) => s.go);
+  const epoch = useGm((s) => s.seasonEpoch), year = useGm((s) => s.seasonYear);
+  const offseason = useGm((s) => !!s.draft || !!s.fa);
+  if (offseason) return null;
+  const season = getSeason(epoch, year);
+  const g = nextGameOf(season, you) ?? lastGameOf(season, you);
+  if (!g) return null;
+  const rec = (t: string) => { const r = season.records[t]; return r ? `${r.w}-${r.l}-${r.otl}` : ""; };
+  const r = g.result;
+  return (
+    <button className="scoreboard" onClick={() => go("schedule")} title={r ? "Your last result: open the schedule" : "Your next game: open the schedule"}>
+      <span className="sb-team"><span className="bar" style={{ background: barColor(g.awayTri) }} /><TeamLogo tri={g.awayTri} size={26} /><span><span className="sb-tri">{g.awayTri}</span> <span className="sb-rec">{rec(g.awayTri)}</span></span></span>
+      <span className="sb-mid">
+        {r ? <span className="score">{r.awayGoals}–{r.homeGoals}</span> : <span className="vs">at</span>}
+        <span className="when">{r ? `Final${r.endedIn !== "REG" ? ` (${r.endedIn})` : ""}` : fmtDay(season.year, g.day, true)}</span>
+      </span>
+      <span className="sb-team away"><span className="bar" style={{ background: barColor(g.homeTri) }} /><TeamLogo tri={g.homeTri} size={26} /><span><span className="sb-rec">{rec(g.homeTri)}</span> <span className="sb-tri">{g.homeTri}</span></span></span>
+    </button>
+  );
+}
+
+export function nextGameOf(season: Season, you: string) {
+  for (let i = season.nextGame; i < season.schedule.length; i++) { const g = season.schedule[i]; if (!g.result && (g.homeTri === you || g.awayTri === you)) return g; }
+  return null;
+}
+export function lastGameOf(season: Season, you: string) {
+  for (let i = Math.min(season.nextGame, season.schedule.length) - 1; i >= 0; i--) { const g = season.schedule[i]; if (g.result && (g.homeTri === you || g.awayTri === you)) return g; }
+  return null;
+}
+
+interface Step { label: string; sub?: string; run?: (s: Season) => void; to?: View }
+
+/** The next sensible steps for the season as it stands. */
+export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, you: string): { main: Step; more: Step[]; blocked?: string } {
+  if (gm.draft) return { main: { label: gm.draft.onClock < gm.draft.order.length ? "Go to the draft" : "Free agency", to: gm.draft.onClock < gm.draft.order.length ? "draft" : "freeagency" }, more: [] };
+  if (gm.fa) return { main: { label: "Free agency", to: "freeagency" }, more: [] };
+  if (season.phase === "complete") return { main: { label: "Season review", sub: "Awards, then the offseason", to: "season" }, more: [] };
+  if (season.phase === "playoffs") return { main: { label: "Sim a game", sub: "One game in every series", run: (s) => simPlayoffDay(s) }, more: [{ label: "Sim the round", run: simPlayoffRound }, { label: "Sim to the Cup", run: simPlayoffs }] };
+  const day = currentDay(season);
+  // opening night needs a cap-compliant roster (real rosters get a little leeway in the data season)
+  const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired });
+  const over = season.nextGame === 0 && capUsedFor(you, players, gm.assignments, you, gm.deadCap) > capForYear(season.year) + (season.year === DATA_SEASON ? OPENING_GRACE : 0);
+  void currentCap;
+  const after = (x: number) => (x > day ? x : Infinity);
+  const dl = deadlineStop(season), br = breakStop(season);
+  const stop = Math.min(after(dl), after(br));
+  const toStop: Step = stop === Infinity
+    ? { label: "Sim to the playoffs", run: (s) => simRegularSeason(s) }
+    : { label: stop === dl ? "Sim to the deadline" : "Sim to the break", sub: stop === dl ? `Trade deadline, ${fmtDay(season.year, dl, true)}` : `${breakInfo(season.year).title}, ${fmtDay(season.year, br, true)}`, run: (s) => { while (s.phase === "regular" && currentDay(s) < stop) simDay(s); } };
+  const week: Step = { label: "Sim a week", sub: "Stops at the deadline and the break", run: (s) => { const end = Math.min(stop, currentDay(s) + 7); while (s.phase === "regular" && currentDay(s) < end) simDay(s); } };
+  // to your next game: stop on the morning of it, so you can watch it or sim it (if you play today, that's today's game and on to the next one)
+  let nextGame: Step | null = null;
+  const mineFrom = (fromDay: number) => season.schedule.find((g, i) => i >= season.nextGame && !g.result && g.day >= fromDay && (g.homeTri === you || g.awayTri === you));
+  const target = mineFrom(day + 1);
+  if (target) {
+    const end = Math.min(target.day, stop);
+    const opp = target.homeTri === you ? target.awayTri : target.homeTri;
+    const playsToday = mineFrom(day)?.day === day;
+    nextGame = { label: "Sim to next game",
+      sub: end < target.day ? `Stops at the ${end === dl ? "deadline" : "break"} first` : `${playsToday ? "Plays today's game, then stops" : "Stops"} before ${target.homeTri === you ? "hosting" : "visiting"} ${teamByTri(opp)?.short ?? opp}, ${fmtDay(season.year, target.day, true)}`,
+      run: (s) => { while (s.phase === "regular" && currentDay(s) < end) simDay(s); } };
+  }
+  const more = (...steps: (Step | null)[]) => steps.filter((x): x is Step => !!x);
+  if (day === dl && !(gm.tradeDeadline.passed && gm.tradeDeadline.year === season.year))
+    return { main: { label: "Deadline desk", sub: "The phones are open until 3 p.m.", to: "deadline" }, more: more({ label: "Sim a day", sub: "Plays the rest of deadline day out", run: simDay }, nextGame, week, toStop) };
+  return { main: { label: "Sim a day", run: simDay }, more: more(nextGame, week, toStop), blocked: over ? "Get under the salary cap before opening night" : undefined };
+}
+
+function SimControl({ you, open, setOpen }: { you: string; open: boolean; setOpen: (o: boolean) => void }) {
+  const go = useNav((s) => s.go);
+  const gm = useGm();
+  const season = getSeason(gm.seasonEpoch, gm.seasonYear);
+  const { main, more, blocked } = stepsFor(season, gm, you);
+  const doStep = (s: Step) => { setOpen(false); if (s.to) go(s.to); else if (s.run) simWith(s.run); };
+  const item = (s: Step): ReactNode => <button key={s.label} role="menuitem" disabled={!!blocked && !!s.run} onClick={() => doStep(s)}><span>{s.label}{s.sub && <span className="sub">{s.sub}</span>}</span></button>;
+  return (
+    <div className="sim-wrap">
+      <button className="btn-go" disabled={!!blocked && !!main.run} title={blocked ?? main.sub} onClick={() => doStep(main)}>{main.label}</button>
+      {more.length > 0 && <button className="btn-more" aria-label="More ways to sim" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>▾</button>}
+      {open && <div className="menu" role="menu">{more.map(item)}</div>}
+    </div>
+  );
+}

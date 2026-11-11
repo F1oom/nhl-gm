@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useNav } from "./nav.ts";
 import { useGm } from "./store.ts";
-import { teamColor } from "./teamColors.ts";
+import TeamLogo from "./TeamLogo.tsx";
 
 /**
  * A team name that opens its club page (your own team goes to Roster & lines).
@@ -21,9 +21,9 @@ export default function TeamLink({ tri, label, bare }: { tri: string; label?: Re
       onClick={(e) => { e.stopPropagation(); open(); }}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); open(); } }}
       title={mine ? "Your roster" : "Open club page"}
-      style={{ display: "inline-flex", alignItems: "center" }}
+      style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
     >
-      {!bare && <span className="chip-team" style={{ background: teamColor(tri).primary }} />}
+      {!bare && <TeamLogo tri={tri} size={18} />}
       {label ?? tri}
     </span>
   );
