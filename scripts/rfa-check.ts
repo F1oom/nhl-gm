@@ -87,7 +87,11 @@ if (kid) {
   for (let i = 0; i < 6 && talkFor(G(), kid, "resign")?.status === "open"; i++) G().talkOffer(kid, { aav: 800_000, years: 3 });
   const t = talkFor(G(), kid, "resign")!;
   console.log(`\nLowballing ${byId(kid).name}: ${t.rounds.at(-1)!.line}`);
-  check(t.status === "walked" && byId(kid).contract!.capHit === fa().rfa![kid].qo && byId(kid).contract!.yearsRemaining === 1 && byId(kid).team === team, "he signs his one-year qualifying offer and stays");
+  const heldOut = fa().rfa![kid].done === "holdout";
+  check(t.status === "walked" && byId(kid).team === team && (heldOut
+    ? byId(kid).contract!.unsigned === true && G().holdouts[kid]?.kind === "rfa"
+    : byId(kid).contract!.capHit === fa().rfa![kid].qo && byId(kid).contract!.yearsRemaining === 1),
+    heldOut ? "his agent won't let him sign the qualifying offer: he holds out, unsigned (he must sign by December 1)" : "he signs his one-year qualifying offer and stays");
 }
 
 // your offer sheets to AI RFAs

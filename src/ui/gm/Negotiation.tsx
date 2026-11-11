@@ -10,6 +10,7 @@ import { formatCap } from "../../engine/contracts.ts";
 import { traitsOf, has } from "../../engine/personality.ts";
 import Traits from "../Traits.tsx";
 import { awardPremium } from "../../engine/season/awards.ts";
+import { agentFor, STYLE_LABEL, STYLE_TIP } from "../../engine/agents.ts";
 
 const KIND_TITLE: Record<TalkKind, string> = { resign: "Re-signing", extend: "Extension talks with", fa: "Free-agent talks with" };
 const toM = (n: number) => Math.round(n / 5e4) * 0.05; // dollars -> $M, to the nearest 0.05
@@ -47,10 +48,12 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
       <div className="tools"><button className="btn btn-sm btn-quiet" onClick={onClose}>Close</button></div>
     </div>
   );
+  const agent = agentFor(p.id, p.overall);
+  const agentLine = <p className="small muted sheet-pad" style={{ paddingBottom: 0 }} title={STYLE_TIP[agent.style]}>You're dealing with his agent, {agent.name} of {agent.agency}: <span className="strong">{STYLE_LABEL[agent.style].toLowerCase()}</span>. {STYLE_TIP[agent.style]}</p>;
   if (moodMult == null) {
     return <section className="sheet" style={{ marginBottom: "var(--sp-4)" }}>{head}<div className="sheet-pad"><p className="bad-t">He's too unhappy to talk about a contract. Fix what's bothering him first.</p></div></section>;
   }
-  if (!talk) return null;
+  if (!talk) return err ? <section className="sheet" style={{ marginBottom: "var(--sp-4)" }}>{head}<div className="sheet-pad"><p className="bad-t">{err}</p></div></section> : null;
   const last = talk.rounds.at(-1);
   const aavV = aav ?? toM(last ? (last.offer.aav + talk.ask.aav) / 2 : talk.ask.aav * 0.92);
   const yearsV = years ?? talk.ask.years;
@@ -63,6 +66,7 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
   return (
     <section className="sheet" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--accent-line)" }}>
       {head}
+      {agentLine}
       <div className="sheet-pad">
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           <div className="stat"><div className="v">{formatCap(talk.ask.aav)}</div><div className="k">his ask, for {talk.ask.years} year{talk.ask.years === 1 ? "" : "s"}</div></div>

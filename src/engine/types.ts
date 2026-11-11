@@ -93,6 +93,8 @@ export interface Contract {
   /** True for entry-level contracts (affects buyouts, extensions, etc.). */
   entryLevel: boolean;
   expiryStatus: "UFA" | "RFA"; // status when the deal expires
+  /** An unsigned RFA holding out: a placeholder with no salary until he signs. */
+  unsigned?: boolean;
 }
 
 export interface DraftPick {

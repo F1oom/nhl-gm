@@ -13,6 +13,7 @@ import LineupEditor from "./LineupEditor.tsx";
 import TacticsPanel from "./TacticsPanel.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import Negotiation from "./Negotiation.tsx";
+import HoldoutPanel from "./HoldoutPanel.tsx";
 import Traits from "../Traits.tsx";
 import FranchiseHistory from "../FranchiseHistory.tsx";
 import { CaptaincyPanel, ChemistryPanel } from "./Leadership.tsx";
@@ -49,6 +50,9 @@ function TeamPicker() {
   );
 }
 
+const NONE_HOLD: Record<number, import("../store.ts").Holdout> = {};
+const NONE_DEM: Record<number, import("../store.ts").Demand> = {};
+
 export default function TeamPage() {
   const teamTri = useGm((s) => s.teamTri);
   const setTeam = useGm((s) => s.setTeam);
@@ -63,6 +67,8 @@ export default function TeamPage() {
   const seasonYear = useGm((s) => s.seasonYear);
   const offseasonNow = useGm((s) => !!s.draft || !!s.fa);
   const SALARY_CAP = useGm((s) => currentCap(s));
+  const holdouts = useGm((st) => st.holdouts ?? NONE_HOLD);
+  const demands = useGm((st) => st.demands ?? NONE_DEM);
   const yearOfCap = useGm((s) => capYear(s));
   // re-render when your lines or tactics change — both feed morale
   useGm((s) => (s.teamTri ? s.lineups[s.teamTri] : undefined));
@@ -136,7 +142,9 @@ export default function TeamPage() {
             {assignments[p.id] && <button className="link xs" onClick={() => assignPlayer(p.id, null)} title="You placed this player. Click to let the coach decide.">pinned</button>}
             {dev && <span className={`badge ${dev.tone}`} title={dev.tip}>{dev.text}</span>}
             <Traits p={p} />
-            {mo && wantsTrade(mo.score) && <span className="badge bad" title="Has asked to be traded">Wants out</span>}
+            {holdouts[p.id] ? <span className="badge bad" title="See Standoffs above">{holdouts[p.id].kind === "suspended" ? "Suspended" : holdouts[p.id].kind === "rfa" ? "Unsigned" : holdouts[p.id].kind === "ineligible" ? "Out for season" : "Holding out"}</span>
+              : demands[p.id] ? <span className="badge warn" title="He's told you he won't re-sign">Won't re-sign</span>
+              : mo && wantsTrade(mo.score) && <span className="badge bad" title="Has asked to be traded">Wants out</span>}
             {onWire.has(p.id) && <span className="badge warn" title="Other teams can claim him until the next day is played">On waivers</span>}
           </span>
         </td>
@@ -184,6 +192,7 @@ export default function TeamPage() {
         </>}
       />
 
+      <HoldoutPanel />
       <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of {formatCap(SALARY_CAP)} cap, {seasonLabel(yearOfCap)}</div></div>

@@ -21,6 +21,7 @@ import { peekSeason, myTeamMorale } from "./season/seasonSession.ts";
 import { currentDay } from "../engine/season/season.ts";
 import { breakHonours } from "./breakOffice.ts";
 import { wjcHonours } from "./prospectOffice.ts";
+import { agentFor, STYLE_LABEL, STYLE_TIP } from "../engine/agents.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import type { SkaterAttributes, GoalieAttributes } from "../engine/types.ts";
 
@@ -57,6 +58,8 @@ export default function PlayerCard() {
   const history = useGm((s) => s.history);
   const breaks = useGm((s) => s.breaks);
   const wjc = useGm((s) => s.wjc);
+  const hold = useGm((s) => (id != null ? s.holdouts?.[id] : undefined));
+  const demand = useGm((s) => (id != null ? s.demands?.[id] : undefined));
   const hall = useGm((s) => s.hall ?? []);
   const numbers = useGm((s) => s.numbers ?? []);
   const retired = useGm((s) => s.retired);
@@ -159,6 +162,8 @@ export default function PlayerCard() {
                   ))}
                 </section>
               )}
+              {hold && <div className="callout bad"><span><strong>{hold.kind === "suspended" ? "Suspended without pay" : hold.kind === "refuses" ? "Refusing to play" : hold.kind === "rfa" ? "Unsigned: holding out" : "Out for the season"}</strong>{hold.kind === "refuses" || hold.kind === "suspended" ? `: he wants a trade${hold.approved.length < 31 ? ` to ${hold.approved.join(", ")}` : ""}.` : hold.kind === "rfa" ? ": he must sign by December 1 to play this season." : ": he missed the December 1 deadline."}</span></div>}
+              {demand && <div className="callout warn"><span><strong>Won't re-sign:</strong> he's told his club he'll test free agency.</span></div>}
               {injured && <div className="callout bad"><span><strong>Injured:</strong> {injured.type.toLowerCase()} ({injured.severity}), out about {injured.returnDay - currentDay(season!)} more days.</span></div>}
               {mood && (
                 <div className={`callout ${mood.score >= 70 ? "good" : mood.score < 32 ? "bad" : mood.score < 50 ? "warn" : ""}`}>
@@ -170,6 +175,7 @@ export default function PlayerCard() {
               )}
               <section className="sheet sheet-pad">
                 <h3 style={{ marginBottom: "var(--sp-2)" }}>Contract</h3>
+                {(() => { const ag = agentFor(p.id, p.overall); return <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }} title={STYLE_TIP[ag.style]}>Agent: {ag.name}, {ag.agency} ({STYLE_LABEL[ag.style].toLowerCase()})</p>; })()}
                 {c && c.yearsRemaining > 0 ? (
                   <dl className="kv" style={{ margin: 0 }}>
                     <dt>Cap hit</dt><dd className="strong">{formatCap(c.capHit)}</dd>

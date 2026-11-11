@@ -32,6 +32,7 @@ import { afterPress } from "../pressOffice.ts";
 import { afterProspects } from "../prospectOffice.ts";
 import { afterDesk, finishDeadline, deadlineDay } from "../deskOffice.ts";
 import { afterReview } from "../careerOffice.ts";
+import { afterAgents } from "../agentOffice.ts";
 import { afterBreak } from "../breakOffice.ts";
 import { afterStory, intensityMap } from "../storyOffice.ts";
 import { afterNews } from "../newsOffice.ts";
@@ -219,7 +220,8 @@ export function refreshTradeOffers() {
   const season = offseason ? null : peekSeason();
   if (!offseason && (!season || season.phase !== "regular")) return; // no in-season trades during the playoffs
   const morale = myTeamMorale(season);
-  const wantsOut = morale ? [...morale].filter(([, m]) => wantsTrade(m.score)).map(([id]) => id) : [];
+  const gmNow = useGm.getState();
+  const wantsOut = [...new Set([...Object.values(gmNow.holdouts ?? {}).filter((h) => h.team === gmNow.teamTri && (h.kind === "refuses" || h.kind === "suspended")).map((h) => h.id), ...Object.values(gmNow.demands ?? {}).filter((d) => d.team === gmNow.teamTri).map((d) => d.id), ...(morale ? [...morale].filter(([, m]) => wantsTrade(m.score)).map(([id]) => id) : [])])];
   const phase = offseason ? "offseason" : "season";
   const day = season ? currentDay(season) : 0;
   gm.runAiTrades({ phase, day }); // AI clubs deal with each other first
@@ -232,6 +234,7 @@ export function syncSeason(season: Season) {
   refreshSimTeams(season, players, simContext(players, season));
   season.track = useGm.getState().teamTri ?? undefined;
   season.intensity = intensityMap(useGm.getState().rivalry); // rivalry games run chippier
+  season.out = new Set(Object.values(useGm.getState().holdouts ?? {}).map((h) => h.id)); // holdouts and suspensions don't play
 }
 
 /**
@@ -277,6 +280,7 @@ export function simWith(fn: (s: Season) => void) {
   fn(season);
   // the waiver wire: claims settle and AI clubs waive players as the days pass
   if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records });
+  afterAgents(season); // agents: holdouts, players who won't re-sign, the December 1 RFA deadline
   afterDesk(season); // the trade deadline: rumours and early deals, deadline day opens on the morning, or plays out if simmed past
   saveSeason();
   runOwnerReview(season); // season over: the owner reviews your year

@@ -68,6 +68,17 @@ function context(gm: Gm, season: Season, day: number, moved: Set<number>, done: 
   return { ctx, players };
 }
 
+/** An AI club trades a player (a holdout) to one of the clubs he'd accept, at a discount: everyone knows he has to go. */
+export function tradeAway(season: Season, playerId: number, buyers: string[], discount = 0.85): DeskDeal | null {
+  const gm = useGm.getState();
+  const day = season.phase === "regular" ? currentDay(season) : deadlineDay(season.year);
+  const { ctx, players } = context(gm, season, day, new Set(), []);
+  const p = players.find((x) => x.id === playerId);
+  if (!p) return null;
+  const d = makeDeadlineDeal(ctx, new Rng((playerId * 31 + day * 7) >>> 0), 0, { chip: p, buyers, discount });
+  return d && gm.applyDeskDeal(d) ? d : null;
+}
+
 /** Make (and carry out) up to `count` AI deals. */
 function runDeals(season: Season, day: number, hour: number, count: number, seed: number): DeskDeal[] {
   const out: DeskDeal[] = [];

@@ -160,8 +160,10 @@ function pack(pool: Asset[], target: number): Asset[] | null {
  * him most and can fit him, paid for in picks and prospects. Null if no deal
  * can be made right now.
  */
-export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number): DeskDeal | null {
-  const bait = tradeBait(ctx.players.filter((p) => !ctx.moved.has(p.id)), ctx.stances, ctx.you).slice(0, 30);
+export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?: { chip?: LeaguePlayer; buyers?: string[]; discount?: number }): DeskDeal | null {
+  // a forced deal (a holdout going to one of the clubs he'd accept) or the hottest trade bait
+  const forced = opts?.chip ? [{ p: opts.chip, heat: 1, expiring: (opts.chip.contract?.yearsRemaining ?? 9) <= 1 && opts.chip.contract?.expiryStatus === "UFA" }] : null;
+  const bait = forced ?? tradeBait(ctx.players.filter((p) => !ctx.moved.has(p.id)), ctx.stances, ctx.you).slice(0, 30);
   if (!bait.length) return null;
   const st = new Map(ctx.stances.map((s) => [s.tri, s]));
   for (let tries = 0; tries < 6; tries++) {
@@ -175,15 +177,15 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number): Desk
     // buyers who need him most, then the bubble teams taking a swing
     // a contender makes three deadline deals at most, a bubble team one; nobody adds a goalie he doesn't need, or two
     const bought = (tri: string) => ctx.done.filter((d) => d.buyer === tri).length;
-    const buyers = ctx.stances.filter((s) => s.tri !== seller && s.tri !== ctx.you && (s.stance === "buyer" || (s.stance === "bubble" && rng.chance(0.3)))
-      && bought(s.tri) < (s.stance === "buyer" ? 3 : 1)
-      && (p.pos !== "G" || (s.need === "G" && !ctx.done.some((d) => d.buyer === s.tri && d.player.pos === "G"))))
+    const buyers = ctx.stances.filter((s) => s.tri !== seller && s.tri !== ctx.you && (opts?.buyers ? opts.buyers.includes(s.tri) : (s.stance === "buyer" || (s.stance === "bubble" && rng.chance(0.3))))
+      && (!!opts?.buyers || bought(s.tri) < (s.stance === "buyer" ? 3 : 1))
+      && (!!opts?.buyers || p.pos !== "G" || (s.need === "G" && !ctx.done.some((d) => d.buyer === s.tri && d.player.pos === "G"))))
       .map((s) => ({ s, score: (s.need === g ? 2 : 0) + (s.stance === "buyer" ? 1 : 0) + Math.min(2, s.room / 3_000_000) + rng.next() * 1.5 }))
       .sort((a, b) => b.score - a.score);
     for (const { s: b } of buyers.slice(0, 4)) {
       // clauses: a no-move player only waives for a contender; a no-trade list blocks some moves
-      if (p.contract!.clause === "NMC" && (b.stance !== "buyer" || rng.chance(0.5))) continue;
-      if (p.contract!.clause === "NTC" && rng.chance(0.25)) continue;
+      if (!opts?.buyers && p.contract!.clause === "NMC" && (b.stance !== "buyer" || rng.chance(0.5))) continue;
+      if (!opts?.buyers && p.contract!.clause === "NTC" && rng.chance(0.25)) continue;
       const room = ctx.cap - ctx.capUsed(b.tri);
       let retained = 0;
       let need = hit - room;
@@ -199,7 +201,7 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number): Desk
         if (!dump) continue;
         back.push({ kind: "player", p: dump, v: valueOfPlayer(dump) * 0.5 });
       }
-      const price = deadlinePrice(chip) * (1 + retained * 0.4) - back.reduce((s, a) => s + a.v, 0); // retained salary costs extra
+      const price = (forced ? valueOfPlayer(p) * 0.8 : deadlinePrice(chip)) * (opts?.discount ?? 1) * (1 + retained * 0.4) - back.reduce((s, a) => s + a.v, 0); // retained salary costs extra
       const pool: Asset[] = [];
       for (const pk of ctx.picks) if (pk.round <= 5 && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri) pool.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
       const theirPros = ctx.prospects.filter((q) => q.team === b.tri).sort((x, y) => y.pot - x.pot);

@@ -31,6 +31,8 @@ export interface Season {
   phase: Phase;
   playoffs?: Playoffs;
   injuries: Record<number, Injury>;
+  /** Players out for other reasons (holdouts, suspensions, an unsigned RFA): refreshed before every sim, not saved. */
+  out?: Set<number>;
   track?: TeamId; // the team whose box scores are kept (yours)
   boxes: Record<string, CompactBox>; // "R<gameId>" regular season, "P<round>-<series>-<game>" playoffs
   playoffStats: Record<number, SeasonPlayerStat>; // kept apart from the regular season
@@ -123,6 +125,7 @@ export function goalieForGame(team: SimTeam, rng: Rng, hurt: ReadonlySet<number>
 export function injuredSet(season: Season, day: number): Set<number> {
   const ids = new Set<number>();
   for (const id in season.injuries) if (season.injuries[id].returnDay > day) ids.add(Number(id));
+  for (const id of season.out ?? []) ids.add(id);
   return ids;
 }
 

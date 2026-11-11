@@ -17,6 +17,7 @@ import type { BreakRecord } from "../engine/intlRun.ts";
 import type { WjcRecord } from "../engine/wjc.ts";
 import type { DeskDeal, Rumour } from "../engine/season/deadlineDesk.ts";
 import type { GmDeal, Offer, Opening } from "../engine/career.ts";
+import { agentFor, faFit, rfaHoldoutChance } from "../engine/agents.ts";
 import { prospectFromDraft, prospectToPlayer, pipelineOffseason, entryLevelDeal, backToJunior, canSignNow, ageDec31, leagueName, type Prospect } from "../engine/pipeline.ts";
 import { nationOf as nationFor } from "../engine/intl.ts";
 import nationsTable from "../data/generated/nations.json";
@@ -339,7 +340,7 @@ export interface YourRfa {
   filed?: boolean; // he's filed for arbitration: a hearing awaits unless you settle
   sheet?: { team: string; aav: number; years: number; picks: CompPick[] }; // a rival's offer sheet, awaiting your answer
   hearing?: { club: number; player: number; award: number; years: number; canWalk: boolean };
-  done?: "signed" | "matched" | "lost" | "ufa" | "qo" | "award" | "walked";
+  done?: "signed" | "matched" | "lost" | "ufa" | "qo" | "award" | "walked" | "holdout";
 }
 /** Another club's unsigned RFA. */
 export interface AiRfa {
@@ -386,6 +387,15 @@ export interface NewsItem {
   weight: number; // 1 minor ... 4 major
 }
 export interface NewsState { year: number; injDay: number; week: number }
+/**
+ * A player who won't play: refusing (he sits, still paid), suspended without
+ * pay, an unsigned RFA holding out (must sign by December 1), or an RFA who
+ * missed that deadline and can't play this season. `approved` is the clubs
+ * he'd accept a trade to (his no-trade list, if he has a clause).
+ */
+export interface Holdout { id: number; name: string; team: string; year: number; since: number; kind: "refuses" | "suspended" | "rfa" | "ineligible"; approved: string[]; meetings: number; lastMeeting?: number; real?: boolean }
+/** A pending free agent who's told his club he won't re-sign. */
+export interface Demand { id: number; name: string; team: string; year: number; since: number }
 /** Your GM career: your contract, the job market when you're on it, and how each job ended. */
 export interface JobMarket {
   year: number;
@@ -501,6 +511,8 @@ interface GmState {
   news: NewsItem[]; // Around the League, newest first
   newsState: NewsState; // what the news has covered this season
   newsSeen: string | null; // newest story you've seen
+  holdouts: Record<number, Holdout>; // players refusing to play, suspended, or unsigned RFAs holding out
+  demands: Record<number, Demand>; // pending free agents who won't re-sign
   career: CareerState; // your GM career: contract, job market, departures
   desk: DeskState | null; // the trade deadline desk: this season's rumours, deals and the clock on deadline day
   pipeline: PipelineState; // prospects whose rights clubs hold, playing junior, college or in Europe
@@ -528,6 +540,8 @@ interface GmState {
   postNews: (items: NewsItem[]) => void;
   setDesk: (desk: DeskState) => void;
   setCareer: (patch: Partial<CareerState>) => void;
+  setHoldout: (h: Holdout | null, id?: number) => void;
+  setDemand: (d: Demand | null, id?: number) => void;
   recordInterview: (tri: string, it: JobMarket["interviews"][string]) => void;
   acceptJob: (offer: Offer) => void;
   resign: () => void;
@@ -656,6 +670,11 @@ export const useGm = create<GmState>()(
       wjc: {},
       desk: null,
       career: FRESH_CAREER,
+      holdouts: {},
+      demands: {},
+
+      setHoldout: (h, id) => set((s) => { const n = { ...(s.holdouts ?? {}) }; if (h) n[h.id] = h; else if (id != null) delete n[id]; return { holdouts: n }; }),
+      setDemand: (d, id) => set((s) => { const n = { ...(s.demands ?? {}) }; if (d) n[d.id] = d; else if (id != null) delete n[id]; return { demands: n }; }),
 
       setDesk: (desk) => set({ desk }),
       setCareer: (patch) => set((s) => ({ career: { ...(s.career ?? FRESH_CAREER), ...patch } })),
@@ -819,8 +838,12 @@ export const useGm = create<GmState>()(
       startTalks: (playerId, kind, moodMult = 1, years) => {
         const s = get();
         if (!s.teamTri) return "Pick a team first.";
+        const hold = s.holdouts?.[playerId];
+        if (s.demands?.[playerId] && kind !== "fa") return `He's told you he won't re-sign: trade him, or lose him for nothing in the summer.`;
+        if (hold?.kind === "ineligible") return "He missed the December 1 deadline: he can't sign or play in the NHL this season.";
+        if (hold && (hold.kind === "refuses" || hold.kind === "suspended")) return `${hold.name} isn't talking to you: his agent wants a trade.`;
         const existing = talkFor(s, playerId, kind);
-        if (existing) return null; // already talking (or done) this year
+        if (existing && !(hold?.kind === "rfa" && existing.status !== "open")) return null; // already talking (or done) this year
         const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
         const p = players.find((x) => x.id === playerId);
         if (!p) return "He isn't in the league.";
@@ -836,7 +859,17 @@ export const useGm = create<GmState>()(
         // clubs with room that would want him (none during the season: extensions are just between you and him; an RFA can't leave)
         const rfa = r && r.qualified && !r.done ? { arb: r.arb, qo: r.qo } : undefined;
         const rivals = kind === "extend" || rfa ? [] : suitors(s, players, p, askAav).slice(0, 3);
-        const talk = openTalk({ playerId, kind, year, age, askAav, askYears: base.yearsTotal, maxYears, moodMult, rivals, traits: traitsOf(p), rfa });
+        const agent = agentFor(p.id, p.overall);
+        // where a free agent wants to be: veterans want a contender, money-first agents like the tax-free markets
+        let fitMult = 1;
+        if (kind === "fa") {
+          const tier = s.owner.goals?.team === s.teamTri ? s.owner.goals.tier : null;
+          const fit = faFit({ age, overall: p.overall, style: agent.style, traits: traitsOf(p), club: s.teamTri, contender: tier === "contender" || tier === "playoff", rebuilding: tier === "rebuild" });
+          if (fit.refuse) return `${agent.name}, his agent, says ${p.name} won't consider a rebuilding club: he's only talking to contenders.`;
+          fitMult = fit.mult;
+        }
+        const holdRfa = hold?.kind === "rfa" ? { arb: false, qo: Math.max(askAav * 0.7, 900_000) } : undefined;
+        const talk = openTalk({ playerId, kind, year, age, askAav: askAav * fitMult, askYears: base.yearsTotal, maxYears, moodMult, rivals: holdRfa ? [] : rivals, traits: traitsOf(p), rfa: rfa ?? holdRfa, agent });
         set({ talks: { ...s.talks, [playerId]: talk } });
         return null;
       },
@@ -844,7 +877,8 @@ export const useGm = create<GmState>()(
         const s = get();
         const talk = s.talks[playerId];
         if (!s.teamTri || !talk || talk.status !== "open") return "There are no open talks with him.";
-        if (talk.kind !== "extend" && !s.fa) return "Free agency is closed.";
+        const holdRfa = s.holdouts?.[playerId]?.kind === "rfa";
+        if (talk.kind !== "extend" && !s.fa && !holdRfa) return "Free agency is closed.";
         const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
         const p = players.find((x) => x.id === playerId);
         if (!p) return "He isn't in the league.";
@@ -856,13 +890,27 @@ export const useGm = create<GmState>()(
         const deal = (t: Terms) => dealFor(p, t);
         const r = talk.kind === "resign" ? s.fa?.rfa?.[playerId] : undefined;
         const setRfa = (fa: FaState, patch: Partial<YourRfa>): FaState => (r ? { ...fa, rfa: { ...fa.rfa, [playerId]: { ...r, ...patch } } } : fa);
-        if (next.status === "signed") {
+        // a showman agent takes it public
+        if (talk.agent?.style === "showman" && (next.status === "open") && next.rounds.length === 1) {
+          out.headlines = [{ id: `h-agent-${playerId}-${talk.year}`, year: talk.year, when: s.fa ? "Offseason" : "Season", source: "press" as const,
+            text: `${p.name}'s agent goes public: he wants ${formatCap(next.ask.aav)} a season`, tone: "bad" as const }, ...(s.headlines ?? [])].slice(0, 60);
+        }
+        if (next.status === "signed" && holdRfa) {
+          out.contracts = { ...s.contracts, [playerId]: deal(offer) };
+          const h = { ...(s.holdouts ?? {}) }; delete h[playerId]; out.holdouts = h; // the holdout's over
+        } else if (next.status === "signed") {
           out.contracts = { ...s.contracts, [playerId]: deal(offer) };
           if (talk.kind === "fa") out.rosters = { ...s.rosters, [playerId]: s.teamTri };
           if (s.fa && talk.kind !== "extend") out.fa = setRfa({ ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), signed: [...s.fa.signed, playerId] }, { done: "signed" });
         } else if (next.status === "walked" && talk.rfa && s.fa) {
           if (talk.rfa.arb) out.fa = setRfa(s.fa, { filed: true }); // off to a hearing
-          else {
+          else if (talk.agent && new Rng((playerId * 131 + s.fa.year) >>> 0).chance(rfaHoldoutChance({ overall: p.overall, style: talk.agent.style, traits: traitsOf(p) }))) {
+            // he won't sign his qualifying offer: an unsigned RFA, holding out into the season (he must sign by December 1)
+            out.contracts = { ...s.contracts, [playerId]: { capHit: 0, yearsTotal: 1, yearsRemaining: 1, clause: "none", entryLevel: false, expiryStatus: "RFA", unsigned: true } };
+            out.fa = setRfa({ ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId) }, { done: "holdout" });
+            out.holdouts = { ...(s.holdouts ?? {}), [playerId]: { id: playerId, name: p.name, team: s.teamTri, year: s.fa.year, since: 0, kind: "rfa", approved: [], meetings: 0 } };
+            next.rounds[next.rounds.length - 1] = { ...next.rounds[next.rounds.length - 1], line: `${talk.agent.name} says ${p.name} won't sign his qualifying offer. He'll sit until he gets a fair deal, and he has until December 1 to sign if he wants to play this season.` };
+          } else {
             out.contracts = { ...s.contracts, [playerId]: deal({ aav: talk.rfa.qo, years: 1 }) };
             out.fa = setRfa({ ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), signed: [...s.fa.signed, playerId] }, { done: "qo" });
             out.grudges = { ...s.grudges, [playerId]: { year: s.fa.year, label: "Forced to sign his qualifying offer" } };
@@ -1333,7 +1381,11 @@ export const useGm = create<GmState>()(
         for (const id of wantsOut) {
           if (offers.length + fresh.length >= MAX) break;
           if (teamOf.get(id) !== you || offers.some((o) => o.youSend.includes(id))) continue;
-          if (rng.chance(phase === "offseason" ? 1 : 0.35)) fresh.push(...makeOffers(ctx, rng, 1, id));
+          const approved = s.holdouts?.[id]?.approved;
+          const holding = !!s.holdouts?.[id] || !!s.demands?.[id];
+          if (rng.chance(phase === "offseason" || holding ? 1 : 0.35)) {
+            for (let k = 0; k < 4; k++) { const o = makeOffers(ctx, rng, 1, id); if (o.length && (!approved?.length || approved.includes(o[0].from))) { fresh.push(...o); break; } }
+          }
         }
         // players on your trade block draw fair offers
         for (const id of s.tradeBlock) {
@@ -1927,12 +1979,14 @@ export const useGm = create<GmState>()(
         const rv = s.rivalry ?? FRESH_RIVALRY;
         const rivalry = { ...rv, heat: coolOff(rv), year, regIdx: 0, series: [] };
         const career = s.career?.market?.reason === "approach" ? { ...s.career, market: null } : s.career ?? FRESH_CAREER;
-        return { career, pipeline: { year, players: pipe.players, exception: pipe.exception }, prospects: [...s.prospects, ...joined], assignments, inbox: pipeInbox, rivalry, staff, waivers: [], talks: {}, capCheckedYear: year, capReport: { year, released: capCuts.length }, rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1, tradeDeadline: { year, passed: false, report: [] }, tradeOffers: [] };
+        const holdouts = Object.fromEntries(Object.entries(s.holdouts ?? {}).filter(([, h]) => h.year >= year && h.kind === "rfa"));
+        const demands = {};
+        return { holdouts, demands, career, pipeline: { year, players: pipe.players, exception: pipe.exception }, prospects: [...s.prospects, ...joined], assignments, inbox: pipeInbox, rivalry, staff, waivers: [], talks: {}, capCheckedYear: year, capReport: { year, released: capCuts.length }, rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1, tradeDeadline: { year, passed: false, report: [] }, tradeOffers: [] };
       }),
 
       resetFranchise: () => set(() => {
         try { localStorage.removeItem(SEASON_SAVE_KEY); } catch { /* ignore */ }
-        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER };
+        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {} };
       }),
     }),
     { name: "nhl-gm-v1" },

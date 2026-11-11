@@ -106,6 +106,7 @@ function simSeriesGame(season: Season, s: Series, roundIdx: number, seriesIdx: n
   // Season-ending injuries (return day beyond the schedule) carry into the playoffs.
   const hurt = new Set<number>();
   for (const id in season.injuries) if (season.injuries[id].returnDay > season.totalDays) hurt.add(Number(id));
+  for (const id of season.out ?? []) hurt.add(id); // holdouts don't play in the playoffs either
   const g = s.games.length;
   const homeTri = homeOrder[g];
   const awayTri = homeTri === s.high ? s.low : s.high;
