@@ -7,11 +7,12 @@ import { useGm } from "./store.ts";
 import { useNav } from "./nav.ts";
 import { usePlayerModal } from "./playerModal.ts";
 import { PageHead, Seg, seasonLabel } from "./kit.tsx";
+import { whenLabel } from "../engine/season/calendar.ts";
 import type { InboxKind, InboxLink, InboxMessage } from "./inboxTypes.ts";
 
 type Filter = "all" | "unread" | "owner" | "trade" | "team" | "league";
-const GROUP: Record<InboxKind, Filter> = { owner: "owner", trade: "trade", injury: "team", player: "team", milestone: "team", season: "league", league: "league" };
-const KIND_LABEL: Record<InboxKind, string> = { owner: "Owner", trade: "Trade offer", injury: "Medical", player: "Player", milestone: "Milestone", season: "Season", league: "League news" };
+const GROUP: Record<InboxKind, Filter> = { owner: "owner", trade: "trade", injury: "team", player: "team", milestone: "team", season: "league", league: "league", media: "team" };
+const KIND_LABEL: Record<InboxKind, string> = { owner: "Owner", trade: "Trade offer", injury: "Medical", player: "Player", milestone: "Milestone", season: "Season", league: "League news", media: "Media" };
 
 export default function InboxPage() {
   const inbox = useGm((s) => s.inbox);
@@ -49,7 +50,7 @@ export default function InboxPage() {
                   <span className={`inbox-dot ${m.tone ?? ""}`} aria-hidden />
                   <span className="inbox-main">
                     <span className="inbox-title">{m.title}</span>
-                    <span className="inbox-meta">{KIND_LABEL[m.kind]}, {m.when}</span>
+                    <span className="inbox-meta">{KIND_LABEL[m.kind]}, {whenLabel(m.when, m.year)}</span>
                   </span>
                 </button>
               </div>
@@ -61,7 +62,7 @@ export default function InboxPage() {
           {!open ? <div className="empty">Pick a message to read it.</div> : (
             <div className="sheet-pad">
               <button className="btn btn-sm btn-quiet inbox-back" onClick={() => setOpenId(null)}>Back to messages</button>
-              <div className="small muted">{KIND_LABEL[open.kind]}, {seasonLabel(open.year)}, {open.when}</div>
+              <div className="small muted">{KIND_LABEL[open.kind]}, {seasonLabel(open.year)}, {whenLabel(open.when, open.year)}</div>
               <h2 style={{ margin: "var(--sp-1) 0 var(--sp-3)" }} className={open.tone ? `${open.tone}-t` : undefined}>{open.title}</h2>
               <p style={{ lineHeight: 1.55, maxWidth: "62ch" }}>{open.body}</p>
               {open.links && open.links.length > 0 && (

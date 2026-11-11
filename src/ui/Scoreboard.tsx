@@ -7,6 +7,7 @@ interface Props {
   homeColor: string;
   awayColor: string;
   state: PlaybackState;
+  otLength?: number;
 }
 
 function Side({ name, color, goals, align }: { name: string; color: string; goals: number; align: "left" | "right" }) {
@@ -21,7 +22,7 @@ function Side({ name, color, goals, align }: { name: string; color: string; goal
   );
 }
 
-export default function Scoreboard({ home, away, homeColor, awayColor, state }: Props) {
+export default function Scoreboard({ home, away, homeColor, awayColor, state, otLength }: Props) {
   const homeAdv = state.penalties.away.length > state.penalties.home.length;
   const awayAdv = state.penalties.home.length > state.penalties.away.length;
   const homeSk = 5 - state.penalties.home.length;
@@ -35,7 +36,7 @@ export default function Scoreboard({ home, away, homeColor, awayColor, state }: 
       <Side name={away.name} color={awayColor} goals={state.awayGoals} align="left" />
       <div style={{ textAlign: "center", minWidth: 140 }}>
         <div className="num" style={{ fontFamily: "var(--cond)", fontWeight: 600, fontSize: "var(--fs-2xl)", lineHeight: 1 }}>
-          {state.done ? "Final" : periodClock(state.periodElapsed, state.period)}
+          {state.done ? "Final" : periodClock(state.periodElapsed, state.period, otLength)}
         </div>
         <div className="muted small" style={{ marginTop: 4 }}>{state.done ? "" : `${periodLabel(state.period)} period`}</div>
         <div className={`small ${homeAdv || awayAdv ? "warn-t" : "faint"}`} style={{ marginTop: 4, fontWeight: 500 }}>{strength}</div>

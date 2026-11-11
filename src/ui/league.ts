@@ -18,7 +18,7 @@ export function lastName(id: number): string {
 
 // --- composing the live player pool ---------------------------------------
 
-export interface PlayerMod { ageDelta: number; ovrDelta: number }
+export interface PlayerMod { ageDelta: number; ovrDelta: number; attr?: Record<string, number> }
 export interface PlayerPool {
   rosters: Record<number, string>;
   playerMods: Record<number, PlayerMod>;
@@ -35,14 +35,23 @@ function bump(attrs: Record<string, number>, delta: number): Record<string, numb
   return out;
 }
 
+/** Training focus: per-attribute changes on top of the across-the-board one. */
+function shape(attrs: Record<string, number>, extra: Record<string, number> | undefined): Record<string, number> {
+  if (!extra) return attrs;
+  const out = { ...attrs };
+  for (const k in extra) if (k in out) out[k] = clampAttr(out[k] + extra[k]);
+  return out;
+}
+
 function applyMods(p: LeaguePlayer, mod: PlayerMod | undefined, team: string, contract: Contract | undefined): LeaguePlayer {
   if (!mod && !contract && team === p.team) return p;
   const np: LeaguePlayer = { ...p, team };
   if (mod) {
     np.age = (p.age ?? 27) + mod.ageDelta;
+    if (mod.ageDelta > 0) { delete np.injury; delete np.startsInMinors; } // opening-day status belongs to the first season only
     np.overall = clampAttr(p.overall + mod.ovrDelta);
-    if (p.skater) np.skater = bump(p.skater as unknown as Record<string, number>, mod.ovrDelta) as unknown as SkaterAttributes;
-    if (p.goalie) np.goalie = bump(p.goalie as unknown as Record<string, number>, mod.ovrDelta) as unknown as GoalieAttributes;
+    if (p.skater) np.skater = shape(bump(p.skater as unknown as Record<string, number>, mod.ovrDelta), mod.attr) as unknown as SkaterAttributes;
+    if (p.goalie) np.goalie = shape(bump(p.goalie as unknown as Record<string, number>, mod.ovrDelta), mod.attr) as unknown as GoalieAttributes;
   }
   if (contract) np.contract = contract;
   return np;

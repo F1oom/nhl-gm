@@ -1,0 +1,89 @@
+/**
+ * Quick search (Ctrl/⌘ K, or "/" when you're not typing): jump to any player's
+ * profile, any club page, or any page of the app. Built on cmdk inside the
+ * app's accessible Modal; arrow keys move, Enter opens, Escape closes.
+ */
+import { useEffect, useMemo, useState } from "react";
+import { Command } from "cmdk";
+import Modal from "./Modal.tsx";
+import { useGm, usePlayerPool } from "./store.ts";
+import { allPlayers, TEAMS } from "./league.ts";
+import { usePlayerModal } from "./playerModal.ts";
+import { useNav, type View } from "./nav.ts";
+
+const PAGES: { v: View; label: string; words?: string }[] = [
+  { v: "inbox", label: "Inbox", words: "messages" }, { v: "news", label: "Around the league", words: "news stories headlines streaks injuries" }, { v: "press", label: "Press room", words: "media headlines fans" },
+  { v: "team", label: "Roster & lines", words: "lineup tactics" }, { v: "prospects", label: "Prospects", words: "draft picks rights junior college entry-level sign" }, { v: "wjc", label: "World Juniors", words: "wjc world junior championship u20" }, { v: "deadline", label: "Deadline desk", words: "trade deadline rumours rentals buyers sellers" }, { v: "career", label: "Your career", words: "reputation job market contract resign interview" }, { v: "owner", label: "Owner", words: "job goals trust" },
+  { v: "staff", label: "Coaching staff", words: "coaches" }, { v: "training", label: "Training" }, { v: "trades", label: "Trades", words: "trade center offers waivers" },
+  { v: "freeagency", label: "Free agency", words: "contracts offer sheets arbitration" }, { v: "draft", label: "Draft & scouting", words: "prospects lottery" },
+  { v: "season", label: "Standings", words: "sim playoffs awards" }, { v: "rankings", label: "Power rankings", words: "preview" },
+  { v: "break", label: "Midseason break", words: "all-star olympics 4 nations" }, { v: "schedule", label: "Schedule", words: "games box scores" },
+  { v: "stats", label: "League stats", words: "leaders" }, { v: "history", label: "Record book", words: "history champions franchise" }, { v: "hall", label: "Hall of Fame", words: "hof inductees retired numbers legends" },
+  { v: "match", label: "Exhibition game" },
+];
+
+/** Opens on Ctrl/⌘ K anywhere, or "/" outside a text field. */
+export function useSearchHotkey(open: () => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
+      if ((e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey)) { e.preventDefault(); open(); }
+      else if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); open(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+}
+
+export default function SearchPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const pool = usePlayerPool();
+  const openPlayer = usePlayerModal((s) => s.open);
+  const go = useNav((s) => s.go);
+  const openClub = useNav((s) => s.openClub);
+  const [q, setQ] = useState("");
+  const breakHappened = useGm((s) => !!s.breaks?.[s.seasonYear]?.played && !s.draft && !s.fa);
+  const hasWjc = useGm((s) => Object.keys(s.wjc ?? {}).length > 0);
+  const deskOn = useGm((s) => s.desk?.year === s.seasonYear && !s.draft && !s.fa);
+  useEffect(() => { if (open) setQ(""); }, [open]);
+  const players = useMemo(() => (open ? allPlayers(pool).filter((p) => p.team).sort((a, b) => b.overall - a.overall) : []), [open, pool]);
+  const short = useMemo(() => new Map(TEAMS.map((t) => [t.tri, t.short])), []);
+  // only show players once you've typed something: the full list is long
+  const typed = q.trim().length >= 2;
+  const pick = (fn: () => void) => { onClose(); fn(); };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Search players, teams and pages" className="dialog palette" focusFirst>
+      <Command label="Search" loop>
+        <Command.Input className="palette-input" placeholder="Search players, teams, pages…" value={q} onValueChange={setQ} autoFocus />
+        <Command.List className="palette-list">
+          <Command.Empty className="palette-empty">Nothing matches "{q}".</Command.Empty>
+          <Command.Group heading="Teams">
+            {TEAMS.map((t) => (
+              <Command.Item key={t.tri} value={t.name} keywords={[t.name, t.short, t.tri]} onSelect={() => pick(() => openClub(t.tri))}>
+                <span className="palette-main">{t.name}</span><span className="palette-meta">{t.division}</span>
+              </Command.Item>
+            ))}
+          </Command.Group>
+          {typed && (
+            <Command.Group heading="Players">
+              {players.map((p) => (
+                <Command.Item key={p.id} value={`${p.name} #${p.id}`} keywords={[p.name, short.get(p.team) ?? p.team, p.team, p.pos]} onSelect={() => pick(() => openPlayer(p.id))}>
+                  <span className="palette-main">{p.name}</span>
+                  <span className="palette-meta">{p.pos} · {p.team === "FA" ? "Free agent" : short.get(p.team) ?? p.team} · {p.overall}</span>
+                </Command.Item>
+              ))}
+            </Command.Group>
+          )}
+          <Command.Group heading="Pages">
+            {PAGES.filter((pg) => (pg.v !== "break" || breakHappened) && (pg.v !== "wjc" || hasWjc) && (pg.v !== "deadline" || deskOn)).map((pg) => (
+              <Command.Item key={pg.v} value={`${pg.label} page`} keywords={[pg.label, ...(pg.words?.split(" ") ?? [])]} onSelect={() => pick(() => go(pg.v))}>
+                <span className="palette-main">{pg.label}</span>
+              </Command.Item>
+            ))}
+          </Command.Group>
+        </Command.List>
+        <div className="palette-foot">↑↓ to move · Enter to open · Esc to close</div>
+      </Command>
+    </Modal>
+  );
+}

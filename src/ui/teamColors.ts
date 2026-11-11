@@ -34,8 +34,18 @@ export const TEAM_COLORS: Record<string, { primary: string; secondary: string }>
   WPG: { primary: "#041E42", secondary: "#AC162C" },
 };
 
+/** National teams, for the 4 Nations, the Olympics and the All-Star tournament. */
+export const NATION_COLORS: Record<string, { primary: string; secondary: string }> = {
+  CAN: { primary: "#D80621", secondary: "#FFFFFF" }, USA: { primary: "#0A3161", secondary: "#B31942" }, SWE: { primary: "#005293", secondary: "#FECB00" },
+  FIN: { primary: "#002F6C", secondary: "#FFFFFF" }, CZE: { primary: "#11457E", secondary: "#D7141A" }, SUI: { primary: "#DA291C", secondary: "#FFFFFF" },
+  SVK: { primary: "#0B4EA2", secondary: "#EE1C25" }, GER: { primary: "#1A1A1A", secondary: "#FFCE00" }, LAT: { primary: "#9E3039", secondary: "#FFFFFF" },
+  DEN: { primary: "#C8102E", secondary: "#FFFFFF" }, NOR: { primary: "#BA0C2F", secondary: "#00205B" }, AUT: { primary: "#C8102E", secondary: "#FFFFFF" },
+  FRA: { primary: "#002395", secondary: "#ED2939" }, ITA: { primary: "#0066B3", secondary: "#FFFFFF" }, SLO: { primary: "#005DA4", secondary: "#ED1C24" },
+  WLD: { primary: "#4B5563", secondary: "#D1D5DB" },
+};
+
 export function teamColor(tri: string) {
-  return TEAM_COLORS[tri] ?? { primary: "#2f81f7", secondary: "#8b97a6" };
+  return TEAM_COLORS[tri] ?? NATION_COLORS[tri] ?? { primary: "#2f81f7", secondary: "#8b97a6" };
 }
 
 /**

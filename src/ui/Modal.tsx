@@ -1,0 +1,39 @@
+/**
+ * An accessible pop-up on Radix's Dialog: focus moves into it and stays there,
+ * Escape and a click outside close it, focus returns to whatever opened it,
+ * the page behind stops scrolling, and screen readers get a title. Styled with
+ * the app's own scrim / dialog classes (the dialog scrolls inside the scrim).
+ */
+import * as Dialog from "@radix-ui/react-dialog";
+import { useRef, type ReactNode } from "react";
+
+export default function Modal({ open, onClose, title, description, className = "dialog", focusFirst = false, children }: {
+  open: boolean;
+  onClose: () => void;
+  title: string; // read out by screen readers (visually hidden: the dialog shows its own heading)
+  description?: string;
+  className?: string;
+  focusFirst?: boolean; // focus the first control (a search box); otherwise the dialog itself, so no link lights up
+  children: ReactNode;
+}) {
+  const content = useRef<HTMLDivElement>(null);
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="scrim">
+          <Dialog.Content className={className} {...(description ? {} : { "aria-describedby": undefined })}
+            ref={content} onOpenAutoFocus={focusFirst ? undefined : (e) => { e.preventDefault(); content.current?.focus(); }}>
+            <Dialog.Title className="sr-only">{title}</Dialog.Title>
+            {description && <Dialog.Description className="sr-only">{description}</Dialog.Description>}
+            {children}
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** The dialog's close button (any element works; this keeps the app's button look). */
+export const ModalClose = ({ children, label }: { children: ReactNode; label?: string }) => (
+  <Dialog.Close className="btn btn-quiet" aria-label={label} style={{ marginLeft: "auto" }}>{children}</Dialog.Close>
+);

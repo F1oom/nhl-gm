@@ -1,13 +1,17 @@
 /**
- * Your team's schedule: every game with its result and running record, box
- * scores for games played (playoffs included), and sim-to-here for upcoming ones.
+ * Your team's schedule: a calendar of the season (or a list) with every game,
+ * its date, result and running record, box scores for games played (playoffs
+ * included), and sim-to-here for upcoming ones.
  */
-import { useEffect, useReducer, useState } from "react";
+import { useReducer, useState } from "react";
+import Modal from "../Modal.tsx";
 import { useGm, usePlayerPool, capUsedFor } from "../store.ts";
 import { allPlayers, playerById, teamByTri } from "../league.ts";
 import { teamColor } from "../teamColors.ts";
-import { capForYear, formatCap } from "../../engine/contracts.ts";
-import { simDay, type Season } from "../../engine/season/season.ts";
+import { capForYear, formatCap, DATA_SEASON, OPENING_GRACE } from "../../engine/contracts.ts";
+import { simDay, currentDay, type Season } from "../../engine/season/season.ts";
+import { fmtDay } from "../../engine/season/calendar.ts";
+import ScheduleCalendar from "./ScheduleCalendar.tsx";
 import { expandTeam, strengthLabel, type CompactBox, type PlayerInfo } from "../../engine/season/boxscore.ts";
 import type { GameResult } from "../../engine/season/types.ts";
 import type { Position } from "../../engine/types.ts";
@@ -18,7 +22,7 @@ import type { SimResult } from "../../engine/sim/events.ts";
 import BoxScore from "../BoxScore.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import TeamLink from "../TeamLink.tsx";
-import { PageHead, TeamTag, seasonLabel } from "../kit.tsx";
+import { PageHead, TeamTag, Seg, seasonLabel } from "../kit.tsx";
 
 interface Row {
   key: string; // box-score key
@@ -31,18 +35,12 @@ interface Row {
 }
 
 const clockStr = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const periodStr = (p: number) => (p <= 3 ? `${p}${["", "st", "nd", "rd"][p]}` : p === 4 ? "OT" : "SO");
+const periodStr = (p: number) => (p <= 3 ? `${p}${["", "st", "nd", "rd"][p]}` : p === 4 ? "OT" : `${p - 3}OT`);
 
 function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) => PlayerInfo; onClose: () => void }) {
   const home = teamByTri(box.h.t), away = teamByTri(box.a.t);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
   return (
-    <div className="scrim" onClick={onClose}>
-      <div className="dialog" role="dialog" aria-label="Box score" onClick={(e) => e.stopPropagation()}>
+    <Modal open onClose={onClose} title={`Box score: ${away?.name ?? box.a.t} at ${home?.name ?? box.h.t}`}>
         <div className="dialog-head">
           <h2 className="row" style={{ gap: "var(--sp-3)" }}>
             <TeamTag tri={box.a.t} label={away?.short ?? box.a.t} /> <span className="num">{box.a.g}</span>
@@ -82,8 +80,7 @@ function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) 
           </section>
           <BoxScore away={expandTeam(box.a, info)} home={expandTeam(box.h, info)} awayName={away?.name ?? box.a.t} homeName={home?.name ?? box.h.t} awayColor={teamColor(box.a.t).primary} homeColor={teamColor(box.h.t).primary} />
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -91,6 +88,7 @@ export default function Schedule() {
   const [, force] = useReducer((x) => x + 1, 0);
   const [openBox, setOpenBox] = useState<string | null>(null);
   const [live, setLive] = useState<{ res: SimResult; home: string; away: string; label: string } | null>(null);
+  const [view, setView] = useState<"calendar" | "list">("calendar");
   const you = useGm((s) => s.teamTri);
   const seasonYear = useGm((s) => s.seasonYear);
   const seasonEpoch = useGm((s) => s.seasonEpoch);
@@ -154,7 +152,7 @@ export default function Schedule() {
   // opening night needs a cap-compliant roster (same rule as the Standings page)
   const cap = capForYear(seasonYear);
   const myCap = capUsedFor(you, players, assignments, you, deadCap);
-  const blocked = season.phase === "regular" && season.nextGame === 0 && myCap > cap;
+  const blocked = season.phase === "regular" && season.nextGame === 0 && myCap > cap + (season.year === DATA_SEASON ? OPENING_GRACE : 0);
   const canSim = season.phase === "regular" && !offseason && !blocked;
 
   const simTo = (gameId: number) => {
@@ -188,7 +186,7 @@ export default function Schedule() {
     return (
       <tr key={r.key} className={isNext ? "mine" : undefined}>
         <td className="l dim" style={{ width: 36 }}>{r.label}</td>
-        {r.day !== undefined && <td className="l dim" style={{ width: 70 }}>Day {r.day + 1}</td>}
+        {r.day !== undefined && <td className="l dim" style={{ width: 90 }}>{fmtDay(season.year, r.day, true)}</td>}
         <td className="l"><span className="faint" style={{ display: "inline-block", width: 22 }}>{homeGame ? "vs" : "at"}</span><TeamLink tri={opp} label={teamByTri(opp)?.name ?? opp} /></td>
         <td className="l">{result(r)}</td>
         {r.day !== undefined && <td className="dim">{r.rec ?? ""}</td>}
@@ -249,6 +247,14 @@ export default function Schedule() {
           </section>
         )}
 
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <h2 style={{ fontSize: "var(--fs-md)" }}>Regular season</h2>
+          <Seg label="Schedule view" value={view} onChange={setView} options={[{ v: "calendar", label: "Calendar" }, { v: "list", label: "List" }]} />
+        </div>
+        {view === "calendar" ? (
+          <ScheduleCalendar season={season} you={you} rows={rows} nextKey={nextGame?.key} canSim={canSim} today={currentDay(season)}
+            onWatch={watch} onSimTo={simTo} onBox={setOpenBox} />
+        ) : (
         <section className="sheet">
           <div className="tbl-wrap">
             <table className="tbl">
@@ -259,6 +265,7 @@ export default function Schedule() {
             </table>
           </div>
         </section>
+        )}
       </div>
 
       {openBox && season.boxes[openBox] && <BoxModal box={season.boxes[openBox]} info={info} onClose={() => setOpenBox(null)} />}

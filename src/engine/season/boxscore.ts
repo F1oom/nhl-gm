@@ -32,7 +32,7 @@ export function compactBox(res: SimResult): CompactBox {
   const goals: GoalTuple[] = [];
   for (const e of res.events) {
     if (e.type !== "goal") continue;
-    const periodStart = (Math.min(e.period, 4) - 1) * 1200;
+    const periodStart = (e.period - 1) * 1200; // (overtime periods: 5 or 10 minutes in the regular season and tournaments, 20 in the playoffs)
     const base: [number, number, 0 | 1, number, number, number, 0 | 1 | 2] = [e.period, Math.max(0, Math.round(e.clock - periodStart)), e.team === res.home.teamId ? 0 : 1, e.scorer, e.assists[0] ?? 0, e.assists[1] ?? 0, STR.indexOf(e.strength) as 0 | 1 | 2];
     goals.push(e.emptyNet ? [...base, 1] : base);
   }

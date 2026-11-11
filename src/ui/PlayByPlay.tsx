@@ -8,15 +8,16 @@ interface Props {
   homeTri: string;
   homeColor: string;
   awayColor: string;
+  otLength?: number;
 }
 
 /** Clock label for an event using its period's start time. */
-function stamp(e: GameEvent, periodStartClocks: Map<number, number>): string {
-  const start = periodStartClocks.get(e.period) ?? (e.period >= 4 ? 3600 : (e.period - 1) * 1200);
-  return `${periodLabel(e.period)} ${periodClock(e.clock - start, e.period)}`;
+function stamp(e: GameEvent, periodStartClocks: Map<number, number>, otLength = 300): string {
+  const start = periodStartClocks.get(e.period) ?? (e.period >= 4 ? 3600 + (e.period - 4) * otLength : (e.period - 1) * 1200);
+  return `${periodLabel(e.period)} ${periodClock(e.clock - start, e.period, otLength)}`;
 }
 
-export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTri, homeColor, awayColor }: Props) {
+export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTri, homeColor, awayColor, otLength }: Props) {
   const rows = revealed
     .filter((e) => e.type === "goal" || e.type === "penalty" || e.type === "periodStart" || e.type === "gameEnd")
     .slice(-60)
@@ -46,7 +47,7 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
             }
             return (
               <div key={i} className="row" style={{ alignItems: "baseline", gap: "var(--sp-3)" }}>
-                <span className="faint small num" style={{ minWidth: 60 }}>{stamp(e, periodStartClocks)}</span>
+                <span className="faint small num" style={{ minWidth: 60 }}>{stamp(e, periodStartClocks, otLength)}</span>
                 {teamColor && <span className="chip-team" style={{ background: teamColor, marginRight: 0 }} />}
                 <span className="small">
                   {kind && <strong className={kind === "Goal" ? "" : "warn-t"} style={{ marginRight: 6 }}>{kind}</strong>}

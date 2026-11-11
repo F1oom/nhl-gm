@@ -11,6 +11,7 @@
  */
 import type { Deployment } from "./tactics.ts";
 import { marketAav } from "./offseason/freeagency.ts";
+import { has, type Trait } from "./personality.ts";
 
 /** 0 top · 1 middle · 2 bottom · 3 depth/scratch · 4 minors */
 export type RoleTier = 0 | 1 | 2 | 3 | 4;
@@ -25,6 +26,7 @@ export interface MoraleInput {
   actual: RoleTier; // the role you've given him
   teamPtsPct: number | null; // this season's points %, null before ~10 games
   deployment: Deployment;
+  traits?: readonly Trait[];
 }
 
 export interface MoraleFactor { label: string; delta: number }
@@ -35,6 +37,7 @@ const BASE = 62;
 
 export function computeMorale(m: MoraleInput): Morale {
   const factors: MoraleFactor[] = [];
+  const traits = m.traits ?? [];
 
   // Role: the biggest lever. Being buried hurts more than being promoted helps.
   const diff = m.actual - m.expected;
@@ -42,6 +45,7 @@ export function computeMorale(m: MoraleInput): Morale {
     let d = -8 * diff;
     if (m.actual === 4 && m.age <= 21) d = Math.round(d / 2); // kids expect to develop in the minors
     if (m.actual === 4 && m.age >= 28) d -= 6; // veterans hate being sent down
+    if (has(traits, "professional")) d = Math.round(d / 2); // takes it in stride
     factors.push({ label: `Expects ${ROLE_NAMES[m.expected]}, given ${ROLE_NAMES[m.actual]}`, delta: d });
   } else if (diff < 0) {
     factors.push({ label: `Enjoying ${ROLE_NAMES[m.actual]} beyond his rank`, delta: Math.min(8, -4 * diff) });
@@ -54,21 +58,28 @@ export function computeMorale(m: MoraleInput): Morale {
     if (m.expected >= 2 && m.deployment === "roll") factors.push({ label: "Likes the regular shifts from rolling four lines", delta: 4 });
   }
 
-  // Winning cures a lot.
+  // Winning cures a lot (competitors feel it twice as much; leaders keep their heads when losing).
   if (m.teamPtsPct != null) {
     const p = m.teamPtsPct;
-    if (p >= 0.62) factors.push({ label: "Team is rolling", delta: 10 });
-    else if (p >= 0.55) factors.push({ label: "Team is winning", delta: 5 });
-    else if (p < 0.38) factors.push({ label: "Team is in freefall", delta: -10 });
-    else if (p < 0.45) factors.push({ label: "Team is losing", delta: -6 });
+    const k = has(traits, "competitor") ? 2 : 1;
+    const loss = has(traits, "leader") ? 0.5 : 1;
+    if (p >= 0.62) factors.push({ label: "Team is rolling", delta: 10 * k });
+    else if (p >= 0.55) factors.push({ label: "Team is winning", delta: 5 * k });
+    else if (p < 0.38) factors.push({ label: "Team is in freefall", delta: Math.round(-10 * k * loss) });
+    else if (p < 0.45) factors.push({ label: "Team is losing", delta: Math.round(-6 * k * loss) });
   }
 
   // Contract: an underpaid star notices.
   if (m.capHit > 0 && !m.entryLevel) {
     const ratio = m.capHit / marketAav(m.overall, m.age);
-    if (ratio < 0.55 && m.overall >= 76) factors.push({ label: "Feels underpaid", delta: -10 });
-    else if (ratio > 1.3) factors.push({ label: "Well paid", delta: 4 });
+    const merc = has(traits, "mercenary");
+    if (ratio < (merc ? 0.75 : 0.55) && m.overall >= (merc ? 70 : 76)) factors.push({ label: "Feels underpaid", delta: -10 });
+    else if (ratio > 1.3) factors.push({ label: "Well paid", delta: merc ? 8 : 4 });
   }
+
+  if (has(traits, "loyal")) factors.push({ label: "Loyal to the club", delta: 5 });
+  // a volatile player feels everything more
+  if (has(traits, "volatile")) for (const f of factors) f.delta = Math.round(f.delta * 1.5);
 
   const score = Math.max(0, Math.min(100, BASE + factors.reduce((s, f) => s + f.delta, 0)));
   return { score, mood: moodOf(score), factors };

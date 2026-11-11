@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useGm, usePlayerPool, capUsedFor, tradablePickYear, currentCap } from "../store.ts";
+import { useGm, usePlayerPool, capUsedFor, tradablePickYear, currentCap, retainedCount } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { formatCap } from "../../engine/contracts.ts";
 import { generatePicks, pickValue, valueOfPlayer, evaluateTrade } from "../../engine/trades.ts";
@@ -35,6 +35,7 @@ export default function TradeCenter() {
   const [sendPk, setSendPk] = useState<Set<string>>(new Set());
   const [recvPk, setRecvPk] = useState<Set<string>>(new Set());
   const [response, setResponse] = useState<{ ok: boolean; text: string } | null>(null);
+  const [retain, setRetain] = useState<{ id: number; pct: number } | null>(null); // salary you keep on a player you send
 
   if (!teamTri) {
     return <><PageHead title="Trades" /><section className="sheet"><div className="empty">Pick your franchise under Roster & lines to start making trades.</div></section></>;
@@ -54,18 +55,23 @@ export default function TradeCenter() {
   const sel = <T,>(set: Set<T>, v: T, setter: (s: Set<T>) => void) => {
     const n = new Set(set); n.has(v) ? n.delete(v) : n.add(v); setter(n); setResponse(null);
   };
-  const resetSel = () => { setSendP(new Set()); setRecvP(new Set()); setSendPk(new Set()); setRecvPk(new Set()); setResponse(null); };
+  const resetSel = () => { setSendP(new Set()); setRecvP(new Set()); setSendPk(new Set()); setRecvPk(new Set()); setResponse(null); setRetain(null); };
+  const retainSlots = 3 - retainedCount(deadCap[you]);
 
   const sentPlayers = yourPlayers.filter((p) => sendP.has(p.id));
   const recvdPlayers = partnerPlayers.filter((p) => recvP.has(p.id));
   const sentPicks = yourPicks.filter((p) => sendPk.has(p.id));
   const recvdPicks = partnerPicks.filter((p) => recvPk.has(p.id));
 
-  const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p), 0) + sentPicks.reduce((s, p) => s + pickValue(p.round), 0);
+  // retained salary: the player goes out cheaper (worth more to them), and you carry the rest
+  const retained = retain && sendP.has(retain.id) ? retain : null;
+  const retainedHit = retained ? Math.round(((sentPlayers.find((p) => p.id === retained.id)?.contract?.capHit ?? 0) * retained.pct) / 2_500) * 2_500 : 0;
+  const sentForCap = sentPlayers.map((p) => (retained && p.id === retained.id && p.contract ? { ...p, contract: { ...p.contract, capHit: p.contract.capHit - retainedHit } } : p));
+  const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p), 0) + sentPicks.reduce((s, p) => s + pickValue(p.round), 0) + (retainedHit / 1_000_000) * 1.5;
   const recvValue = recvdPlayers.reduce((s, p) => s + valueOfPlayer(p), 0) + recvdPicks.reduce((s, p) => s + pickValue(p.round), 0);
 
   const verdict = evaluateTrade({
-    youReceive: recvdPlayers, youSend: sentPlayers,
+    youReceive: recvdPlayers, youSend: sentForCap,
     youReceiveValue: recvValue, youSendValue: sendValue,
     yourCapBefore: capUsedFor(you, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
     partnerCapBefore: capUsedFor(partner, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
@@ -78,7 +84,7 @@ export default function TradeCenter() {
     if (tradingLocked) { setResponse({ ok: false, text: "The trade deadline has passed. The window reopens in the offseason." }); return; }
     if (!verdict.yourCapLegal) { setResponse({ ok: false, text: "This would put your team over the salary cap." }); return; }
     if (verdict.accept) {
-      executeTrade({ you, partner, sendPlayers: [...sendP], recvPlayers: [...recvP], sendPicks: [...sendPk], recvPicks: [...recvPk] });
+      executeTrade({ you, partner, sendPlayers: [...sendP], recvPlayers: [...recvP], sendPicks: [...sendPk], recvPicks: [...recvPk], ...(retained ? { retain: retained } : {}) });
       setResponse({ ok: true, text: `Trade done. The ${teamByTri(partner)!.short} accepted.` });
       resetSel();
     } else {
@@ -125,7 +131,7 @@ export default function TradeCenter() {
   );
 
   const balance = sendValue - recvValue; // >0 you overpay
-  const sendCap = sentPlayers.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
+  const sendCap = sentForCap.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
   const recvCap = recvdPlayers.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
 
   return (
@@ -157,6 +163,20 @@ export default function TradeCenter() {
         <p className={`small ${verdict.yourCapLegal ? "muted" : "bad-t"}`} style={{ marginBottom: "var(--sp-3)" }}>
           After the trade you'd carry {formatCap(verdict.yourCapAfter)} of a {formatCap(SALARY_CAP)} cap{verdict.yourCapLegal ? "" : ", which is over the limit"}. The {teamByTri(partner)!.short} would carry {formatCap(verdict.partnerCapAfter)}.
         </p>
+        {sentPlayers.some((p) => (p.contract?.capHit ?? 0) > 1_000_000) && (
+          <div className="row-wrap small" style={{ marginBottom: "var(--sp-3)" }}>
+            <span className="muted">Retain salary:</span>
+            <select className="field" aria-label="Player to retain salary on" value={retained?.id ?? ""} disabled={retainSlots <= 0 && !retained}
+              onChange={(e) => { const id = Number(e.target.value); setRetain(id ? { id, pct: retained?.pct ?? 0.5 } : null); setResponse(null); }}>
+              <option value="">None</option>
+              {sentPlayers.filter((p) => (p.contract?.capHit ?? 0) > 1_000_000).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            {retained && <select className="field" aria-label="Share retained" value={retained.pct} onChange={(e) => { setRetain({ ...retained, pct: Number(e.target.value) }); setResponse(null); }}>
+              <option value={0.25}>25%</option><option value={0.5}>50%</option>
+            </select>}
+            <span className="faint">{retained ? `You'd carry ${formatCap(retainedHit)} a season for the rest of his deal.` : retainSlots <= 0 ? "You're already retaining on three contracts, the most allowed." : `Up to 50% of his cap hit, for the rest of his contract; ${retainSlots} of 3 retention slots open.`}</span>
+          </div>
+        )}
         <div className="row-wrap">
           <button className="btn btn-primary" disabled={nothingSelected || tradingLocked} onClick={propose}>Propose trade</button>
           {!nothingSelected && <button className="btn btn-quiet" onClick={resetSel}>Clear</button>}

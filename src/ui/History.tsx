@@ -1,18 +1,24 @@
+import { useState } from "react";
 import { useGm } from "./store.ts";
-import { teamByTri } from "./league.ts";
+import { teamByTri, TEAMS } from "./league.ts";
+import FranchiseHistory, { RealChampions } from "./FranchiseHistory.tsx";
 import PlayerLink from "./PlayerLink.tsx";
 import type { AwardWinner } from "../engine/season/awards.ts";
-import { PageHead, seasonLabel } from "./kit.tsx";
+import { PageHead, Seg, seasonLabel } from "./kit.tsx";
 import TeamLink from "./TeamLink.tsx";
+import AwardsNight from "./AwardsNight.tsx";
 
 const shortName = (tri: string) => teamByTri(tri)?.short ?? tri;
 const AWARDS = [
-  ["hart", "Hart"], ["artRoss", "Art Ross"], ["rocket", "Rocket Richard"], ["norris", "Norris"], ["vezina", "Vezina"], ["connSmythe", "Conn Smythe"],
+  ["hart", "Hart"], ["artRoss", "Art Ross"], ["rocket", "Rocket Richard"], ["norris", "Norris"], ["vezina", "Vezina"], ["calder", "Calder"], ["connSmythe", "Conn Smythe"],
 ] as const;
 
 export default function History() {
   const history = useGm((s) => s.history);
   const myTeam = useGm((s) => s.teamTri);
+  const [club, setClub] = useState<string>(myTeam || "MTL");
+  const [view, setView] = useState<"league" | "club">("club");
+  const [nightYear, setNightYear] = useState<number | null>(null);
 
   const seasons = [...history].sort((a, b) => b.year - a.year);
   const myCups = myTeam ? seasons.filter((s) => s.champion === myTeam).length : 0;
@@ -27,8 +33,16 @@ export default function History() {
         sub={seasons.length === 0
           ? "Champions and award winners are recorded here at the end of every season."
           : `${seasons.length} season${seasons.length === 1 ? "" : "s"} on the books.${myTeam && myCups ? ` The ${shortName(myTeam)} have won ${myCups} Stanley Cup${myCups === 1 ? "" : "s"}.` : ""}`}
+        actions={<>
+          <Seg label="Record book view" value={view} onChange={setView} options={[{ v: "club", label: "Franchise histories" }, { v: "league", label: "League champions & awards" }]} />
+          {view === "club" && (
+            <select className="field" aria-label="Franchise" value={club} onChange={(e) => setClub(e.target.value)}>
+              {[...TEAMS].sort((x, y) => x.name.localeCompare(y.name)).map((t) => <option key={t.tri} value={t.tri}>{t.name}</option>)}
+            </select>
+          )}
+        </>}
       />
-      {seasons.length === 0 ? (
+      {view === "club" ? <FranchiseHistory key={club} tri={club} /> : seasons.length === 0 ? (
         <section className="sheet"><div className="empty">No seasons recorded yet. Play a season through to the Stanley Cup final and it will appear here.</div></section>
       ) : (
         <section className="sheet">
@@ -56,6 +70,23 @@ export default function History() {
           </div>
         </section>
       )}
+      {view === "league" && seasons.length > 0 && (() => {
+        const night = seasons.find((s) => s.year === nightYear) ?? seasons[0];
+        return (
+          <section className="sheet" style={{ marginTop: "var(--sp-4)" }}>
+            <div className="sheet-head">
+              <h2>Awards night</h2>
+              <div className="tools">
+                <select className="field" aria-label="Season" value={night.year} onChange={(e) => setNightYear(Number(e.target.value))}>
+                  {seasons.map((s) => <option key={s.year} value={s.year}>{seasonLabel(s.year)}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="sheet-pad"><AwardsNight awards={night.awards} you={myTeam} /></div>
+          </section>
+        );
+      })()}
+      {view === "league" && <div style={{ marginTop: "var(--sp-4)" }}><RealChampions /></div>}
     </>
   );
 }

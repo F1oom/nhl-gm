@@ -15,8 +15,8 @@
 import type { LeaguePlayer } from "./roster.ts";
 
 export const NHL_ROSTER_MAX = 23;
-/** Contracts a team may carry into the season (NHL + minors); the surplus is cut at camp. */
-export const CONTRACT_LIMIT = 30;
+/** Contracts a team may carry (NHL + minors + signed prospects back in junior): the NHL's 50-contract limit. The surplus is cut at camp. */
+export const CONTRACT_LIMIT = 50;
 export const BURIED_ALLOWANCE = 1_150_000;
 
 export type Assignment = "NHL" | "AHL";
@@ -37,7 +37,7 @@ export function splitRoster(players: LeaguePlayer[], pinned: Record<number, Assi
   const minors: LeaguePlayer[] = [];
   const free: LeaguePlayer[] = [];
   for (const p of players) {
-    const a = pinned[p.id];
+    const a = pinned[p.id] ?? (p.startsInMinors ? "AHL" : undefined); // real assignment until someone moves him
     if (a === "NHL") nhl.push(p);
     else if (a === "AHL") minors.push(p);
     else free.push(p);
@@ -99,10 +99,17 @@ export function capCharge(capHit: number, inMinors: boolean): number {
   return inMinors ? Math.max(0, capHit - BURIED_ALLOWANCE) : capHit;
 }
 
-/** A team's cap total with buried relief applied (dead cap not included). */
+/**
+ * A team's cap total with buried relief applied (dead cap not included).
+ * Players who opened the season on long-term injured reserve don't count
+ * (LTIR relief), as in the NHL.
+ */
 export function teamCapCharge(roster: LeaguePlayer[], minors: ReadonlySet<number>): number {
-  return roster.reduce((s, p) => s + capCharge(p.contract?.capHit ?? 0, minors.has(p.id)), 0);
+  return roster.reduce((s, p) => s + (onLtir(p) ? 0 : capCharge(p.contract?.capHit ?? 0, minors.has(p.id))), 0);
 }
+
+/** On long-term injured reserve this season: his cap hit is relieved. */
+export const onLtir = (p: Pick<LeaguePlayer, "injury">) => p.injury === "LTIR" || p.injury === "OUT";
 
 /**
  * Who dresses on a typical night: top 12 F, 6 D and the starting goalie of the

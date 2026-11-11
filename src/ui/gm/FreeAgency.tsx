@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { useGm, usePlayerPool, capUsedFor, withPrice, talkFor } from "../store.ts";
 import Negotiation from "./Negotiation.tsx";
+import { QualifyingOffers, RfaDecisions, OfferSheetMarket } from "./Restricted.tsx";
+import Traits from "../Traits.tsx";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { moralePriceMult, type Mood } from "../../engine/morale.ts";
 import { allPlayers, rosterOf } from "../league.ts";
 import { capForYear, formatCap } from "../../engine/contracts.ts";
 import { faAsk, FA_TEAM } from "../../engine/offseason/freeagency.ts";
+import { awardPremium } from "../../engine/season/awards.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { View } from "../../App.tsx";
 import PlayerLink from "../PlayerLink.tsx";
-import { PageHead, Seg, Meter, seasonLabel } from "../kit.tsx";
+import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "../kit.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
 const POS_FILTERS = ["All", "C", "LW", "RW", "D", "G"] as const;
@@ -28,6 +31,8 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   const assignments = useGm((s) => s.assignments);
   const SALARY_CAP = capForYear(fa?.year ?? 2026); // next season's cap applies to this market
   const [posFilter, setPosFilter] = useState<(typeof POS_FILTERS)[number]>("All");
+  const [marketTab, setMarketTab] = useState<"ufa" | "rfa">("ufa");
+  const [mSort, toggleMSort] = useSort<"name" | "pos" | "age" | "ovr" | "pot" | "ask">({ key: "ovr", desc: true });
 
   // Run training-camp cuts once when the market opens (idempotent via fa.trimmed).
   useEffect(() => {
@@ -54,20 +59,29 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     .filter((p): p is NonNullable<typeof p> => !!p)
     .sort((a, b) => (POS_ORDER[a.pos] - POS_ORDER[b.pos]) || b.overall - a.overall);
 
-  const market = everyone
+  const market = sortRows(everyone
     .filter((p) => p.team === FA_TEAM && (posFilter === "All" || p.pos === posFilter))
     .sort((a, b) => b.overall - a.overall)
-    .slice(0, 120);
+    .slice(0, 120), mSort, (p, k) => k === "name" ? p.name.split(" ").slice(1).join(" ") || p.name : k === "pos" ? POS_ORDER[p.pos] : k === "age" ? p.age ?? null
+      : k === "ovr" ? p.overall : k === "pot" ? p.potential ?? p.overall : withPrice(faAsk(p, fa.year), awardPremium(gmState.history, p.id, fa.year).mult).capHit);
 
   const canAfford = (capHit: number) => capUsed + capHit <= SALARY_CAP;
   const finish = () => { startNextSeason(); go?.("season"); };
+  const rfa = fa.rfa ?? {};
+  const rfaOpen = Object.values(rfa).filter((r) => !r.done);
+  const blocker = !fa.qoDone && rfaOpen.length ? "Submit your qualifying offers"
+    : rfaOpen.some((r) => r.sheet) ? "Answer the offer sheet for your player"
+    : rfaOpen.some((r) => r.filed) ? "Settle or hold your arbitration hearings"
+    : over ? "Get under next season's cap" : null;
+  const unsigned = expiring.filter((p) => !rfa[p.id] || rfa[p.id].done || !rfa[p.id].qualified).length;
+  const onQo = expiring.filter((p) => rfa[p.id]?.qualified && !rfa[p.id].done).length;
 
   // Your own players' asks depend on their mood: discount if happy, premium if not, no deal if furious.
   const morale = myTeamMorale(peekSeason(), everyone);
   const resignAsk = (p: LeaguePlayer) => {
     const mo = morale?.get(p.id);
     const mult = mo ? moralePriceMult(mo.score) : 1;
-    return { mo, mult, ask: mult == null ? null : withPrice(faAsk(p, fa.year), mult) };
+    return { mo, mult, ask: mult == null ? null : withPrice(faAsk(p, fa.year), mult * awardPremium(gmState.history, p.id, fa.year).mult) };
   };
 
   const playerCells = (p: LeaguePlayer) => <>
@@ -82,8 +96,14 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
       <PageHead
         title={`${fa.year} free agency`}
         sub="Teams are cut down to 30 contracts (23 NHL plus the minors). Re-sign your own players, then shop the open market."
-        actions={<button className="btn btn-primary" disabled={over} onClick={finish} title={over ? "Get under next season's cap first" : undefined}>Start the {seasonLabel(fa.year)} season</button>}
+        actions={<button className="btn btn-primary" disabled={!!blocker} onClick={finish} title={blocker ? `${blocker} before the season can start` : undefined}>Start the {seasonLabel(fa.year)} season</button>}
       />
+      {blocker && !over && <p className="small warn-t" style={{ marginTop: "calc(-1 * var(--sp-2))", marginBottom: "var(--sp-3)" }}>{blocker} before the season can start.</p>}
+      {(unsigned > 0 || onQo > 0) && !blocker && (
+        <p className="small muted" style={{ marginTop: "calc(-1 * var(--sp-2))", marginBottom: "var(--sp-3)" }}>
+          When the season starts{onQo ? `, ${onQo} qualified RFA${onQo === 1 ? "" : "s"} you haven't signed will sign ${onQo === 1 ? "his" : "their"} qualifying offer${onQo === 1 ? "" : "s"}` : ""}{onQo && unsigned ? " and" : ""}{unsigned ? ` ${unsigned} unsigned free agent${unsigned === 1 ? "" : "s"} will leave for the open market` : ""}.
+        </p>
+      )}
 
       {you && (
         <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
@@ -96,6 +116,9 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
           {over && <p className="small bad-t" style={{ marginTop: "var(--sp-2)" }}>You can't start the season over the cap. Let players walk, or trade or buy out salary.</p>}
         </section>
       )}
+
+      <QualifyingOffers players={everyone} />
+      <RfaDecisions players={everyone} />
 
       {talking && (
         <Negotiation key={`${talking.kind}-${talking.id}`} playerId={talking.id} kind={talking.kind}
@@ -112,21 +135,27 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                 <thead><tr><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th><th>Asking</th><th /></tr></thead>
                 <tbody>
                   {expiring.map((p) => {
-                    const { mo, mult, ask } = resignAsk(p);
+                    const { mo, mult, ask: rawAsk } = resignAsk(p);
+                    const r = rfa[p.id];
+                    const ask = rawAsk && r ? { ...rawAsk, capHit: Math.max(rawAsk.capHit, r.qo) } : rawAsk;
                     const ok = !!ask && canAfford(ask.capHit);
+                    const rfaWait = !!r && !r.done && (!fa.qoDone || !!r.sheet);
                     return (
                       <tr key={p.id}>
                         <td className="l">
-                          <PlayerLink id={p.id} name={p.name} />
+                          <PlayerLink id={p.id} name={p.name} /> <Traits p={p} />
+                          <span className={`badge ${r ? "accent" : ""}`} style={{ marginLeft: 6 }} title={r ? `Restricted: qualifying offer ${formatCap(r.qo)}${r.arb ? ", arbitration eligible" : ""}` : "Unrestricted"}>{r ? "RFA" : "UFA"}</span>
+                          {r?.filed && !r.done && <span className="badge warn" style={{ marginLeft: 4 }}>Arbitration</span>}
+                          {r?.sheet && !r.done && <span className="badge warn" style={{ marginLeft: 4 }}>Offer sheet</span>}
                           {mo && MOOD_TONE[mo.mood] && <span className={`badge ${MOOD_TONE[mo.mood]}`} style={{ marginLeft: 6 }} title={mo.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta}  ${f.label}`).join("\n") || "No complaints"}>{mo.mood}</span>}
                         </td>
                         {playerCells(p)}
                         <td>{ask ? <>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></> : <span className="bad-t small">won't negotiate</span>}</td>
                         <td>
                           <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
-                            {ask && <button className="btn btn-sm btn-primary" aria-pressed={talking?.id === p.id} disabled={!ok && !talkFor(gmState, p.id, "resign")} onClick={() => setTalking({ id: p.id, kind: "resign" })}
-                              title={!ok ? "Not enough cap space for his ask" : mult! < 1 ? "He'd give you a hometown discount" : mult! > 1 ? "He wants a premium to stay" : undefined}>Negotiate</button>}
-                            <button className="btn btn-sm btn-quiet" onClick={() => releasePlayer(p.id)}>Let go</button>
+                            {ask && <button className="btn btn-sm btn-primary" aria-pressed={talking?.id === p.id} disabled={rfaWait || (!ok && !talkFor(gmState, p.id, "resign"))} onClick={() => setTalking({ id: p.id, kind: "resign" })}
+                              title={rfaWait ? (r?.sheet ? "Answer his offer sheet first" : "Submit your qualifying offers first") : !ok ? "Not enough cap space for his ask" : mult! < 1 ? "He'd give you a hometown discount" : mult! > 1 ? "He wants a premium to stay" : undefined}>Negotiate</button>}
+                            {!(r?.sheet && !r.done) && <button className="btn btn-sm btn-quiet" onClick={() => releasePlayer(p.id)} title={r ? "Renounce his rights: he becomes an unrestricted free agent" : undefined}>Let go</button>}
                           </span>
                         </td>
                       </tr>
@@ -141,21 +170,24 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
         <section className="sheet">
           <div className="sheet-head">
             <h2>Open market</h2>
-            <div className="tools"><Seg label="Position" value={posFilter} onChange={setPosFilter} options={POS_FILTERS.map((f) => ({ v: f, label: f }))} /></div>
+            <div className="tools">
+              <Seg label="Market" value={marketTab} onChange={setMarketTab} options={[{ v: "ufa", label: "Unrestricted" }, { v: "rfa", label: "Offer sheets" }]} />
+              <Seg label="Position" value={posFilter} onChange={setPosFilter} options={POS_FILTERS.map((f) => ({ v: f, label: f }))} />
+            </div>
           </div>
-          {market.length === 0 ? <div className="empty">No free agents left at this position.</div> : (
+          {marketTab === "rfa" ? <OfferSheetMarket players={everyone} posFilter={posFilter} /> : market.length === 0 ? <div className="empty">No free agents left at this position.</div> : (
             <div className="tbl-wrap" style={{ maxHeight: 620, overflowY: "auto" }}>
               <table className="tbl compact">
-                <thead><tr><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th><th>Asking</th><th /></tr></thead>
+                <thead><tr>{([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true], ["ask", "Asking", "", true]] as ["name" | "pos" | "age" | "ovr" | "pot" | "ask", string, string, boolean][]).map(([k, label, cls, firstDesc]) => <SortTh key={k} label={label} className={cls} active={mSort.key === k} desc={mSort.desc} onSort={() => toggleMSort(k, firstDesc)} />)}<th /></tr></thead>
                 <tbody>
                   {market.map((p) => {
-                    const ask = faAsk(p, fa.year);
+                    const ask = withPrice(faAsk(p, fa.year), awardPremium(gmState.history, p.id, fa.year).mult);
                     const afford = canAfford(ask.capHit * 0.85); // room to work a deal
                     const t = talkFor(gmState, p.id, "fa");
                     const closed = !!t && t.status !== "open";
                     return (
                       <tr key={p.id}>
-                        <td className="l"><PlayerLink id={p.id} name={p.name} /></td>
+                        <td className="l"><PlayerLink id={p.id} name={p.name} /> <Traits p={p} /></td>
                         {playerCells(p)}
                         <td>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></td>
                         <td>{closed ? <span className="small faint">Not talking</span>

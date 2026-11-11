@@ -3,9 +3,9 @@
  * Ratings, contract, status (NHL / minors, injury, mood for your own players),
  * development outlook, trophies, and season-by-season career stats.
  */
-import { useEffect } from "react";
 import { usePlayerModal } from "./playerModal.ts";
 import TeamLink from "./TeamLink.tsx";
+import Modal from "./Modal.tsx";
 import { useGm, usePlayerPool, type CareerRow } from "./store.ts";
 import { allPlayers, playerById, teamByTri } from "./league.ts";
 import { teamColor } from "./teamColors.ts";
@@ -15,8 +15,12 @@ import { devDelta } from "../engine/offseason/development.ts";
 import { splitRoster, aiAssignments } from "../engine/minors.ts";
 import { skaterOffense, skaterDefense, goalieQuality } from "../engine/playerPower.ts";
 import { wantsTrade } from "../engine/morale.ts";
+import PlayerCareer, { DraftAndAwards } from "./PlayerCareer.tsx";
+import { traitsOf, TRAIT_LABEL, TRAIT_TIP, TRAIT_TONE } from "../engine/personality.ts";
 import { peekSeason, myTeamMorale } from "./season/seasonSession.ts";
 import { currentDay } from "../engine/season/season.ts";
+import { breakHonours } from "./breakOffice.ts";
+import { wjcHonours } from "./prospectOffice.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import type { SkaterAttributes, GoalieAttributes } from "../engine/types.ts";
 
@@ -51,14 +55,11 @@ export default function PlayerCard() {
   const assignments = useGm((s) => s.assignments);
   const careers = useGm((s) => s.careers);
   const history = useGm((s) => s.history);
+  const breaks = useGm((s) => s.breaks);
+  const wjc = useGm((s) => s.wjc);
+  const hall = useGm((s) => s.hall ?? []);
+  const numbers = useGm((s) => s.numbers ?? []);
   const retired = useGm((s) => s.retired);
-
-  useEffect(() => {
-    if (id == null) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [id, close]);
 
   if (id == null) return null;
   const everyone = allPlayers(pool);
@@ -87,7 +88,14 @@ export default function PlayerCard() {
 
   // trophies
   const trophies = history.flatMap((h) => Object.values(h.awards).filter((a): a is { trophy: string; playerId: number } & Record<string, unknown> =>
-    !!a && typeof a === "object" && (a as { playerId?: number }).playerId === id).map((a) => `${a.trophy} ${h.year}–${String((h.year + 1) % 100).padStart(2, "0")}`));
+    !!a && typeof a === "object" && (a as { playerId?: number }).playerId === id).map((a) => `${a.trophy} ${h.year}–${String((h.year + 1) % 100).padStart(2, "0")}`)
+    .concat(h.awards.allStars?.first.some((x) => x.playerId === id) ? [`First-team All-Star ${h.year}–${String((h.year + 1) % 100).padStart(2, "0")}`]
+      : h.awards.allStars?.second.some((x) => x.playerId === id) ? [`Second-team All-Star ${h.year}–${String((h.year + 1) % 100).padStart(2, "0")}`] : [])
+    .concat(h.awards.allStars?.rookies.some((x) => x.playerId === id) ? [`All-Rookie ${h.year}–${String((h.year + 1) % 100).padStart(2, "0")}`] : []))
+    .concat(breakHonours(breaks, id))
+    .concat(wjcHonours(wjc, id))
+    .concat(hall.filter((h) => h.id === id).map((h) => `Hockey Hall of Fame, class of ${h.year}${h.firstBallot ? " (first ballot)" : ""}`))
+    .concat(numbers.filter((n) => n.playerId === id).map((n) => `#${n.number} retired by the ${teamByTri(n.tri)?.name ?? n.tri}`));
 
   // career: completed seasons + the one in progress
   const rows: (CareerRow & { live?: boolean })[] = [...(careers[id] ?? [])].sort((a, b) => a[0] - b[0]);
@@ -98,15 +106,11 @@ export default function PlayerCard() {
     rows.push(r);
   }
   const isG = p.pos === "G";
-  const sum = (i: number) => rows.reduce((s, r) => s + (r[i] as number), 0);
-  const seasonLabel = (y: number) => `${y}–${String((y + 1) % 100).padStart(2, "0")}`;
   const sk = p.skater, gk = p.goalie;
   const c = p.contract;
-  const svp = (sv: number, sa: number) => (sa ? (sv / sa).toFixed(3).replace(/^0/, "") : "—");
 
   return (
-    <div className="scrim" onClick={close}>
-      <div className="dialog" role="dialog" aria-label={`${p.name} profile`} onClick={(e) => e.stopPropagation()}>
+    <Modal open onClose={close} title={`${p.name}, player profile`}>
         <div className="dialog-head" style={{ alignItems: "stretch" }}>
           <span style={{ width: 6, borderRadius: 3, background: color }} />
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -114,6 +118,7 @@ export default function PlayerCard() {
             <div className="muted" style={{ marginTop: 2 }}>
               {p.pos}, age {age}, shoots {p.shoots === "L" ? "left" : p.shoots === "R" ? "right" : "—"}. {isRetired ? "Retired" : team ? <span onClickCapture={close}><TeamLink tri={team} label={teamByTri(team)?.name} bare /></span> : "Free agent"}{team && inMinors ? " (in the minors)" : ""}
             </div>
+            <div style={{ marginTop: 4 }}><DraftAndAwards id={id} /></div>
           </div>
           <div className="stats" style={{ gap: "var(--sp-5)", alignItems: "center" }}>
             <div className="stat"><div className="v">{p.overall}</div><div className="k">overall</div></div>
@@ -144,6 +149,16 @@ export default function PlayerCard() {
             </div>
 
             <div className="stack" style={{ gap: "var(--sp-3)" }}>
+              {traitsOf(p).length > 0 && (
+                <section className="sheet sheet-pad">
+                  <h3 style={{ marginBottom: "var(--sp-2)" }}>Personality</h3>
+                  {traitsOf(p).map((t) => (
+                    <div key={t} className="small" style={{ marginBottom: 4 }}>
+                      <span className={`badge ${TRAIT_TONE[t]}`}>{TRAIT_LABEL[t]}</span> <span className="muted">{TRAIT_TIP[t]}</span>
+                    </div>
+                  ))}
+                </section>
+              )}
               {injured && <div className="callout bad"><span><strong>Injured:</strong> {injured.type.toLowerCase()} ({injured.severity}), out about {injured.returnDay - currentDay(season!)} more days.</span></div>}
               {mood && (
                 <div className={`callout ${mood.score >= 70 ? "good" : mood.score < 32 ? "bad" : mood.score < 50 ? "warn" : ""}`}>
@@ -180,58 +195,8 @@ export default function PlayerCard() {
             </div>
           </div>
 
-          <section className="sheet">
-            <div className="sheet-head"><h3>Career, regular season</h3></div>
-            {rows.length === 0 ? <div className="empty">No games in your league yet. His stats build up season by season as you play.</div> : (
-              <div className="tbl-wrap">
-                <table className="tbl compact">
-                  <thead>
-                    <tr>
-                      <th className="l">Season</th><th className="l">Team</th><th>GP</th>
-                      {isG ? <><th>W</th><th>L</th><th>OTL</th><th>SV%</th><th>GAA</th><th>SO</th></>
-                        : <><th>G</th><th>A</th><th>P</th><th>+/-</th><th>PIM</th><th>S</th><th>S%</th></>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r) => (
-                      <tr key={r[0]} className={r.live ? "mine" : undefined}>
-                        <td className="l">{seasonLabel(r[0])}{r.live && <span className="faint"> (in progress)</span>}</td>
-                        <td className="l">{r[1]}</td>
-                        <td>{r[2]}</td>
-                        {isG ? <>
-                          <td>{r[8]}</td><td>{r[9]}</td><td>{r[10]}</td>
-                          <td>{svp(r[11], r[12])}</td>
-                          <td>{r[2] ? ((r[12] - r[11]) / r[2]).toFixed(2) : "—"}</td>
-                          <td>{r[13]}</td>
-                        </> : <>
-                          <td>{r[3]}</td><td>{r[4]}</td><td className="strong">{r[3] + r[4]}</td>
-                          <td>{r[5] > 0 ? `+${r[5]}` : r[5]}</td><td>{r[6]}</td><td>{r[7]}</td>
-                          <td>{r[7] ? ((r[3] / r[7]) * 100).toFixed(1) : "—"}</td>
-                        </>}
-                      </tr>
-                    ))}
-                    {rows.length > 1 && (
-                      <tr className="group">
-                        <td>Totals</td><td /><td style={{ textAlign: "right" }}>{sum(2)}</td>
-                        {isG ? <>
-                          <td style={{ textAlign: "right" }}>{sum(8)}</td><td style={{ textAlign: "right" }}>{sum(9)}</td><td style={{ textAlign: "right" }}>{sum(10)}</td>
-                          <td style={{ textAlign: "right" }}>{svp(sum(11), sum(12))}</td>
-                          <td style={{ textAlign: "right" }}>{sum(2) ? ((sum(12) - sum(11)) / sum(2)).toFixed(2) : "—"}</td>
-                          <td style={{ textAlign: "right" }}>{sum(13)}</td>
-                        </> : <>
-                          <td style={{ textAlign: "right" }}>{sum(3)}</td><td style={{ textAlign: "right" }}>{sum(4)}</td><td style={{ textAlign: "right" }}>{sum(3) + sum(4)}</td>
-                          <td style={{ textAlign: "right" }}>{sum(5) > 0 ? `+${sum(5)}` : sum(5)}</td><td style={{ textAlign: "right" }}>{sum(6)}</td><td style={{ textAlign: "right" }}>{sum(7)}</td>
-                          <td style={{ textAlign: "right" }}>{sum(7) ? ((sum(3) / sum(7)) * 100).toFixed(1) : "—"}</td>
-                        </>}
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          <PlayerCareer id={id} isG={isG} league={rows} />
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

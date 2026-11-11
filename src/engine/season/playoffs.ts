@@ -4,11 +4,12 @@
  * to a champion.
  */
 import type { TeamId } from "../types.ts";
-import { simulateGame } from "../sim/engine.ts";
+import { simulateGame, PLAYOFF_OT } from "../sim/engine.ts";
 import { compactBox } from "./boxscore.ts";
 import type { GameResult } from "./types.ts";
 import { conferenceField, compareRecords } from "./standings.ts";
-import { accumulate, type Season } from "./season.ts";
+import { accumulate, gameIntensity, type Season } from "./season.ts";
+import { noteGame } from "./gameNotes.ts";
 import type { SimResult } from "../sim/events.ts";
 
 export interface Series {
@@ -109,8 +110,10 @@ function simSeriesGame(season: Season, s: Series, roundIdx: number, seriesIdx: n
   const homeTri = homeOrder[g];
   const awayTri = homeTri === s.high ? s.low : s.high;
   const seed = (Math.imul(season.seed ^ 0x51ed, 2654435761) + roundIdx * 100003 + seriesIdx * 1009 + g * 17) >>> 0;
-  const res = simulateGame(season.simTeams.get(homeTri)!, season.simTeams.get(awayTri)!, seed, hurt);
+  // playoff overtime: 20-minute 5-on-5 periods until somebody scores
+  const res = simulateGame(season.simTeams.get(homeTri)!, season.simTeams.get(awayTri)!, seed, hurt, gameIntensity(season, homeTri, awayTri), PLAYOFF_OT);
   if (season.track && (homeTri === season.track || awayTri === season.track)) season.boxes[`P${roundIdx}-${seriesIdx}-${g}`] = compactBox(res);
+  noteGame(season, res, season.totalDays, true);
   accumulate(season.playoffStats, res.home, homeTri);
   accumulate(season.playoffStats, res.away, awayTri);
   s.games.push({ homeGoals: res.final.home, awayGoals: res.final.away, winner: res.winner, endedIn: res.endedIn });

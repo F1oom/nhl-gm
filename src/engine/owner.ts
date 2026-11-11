@@ -103,8 +103,9 @@ export function judge(g: OwnerGoal, r: SeasonResult): GoalOutcome {
   return { text: g.text, met, detail, delta: met ? win : loss };
 }
 
-export function review(goals: OwnerGoals, r: SeasonResult, trustBefore: number): OwnerReview {
-  const outcomes = goals.goals.map((g) => judge(g, r));
+/** `extras`: lines beyond the goals (the fans' mood, a promise made to the media). */
+export function review(goals: OwnerGoals, r: SeasonResult, trustBefore: number, extras: GoalOutcome[] = []): OwnerReview {
+  const outcomes = [...goals.goals.map((g) => judge(g, r)), ...extras];
   const cupBonus = r.champion ? 25 : 0;
   const trustAfter = Math.max(0, Math.min(100, trustBefore + outcomes.reduce((s, o) => s + o.delta, 0) + cupBonus));
   const verdict = r.champion ? "You brought the Cup home. The owner couldn't be happier."

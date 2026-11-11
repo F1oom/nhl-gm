@@ -11,6 +11,7 @@
  * for too long.
  */
 import { Rng } from "./sim/rng.ts";
+import { talkTraits, type Trait } from "./personality.ts";
 
 export type TalkKind = "resign" | "extend" | "fa";
 export interface Terms { aav: number; years: number }
@@ -34,6 +35,8 @@ export interface Talk {
   rounds: TalkRound[];
   status: "open" | "signed" | "walked" | "lost";
   lostTo?: string;
+  /** A restricted free agent: he can't leave. If talks break down he files for arbitration (if eligible) or signs his qualifying offer. */
+  rfa?: { arb: boolean; qo: number };
 }
 
 const MIN_SALARY = 775_000;
@@ -59,17 +62,19 @@ export const askFor = (prefAav: number, years: number, prefYears: number, age: n
  */
 export function openTalk(o: {
   playerId: number; kind: TalkKind; year: number; age: number; askAav: number; askYears: number; maxYears: number;
-  moodMult: number; rivals: string[];
+  moodMult: number; rivals: string[]; traits?: readonly Trait[]; rfa?: { arb: boolean; qo: number };
 }): Talk {
+  const tt = talkTraits(o.traits ?? [], o.kind !== "fa");
   const rng = new Rng(((o.playerId * 7919 + o.year * 104729 + o.kind.length) >>> 0) || 1);
-  const ask = { aav: round25(o.askAav), years: Math.max(1, Math.min(o.maxYears, o.askYears)) };
-  // how far below his ask he'd really go: 86-95%, less with suitors
-  const share = Math.min(0.99, 0.86 + rng.next() * 0.09 + o.rivals.length * 0.03);
-  const patience = o.moodMult > 1 ? 2 : o.moodMult < 1 ? 4 : 3;
+  const ask = { aav: round25(o.askAav * tt.askMult), years: Math.max(1, Math.min(o.maxYears, o.askYears)) };
+  // how far below his ask he'd really go: 86-95%, less with suitors (a mercenary counts them double)
+  // an RFA who can't take you to arbitration has little leverage
+  const share = Math.min(0.99, 0.86 + rng.next() * 0.09 + o.rivals.length * 0.03 * tt.rivalWeight + tt.floorShift - (o.rfa && !o.rfa.arb ? 0.06 : 0));
+  const patience = Math.max(1, (o.moodMult > 1 ? 2 : o.moodMult < 1 ? 4 : 3) + tt.patience);
   return {
     playerId: o.playerId, kind: o.kind, year: o.year, age: o.age,
     opening: ask, ask, floor: ask.aav * share, prefYears: ask.years, maxYears: o.maxYears,
-    patience, startPatience: patience, rivals: o.rivals, rounds: [], status: "open",
+    patience, startPatience: patience, rivals: o.rivals, rounds: [], status: "open", ...(o.rfa ? { rfa: o.rfa } : {}),
   };
 }
 
@@ -93,7 +98,9 @@ export function respond(talk: Talk, offer: Terms, teamName: (tri: string) => str
   const insulted = ratio < 0.8;
   const patience = talk.patience - (insulted ? 2 : 1);
   if (patience <= 0) {
-    return push("walk", talk.kind === "extend" ? "His agent says he'll play out his contract. Talks are over for this season."
+    return push("walk", talk.rfa ? (talk.rfa.arb ? "His agent has heard enough: they've filed for salary arbitration. See you at the hearing."
+        : `Talks are over. He'll sign his qualifying offer (${money(talk.rfa.qo)} for one year) and he isn't happy about it.`)
+      : talk.kind === "extend" ? "His agent says he'll play out his contract. Talks are over for this season."
       : talk.kind === "resign" ? "His agent has heard enough. He'll test the open market." : "He's moving on to other offers.", { status: "walked", patience: 0 });
   }
   // a free agent with suitors may take another deal while you haggle

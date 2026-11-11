@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 import leagueData from "../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
 import { autoLineupFor } from "../engine/roster.ts";
-import { useGm, usePlayerPool, capUsedFor, currentCap, offerContext, staffFor } from "./store.ts";
+import { useGm, gmFor, usePlayerPool, capUsedFor, currentCap, offerContext, staffFor, captaincyFor } from "./store.ts";
 import { ROLES, ROLE_LABEL, grade } from "../engine/coaches.ts";
 import { askingPrice } from "../engine/season/offers.ts";
 import Deal from "./gm/Deal.tsx";
@@ -23,7 +23,11 @@ import { getSeason } from "./season/seasonSession.ts";
 import { useNav } from "./nav.ts";
 import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
-import { PageHead, Sheet, Meter, seasonLabel } from "./kit.tsx";
+import { PageHead, Sheet, Meter, Seg, seasonLabel } from "./kit.tsx";
+import { fmtDay } from "../engine/season/calendar.ts";
+const seasonYearOf = () => useGm.getState().seasonYear;
+import FranchiseHistory from "./FranchiseHistory.tsx";
+import Rivals from "./Rivals.tsx";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
@@ -44,6 +48,7 @@ function Club({ tri }: { tri: string }) {
   const cap = useGm((s) => currentCap(s));
   const tradeLocked = useGm((s) => s.tradeDeadline.passed && !s.draft && !s.fa);
   const tradeWith = useNav((s) => s.tradeWith);
+  const [view, setView] = useState<"club" | "history">("club");
   const executeOffer = useGm((s) => s.executeOffer);
   const offseason = useGm((s) => !!s.draft || !!s.fa);
   const [askId, setAskId] = useState<number | null>(null);
@@ -53,6 +58,7 @@ function Club({ tri }: { tri: string }) {
   const season = getSeason(seasonEpoch, seasonYear);
   const players = allPlayers(pool);
   const roster = players.filter((p) => p.team === tri).sort((a, b) => (POS_ORDER[a.pos] - POS_ORDER[b.pos]) || b.overall - a.overall);
+  const letters = captaincyFor(useGm.getState(), tri, roster);
   const split = splitRoster(roster, aiAssignments(roster));
   const minorIds = new Set(split.minors.map((p) => p.id));
   const nhl = roster.filter((p) => !minorIds.has(p.id));
@@ -93,7 +99,7 @@ function Club({ tri }: { tri: string }) {
   };
   const row = (p: LeaguePlayer) => (
     <tr key={p.id}>
-      <td className="l"><PlayerLink id={p.id} name={p.name} /></td>
+      <td className="l"><PlayerLink id={p.id} name={p.name} />{letters.captain === p.id && <> <span className="badge accent" title="Captain">C</span></>}{letters.alternates.includes(p.id) && <> <span className="badge" title="Alternate captain">A</span></>}</td>
       <td className="l dim">{p.pos}</td>
       <td>{p.age ?? "—"}</td>
       <td className="strong">{p.overall}</td>
@@ -113,7 +119,7 @@ function Club({ tri }: { tri: string }) {
     const won = r?.winner === tri;
     return (
       <tr key={g.id}>
-        <td className="l dim" style={{ width: 64 }}>Day {g.day + 1}</td>
+        <td className="l dim" style={{ width: 64 }}>{fmtDay(seasonYearOf(), g.day)}</td>
         <td className="l"><span className="faint" style={{ display: "inline-block", width: 22 }}>{home ? "vs" : "at"}</span><TeamLink tri={opp} label={teamByTri(opp)?.short ?? opp} /></td>
         <td>{r ? <><strong className={won ? "good-t" : r.endedIn === "REG" ? "bad-t" : "warn-t"}>{won ? "W" : r.endedIn === "REG" ? "L" : "OTL"}</strong> {mine}–{theirs}{r.endedIn !== "REG" ? ` ${r.endedIn}` : ""}</> : <span className="faint">upcoming</span>}</td>
       </tr>
@@ -127,10 +133,13 @@ function Club({ tri }: { tri: string }) {
         sub={played
           ? `${ordinal(divRank)} in the ${team.division}, ${ordinal(confRank)} in the ${team.conference} Conference. ${rec.w}-${rec.l}-${rec.otl}, ${rec.pts} points in ${seasonLabel(season.year)}.`
           : `${team.division} Division, ${team.conference} Conference. No games yet in ${seasonLabel(season.year)}.`}
-        actions={you && you !== tri ? (
-          <button className="btn btn-primary" onClick={() => tradeWith(tri)} disabled={tradeLocked} title={tradeLocked ? "The trade deadline has passed" : undefined}>Propose a trade</button>
-        ) : undefined}
+        actions={<>
+          <Seg label="View" value={view} onChange={setView} options={[{ v: "club", label: "Club" }, { v: "history", label: "History" }]} />
+          {you && you !== tri && <button className="btn btn-primary" onClick={() => tradeWith(tri)} disabled={tradeLocked} title={tradeLocked ? "The trade deadline has passed" : undefined}>Propose a trade</button>}
+        </>}
       />
+
+      {view === "history" ? <FranchiseHistory tri={tri} /> : (<>
 
       <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
@@ -180,9 +189,13 @@ function Club({ tri }: { tri: string }) {
         </section>
 
         <div className="stack">
-          <Sheet title="Coaching staff" pad={false}>
+          <Sheet title="Front office" pad={false}>
             <table className="tbl compact">
               <tbody>
+                {tri !== useGm.getState().teamTri && (() => {
+                  const g = gmFor(useGm.getState(), tri);
+                  return <tr><td className="l muted">General manager</td><td className="l">{g.name}</td><td className="dim small">since {g.since}</td></tr>;
+                })()}
                 {ROLES.map((r) => {
                   const c = staffFor(useGm.getState(), tri)[r];
                   return (
@@ -250,8 +263,10 @@ function Club({ tri }: { tri: string }) {
               </table>
             </Sheet>
           )}
+          <Rivals tri={tri} />
         </div>
       </div>
+      </>)}
     </>
   );
 }

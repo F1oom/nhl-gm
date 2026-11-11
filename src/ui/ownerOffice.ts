@@ -9,7 +9,8 @@ import type { Season } from "../engine/season/season.ts";
 import { conferenceField } from "../engine/season/standings.ts";
 import { teamStrength } from "../engine/aiCoach.ts";
 import { capForYear } from "../engine/contracts.ts";
-import { ownerGoals, review, type LiveState, type OwnerGoal, type SeasonResult } from "../engine/owner.ts";
+import { ownerGoals, review, type GoalOutcome, type LiveState, type OwnerGoal, type SeasonResult } from "../engine/owner.ts";
+import { fanVerdict, promiseVerdict } from "../engine/press.ts";
 import { useGm, capUsedFor } from "./store.ts";
 import { allPlayers } from "./league.ts";
 import { peekSeason } from "./season/seasonSession.ts";
@@ -40,7 +41,7 @@ export function ensureOwnerGoals() {
   gm.setOwnerGoals(ownerGoals(gm.seasonYear, tri, strengthRank(tri, players), LEAGUE.teams.length, capForYear(gm.seasonYear), payrollOf(gm, players), young));
 }
 
-function playoffRun(season: Season, tri: string) {
+export function playoffRun(season: Season, tri: string) {
   const po = season.playoffs;
   let made = false, won = 0, out = false;
   if (po) {
@@ -120,16 +121,16 @@ export function runOwnerReview(season: Season | null = peekSeason()) {
     payroll: payrollOf(gm, players),
     youthWithGames: youthGames(season, tri, players, youthGoal).filter((n) => n >= threshold).length,
   };
-  gm.applyOwnerReview(review(goals, result, gm.owner.trust));
+  // the fans count too, and so does anything you promised the media on media day
+  const extras: GoalOutcome[] = [];
+  const fans = gm.fans?.year === season.year ? gm.fans.value : null;
+  if (fans != null) { const v = fanVerdict(fans); extras.push({ text: "Keep the fans on side", met: v.met, detail: v.detail, delta: v.delta }); }
+  const promise = gm.press?.promise?.year === season.year ? gm.press.promise : null;
+  if (promise) {
+    const v = promiseVerdict(promise.kind, { madePlayoffs: run.made, champion: run.champion });
+    extras.push({ text: v.text, met: v.met, detail: v.met ? "Promise kept" : "Promise broken", delta: v.trust });
+    if (fans != null) gm.setFans(fans + v.fans, gm.fans.day, season.year);
+  }
+  gm.applyOwnerReview(review(goals, result, gm.owner.trust, extras));
 }
 
-/** Clubs that would hire you after a firing: the weakest rosters, not your old team. */
-export function jobOpenings(exclude: string, n = 3): string[] {
-  const players = poolOf(useGm.getState());
-  return LEAGUE.teams
-    .filter((t) => t.tri !== exclude)
-    .map((t) => ({ tri: t.tri, s: teamStrength(players.filter((p) => p.team === t.tri)) }))
-    .sort((a, b) => a.s - b.s)
-    .slice(0, n)
-    .map((x) => x.tri);
-}

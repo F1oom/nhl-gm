@@ -41,7 +41,7 @@ function potentialFor(overall: number, i: number, rng: Rng): number {
 
 function clampAttr(x: number) { return Math.max(30, Math.min(95, Math.round(x))); }
 
-function skaterAttrs(ovr: number, pos: Position, rng: Rng): SkaterAttributes {
+export function skaterAttrs(ovr: number, pos: Position, rng: Rng): SkaterAttributes {
   const n = () => clampAttr(ovr + (rng.next() - 0.5) * 18);
   const a: SkaterAttributes = {
     speed: n(), acceleration: n(), agility: n(), shooting: n(), finishing: n(), passing: n(),
@@ -53,7 +53,7 @@ function skaterAttrs(ovr: number, pos: Position, rng: Rng): SkaterAttributes {
   return a;
 }
 
-function goalieAttrs(ovr: number, rng: Rng): GoalieAttributes {
+export function goalieAttrs(ovr: number, rng: Rng): GoalieAttributes {
   const n = () => clampAttr(ovr + (rng.next() - 0.5) * 16);
   return { reflexes: n(), positioning: n(), glove: n(), blocker: n(), reboundControl: n(), puckHandling: n(), lowShots: n(), composure: n(), stamina: n() };
 }

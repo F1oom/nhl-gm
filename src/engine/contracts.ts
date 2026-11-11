@@ -61,6 +61,15 @@ export function generateContract(id: number, overall: number, age: number): Cont
   };
 }
 
+/** The season the real-world rosters and contracts were pulled for. */
+export const DATA_SEASON = 2026;
+/**
+ * Opening-season allowance: real clubs are cap-compliant, but this model leaves
+ * out some cap rules (LTIR relief pools, bonus cushions), so a real roster can
+ * read a little over. In the data season, overages up to this much are allowed.
+ */
+export const OPENING_GRACE = 1_500_000;
+
 export function formatCap(dollars: number): string {
   return `$${(dollars / 1_000_000).toFixed(2)}M`;
 }

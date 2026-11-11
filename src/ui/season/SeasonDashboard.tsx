@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from "react";
+import { useEffect, useMemo, useReducer } from "react";
 import leagueData from "../../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
 import { simDay, simRegularSeason, currentDay, activeInjuries, type Season } from "../../engine/season/season.ts";
@@ -8,12 +8,16 @@ import { rank, conferenceField } from "../../engine/season/standings.ts";
 import StandingsTable from "./StandingsTable.tsx";
 import Leaders from "./Leaders.tsx";
 import PlayoffBracket from "./PlayoffBracket.tsx";
-import { useGm, usePlayerPool, capUsedFor } from "../store.ts";
+import { useGm, usePlayerPool, capUsedFor, type TeamSeasonLine } from "../store.ts";
 import { allPlayers } from "../league.ts";
-import { capForYear, formatCap } from "../../engine/contracts.ts";
-import { DEADLINE_FRACTION } from "../../engine/season/deadline.ts";
+import { capForYear, formatCap, DATA_SEASON, OPENING_GRACE } from "../../engine/contracts.ts";
+import { seasonCalendar, fmtDay } from "../../engine/season/calendar.ts";
 import { baseDraftOrder } from "../../engine/offseason/draft.ts";
 import { computeAwards, computeConnSmythe } from "../../engine/season/awards.ts";
+import { awardContext } from "../awardsOffice.ts";
+import AwardsNight from "../AwardsNight.tsx";
+import { breakStop, breakInfo } from "../breakOffice.ts";
+import { deadlineStop } from "../deskOffice.ts";
 import PlayerLink from "../PlayerLink.tsx";
 import { PageHead, Sheet, seasonLabel } from "../kit.tsx";
 import TeamLink from "../TeamLink.tsx";
@@ -46,8 +50,9 @@ export default function SeasonDashboard() {
   // Opening night requires a cap-compliant roster.
   const cap = capForYear(seasonYear);
   const myCap = myTeam ? capUsedFor(myTeam, allPlayers(pool), assignments, myTeam, deadCap) : 0;
-  const overCapAtOpening = !!myTeam && season.phase === "regular" && season.nextGame === 0 && myCap > cap;
-  const deadlineDay = Math.floor(season.totalDays * DEADLINE_FRACTION);
+  // real rosters get a little leeway in the season they were pulled (see OPENING_GRACE)
+  const overCapAtOpening = !!myTeam && season.phase === "regular" && season.nextGame === 0 && myCap > cap + (seasonYear === DATA_SEASON ? OPENING_GRACE : 0);
+  const deadlineDay = seasonCalendar(season.year).deadline;
   const deadlineRunThisYear = deadline.passed && deadline.year === seasonYear;
 
   // sync rosters/tactics, sim, run the deadline if passed, save, let the league move
@@ -71,7 +76,7 @@ export default function SeasonDashboard() {
   }
 
   const day = currentDay(season);
-  const phaseLabel = season.phase === "regular" ? `day ${day} of ${season.totalDays}` : season.phase === "playoffs" ? "playoffs" : "complete";
+  const phaseLabel = season.phase === "regular" ? `${fmtDay(season.year, day, true)} (${season.nextGame} of ${season.schedule.length} games played)` : season.phase === "playoffs" ? "playoffs" : "complete";
   const recent = season.schedule.slice(Math.max(0, season.nextGame - 8), season.nextGame).reverse();
 
   // this season's AI-to-AI trades (and last summer's), newest first
@@ -83,7 +88,12 @@ export default function SeasonDashboard() {
 
   const complete = season.phase === "complete";
   const champion = season.playoffs?.champion ?? null;
-  const awards = complete ? { ...computeAwards(season.playerStats, season.records), connSmythe: computeConnSmythe(season.playoffStats ?? {}, season.playoffs?.champion ?? null) } : null;
+  // awards night: voted once when the season ends (the record book keeps the result)
+  const recorded = useGm((s) => s.history.find((h) => h.year === season.year)?.awards);
+  const awards = useMemo(() => (!complete ? null : recorded ?? {
+    ...computeAwards(season.playerStats, season.records, awardContext(season)),
+    connSmythe: computeConnSmythe(season.playoffStats ?? {}, season.playoffs?.champion ?? null),
+  }), [complete, season.year, recorded]); // eslint-disable-line react-hooks/exhaustive-deps
   const userResult = (() => {
     if (!myTeam || !complete) return "";
     if (champion === myTeam) return "Won the Stanley Cup";
@@ -99,18 +109,33 @@ export default function SeasonDashboard() {
 
   useEffect(() => {
     if (complete && awards && champion) {
-      recordSeason({ year: season.year, champion, userTeam: myTeam, userResult, awards });
+      // every club's line goes in the record book: its record and how far it went
+      const teams: Record<string, TeamSeasonLine> = {};
+      for (const t of LEAGUE.teams) {
+        const r = season.records[t.tri];
+        teams[t.tri] = { w: r.w, l: r.l, otl: r.otl, pts: r.pts, gf: r.gf, ga: r.ga };
+      }
+      const po = season.playoffs;
+      po?.rounds.forEach((round, i) => round.forEach((s) => {
+        if (!s.winner) return;
+        const loser = s.winner === s.high ? s.low : s.high;
+        const last = i === po.rounds.length - 1;
+        teams[s.winner].rounds = (teams[s.winner].rounds ?? 0) + 1;
+        if (last) { teams[s.winner].cup = true; teams[s.winner].po = "Won the Stanley Cup"; }
+        teams[loser].po = `Lost in the ${po.roundNames[i]}`;
+      }));
+      recordSeason({ year: season.year, champion, userTeam: myTeam, userResult, awards, teams });
       recordCareers(season.year, season.playerStats); // the season goes into every player's career line
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [complete, season.year]);
 
-  const awardRows = awards ? [
-    { t: "Presidents' Trophy", n: shortName(awards.presidentsTeam), tm: awards.presidentsTeam, d: awards.presidentsDetail, id: undefined as number | undefined },
-    ...([["Hart Trophy", "MVP", awards.hart], ["Art Ross", "points", awards.artRoss], ["Rocket Richard", "goals", awards.rocket], ["Norris Trophy", "top defenseman", awards.norris], ["Vezina Trophy", "top goalie", awards.vezina], ["Conn Smythe", "playoff MVP", awards.connSmythe]] as const)
-      .flatMap(([t, what, a]) => (a ? [{ t: `${t}, ${what}`, n: a.name, id: a.playerId as number | undefined, tm: a.team, d: a.detail }] : [])),
-  ] : [];
-  const deadlineNote = season.phase !== "regular" ? "" : deadlineRunThisYear ? " The trade deadline has passed." : ` Trade deadline in ${Math.max(0, deadlineDay - day)} days.`;
+  // longer sims stop at the midseason break and on the morning of deadline day
+  const nextStop = (s: typeof season) => { const a = breakStop(s), b = deadlineStop(s); const after = (x: number) => (x > currentDay(s) ? x : Infinity); return Math.min(after(a), after(b)); };
+  const stopAt = nextStop(season);
+  const stopLabel = stopAt === Infinity ? null : stopAt === deadlineStop(season) ? "deadline" : "break";
+  const onDeadlineDay = season.phase === "regular" && day === deadlineStop(season);
+  const deadlineNote = season.phase !== "regular" ? "" : deadlineRunThisYear ? " The trade deadline has passed." : ` Trade deadline ${fmtDay(season.year, deadlineDay, true)}, in ${Math.max(0, deadlineDay - day)} days.`;
 
   return (
     <>
@@ -120,8 +145,10 @@ export default function SeasonDashboard() {
         actions={<>
           {season.phase === "regular" && <>
             <button className="btn btn-primary" disabled={overCapAtOpening} onClick={() => run(simDay)}>Sim a day</button>
-            <button className="btn" disabled={overCapAtOpening} onClick={() => run((s) => { for (let i = 0; i < 7 && s.phase === "regular"; i++) simDay(s); })}>Sim a week</button>
-            <button className="btn" disabled={overCapAtOpening} onClick={() => run(simRegularSeason)}>Sim to playoffs</button>
+            {/* longer sims pause at the midseason break, so it happens before you play on */}
+            <button className="btn" disabled={overCapAtOpening} onClick={() => run((s) => { const stop = Math.min(nextStop(s), currentDay(s) + 7); while (s.phase === "regular" && currentDay(s) < stop) simDay(s); })}>Sim a week</button>
+            <button className="btn" disabled={overCapAtOpening} onClick={() => run((s) => { const stop = nextStop(s); while (s.phase === "regular" && currentDay(s) < stop) simDay(s); if (stop === Infinity) simRegularSeason(s); })}
+              title={stopLabel ? `Stops at ${stopLabel === "deadline" ? "the trade deadline" : `the ${breakInfo(season.year).title}`}` : undefined}>{stopLabel === "deadline" ? "Sim to the deadline" : stopLabel === "break" ? "Sim to the break" : "Sim to playoffs"}</button>
           </>}
           {season.phase === "playoffs" && <>
             <button className="btn btn-primary" onClick={() => run((s) => simPlayoffDay(s))} title="One game in every series still alive">Sim a game</button>
@@ -134,6 +161,7 @@ export default function SeasonDashboard() {
       />
 
       <div className="stack" style={{ marginBottom: "var(--sp-4)" }}>
+        {onDeadlineDay && <div className="callout warn">It's deadline day: the phones are open until 3 p.m. ET. <button className="btn btn-sm btn-primary" style={{ marginLeft: 8 }} onClick={() => useNav.getState().go("deadline")}>Open the deadline desk</button> <span className="small muted">Simming on plays the rest of the day out for you.</span></div>}
         {(draftActive || faActive) && <div className="callout">The offseason is under way. Continue in {draftIncomplete ? "Draft & scouting" : "Free agency"}.</div>}
         {overCapAtOpening && (
           <div className="callout bad">
@@ -156,22 +184,11 @@ export default function SeasonDashboard() {
         {complete && awards && (
           <section className="sheet">
             <div className="sheet-head">
-              <h2>{seasonLabel(season.year)} awards</h2>
+              <h2>{seasonLabel(season.year)} awards night</h2>
               {champion && <span className="note">{shortName(champion)} win the Stanley Cup</span>}
               {userResult && <span className="tools small muted">Your season: <strong style={{ color: "var(--ink)" }}>{userResult}</strong></span>}
             </div>
-            <table className="tbl">
-              <tbody>
-                {awardRows.map((a) => (
-                  <tr key={a.t}>
-                    <td className="l muted" style={{ width: 240 }}>{a.t}</td>
-                    <td className="l strong">{a.id != null ? <PlayerLink id={a.id} name={a.n} /> : a.n}</td>
-                    <td className="l"><TeamLink tri={a.tm} /></td>
-                    <td className="l dim">{a.d}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="sheet-pad"><AwardsNight awards={awards} you={myTeam} /></div>
           </section>
         )}
       </div>

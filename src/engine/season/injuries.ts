@@ -41,13 +41,14 @@ export function rollGameInjuries(
   day: number,
   rng: Rng,
   injured: ReadonlySet<number>,
+  risk: (team: string) => number = () => 1, // training load: injury-rate multiplier
 ): Injury[] {
   const byTeam = new Map<string, InjuryCandidate[]>();
   for (const c of candidates) (byTeam.get(c.team) ?? byTeam.set(c.team, []).get(c.team)!).push(c);
 
   const out: Injury[] = [];
   for (const [team, players] of byTeam) {
-    if (!rng.chance(INJURY_CHANCE_PER_TEAM)) continue;
+    if (!rng.chance(INJURY_CHANCE_PER_TEAM * risk(team))) continue;
     const healthy = players.filter((p) => !injured.has(p.id));
     if (!healthy.length) continue;
     const victim = healthy[rng.int(0, healthy.length - 1)];

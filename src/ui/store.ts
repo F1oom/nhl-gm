@@ -7,6 +7,21 @@ import { create } from "zustand";
 import { START_TRUST, FIRED_BELOW, type OwnerGoals, type OwnerReview } from "../engine/owner.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 import { openTalk, respond, type Talk, type TalkKind, type Terms } from "../engine/negotiation.ts";
+import { traitsOf, has as hasTrait } from "../engine/personality.ts";
+import { autoCaptaincy, lineKeys, linesChanged, chemistryTarget, driftChemistry, LINE_CHANGE_COST, type Captaincy } from "../engine/chemistry.ts";
+import type { Lineup as LineupT } from "../engine/types.ts";
+import { intensityGrowth, focusDeltas, type Focus, type Intensity } from "../engine/training.ts";
+import type { RankLine } from "../engine/rankings.ts";
+import { moodFor, PRESS_TRUST_CAP, MOOD_DAYS, type Presser, type Effects } from "../engine/press.ts";
+import type { BreakRecord } from "../engine/intlRun.ts";
+import type { WjcRecord } from "../engine/wjc.ts";
+import type { DeskDeal, Rumour } from "../engine/season/deadlineDesk.ts";
+import type { GmDeal, Offer, Opening } from "../engine/career.ts";
+import { prospectFromDraft, prospectToPlayer, pipelineOffseason, entryLevelDeal, backToJunior, canSignNow, ageDec31, leagueName, type Prospect } from "../engine/pipeline.ts";
+import { nationOf as nationFor } from "../engine/intl.ts";
+import nationsTable from "../data/generated/nations.json";
+import { FRESH_RIVALRY, coolOff, type RivalryState } from "../engine/rivalry.ts";
+import { defaultGm, newGm, pickCoach, summerCalls, type Gm, type FrontOfficeMove } from "../engine/frontOffice.ts";
 import { waiverExempt, claimChance, claimWinner, aiWaiverCandidate, USER_WAIVER_DAYS, AI_WAIVER_DAYS, type WaiverEntry, type WaiverResult } from "../engine/waivers.ts";
 import { defaultStaff, coachMarket, devChance, staffPayroll, extensionSalary, ROLES, type Coach, type Staff, type StaffRole } from "../engine/coaches.ts";
 import { DEFAULT_STAFF_BUDGET } from "../engine/owner.ts";
@@ -15,20 +30,23 @@ import { useShallow } from "zustand/react/shallow";
 import type { Lineup, Contract } from "../engine/types.ts";
 import type { Tactics } from "../engine/tactics.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
-import { allPlayers, teamByTri } from "./league.ts";
+import { allPlayers, teamByTri, playerById } from "./league.ts";
+import { legacyOf, honouringClubs, realRetired } from "./legacyOffice.ts";
+import { hofClass, careerLine, trophyLine, type Inductee } from "../engine/legacy.ts";
 import { generateProspectClass } from "../engine/offseason/prospects.ts";
 import { runLottery, aiSelect, type DraftPickMade, type Lottery } from "../engine/offseason/draft.ts";
 import { scoutReport, perceivedValue, aiPerceivedValue, SCOUT_BUDGET, MAX_SCOUT_LEVEL } from "../engine/offseason/scouting.ts";
 import { devDelta, retires } from "../engine/offseason/development.ts";
-import { faAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, extensionContract, maxExtensionYears, clauseFor, FA_TEAM, type MarketTeam } from "../engine/offseason/freeagency.ts";
+import { faAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, extensionContract, maxExtensionYears, clauseFor, expiryFor, FA_TEAM, MAX_TERM_NEW, type MarketTeam } from "../engine/offseason/freeagency.ts";
+import { qualifyingOffer, arbEligible, aiSheetFor, compensation, describeComp, pickId, playerSignsSheet, aiMatches, comparables, arbValue, playerFiling, arbAward, walkAwayThreshold, SHEET_MAX_YEARS, type CompPick } from "../engine/rfa.ts";
 import { valueOfPlayer, generatePicks } from "../engine/trades.ts";
 import { makeOffers, offerStillValid, type TradeOffer, type OfferContext } from "../engine/season/offers.ts";
 import { makeAiTrades, type LeagueTransaction } from "../engine/season/aiTrades.ts";
 import { LEAGUE } from "./league.ts";
 import { generateDeadlineTrades, type DeadlineDeal } from "../engine/season/deadline.ts";
-import type { SeasonAwards } from "../engine/season/awards.ts";
+import { awardPremium, type SeasonAwards } from "../engine/season/awards.ts";
 import type { TeamRecord, SeasonPlayerStat } from "../engine/season/types.ts";
-import { capForYear, salaryScale, buyoutTerms, LEAGUE_MIN, formatCap } from "../engine/contracts.ts";
+import { capForYear, salaryScale, buyoutTerms, LEAGUE_MIN, formatCap, DATA_SEASON } from "../engine/contracts.ts";
 import { minorsSet, splitRoster, aiAssignments, dressedSet, playingTimeDev, teamCapCharge, CONTRACT_LIMIT, NHL_ROSTER_MAX, type Assignment } from "../engine/minors.ts";
 
 /** The season whose cap currently applies: next season's once the offseason (draft / free agency) is under way. */
@@ -157,7 +175,17 @@ export type CareerRow = [number, string, number, number, number, number, number,
 export interface ScoutingState { year: number; levels: Record<number, number> }
 
 /** A dead-money charge carried by a team after buying out a contract. */
-export interface DeadCapCharge { id: number; name: string; annual: number; years: number }
+export interface DeadCapCharge { id: number; name: string; annual: number; years: number; retained?: boolean }
+/** Contracts a club is retaining salary on right now (the CBA allows three). */
+export const retainedCount = (charges?: DeadCapCharge[]) => (charges ?? []).filter((c) => c.retained && c.years > 0).length;
+/** Keep `pct` of a traded player's cap hit with `by`: his deal gets cheaper, and the club carries the rest as dead cap for its remaining years. */
+function retain(contracts: Record<number, Contract>, deadCap: Record<string, DeadCapCharge[]>, p: LeaguePlayer, pct: number, by: string) {
+  const c = contracts[p.id] ?? p.contract;
+  if (!c || pct <= 0) return;
+  const kept = Math.round((c.capHit * pct) / 2_500) * 2_500;
+  contracts[p.id] = { ...c, capHit: c.capHit - kept };
+  deadCap[by] = [...(deadCap[by] ?? []), { id: p.id, name: `${p.name} (${Math.round(pct * 100)}% retained)`, annual: kept, years: c.yearsRemaining, retained: true }];
+}
 
 /** Total dead cap a team currently carries from buyouts. */
 export function deadCapTotal(charges?: DeadCapCharge[]): number {
@@ -176,18 +204,27 @@ export function capUsedFor(
   const roster = players.filter((p) => p.team === tri && p.id !== excludeId);
   return teamCapCharge(roster, minors) + deadCapTotal(deadCap[tri]);
 }
-/** A club's coaching staff: yours as hired, everyone else's as they've always been. */
-export function staffFor(s: Pick<GmState, "teamTri" | "staff">, tri: string): Staff {
-  return tri === s.teamTri && s.staff ? s.staff : defaultStaff(tri);
+/** A club's coaching staff: yours as hired; everyone else's as they've always been, unless they've made a change. */
+export function staffFor(s: Pick<GmState, "teamTri" | "staff"> & { aiStaff?: Record<string, Staff> }, tri: string): Staff {
+  return tri === s.teamTri && s.staff ? s.staff : s.aiStaff?.[tri] ?? defaultStaff(tri);
 }
+/** A club's general manager (yours is you). */
+export function gmFor(s: { gms?: Record<string, Gm> }, tri: string): Gm {
+  return s.gms?.[tri] ?? defaultGm(tri);
+}
+/** A coach out of work after being let go, with how it ended. */
+export type PoolCoach = Coach & { firedBy?: string; firedYear?: number; note?: string };
 /** The coach market is for the season ahead: next year's during the offseason. */
 export const marketYear = (s: Pick<GmState, "draft" | "fa" | "seasonYear">) => (s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear);
 /** Coaches available to hire right now. */
-export function marketFor(s: Pick<GmState, "draft" | "fa" | "seasonYear" | "staffMarket" | "teamTri" | "staff">): Coach[] {
+export function marketFor(s: Pick<GmState, "draft" | "fa" | "seasonYear" | "staffMarket" | "teamTri" | "staff"> & { coachPool?: PoolCoach[]; aiStaff?: Record<string, Staff> }): Coach[] {
   const y = marketYear(s);
-  if (s.staffMarket && s.staffMarket.year === y) return s.staffMarket.coaches;
+  // coaches other clubs have let go are looking for work too (until someone hires them)
+  const employed = new Set(Object.values(s.aiStaff ?? {}).map((st) => st.head?.id));
+  const pool = (s.coachPool ?? []).filter((c) => !employed.has(c.id));
+  const base = s.staffMarket && s.staffMarket.year === y ? s.staffMarket.coaches : coachMarket(y);
   const mine = new Set(ROLES.map((r) => (s.teamTri ? staffFor(s, s.teamTri)[r]?.id : undefined)));
-  return coachMarket(y).filter((c) => !mine.has(c.id));
+  return [...pool.filter((c) => !base.some((b) => b.id === c.id)), ...base].filter((c) => !mine.has(c.id) && !employed.has(c.id));
 }
 /** What the owner allows for coaches this season. */
 export const staffBudget = (s: Pick<GmState, "owner" | "teamTri">) =>
@@ -246,13 +283,33 @@ function suitors(s: GmState, players: LeaguePlayer[], p: LeaguePlayer, aav: numb
   return out.sort((a, b) => b.room - a.room).map((x) => x.tri);
 }
 
+export interface ChemistryState {
+  year: number;
+  value: number; // 0-100, 50 neutral
+  target: number; // where it's heading
+  lines: string[]; // line and pair keys at the last update
+  base: number[]; // the NHL roster on opening night
+  day: number; // season day of the last update
+  lastHit: number; // lines reshuffled at the last update
+}
+const FRESH_CHEMISTRY: ChemistryState = { year: 0, value: 50, target: 50, lines: [], base: [], day: 0, lastHit: 0 };
+
+/** A club's captain and alternates: yours if you've named them (and they're still here), else the club's own picks. */
+export function captaincyFor(s: Pick<GmState, "teamTri" | "captaincy">, tri: string, roster: LeaguePlayer[]): Captaincy {
+  if (tri === s.teamTri && s.captaincy) {
+    const here = new Set(roster.map((p) => p.id));
+    return { captain: s.captaincy.captain != null && here.has(s.captaincy.captain) ? s.captaincy.captain : null, alternates: s.captaincy.alternates.filter((id) => here.has(id)) };
+  }
+  return autoCaptaincy(roster);
+}
+
 /** How many messages the inbox keeps. */
 const INBOX_MAX = 250;
 /** Cap on the unsigned free-agent pool; the least valuable beyond it wash out. */
 const FA_POOL_CAP = 140;
 import { Rng } from "../engine/sim/rng.ts";
 
-export interface PlayerMod { ageDelta: number; ovrDelta: number }
+export interface PlayerMod { ageDelta: number; ovrDelta: number; attr?: Record<string, number> }
 
 export interface DraftState {
   year: number;
@@ -269,7 +326,89 @@ export interface FaState {
   yourExpiring: number[]; // your players whose deals lapsed, awaiting re-sign / release
   signed: number[]; // ids you signed or re-signed this offseason (log)
   trimmed?: boolean; // training-camp cuts applied (rosters capped to the limit)
+  rfa?: Record<number, YourRfa>; // your restricted free agents (older saves lack it: everyone was unrestricted)
+  qoDone?: boolean; // you've submitted your qualifying offers
+  rfaPool?: Record<number, AiRfa>; // other clubs' unsigned RFAs, open to offer sheets
 }
+
+/** One of your restricted free agents this summer. */
+export interface YourRfa {
+  qo: number; // his qualifying offer
+  arb: boolean; // eligible for salary arbitration
+  qualified?: boolean;
+  filed?: boolean; // he's filed for arbitration: a hearing awaits unless you settle
+  sheet?: { team: string; aav: number; years: number; picks: CompPick[] }; // a rival's offer sheet, awaiting your answer
+  hearing?: { club: number; player: number; award: number; years: number; canWalk: boolean };
+  done?: "signed" | "matched" | "lost" | "ufa" | "qo" | "award" | "walked";
+}
+/** Another club's unsigned RFA. */
+export interface AiRfa {
+  team: string; // the club holding his rights when the summer began
+  qo: number;
+  sheet?: { aav: number; years: number; result: "matched" | "declined"; why: string }; // your offer sheet and how it went
+}
+/** The outcome of your offer sheet. */
+export interface SheetResult { ok: boolean; matched?: boolean; text: string }
+
+/** A Hall of Famer, with his career as it stood when he went in. */
+export interface HallMember extends Inductee { year: number; line: string; trophies: string; clubs: string[] }
+/** A number a club retires in this league (raised during `season`). */
+export interface RaisedNumber { tri: string; number: number; playerId: number; name: string; season: number; retiredYear: number }
+const normName = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** A morale lift (or sting) from something you said, per player, until a season day. */
+export interface MoodBoost { year: number; until: number; label: string; ids: Record<number, number> }
+/** What an answer did, for the press room to show. */
+export interface PressApplied { fans: number; owner: number; mood: string }
+export interface AnsweredPresser extends Presser { applied: (PressApplied | null)[] }
+export interface PressState {
+  year: number; // the season these belong to
+  pending: AnsweredPresser[]; // waiting on you
+  done: AnsweredPresser[]; // answered (or ducked), newest first
+  lastDay: number; // season day of the last press conference called
+  trust: number; // owner trust moved by press conferences this season
+  promise: { year: number; kind: "cup" | "playoffs" } | null; // a media-day promise
+  boosts: MoodBoost[];
+  used: string[]; // events already covered this season
+}
+export interface Headline { id: string; year: number; when: string; text: string; tone?: "good" | "bad"; source: "press" | "game" | "intl" | "story" }
+/** A story in the league news (Around the League). */
+export type NewsCat = "streak" | "night" | "column" | "injury" | "move" | "honour" | "rivalry" | "milestone" | "office";
+export interface NewsItem {
+  id: string;
+  year: number;
+  when: string; // "Day 34", "Playoffs", "Offseason"
+  cat: NewsCat;
+  title: string;
+  body: string; // a short story, two or three sentences
+  teams: string[]; // clubs involved (for "Your club")
+  players?: number[]; // players to link
+  weight: number; // 1 minor ... 4 major
+}
+export interface NewsState { year: number; injDay: number; week: number }
+/** Your GM career: your contract, the job market when you're on it, and how each job ended. */
+export interface JobMarket {
+  year: number;
+  reason: "fired" | "resigned" | "approach" | "not renewed";
+  openings: Opening[];
+  interviews: Record<string, { answers: number[]; offer: Offer | null; feedback: string[]; declined?: boolean }>;
+}
+export interface CareerState { deal: GmDeal | null; quits: number; market: JobMarket | null; lastReview?: number; lines?: Record<string, { w: number; l: number; otl: number; pts: number; po: boolean; rounds: number; cup: boolean }>; departures: { year: number; team: string; how: JobMarket["reason"] | "hired away" }[] }
+export const FRESH_CAREER: CareerState = { deal: null, quits: 0, market: null, departures: [] };
+/** The deadline desk: this season's rumours and deadline deals, and the clock (hour 0 until deadline day, 9-15 on it). */
+export interface DeskState { year: number; day: number; hour: number; deals: DeskDeal[]; rumours: Rumour[] }
+/** The prospect pipeline: rights and signed juniors by player, and each club's 19-year-old CHL exception this season. */
+export interface PipelineState { year: number; players: Record<number, Prospect>; exception: Record<string, number> }
+const NEWS_MAX = 400;
+
+export const FRESH_PRESS: PressState = { year: 0, pending: [], done: [], lastDay: -99, trust: 0, promise: null, boosts: [], used: [] };
+const HEADLINES_MAX = 150;
+
+/** A contract on agreed terms. */
+const dealFor = (p: LeaguePlayer, t: { aav: number; years: number }): Contract =>
+  ({ capHit: t.aav, yearsTotal: t.years, yearsRemaining: t.years, clause: clauseFor(p.overall), entryLevel: false, expiryStatus: expiryFor(p.age ?? 27, t.years) });
+const poolOf = (s: GmState) => ({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
+const msg = (m: Omit<InboxMessage, "read" | "kind" | "when"> & Partial<InboxMessage>): InboxMessage => ({ kind: "player", when: "Offseason", read: false, ...m });
 
 export interface TradeDeadlineState {
   year: number; // season the deadline event belongs to
@@ -283,7 +422,11 @@ export interface SeasonRecord {
   userTeam: string | null;
   userResult: string; // how your franchise finished that year
   awards: SeasonAwards;
+  teams?: Record<string, TeamSeasonLine>; // every club's season (older saves lack it)
 }
+
+/** One club's season in the record book. */
+export interface TeamSeasonLine { w: number; l: number; otl: number; pts: number; gf: number; ga: number; po?: string; cup?: boolean; rounds?: number }
 
 export interface OwnerState {
   trust: number; // 0-100; below FIRED_BELOW at a season review and you're out
@@ -296,7 +439,7 @@ export interface OwnerState {
 const freshOwner = (team: string | null, year: number, reviews: OwnerReview[] = [], jobs: OwnerState["jobs"] = []): OwnerState =>
   ({ trust: START_TRUST, goals: null, reviews, fired: null, jobs: team ? [...jobs, { team, year }] : jobs });
 
-interface TradePayload { you: string; partner: string; sendPlayers: number[]; recvPlayers: number[]; sendPicks: string[]; recvPicks: string[] }
+interface TradePayload { you: string; partner: string; sendPlayers: number[]; recvPlayers: number[]; sendPicks: string[]; recvPicks: string[]; retain?: { id: number; pct: number } }
 
 interface GmState {
   teamTri: string | null;
@@ -335,6 +478,33 @@ interface GmState {
   clearedWaivers: Record<number, number>; // player -> season he cleared (free to go up and down)
   waiverClock: { year: number; day: number }; // last time the wire was processed
   talks: Record<number, Talk>; // contract negotiations, by player
+  captaincy: Captaincy | null; // your letters (null: the club's own picks)
+  captainChange: { year: number; gp: number; stripped: number | null } | null; // last time you changed captains
+  chemistry: ChemistryState;
+  training: { intensity: Intensity; focus: Record<number, Focus> }; // your club's training program
+  preview: { year: number; proj: Record<string, number>; late: boolean } | null; // preseason projections
+  rankings: { year: number; weeks: { week: number; day: number; lines: RankLine[] }[] } | null; // this season's power rankings
+  grudges: Record<number, { year: number; label: string }>; // a sour contract summer, held against you for the season (year)
+  press: PressState; // press conferences
+  fans: { year: number; value: number; day: number }; // fan mood, 0-100
+  headlines: Headline[]; // the beat writers' feed, newest first
+  breaks: Record<number, BreakRecord>; // the midseason break's event, by season
+  retiredYear: Record<number, number>; // player -> the summer he retired
+  hall: HallMember[]; // the Hall of Fame classes inducted in this league
+  numbers: RaisedNumber[]; // numbers clubs have retired in this league
+  rivalry: RivalryState; // rivalry heat and head-to-head records
+  aiStaff: Record<string, Staff>; // AI clubs' staffs after a coaching change (others are as they've always been)
+  gms: Record<string, Gm>; // AI clubs' general managers after a change
+  coachPool: PoolCoach[]; // coaches let go by other clubs, looking for work
+  frontOffice: { year: number; week: number; firings: number; moves: FrontOfficeMove[] }; // coaching and GM changes
+  storyFlags: string[]; // storylines already told (milestones, chases, revenge games, streaks)
+  news: NewsItem[]; // Around the League, newest first
+  newsState: NewsState; // what the news has covered this season
+  newsSeen: string | null; // newest story you've seen
+  career: CareerState; // your GM career: contract, job market, departures
+  desk: DeskState | null; // the trade deadline desk: this season's rumours, deals and the clock on deadline day
+  pipeline: PipelineState; // prospects whose rights clubs hold, playing junior, college or in Europe
+  wjc: Record<number, WjcRecord>; // the World Junior Championship, by the season it starts in
 
   setTeam: (tri: string) => void;
   hireCoach: (coachId: string) => string | null; // null on success, else why not
@@ -343,6 +513,45 @@ interface GmState {
   waivePlayer: (playerId: number, day: number) => void;
   startTalks: (playerId: number, kind: TalkKind, moodMult?: number, years?: number) => string | null;
   talkOffer: (playerId: number, terms: Terms) => string | null;
+  submitQualifyingOffers: (qualify: number[]) => void;
+  callPresser: (p: Presser, key: string) => void;
+  answerPress: (id: string, question: number, option: number) => void;
+  duckPress: (day: number, year: number) => void;
+  rollPress: (year: number) => void;
+  setFans: (value: number, day: number, year: number) => void;
+  pushHeadlines: (hs: Headline[]) => void;
+  setBreak: (rec: BreakRecord) => void;
+  setRivalry: (r: RivalryState) => void;
+  changeCoach: (tri: string, coach: Coach, move: FrontOfficeMove) => void;
+  setFrontOffice: (fo: { year: number; week: number; firings: number }) => void;
+  addStoryFlags: (flags: string[]) => void;
+  postNews: (items: NewsItem[]) => void;
+  setDesk: (desk: DeskState) => void;
+  setCareer: (patch: Partial<CareerState>) => void;
+  recordInterview: (tri: string, it: JobMarket["interviews"][string]) => void;
+  acceptJob: (offer: Offer) => void;
+  resign: () => void;
+  applyDeskDeal: (d: DeskDeal) => boolean;
+  closeDeadline: (report: DeadlineDeal[]) => void;
+  seedPipeline: (players: Record<number, Prospect>, pros: LeaguePlayer[], year: number) => void;
+  setPipeline: (players: Record<number, Prospect>) => void;
+  setWjc: (rec: WjcRecord) => void;
+  signProspect: (id: number, when: { date: Date; offseason: boolean }) => string | null;
+  promoteProspect: (id: number, to: "NHL" | "AHL") => string | null;
+  releaseRights: (id: number) => void;
+  setNewsState: (st: NewsState) => void;
+  markNewsSeen: () => void;
+  addBoosts: (boosts: MoodBoost[]) => void;
+  answerSheet: (playerId: number, match: boolean) => void;
+  tenderSheet: (playerId: number, terms: Terms) => SheetResult;
+  arbitrate: (playerId: number, clubFigure: number, years: 1 | 2) => void;
+  settleAward: (playerId: number, accept: boolean) => void;
+  setCaptaincy: (c: Captaincy, gp: number) => void;
+  setFocus: (playerId: number, focus: Focus) => void;
+  setIntensity: (intensity: Intensity) => void;
+  setPreview: (p: { year: number; proj: Record<string, number>; late: boolean }) => void;
+  pushRankings: (year: number, week: { week: number; day: number; lines: RankLine[] }) => void;
+  updateChemistry: (o: { year: number; day: number; lineup: LineupT; nhlIds: number[]; ptsPct: number | null; avgMorale: number | null }) => void;
   claimWaiver: (playerId: number) => string | null; // toggles your claim; null on success, else why not
   processWaivers: (p: { day: number; records: Record<string, TeamRecord> }) => void;
   postMessages: (msgs: InboxMessage[]) => void;
@@ -420,6 +629,192 @@ export const useGm = create<GmState>()(
       clearedWaivers: {},
       waiverClock: { year: 0, day: 0 },
       talks: {},
+      captaincy: null,
+      captainChange: null,
+      chemistry: FRESH_CHEMISTRY,
+      training: { intensity: "normal", focus: {} },
+      preview: null,
+      rankings: null,
+      grudges: {},
+      press: FRESH_PRESS,
+      fans: { year: 0, value: 55, day: 0 },
+      headlines: [],
+      breaks: {},
+      retiredYear: {},
+      hall: [],
+      numbers: [],
+      rivalry: FRESH_RIVALRY,
+      aiStaff: {},
+      gms: {},
+      coachPool: [],
+      frontOffice: { year: 0, week: 0, firings: 0, moves: [] },
+      storyFlags: [],
+      news: [],
+      newsState: { year: 0, injDay: -1, week: 0 },
+      newsSeen: null,
+      pipeline: { year: 0, players: {}, exception: {} },
+      wjc: {},
+      desk: null,
+      career: FRESH_CAREER,
+
+      setDesk: (desk) => set({ desk }),
+      setCareer: (patch) => set((s) => ({ career: { ...(s.career ?? FRESH_CAREER), ...patch } })),
+      recordInterview: (tri, it) => set((s) => {
+        const c = s.career ?? FRESH_CAREER;
+        if (!c.market) return {};
+        return { career: { ...c, market: { ...c.market, interviews: { ...c.market.interviews, [tri]: it } } } };
+      }),
+      // take a job: leave the old club (it hires a new GM), replace the new club's GM, and start fresh with its owner
+      acceptJob: (offer) => set((s) => {
+        const c = s.career ?? FRESH_CAREER;
+        const old = s.teamTri;
+        const done = s.owner.reviews.some((r) => r.year === s.seasonYear && r.team === old) || !!s.draft || !!s.fa;
+        const year = done ? s.seasonYear + 1 : s.seasonYear;
+        const gms = { ...(s.gms ?? {}) };
+        const fo = s.frontOffice ?? { year: s.seasonYear, week: 0, firings: 0, moves: [] };
+        const moves = [...fo.moves];
+        const how = c.market?.reason === "approach" ? "hired away" as const : c.market?.reason ?? "fired";
+        if (old && old !== offer.tri) {
+          gms[old] = newGm(old, year);
+          moves.unshift({ year: s.seasonYear, when: "Offseason", tri: old, kind: "gm", out: "You", in: gms[old].name, reason: how === "hired away" ? "you left for another job" : how === "resigned" ? "you resigned" : how === "not renewed" ? "your contract wasn't renewed" : "you were fired" });
+        }
+        const replaced = gmFor({ gms }, offer.tri).name;
+        delete gms[offer.tri];
+        moves.unshift({ year: s.seasonYear, when: "Offseason", tri: offer.tri, kind: "gm", out: replaced, in: "You", reason: "they hired you" });
+        const owner = { ...freshOwner(offer.tri, year, s.owner.reviews, s.owner.jobs), trust: offer.trust };
+        return {
+          teamTri: offer.tri, owner, gms, frontOffice: { ...fo, moves: moves.slice(0, 80) },
+          career: { ...c, market: null, deal: { years: offer.years, salary: offer.salary, since: year, team: offer.tri }, departures: old && old !== offer.tri ? [...c.departures, { year: s.seasonYear, team: old, how }] : c.departures },
+          assignments: {}, tradeBlock: [], tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 }, lineups: { ...s.lineups, ...(old ? { [old]: undefined as unknown as Lineup } : {}) },
+          captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal" as Intensity, focus: {} }, talks: {},
+        };
+      }),
+      // walk away: the owner's last review stands as your send-off, and you're on the market
+      resign: () => set((s) => {
+        const c = s.career ?? FRESH_CAREER;
+        const last = s.owner.reviews.filter((r) => r.team === s.teamTri).slice(-1)[0];
+        const verdict = { ...(last ?? { year: s.seasonYear, team: s.teamTri ?? "", outcomes: [], cupBonus: 0, trustBefore: s.owner.trust, trustAfter: s.owner.trust }), verdict: "You resigned." };
+        return { owner: { ...s.owner, fired: verdict }, career: { ...c, quits: c.quits + 1 } };
+      }),
+      // carry out an AI deadline deal, if everything in it is still where it was
+      applyDeskDeal: (d) => {
+        let ok = false;
+        set((s) => {
+          const players = allPlayers(poolOf(s));
+          const byId = new Map(players.map((p) => [p.id, p]));
+          const owner = (id: string) => s.pickOwners[id] ?? id.split("-")[0];
+          const p = byId.get(d.player.id);
+          if (!p || p.team !== d.seller) return {};
+          if (d.back.some((b) => (b.kind === "player" ? byId.get(b.id)?.team !== d.buyer : s.pipeline?.players[b.id]?.team !== d.buyer))) return {};
+          if (d.picks.some((pk) => owner(pk.id) !== d.buyer)) return {};
+          if (d.retained && retainedCount(s.deadCap[d.seller]) >= 3) return {};
+          const rosters = { ...s.rosters, [p.id]: d.buyer };
+          const pickOwners = { ...s.pickOwners };
+          const contracts = { ...s.contracts };
+          const deadCap = { ...s.deadCap };
+          const pipe = { ...(s.pipeline?.players ?? {}) };
+          for (const b of d.back) { if (b.kind === "player") rosters[b.id] = d.seller; else pipe[b.id] = { ...pipe[b.id], team: d.seller }; }
+          for (const pk of d.picks) pickOwners[pk.id] = d.seller;
+          if (d.retained) retain(contracts, deadCap, p, d.retained, d.seller);
+          const lineups = { ...s.lineups };
+          delete lineups[d.seller]; delete lineups[d.buyer];
+          const assignments = { ...s.assignments };
+          for (const id of [p.id, ...d.back.map((b) => b.id)]) delete assignments[id];
+          ok = true;
+          return { rosters, pickOwners, contracts, deadCap, lineups, assignments, pipeline: { ...s.pipeline, players: pipe }, transactions: s.transactions };
+        });
+        return ok;
+      },
+      closeDeadline: (report) => set((s) => ({ tradeDeadline: { year: s.seasonYear, passed: true, report }, tradeOffers: s.tradeOffers.filter((o) => o.phase !== "season") })),
+
+      seedPipeline: (players, pros, year) => set((s) => {
+        if (s.pipeline?.year) return {};
+        const have = new Set(s.prospects.map((p) => p.id));
+        return { pipeline: { year, players, exception: {} }, prospects: [...s.prospects, ...pros.filter((p) => !have.has(p.id))] };
+      }),
+      setPipeline: (players) => set((s) => ({ pipeline: { ...(s.pipeline ?? { year: s.seasonYear, exception: {} }), players } })),
+      setWjc: (rec) => set((s) => ({ wjc: { ...(s.wjc ?? {}), [rec.year]: rec } })),
+      signProspect: (id, when) => {
+        const s = get();
+        const p = s.pipeline?.players[id];
+        if (!p || !s.teamTri || p.team !== s.teamTri) return "He isn't your prospect.";
+        const year = s.draft?.year ?? s.fa?.year ?? s.seasonYear; // the season his deal starts in
+        const why = canSignNow(p, s.seasonYear, when.date, when.offseason);
+        if (why) return why;
+        const count = allPlayers(poolOf(s)).filter((x) => x.team === s.teamTri).length + Object.values(s.pipeline.players).filter((x) => x.team === s.teamTri && x.status === "signed").length;
+        if (count >= CONTRACT_LIMIT) return `You're at the ${CONTRACT_LIMIT}-contract limit.`;
+        const contract = entryLevelDeal(p, year);
+        const players = { ...s.pipeline.players };
+        const money = `${contract.yearsTotal}-year entry-level contract worth ${formatCap(contract.capHit)} a season`;
+        if (backToJunior(p, year)) {
+          players[id] = { ...p, status: "signed", contract, mustSignBy: null };
+          set({ pipeline: { ...s.pipeline, players }, inbox: [msg({ id: `pros-sign-${id}`, year: s.seasonYear, when: when.offseason ? "Offseason" : "Season", title: `${p.name} signs his entry-level deal`, body: `${p.name} has signed a ${money}. He's under 20, so unless he makes the NHL roster he goes back to ${p.club} in the ${leagueName(p.league)}, and his deal slides (it doesn't count against the cap while he's in junior).`, tone: "good", links: [{ label: "Prospects", view: "prospects" }] }), ...s.inbox].slice(0, INBOX_MAX) });
+        } else {
+          delete players[id];
+          const pl = prospectToPlayer({ ...p, contract }, year, contract);
+          set({ pipeline: { ...s.pipeline, players }, prospects: [...s.prospects.filter((x) => x.id !== id), pl], assignments: { ...s.assignments, [id]: "AHL" },
+            inbox: [msg({ id: `pros-sign-${id}`, year: s.seasonYear, when: when.offseason ? "Offseason" : "Season", title: `${p.name} turns pro`, body: `${p.name} has signed a ${money} and leaves ${p.club} to join the organization. He starts in the minors; move him up from your roster page when he's ready.`, tone: "good", links: [{ label: "Roster", view: "team" }] }), ...s.inbox].slice(0, INBOX_MAX) });
+        }
+        return null;
+      },
+      promoteProspect: (id, to) => {
+        const s = get();
+        const p = s.pipeline?.players[id];
+        if (!p || !s.teamTri || p.team !== s.teamTri || p.status !== "signed") return "Only a signed prospect can be brought in.";
+        const year = s.draft?.year ?? s.fa?.year ?? s.seasonYear;
+        if (to === "AHL" && backToJunior(p, year)) {
+          if (ageDec31(p.born, year) !== 19) return "An 18-year-old from major junior can't play in the AHL.";
+          const used = s.pipeline.exception?.[s.teamTri];
+          if (used != null && used !== id) return "You've already used your one 19-year-old CHL exception this season.";
+        }
+        const players = { ...s.pipeline.players };
+        delete players[id];
+        const exception = to === "AHL" && backToJunior(p, year) ? { ...(s.pipeline.exception ?? {}), [s.teamTri]: id } : s.pipeline.exception ?? {};
+        set({ pipeline: { ...s.pipeline, players, exception }, prospects: [...s.prospects.filter((x) => x.id !== id), prospectToPlayer(p, year)], assignments: { ...s.assignments, [id]: to } });
+        return null;
+      },
+      releaseRights: (id) => set((s) => {
+        const p = s.pipeline?.players[id];
+        if (!p || p.team !== s.teamTri || p.status !== "unsigned") return {};
+        const players = { ...s.pipeline.players };
+        delete players[id];
+        return { pipeline: { ...s.pipeline, players } };
+      }),
+
+      setPreview: (p) => set({ preview: p }),
+      pushRankings: (year, week) => set((s) => {
+        const weeks = s.rankings?.year === year ? s.rankings.weeks.filter((w) => w.week !== week.week) : [];
+        return { rankings: { year, weeks: [...weeks, week].sort((a, b) => a.week - b.week) } };
+      }),
+
+      setFocus: (playerId, focus) => set((s) => {
+        const f = { ...s.training.focus };
+        if (focus === "balanced") delete f[playerId]; else f[playerId] = focus;
+        return { training: { ...s.training, focus: f } };
+      }),
+      setIntensity: (intensity) => set((s) => ({ training: { ...s.training, intensity } })),
+
+      setCaptaincy: (c, gp) => set((s) => {
+        if (!s.teamTri) return {};
+        const roster = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired }).filter((p) => p.team === s.teamTri);
+        const before = captaincyFor(s, s.teamTri, roster);
+        const alternates = c.alternates.filter((id) => id !== c.captain).slice(0, 2);
+        const next = { captain: c.captain, alternates };
+        if (before.captain === next.captain || gp < 0) return { captaincy: next }; // alternates only, or before the season: no fuss
+        // a new captain mid-season unsettles the room; the old one (if he's still here) takes it hard
+        const stripped = before.captain != null && roster.some((p) => p.id === before.captain) ? before.captain : null;
+        return { captaincy: next, captainChange: { year: s.seasonYear, gp, stripped } };
+      }),
+      updateChemistry: (o) => set((s) => {
+        let c = s.chemistry;
+        if (c.year !== o.year) c = { year: o.year, value: 50 + (c.value - 50) * 0.5, lines: [], base: o.nhlIds, day: o.day, lastHit: 0, target: 50 };
+        const keys = lineKeys(o.lineup);
+        const changed = linesChanged(c.lines, keys);
+        const base = new Set(c.base);
+        const { target } = chemistryTarget({ ptsPct: o.ptsPct, avgMorale: o.avgMorale, newFaces: o.nhlIds.filter((id) => !base.has(id)).length });
+        const value = Math.max(0, Math.min(100, driftChemistry(c.value, target, o.day - c.day) - changed * LINE_CHANGE_COST));
+        return { chemistry: { ...c, value, target, lines: keys, day: Math.max(c.day, o.day), lastHit: changed } };
+      }),
 
       startTalks: (playerId, kind, moodMult = 1, years) => {
         const s = get();
@@ -431,12 +826,17 @@ export const useGm = create<GmState>()(
         if (!p) return "He isn't in the league.";
         const year = talkYear(s, kind);
         const age = p.age ?? 27;
-        const maxYears = maxExtensionYears(age);
+        const maxYears = kind === "fa" ? Math.min(MAX_TERM_NEW, maxExtensionYears(age)) : maxExtensionYears(age);
+        const r = kind === "resign" ? s.fa?.rfa?.[playerId] : undefined;
+        if (r && !r.done && r.sheet) return "Answer his offer sheet first.";
+        if (r && !r.done && !s.fa?.qoDone) return "Submit your qualifying offers first.";
         const base = kind === "extend" ? extensionContract(p, years ?? Math.min(4, maxYears), capYear(s) + 1) : faAsk(p, s.fa?.year ?? year);
-        const askAav = base.capHit * moodMult;
-        // clubs with room that would want him (none during the season: extensions are just between you and him)
-        const rivals = kind === "extend" ? [] : suitors(s, players, p, askAav).slice(0, 3);
-        const talk = openTalk({ playerId, kind, year, age, askAav, askYears: base.yearsTotal, maxYears, moodMult, rivals });
+        // recent trophies and All-Star nods put his price up
+        const askAav = Math.max(base.capHit * moodMult * awardPremium(s.history, playerId, year).mult, r?.qo ?? 0);
+        // clubs with room that would want him (none during the season: extensions are just between you and him; an RFA can't leave)
+        const rfa = r && r.qualified && !r.done ? { arb: r.arb, qo: r.qo } : undefined;
+        const rivals = kind === "extend" || rfa ? [] : suitors(s, players, p, askAav).slice(0, 3);
+        const talk = openTalk({ playerId, kind, year, age, askAav, askYears: base.yearsTotal, maxYears, moodMult, rivals, traits: traitsOf(p), rfa });
         set({ talks: { ...s.talks, [playerId]: talk } });
         return null;
       },
@@ -453,11 +853,20 @@ export const useGm = create<GmState>()(
         if (others + offer.aav > currentCap(s)) return `That doesn't fit: you have ${formatCap(Math.max(0, currentCap(s) - others))} in cap room for him.`;
         const next = respond(talk, offer, (t) => teamByTri(t)?.short ?? t);
         const out: Partial<GmState> = { talks: { ...s.talks, [playerId]: next } };
-        const deal = (t: Terms) => ({ capHit: t.aav, yearsTotal: t.years, yearsRemaining: t.years, clause: clauseFor(p.overall), entryLevel: false, expiryStatus: (p.age ?? 27) + t.years >= 29 ? "UFA" as const : "RFA" as const });
+        const deal = (t: Terms) => dealFor(p, t);
+        const r = talk.kind === "resign" ? s.fa?.rfa?.[playerId] : undefined;
+        const setRfa = (fa: FaState, patch: Partial<YourRfa>): FaState => (r ? { ...fa, rfa: { ...fa.rfa, [playerId]: { ...r, ...patch } } } : fa);
         if (next.status === "signed") {
           out.contracts = { ...s.contracts, [playerId]: deal(offer) };
           if (talk.kind === "fa") out.rosters = { ...s.rosters, [playerId]: s.teamTri };
-          if (s.fa && talk.kind !== "extend") out.fa = { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), signed: [...s.fa.signed, playerId] };
+          if (s.fa && talk.kind !== "extend") out.fa = setRfa({ ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), signed: [...s.fa.signed, playerId] }, { done: "signed" });
+        } else if (next.status === "walked" && talk.rfa && s.fa) {
+          if (talk.rfa.arb) out.fa = setRfa(s.fa, { filed: true }); // off to a hearing
+          else {
+            out.contracts = { ...s.contracts, [playerId]: deal({ aav: talk.rfa.qo, years: 1 }) };
+            out.fa = setRfa({ ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), signed: [...s.fa.signed, playerId] }, { done: "qo" });
+            out.grudges = { ...s.grudges, [playerId]: { year: s.fa.year, label: "Forced to sign his qualifying offer" } };
+          }
         } else if (next.status === "walked" && talk.kind === "resign" && s.fa) {
           out.rosters = { ...s.rosters, [playerId]: FA_TEAM }; // he goes to market
           out.fa = { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId) };
@@ -468,6 +877,261 @@ export const useGm = create<GmState>()(
         set(out);
         return null;
       },
+
+      rollPress: (year) => set((s) => {
+        const pr = s.press ?? FRESH_PRESS;
+        if (pr.year === year) return {};
+        // a new season: unanswered questions lapse, and the fans' mood eases back toward hopeful
+        const f = s.fans ?? { year: 0, value: 55, day: 0 };
+        return { press: { ...FRESH_PRESS, year, done: pr.done, promise: pr.promise?.year === year ? pr.promise : null }, fans: { year, value: f.year ? 55 + (f.value - 55) * 0.6 : f.value, day: 0 } };
+      }),
+      setRivalry: (r) => set({ rivalry: r }),
+      changeCoach: (tri, coach, move) => set((s) => {
+        const cur = staffFor(s, tri);
+        const out = cur.head;
+        const pool = (s.coachPool ?? []).filter((c) => c.id !== coach.id);
+        if (out && !out.id.startsWith("interim-")) pool.unshift({ ...out, firedBy: tri, firedYear: move.year, note: move.reason, years: 0 });
+        const fo = s.frontOffice ?? { year: move.year, week: 0, firings: 0, moves: [] };
+        return {
+          aiStaff: { ...(s.aiStaff ?? {}), [tri]: { ...cur, head: coach } },
+          coachPool: pool.slice(0, 24),
+          frontOffice: { ...fo, firings: fo.year === move.year ? fo.firings + (move.when === "Offseason" ? 0 : 1) : 1, year: move.year, moves: [move, ...fo.moves].slice(0, 80) },
+        };
+      }),
+      setFrontOffice: (fo) => set((s) => ({ frontOffice: { ...(s.frontOffice ?? { moves: [] }), ...fo, moves: s.frontOffice?.moves ?? [] } })),
+      postNews: (items) => set((s) => {
+        const have = new Set((s.news ?? []).map((n) => n.id));
+        const fresh = items.filter((n) => !have.has(n.id) && (have.add(n.id), true));
+        return fresh.length ? { news: [...fresh.reverse(), ...(s.news ?? [])].slice(0, NEWS_MAX) } : {};
+      }),
+      setNewsState: (st) => set({ newsState: st }),
+      markNewsSeen: () => set((s) => ({ newsSeen: s.news?.[0]?.id ?? null })),
+      addStoryFlags: (flags) => set((s) => (flags.length ? { storyFlags: [...(s.storyFlags ?? []), ...flags].slice(-3000) } : {})),
+      setBreak: (rec) => set((s) => ({ breaks: { ...(s.breaks ?? {}), [rec.year]: rec } })),
+      addBoosts: (boosts) => set((s) => {
+        const pr = s.press ?? FRESH_PRESS;
+        return boosts.length ? { press: { ...pr, boosts: [...pr.boosts, ...boosts] } } : {};
+      }),
+      setFans: (value, day, year) => set(() => ({ fans: { year, value: Math.max(0, Math.min(100, value)), day } })),
+      pushHeadlines: (hs) => set((s) => {
+        const have = new Set((s.headlines ?? []).map((h) => h.id));
+        const fresh = hs.filter((h) => !have.has(h.id));
+        return fresh.length ? { headlines: [...fresh.reverse(), ...(s.headlines ?? [])].slice(0, HEADLINES_MAX) } : {};
+      }),
+      callPresser: (p, key) => {
+        const s = get();
+        const pr = s.press ?? FRESH_PRESS;
+        if (!s.teamTri || pr.used.includes(key) || pr.pending.some((x) => x.id === p.id)) return;
+        set({ press: { ...pr, year: p.year, pending: [...pr.pending, { ...p, applied: p.questions.map(() => null) }], used: [...pr.used, key], lastDay: p.day } });
+        get().postMessages([msg({ id: `press-${p.id}`, kind: "media", year: p.year, when: p.when, title: `Reporters want a word: ${p.title.toLowerCase()}`,
+          body: `${p.setup} The media are waiting for you in the press room. What you say will reach the room, the owner and the fans.`,
+          links: [{ label: "Go to the press room", view: "press" }] })]);
+      },
+      answerPress: (id, question, option) => set((s) => {
+        const pr = s.press ?? FRESH_PRESS;
+        const p = pr.pending.find((x) => x.id === id);
+        const o = p?.questions[question]?.options[option];
+        if (!s.teamTri || !p || !o || p.answers[question] != null) return {};
+        const fx: Effects = o.fx;
+        // the owner reads the papers: a few points either way, capped per season
+        const ownerWant = fx.owner ?? 0;
+        const ownerGot = s.owner.fired ? 0 : Math.max(-PRESS_TRUST_CAP - pr.trust, Math.min(PRESS_TRUST_CAP - pr.trust, ownerWant));
+        const fans = s.fans ?? { year: p.year, value: 55, day: p.day };
+        const fansGot = fx.fans ?? 0;
+        // the room: resolve each effect to players now on your NHL roster
+        const players = allPlayers(poolOf(s));
+        const roster = players.filter((x) => x.team === s.teamTri);
+        const nhl = splitRoster(roster, s.assignments).nhl;
+        const boosts: MoodBoost[] = [];
+        const notes: string[] = [];
+        for (const m of fx.mood ?? []) {
+          const ids: Record<number, number> = {};
+          if (m.target === "team") {
+            for (const x of nhl) { const d = moodFor(m.style ?? "steady", traitsOf(x)); if (d) ids[x.id] = d; }
+            const up = Object.values(ids).filter((d) => d > 0).length, down = Object.values(ids).filter((d) => d < 0).length;
+            notes.push(up && down ? `${up} player${up === 1 ? "" : "s"} lifted, ${down} stung` : up ? "the room lifted" : down ? "the room stung" : "the room shrugged");
+          } else if (roster.some((x) => x.id === m.target) && m.delta) {
+            ids[m.target] = m.delta;
+            const who = roster.find((x) => x.id === m.target)!.name.split(" ").slice(-1)[0];
+            notes.push(`${who} ${m.delta > 0 ? "lifted" : "stung"}`);
+          }
+          if (Object.keys(ids).length) boosts.push({ year: p.year, until: p.day + MOOD_DAYS, label: m.label, ids });
+        }
+        const answers = p.answers.map((a, i) => (i === question ? option : a));
+        const applied = p.applied.map((a, i) => (i === question ? { fans: fansGot, owner: ownerGot, mood: notes.join("; ") } : a));
+        const next: AnsweredPresser = { ...p, answers, applied };
+        const finished = answers.every((a) => a != null);
+        const out: Partial<GmState> = {
+          press: {
+            ...pr,
+            trust: pr.trust + ownerGot,
+            promise: fx.promise ? { year: p.year, kind: fx.promise } : pr.promise,
+            boosts: [...pr.boosts.filter((b) => b.year === p.year), ...boosts],
+            pending: finished ? pr.pending.filter((x) => x.id !== id) : pr.pending.map((x) => (x.id === id ? next : x)),
+            done: finished ? [next, ...pr.done].slice(0, 40) : pr.done,
+          },
+          fans: { ...fans, value: Math.max(0, Math.min(100, fans.value + fansGot)) },
+          headlines: [{ id: `h-${id}-${question}`, year: p.year, when: p.when, text: o.headline, source: "press" as const }, ...(s.headlines ?? [])].slice(0, HEADLINES_MAX),
+        };
+        if (ownerGot) out.owner = { ...s.owner, trust: Math.max(0, Math.min(100, s.owner.trust + ownerGot)) };
+        return out;
+      }),
+      duckPress: (day, year) => set((s) => {
+        const pr = s.press ?? FRESH_PRESS;
+        const stale = pr.pending.filter((p) => p.year !== year || day - p.day > 7 || (p.day > 0 && day < p.day));
+        if (!stale.length) return {};
+        const fans = s.fans ?? { year, value: 55, day };
+        return {
+          press: { ...pr, pending: pr.pending.filter((p) => !stale.includes(p)), done: [...stale, ...pr.done].slice(0, 40) },
+          fans: { ...fans, value: Math.max(0, fans.value - 2 * stale.length) },
+          headlines: [...stale.map((p) => ({ id: `h-${p.id}-duck`, year: p.year, when: p.when, text: `GM declines to face the media after ${p.title.toLowerCase()}`, tone: "bad" as const, source: "press" as const })), ...(s.headlines ?? [])].slice(0, HEADLINES_MAX),
+        };
+      }),
+
+      submitQualifyingOffers: (qualify) => {
+        const s = get();
+        if (!s.teamTri || !s.fa?.rfa || s.fa.qoDone) return;
+        const you = s.teamTri;
+        const year = s.fa.year;
+        const players = allPlayers(poolOf(s));
+        const byId = new Map(players.map((p) => [p.id, p]));
+        const keep = new Set(qualify);
+        const rfa = { ...s.fa.rfa };
+        const rosters = { ...s.rosters };
+        let yourExpiring = [...s.fa.yourExpiring];
+        const msgs: InboxMessage[] = [];
+        const name = (tri: string) => teamByTri(tri)?.name ?? tri;
+        for (const key of Object.keys(rfa)) {
+          const id = Number(key);
+          const r = rfa[id];
+          if (r.done || !yourExpiring.includes(id)) continue;
+          if (keep.has(id)) { rfa[id] = { ...r, qualified: true }; continue; }
+          rfa[id] = { ...r, done: "ufa" }; // not qualified: he's unrestricted
+          rosters[id] = FA_TEAM;
+          yourExpiring = yourExpiring.filter((x) => x !== id);
+        }
+        // July 1: rival clubs may sign your qualified RFAs to offer sheets; then eligible players file for arbitration
+        const room = currentCap(s) - capUsedFor(you, players, s.assignments, you, s.deadCap);
+        const owns = (tri: string, picks: CompPick[]) => picks.every((pk) => (s.pickOwners[pickId(tri, pk)] ?? tri) === tri);
+        for (const key of Object.keys(rfa)) {
+          const id = Number(key);
+          const r = rfa[id];
+          const p = byId.get(id);
+          if (!r.qualified || r.done || !p) continue;
+          const t = aiSheetFor(p, year, room, s.seasonEpoch);
+          if (t) {
+            const picks = compensation(t.aav, t.years, year);
+            const club = suitors(s, players, p, t.aav).find((tri) => owns(tri, picks));
+            if (club) {
+              rfa[id] = { ...r, sheet: { team: club, ...t, picks } };
+              msgs.push(msg({ id: `sheet-${year}-${id}`, year, tone: "warn", title: `Offer sheet: the ${name(club)} want ${p.name}`,
+                body: `${p.name} has signed an offer sheet with the ${name(club)}: ${formatCap(t.aav)} a season for ${t.years} years. You have ${7} days to match it. If you don't, he joins them and you get ${picks.length ? describeComp(picks) : "nothing back"}.`,
+                links: [{ label: "Decide in Free agency", view: "freeagency" }, { label: "Player profile", playerId: id }] }));
+              continue;
+            }
+          }
+          if (r.arb && new Rng(id * 31 + year).chance(0.6)) {
+            rfa[id] = { ...r, filed: true };
+            msgs.push(msg({ id: `arbfile-${year}-${id}`, year, title: `${p.name} files for salary arbitration`,
+              body: `${p.name} has filed for arbitration. Settle on a deal before the season, or an arbitrator will decide his salary at a hearing.`,
+              links: [{ label: "Free agency", view: "freeagency" }] }));
+          }
+        }
+        set({ rosters, fa: { ...s.fa, rfa, yourExpiring, qoDone: true } });
+        if (msgs.length) get().postMessages(msgs);
+      },
+
+      answerSheet: (playerId, match) => set((s) => {
+        const r = s.fa?.rfa?.[playerId];
+        if (!s.teamTri || !s.fa?.rfa || !r?.sheet || r.done) return {};
+        const p = allPlayers(poolOf(s)).find((x) => x.id === playerId);
+        if (!p) return {};
+        const contracts = { ...s.contracts, [playerId]: dealFor(p, r.sheet) };
+        const fa = { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), rfa: { ...s.fa.rfa, [playerId]: { ...r, done: match ? "matched" as const : "lost" as const } } };
+        if (match) return { contracts, fa: { ...fa, signed: [...fa.signed, playerId] } };
+        const pickOwners = { ...s.pickOwners };
+        for (const pk of r.sheet.picks) pickOwners[pickId(r.sheet.team, pk)] = s.teamTri;
+        const lineups = { ...s.lineups }; delete lineups[s.teamTri];
+        return { contracts, fa, pickOwners, lineups, rosters: { ...s.rosters, [playerId]: r.sheet.team } };
+      }),
+
+      tenderSheet: (playerId, terms) => {
+        const s = get();
+        if (!s.teamTri || !s.fa) return { ok: false, text: "Free agency is closed." };
+        const you = s.teamTri;
+        const entry = s.fa.rfaPool?.[playerId];
+        const players = allPlayers(poolOf(s));
+        const p = players.find((x) => x.id === playerId);
+        if (!entry || !p || p.team === FA_TEAM || p.team === you) return { ok: false, text: "He isn't a restricted free agent you can sign." };
+        if (entry.sheet) return { ok: false, text: "He's already been through an offer sheet this summer." };
+        const year = s.fa.year;
+        const t = { aav: Math.max(entry.qo, Math.round(terms.aav / 25_000) * 25_000), years: Math.max(1, Math.min(SHEET_MAX_YEARS, Math.round(terms.years))) };
+        const used = capUsedFor(you, players, s.assignments, you, s.deadCap);
+        if (used + t.aav > currentCap(s)) return { ok: false, text: `That doesn't fit: you have ${formatCap(Math.max(0, currentCap(s) - used))} in cap room.` };
+        const picks = compensation(t.aav, t.years, year);
+        const missing = picks.filter((pk) => (s.pickOwners[pickId(you, pk)] ?? you) !== you);
+        if (missing.length) return { ok: false, text: `This deal costs ${describeComp(picks)} if it isn't matched, and you've traded away ${describeComp(missing)}. Compensation has to be your own picks.` };
+        const signs = playerSignsSheet(p, t, year);
+        if (!signs.ok) return { ok: false, text: signs.why! };
+        const team = p.team;
+        const club = teamByTri(team)?.name ?? team;
+        const roomToMatch = currentCap(s) - capUsedFor(team, players, {}, null, s.deadCap, playerId);
+        const m = aiMatches(p, t, year, roomToMatch);
+        const rfaPool = { ...s.fa.rfaPool, [playerId]: { ...entry, sheet: { ...t, result: m.match ? "matched" as const : "declined" as const, why: m.why } } };
+        const contracts = { ...s.contracts, [playerId]: dealFor(p, t) };
+        if (m.match) {
+          set({ contracts, fa: { ...s.fa, rfaPool } });
+          return { ok: true, matched: true, text: `The ${club} matched your offer sheet. ${p.name} stays with them on your terms: ${formatCap(t.aav)} for ${t.years} year${t.years === 1 ? "" : "s"}.` };
+        }
+        const pickOwners = { ...s.pickOwners };
+        for (const pk of picks) pickOwners[pickId(you, pk)] = team;
+        set({ contracts, pickOwners, rosters: { ...s.rosters, [playerId]: you }, fa: { ...s.fa, rfaPool, signed: [...s.fa.signed, playerId] } });
+        get().postMessages([msg({ id: `mysheet-${year}-${playerId}`, year, tone: "good", title: `${p.name} is yours: the ${club} didn't match`,
+          body: `The ${club} declined to match (${m.why}). ${p.name} signs for ${formatCap(t.aav)} a season over ${t.years} year${t.years === 1 ? "" : "s"}${picks.length ? `, and the ${club} get ${describeComp(picks)}` : ""}.`,
+          links: [{ label: "Player profile", playerId }] })]);
+        return { ok: true, matched: false, text: `The ${club} declined to match (${m.why}). ${p.name} is yours${picks.length ? `; they get ${describeComp(picks)}` : ""}.` };
+      },
+
+      arbitrate: (playerId, clubFigure, years) => set((s) => {
+        const r = s.fa?.rfa?.[playerId];
+        if (!s.teamTri || !s.fa?.rfa || !r?.filed || r.done || r.hearing) return {};
+        const year = s.fa.year;
+        const players = allPlayers(poolOf(s));
+        const p = players.find((x) => x.id === playerId);
+        if (!p) return {};
+        const value = arbValue(p, comparables(p, players.filter((x) => x.team !== FA_TEAM)), year, r.qo);
+        const player = playerFiling(p, value, year);
+        const club = Math.max(r.qo, Math.min(player, Math.round(clubFigure / 25_000) * 25_000));
+        const award = arbAward(p, value, club, player, year);
+        const canWalk = award >= walkAwayThreshold(year);
+        const hearing = { club, player, award, years, canWalk };
+        const grudges = { ...s.grudges, [playerId]: { year, label: "Went through an arbitration hearing with the club" } };
+        const note = msg({ id: `arbaward-${year}-${playerId}`, year, title: `Arbitrator awards ${p.name} ${formatCap(award)}`,
+          body: `The arbitrator awarded ${p.name} ${formatCap(award)} for ${years} year${years === 1 ? "" : "s"}. You filed ${formatCap(club)}; he filed ${formatCap(player)}.${canWalk ? " It's over the walk-away line: accept it, or walk away in Free agency." : ""} Hearings rarely leave a player happy with his club.`,
+          tone: canWalk ? "warn" : undefined, links: [{ label: "Player profile", playerId }] });
+        const inbox = s.inbox.some((m) => m.id === note.id) ? s.inbox : [note, ...s.inbox].slice(0, INBOX_MAX);
+        if (canWalk) return { grudges, inbox, fa: { ...s.fa, rfa: { ...s.fa.rfa, [playerId]: { ...r, hearing } } } };
+        return {
+          grudges, inbox,
+          contracts: { ...s.contracts, [playerId]: dealFor(p, { aav: award, years }) },
+          fa: { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), signed: [...s.fa.signed, playerId], rfa: { ...s.fa.rfa, [playerId]: { ...r, hearing, done: "award" } } },
+        };
+      }),
+
+      settleAward: (playerId, accept) => set((s) => {
+        const r = s.fa?.rfa?.[playerId];
+        if (!s.teamTri || !s.fa?.rfa || !r?.hearing || r.done) return {};
+        const p = allPlayers(poolOf(s)).find((x) => x.id === playerId);
+        if (!p) return {};
+        const h = r.hearing;
+        const fa = { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId) };
+        const done = (d: YourRfa["done"]) => ({ ...fa.rfa, [playerId]: { ...r, done: d } });
+        if (accept) return { contracts: { ...s.contracts, [playerId]: dealFor(p, { aav: h.award, years: h.years }) }, fa: { ...fa, signed: [...fa.signed, playerId], rfa: done("award") } };
+        // walking away from a two-year award only sheds the second year: he plays one, then he's unrestricted
+        if (h.years === 2) return { contracts: { ...s.contracts, [playerId]: { ...dealFor(p, { aav: h.award, years: 1 }), expiryStatus: "UFA" } }, fa: { ...fa, signed: [...fa.signed, playerId], rfa: done("walked") } };
+        const lineups = { ...s.lineups }; delete lineups[s.teamTri];
+        return { rosters: { ...s.rosters, [playerId]: FA_TEAM }, lineups, fa: { ...fa, rfa: done("walked") } };
+      }),
 
       waivePlayer: (playerId, day) => set((s) => {
         if (!s.teamTri || s.waivers.some((w) => w.playerId === playerId)) return {};
@@ -572,7 +1236,7 @@ export const useGm = create<GmState>()(
         const next = { ...staff, [c.role]: { ...c, years: Math.max(2, c.years) } };
         const room = staffBudget(s) - severance - staffPayroll(next);
         if (room < 0) return `That's ${(-room / 1e6).toFixed(2)}M over the owner's staff budget.`;
-        set({ staff: next, staffMarket: { year: marketYear(s), coaches: market.filter((x) => x.id !== coachId) }, staffSeverance: { year: s.seasonYear, amount: severance } });
+        set({ staff: next, staffMarket: { year: marketYear(s), coaches: market.filter((x) => x.id !== coachId) }, staffSeverance: { year: s.seasonYear, amount: severance }, coachPool: (s.coachPool ?? []).filter((x) => x.id !== coachId) });
         return null;
       },
       fireCoach: (role) => set((s) => {
@@ -606,7 +1270,7 @@ export const useGm = create<GmState>()(
 
       // a new club is a new job: a fresh start with a new owner
       setTeam: (tri) => set((s) => (tri && tri !== s.teamTri
-        ? { teamTri: tri, owner: freshOwner(tri, s.seasonYear, s.owner?.reviews, s.owner?.jobs), assignments: {}, tradeBlock: [], tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 } }
+        ? { teamTri: tri, owner: freshOwner(tri, s.seasonYear, s.owner?.reviews, s.owner?.jobs), assignments: {}, tradeBlock: [], tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 }, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal" as Intensity, focus: {} }, press: FRESH_PRESS, fans: { year: s.seasonYear, value: 55, day: 0 }, headlines: [] }
         : { teamTri: tri })),
       setOwnerGoals: (goals) => set((s) => ({ owner: { ...s.owner, goals } })),
       applyOwnerReview: (review) => set((s) => {
@@ -617,6 +1281,7 @@ export const useGm = create<GmState>()(
       takeJob: (tri) => set((s) => ({
         teamTri: tri, owner: freshOwner(tri, s.seasonYear, s.owner.reviews, s.owner.jobs),
         assignments: {}, tradeBlock: [], tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 },
+        captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} },
       })),
       setLineup: (tri, lineup) => set((s) => ({ lineups: { ...s.lineups, [tri]: lineup } })),
       clearLineup: (tri) => set((s) => { const n = { ...s.lineups }; delete n[tri]; return { lineups: n }; }),
@@ -713,9 +1378,12 @@ export const useGm = create<GmState>()(
           const assignments = { ...s.assignments };
           o.youSend.forEach((pid) => { delete assignments[pid]; });
           const moved = new Set([...o.youSend, ...o.youReceive]);
+          let contracts = s.contracts, deadCap = s.deadCap;
+          const kept = o.retained ? players.find((p) => p.id === o.retained!.id) : undefined;
+          if (o.retained && kept) { contracts = { ...contracts }; deadCap = { ...deadCap }; retain(contracts, deadCap, kept, o.retained.pct, o.retained.by); }
           done = true;
           return {
-            rosters, pickOwners, lineups, assignments,
+            rosters, pickOwners, lineups, assignments, contracts, deadCap,
             tradeBlock: s.tradeBlock.filter((pid) => !moved.has(pid)),
             // other offers built around the same players are off the table
             tradeOffers: remaining.filter((x) => ![...x.youSend, ...x.youReceive].some((pid) => moved.has(pid))),
@@ -774,6 +1442,8 @@ export const useGm = create<GmState>()(
 
       ensureCapCompliance: () => set((s) => {
         if (s.draft || s.fa || s.capCheckedYear === s.seasonYear) return {};
+        // real rosters are cap-compliant in the season they were pulled: don't tear them apart
+        if (s.seasonYear === DATA_SEASON) return { capCheckedYear: s.seasonYear, capReport: { year: s.seasonYear, released: 0 } };
         const rosters = { ...s.rosters };
         const contracts = { ...s.contracts };
         const released = aiCapCompliance(s, rosters, contracts, s.seasonYear);
@@ -781,6 +1451,11 @@ export const useGm = create<GmState>()(
       }),
 
       executeTrade: (t) => set((s) => {
+        let contracts = s.contracts, deadCap = s.deadCap;
+        if (t.retain) {
+          const p = allPlayers(poolOf(s)).find((x) => x.id === t.retain!.id);
+          if (p) { contracts = { ...contracts }; deadCap = { ...deadCap }; retain(contracts, deadCap, p, t.retain.pct, t.you); }
+        }
         const rosters = { ...s.rosters };
         t.sendPlayers.forEach((id) => { rosters[id] = t.partner; });
         t.recvPlayers.forEach((id) => { rosters[id] = t.you; });
@@ -790,7 +1465,7 @@ export const useGm = create<GmState>()(
         const lineups = { ...s.lineups };
         delete lineups[t.you];
         delete lineups[t.partner];
-        return { rosters, pickOwners, lineups };
+        return { rosters, pickOwners, lineups, contracts, deadCap };
       }),
 
       runTradeDeadline: (records) => set((s) => {
@@ -824,7 +1499,10 @@ export const useGm = create<GmState>()(
         const contracts = { ...s.contracts };
         const rosters = { ...s.rosters };
         const retired = [...s.retired];
+        const newlyRetired: LeaguePlayer[] = [];
         const yourExpiring: number[] = [];
+        const yourRfa: Record<number, YourRfa> = {};
+        const rfaPool: Record<number, AiRfa> = {};
         const rng = new Rng(year * 7013 + 29);
         const devRng = new Rng(year * 4421 + 3);
 
@@ -858,16 +1536,29 @@ export const useGm = create<GmState>()(
           let d = base + (w ? playingTimeDev(p.age ?? 27, w, base, (p.potential ?? p.overall) - p.overall) : 0);
           // the development (or goalie) coach: an extra point of growth, or a missed one
           if (p.team && p.team !== FA_TEAM) {
-            const ch = devChance(staffFor(s, p.team), p.pos, p.age ?? 27, (p.potential ?? p.overall) - p.overall - d);
+            const room = (p.potential ?? p.overall) - p.overall - d;
+            // young professionals put in the work
+            const ch = devChance(staffFor(s, p.team), p.pos, p.age ?? 27, room) + ((p.age ?? 27) <= 25 && room > 0 && hasTrait(traitsOf(p), "professional") ? 0.12 : 0);
             if (ch > 0 && devRng.chance(ch)) d += 1;
             else if (ch < 0 && d > 0 && devRng.chance(-ch)) d -= 1;
           }
           const prev = playerMods[p.id] ?? { ageDelta: 0, ovrDelta: 0 };
-          playerMods[p.id] = { ageDelta: prev.ageDelta + 1, ovrDelta: prev.ovrDelta + d };
+          let attr = prev.attr;
+          if (p.team === s.teamTri) {
+            // your training program: intensity nudges growth, focus steers it
+            const age = p.age ?? 27;
+            d = intensityGrowth(s.training?.intensity ?? "normal", d, age, (p.potential ?? p.overall) - p.overall, devRng);
+            const focus = s.training?.focus?.[p.id];
+            if (focus) {
+              const fd = focusDeltas(focus, d, Object.keys(p.skater ?? p.goalie ?? {}), age, devRng);
+              if (Object.keys(fd).length) { attr = { ...(attr ?? {}) }; for (const k in fd) attr[k] = (attr[k] ?? 0) + fd[k]; }
+            }
+          }
+          playerMods[p.id] = { ageDelta: prev.ageDelta + 1, ovrDelta: prev.ovrDelta + d, ...(attr ? { attr } : {}) };
 
           // 2) retirements — age and attrition take players out of the league
           const newAge = (p.age ?? 27) + 1;
-          if (!protectedGoalies.has(p.id) && retires(newAge, p.overall + d, p.team === FA_TEAM)) { retired.push(p.id); continue; }
+          if (!protectedGoalies.has(p.id) && retires(newAge, p.overall + d, p.team === FA_TEAM)) { retired.push(p.id); newlyRetired.push(p); continue; }
           if (p.team === FA_TEAM) continue; // already a free agent — leave for the market
 
           // 3) tick contracts down a year; expiring deals trigger free agency
@@ -876,12 +1567,19 @@ export const useGm = create<GmState>()(
           const yearsRemaining = c.yearsRemaining - 1;
           if (yearsRemaining > 0) { contracts[p.id] = { ...c, yearsRemaining }; continue; }
 
+          const rfa = c.expiryStatus === "RFA";
           if (p.team === s.teamTri) {
-            // your call in the Free Agency room — re-sign or let walk
+            // your call in the Free Agency room — re-sign or let walk (an RFA: qualify him first)
             contracts[p.id] = lapsedContract(c);
             yourExpiring.push(p.id);
-          } else if (aiResign(p.overall, p.age ?? 27, rng)) {
-            contracts[p.id] = faAsk(p, year); // AI keeps its own guy
+            if (rfa) yourRfa[p.id] = { qo: qualifyingOffer(c.capHit), arb: arbEligible(c, (p.age ?? 27) + 1) };
+          } else if (rfa ? rng.chance(Math.max(p.overall, (p.potential ?? p.overall) - 5) >= 70 ? 0.93 : p.overall >= 64 ? 0.6 : 0.25) : aiResign(p.overall, p.age ?? 27, rng)) {
+            // AI keeps its own guy. An RFA is qualified and pencilled in at his likely deal; until the season
+            // starts he can still be signed to an offer sheet
+            const qo = rfa ? qualifyingOffer(c.capHit) : 0;
+            const ask = faAsk(p, year);
+            contracts[p.id] = { ...ask, capHit: Math.max(ask.capHit, qo) };
+            if (rfa) rfaPool[p.id] = { team: p.team, qo };
           } else {
             contracts[p.id] = lapsedContract(c); // hits the open market
             rosters[p.id] = FA_TEAM;
@@ -904,12 +1602,101 @@ export const useGm = create<GmState>()(
         const original = [...round1];
         for (let r = 1; r < 7; r++) original.push(...baseOrder);
         const order = original.map((orig, i) => s.pickOwners[orig + "-" + year + "-R" + (Math.floor(i / 32) + 1)] ?? orig);
+
+        // 5) legacies: clubs retire their greats' numbers, and the Hall of Fame inducts its class
+        const retiredYear = { ...(s.retiredYear ?? {}) };
+        const numbers = [...(s.numbers ?? [])];
+        const legacyMsgs: InboxMessage[] = [];
+        const clubName = (tri: string) => teamByTri(tri)?.name ?? tri;
+        for (const p of newlyRetired) {
+          retiredYear[p.id] = year;
+          if (p.jersey == null) continue;
+          for (const tri of honouringClubs(p.id, p.pos, s.careers, s.history)) {
+            if (numbers.some((n) => n.tri === tri && n.playerId === p.id) || realRetired(tri).some((r) => normName(r.name) === normName(p.name))) continue;
+            const shared = [...realRetired(tri), ...numbers.filter((n) => n.tri === tri)].find((r) => r.number === p.jersey);
+            numbers.push({ tri, number: p.jersey, playerId: p.id, name: p.name, season: year, retiredYear: year });
+            legacyMsgs.push(msg({ id: `number-${tri}-${p.id}`, kind: "league", year, tone: tri === s.teamTri ? "good" : undefined,
+              title: `The ${clubName(tri)} will retire ${p.name}'s #${p.jersey}`,
+              body: `${p.name} has retired, and the ${clubName(tri)} will raise his #${p.jersey} to the rafters during the ${year}–${String((year + 1) % 100).padStart(2, "0")} season${shared ? `, alongside ${shared.name}'s` : ""}.`,
+              links: [{ label: "Club page", club: tri }, { label: "Player profile", playerId: p.id }] }));
+          }
+        }
+        const inducted = new Set((s.hall ?? []).map((h) => h.id));
+        const cands = Object.entries(retiredYear).flatMap(([key, ry]) => {
+          const id = Number(key);
+          if (inducted.has(id)) return [];
+          const who = playerById(id) ?? s.prospects.find((x) => x.id === id);
+          if (!who) return [];
+          const { totals, score } = legacyOf(id, who.pos, s.careers, s.history);
+          return score >= 50 ? [{ id, name: who.name, pos: who.pos, retiredYear: ry, score, totals }] : [];
+        });
+        const newClass = hofClass(year, cands).map((c) => {
+          const t = cands.find((x) => x.id === c.id)!.totals;
+          const clubs = Object.entries(t.clubs).sort((a, b) => b[1][0] - a[1][0]).filter(([, [gp]]) => gp >= 100).map(([tri]) => tri);
+          return { id: c.id, name: c.name, pos: c.pos, retiredYear: c.retiredYear, score: c.score, firstBallot: c.firstBallot, year, line: careerLine(t, c.pos), trophies: trophyLine(t), clubs };
+        });
+        if (newClass.length) {
+          legacyMsgs.push(msg({ id: `hof-${year}`, kind: "league", year, tone: newClass.some((m) => m.clubs.includes(s.teamTri ?? "")) ? "good" : undefined,
+            title: `Hockey Hall of Fame: the class of ${year}`,
+            body: `The Hall of Fame inducts ${newClass.map((m) => `${m.name}${m.firstBallot ? " (first ballot)" : ""}`).join(", ").replace(/, ([^,]*)$/, " and $1")}.`,
+            links: [{ label: "The Hall of Fame", view: "hall" }] }));
+        }
+        // 6) front offices: clubs that disappointed change coaches, and some change GMs
+        const aiStaff = { ...(s.aiStaff ?? {}) };
+        const gms = { ...(s.gms ?? {}) };
+        let coachPool = [...(s.coachPool ?? [])].filter((c) => (c.firedYear ?? year) >= year - 3); // after three years out, they're gone
+        const foMoves: FrontOfficeMove[] = [];
+        const thisYear = s.history.find((h) => h.year === s.seasonYear);
+        const lastYear = s.history.find((h) => h.year === s.seasonYear - 1);
+        const proj = s.preview?.year === s.seasonYear ? s.preview.proj : null;
+        const projRank = proj ? Object.entries(proj).sort((a, b) => b[1] - a[1]).map(([t]) => t) : [];
+        const employed = () => new Set([...LEAGUE.teams.map((t) => staffFor({ teamTri: s.teamTri, staff: s.staff, aiStaff }, t.tri).head?.id), ...ROLES.map((r) => (s.teamTri ? staffFor(s, s.teamTri)[r]?.id : undefined))].filter((x): x is string => !!x));
+        let changes = 0;
+        for (const t of LEAGUE.teams) {
+          if (t.tri === s.teamTri || changes >= 8) continue;
+          const line = thisYear?.teams?.[t.tri];
+          if (!line) continue;
+          const prevLine = lastYear?.teams?.[t.tri];
+          const coach = staffFor({ teamTri: s.teamTri, staff: s.staff, aiStaff }, t.tri).head;
+          const calls = summerCalls({
+            madePlayoffs: !!line.po, roundsWon: line.rounds ?? 0, pts: line.pts, proj: proj?.[t.tri] ?? null,
+            contender: projRank.indexOf(t.tri) >= 0 && projRank.indexOf(t.tri) < 8, missedLastYear: !!prevLine && !prevLine.po,
+            coachRating: coach?.rating ?? 60, seed: (year * 7919 + LEAGUE.teams.indexOf(t) * 104729) >>> 0,
+          });
+          const record = `${line.w}-${line.l}-${line.otl}, ${line.pts} points${line.po ? `, ${line.po.charAt(0).toLowerCase() + line.po.slice(1)}` : ""}`;
+          if (calls.fireGm) {
+            const was = gmFor({ gms }, t.tri);
+            gms[t.tri] = newGm(t.tri, year);
+            foMoves.push({ year, when: "Offseason", tri: t.tri, kind: "gm", out: was.name, in: gms[t.tri].name, reason: calls.reason });
+            legacyMsgs.push(msg({ id: `fo-${year}-${t.tri}-gm`, kind: "league", year, title: `The ${t.name} replace GM ${was.name}`,
+              body: `After ${calls.reason} (${record}), the ${t.name} have moved on from general manager ${was.name}, in charge since ${was.since}. ${gms[t.tri].name} takes over${calls.fireCoach ? " and will pick a new coach" : ""}.`,
+              links: [{ label: "Club page", club: t.tri }] }));
+          }
+          if (calls.fireCoach && coach) {
+            const { coach: hire } = pickCoach(coachPool, year, employed(), (year * 31 + LEAGUE.teams.indexOf(t) * 977) >>> 0, false);
+            if (!coach.id.startsWith("interim-")) coachPool.unshift({ ...coach, firedBy: t.tri, firedYear: year, note: calls.reason, years: 0 });
+            coachPool = coachPool.filter((c) => c.id !== hire.id);
+            aiStaff[t.tri] = { ...staffFor({ teamTri: s.teamTri, staff: s.staff, aiStaff }, t.tri), head: hire };
+            foMoves.push({ year, when: "Offseason", tri: t.tri, kind: "coach", out: coach.name, in: hire.name, reason: calls.reason });
+            legacyMsgs.push(msg({ id: `fo-${year}-${t.tri}-coach`, kind: "league", year, title: `The ${t.name} fire coach ${coach.name}`,
+              body: `After ${calls.reason || "a disappointing season"} (${record}), the ${t.name} have let head coach ${coach.name} go and hired ${hire.name} (rated ${hire.rating}). ${coach.name} (rated ${coach.rating}) is now looking for work, if you need a coach.`,
+              links: [{ label: "Club page", club: t.tri }, { label: "Coaching staff", view: "staff" }] }));
+            changes++;
+          }
+        }
+        const foPrev = s.frontOffice ?? { year, week: 0, firings: 0, moves: [] };
+
+        const haveMsg = new Set(s.inbox.map((m) => m.id));
+        const inbox = [...legacyMsgs.filter((m) => !haveMsg.has(m.id)).reverse(), ...s.inbox].slice(0, INBOX_MAX);
+
         return {
+          aiStaff, gms, coachPool: coachPool.slice(0, 24), frontOffice: { ...foPrev, moves: [...foMoves, ...foPrev.moves].slice(0, 80) },
+          retiredYear, numbers, hall: [...(s.hall ?? []), ...newClass], inbox,
           playerMods, contracts, rosters, retired, deadCap,
           tradeDeadline: { ...s.tradeDeadline, passed: false }, // trade window reopens for the offseason
           tradeOffers: [], // in-season offers lapse
           draft: { year, order, pool, picks: [], onClock: 0, lottery, lotteryRevealed: false },
-          fa: { year, yourExpiring, signed: [] },
+          fa: { year, yourExpiring, signed: [], rfa: yourRfa, rfaPool, qoDone: Object.keys(yourRfa).length === 0 },
         };
       }),
 
@@ -1007,7 +1794,7 @@ export const useGm = create<GmState>()(
         const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired };
         const p = allPlayers(pool).find((x) => x.id === playerId);
         if (!p || p.team !== FA_TEAM) return {};
-        const deal = faAsk(p, s.fa.year);
+        const deal = faAsk(p, s.fa.year, MAX_TERM_NEW);
         const capUsed = capUsedFor(s.teamTri, allPlayers(pool), s.assignments, s.teamTri, s.deadCap);
         if (capUsed + deal.capHit > currentCap(s)) return {}; // can't fit it — UI blocks this too
         return {
@@ -1036,7 +1823,7 @@ export const useGm = create<GmState>()(
         const lineups = { ...s.lineups }; if (s.teamTri) delete lineups[s.teamTri];
         return {
           rosters: { ...s.rosters, [playerId]: FA_TEAM },
-          fa: { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId) },
+          fa: { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), ...(s.fa.rfa?.[playerId] ? { rfa: { ...s.fa.rfa, [playerId]: { ...s.fa.rfa[playerId], done: "ufa" as const } } } : {}) },
           lineups,
         };
       }),
@@ -1047,10 +1834,24 @@ export const useGm = create<GmState>()(
         let contracts = s.contracts;
         let retired = s.retired;
 
+        // Your undecided free agents: a qualified RFA signs his qualifying offer (or, with an offer
+        // sheet still on the table, you've matched it); anyone else unsigned leaves for the market.
+        if (s.fa && s.teamTri && s.fa.yourExpiring.length) {
+          rosters = { ...rosters };
+          contracts = { ...contracts };
+          const byId = new Map(allPlayers(poolOf(s)).map((p) => [p.id, p]));
+          for (const id of s.fa.yourExpiring) {
+            const r = s.fa.rfa?.[id];
+            const p = byId.get(id);
+            if (p && r && !r.done && (r.qualified || !s.fa.qoDone)) contracts[id] = dealFor(p, r.sheet ?? { aav: r.qo, years: 1 });
+            else rosters[id] = FA_TEAM;
+          }
+        }
+
         // AI free agency: teams sign UFAs who upgrade them, bumping their weakest
         // player; then the unsigned pool is capped so the league stays balanced.
         if (s.fa) {
-          const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired };
+          const pool = { rosters, playerMods: s.playerMods, prospects: s.prospects, contracts, retired: s.retired };
           const everyone = allPlayers(pool);
           const byId = new Map(everyone.map((p) => [p.id, p]));
           const teamTris = [...new Set(everyone.map((p) => p.team))].filter((t) => t && t !== FA_TEAM);
@@ -1107,12 +1908,31 @@ export const useGm = create<GmState>()(
           for (const r of ROLES) { const c = cur[r]; if (c && c.years > 1) staff[r] = { ...c, years: c.years - 1 }; }
         }
 
-        return { staff, waivers: [], talks: {}, capCheckedYear: year, capReport: { year, released: capCuts.length }, rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1, tradeDeadline: { year, passed: false, report: [] }, tradeOffers: [] };
+        // the prospect pipeline's summer: development, new levels, AI signings, expired rights, players turning pro
+        const pipe = pipelineOffseason(s.pipeline?.players ?? {}, year, s.teamTri);
+        const havePro = new Set(s.prospects.map((p) => p.id));
+        const joined = pipe.turnedPro.filter((p) => !havePro.has(p.id)).map((p) => prospectToPlayer(p, year));
+        const assignments = { ...s.assignments };
+        for (const p of pipe.turnedPro) if (p.team === s.teamTri) assignments[p.id] = "AHL";
+        const yours = (xs: Prospect[]) => xs.filter((p) => p.team === s.teamTri);
+        const pipeMsgs: InboxMessage[] = [];
+        if (yours(pipe.lapsed).length) pipeMsgs.push(msg({ id: `pros-lapsed-${year}`, kind: "league", year, title: `Rights expired on ${yours(pipe.lapsed).length} prospect${yours(pipe.lapsed).length > 1 ? "s" : ""}`, tone: "warn",
+          body: `You didn't sign ${yours(pipe.lapsed).map((p) => `${p.name} (${p.pos}, ${leagueName(p.league)})`).join(", ")} before the deadline, so the club's rights are gone.`, links: [{ label: "Prospects", view: "prospects" }] }));
+        if (yours(pipe.turnedPro).length) pipeMsgs.push(msg({ id: `pros-pro-${year}`, kind: "league", year, title: `${yours(pipe.turnedPro).length} prospect${yours(pipe.turnedPro).length > 1 ? "s" : ""} turn pro`, tone: "good",
+          body: `Old enough for the minors now: ${yours(pipe.turnedPro).map((p) => `${p.name} (${p.pos}, ${p.ovr} OVR)`).join(", ")} join${yours(pipe.turnedPro).length > 1 ? "" : "s"} the organization on entry-level deals and start${yours(pipe.turnedPro).length > 1 ? "" : "s"} in the minors.`, links: [{ label: "Roster", view: "team" }] }));
+        const firsts = pipe.aiSigned.filter((p) => p.draft && p.draft.round === 1).slice(0, 8);
+        if (firsts.length) pipeMsgs.push(msg({ id: `pros-ai-${year}`, kind: "league", year, title: "Around the league: first-rounders sign", body: `Entry-level deals this summer: ${firsts.map((p) => `${p.name} (${p.team}, ${p.draft!.year} #${p.draft!.overall})`).join(", ")}.`, links: [{ label: "Around the league", view: "news" }] }));
+        const pipeInbox = pipeMsgs.length ? [...pipeMsgs.filter((m) => !s.inbox.some((x) => x.id === m.id)), ...s.inbox].slice(0, INBOX_MAX) : s.inbox;
+
+        const rv = s.rivalry ?? FRESH_RIVALRY;
+        const rivalry = { ...rv, heat: coolOff(rv), year, regIdx: 0, series: [] };
+        const career = s.career?.market?.reason === "approach" ? { ...s.career, market: null } : s.career ?? FRESH_CAREER;
+        return { career, pipeline: { year, players: pipe.players, exception: pipe.exception }, prospects: [...s.prospects, ...joined], assignments, inbox: pipeInbox, rivalry, staff, waivers: [], talks: {}, capCheckedYear: year, capReport: { year, released: capCuts.length }, rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1, tradeDeadline: { year, passed: false, report: [] }, tradeOffers: [] };
       }),
 
       resetFranchise: () => set(() => {
         try { localStorage.removeItem(SEASON_SAVE_KEY); } catch { /* ignore */ }
-        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {} };
+        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER };
       }),
     }),
     { name: "nhl-gm-v1" },
@@ -1139,8 +1959,9 @@ function applyPick(s: GmState, d: DraftState, sel: LeaguePlayer): Partial<GmStat
   const team = d.order[d.onClock];
   const picks = [...d.picks, { overall: d.onClock + 1, round: Math.floor(d.onClock / 32) + 1, team, playerId: sel.id, playerName: sel.name }];
   const pool = d.pool.filter((p) => p.id !== sel.id);
-  const prospects = [...s.prospects, { ...sel, team }];
-  return { draft: { ...d, pool, picks, onClock: d.onClock + 1 }, prospects };
+  const pro = prospectFromDraft(sel, team, d.year, d.onClock + 1, nationFor(sel.id, nationsTable as unknown as Record<string, string>));
+  const pipeline = s.pipeline ?? { year: d.year, players: {}, exception: {} };
+  return { draft: { ...d, pool, picks, onClock: d.onClock + 1 }, pipeline: { ...pipeline, players: { ...pipeline.players, [sel.id]: pro } } };
 }
 
 /** Slices that compose the live player pool, with stable identity. */

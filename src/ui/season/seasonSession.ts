@@ -13,11 +13,13 @@ import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
 import { createSeason, refreshSimTeams, currentDay, simDay, type Season } from "../../engine/season/season.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
 import type { GameResult } from "../../engine/season/types.ts";
-import { useGm, SEASON_SAVE_KEY, staffFor } from "../store.ts";
+import { useGm, SEASON_SAVE_KEY, staffFor, captaincyFor } from "../store.ts";
+import { chemistryAdj, SHAKE_UP_GAMES } from "../../engine/chemistry.ts";
+import { INJURY_RISK } from "../../engine/training.ts";
+import { autoLineupFor } from "../../engine/roster.ts";
 import { staffRatingAdj, specialTeams } from "../../engine/coaches.ts";
 import { effectivePlayers } from "../league.ts";
 import { minorsSet } from "../../engine/minors.ts";
-import { DEADLINE_FRACTION } from "../../engine/season/deadline.ts";
 import { simPlayoffDay } from "../../engine/season/playoffs.ts";
 import { aiTacticsMap } from "../../engine/aiCoach.ts";
 import type { SimContext } from "../../engine/season/season.ts";
@@ -25,6 +27,15 @@ import { wantsTrade, type Morale } from "../../engine/morale.ts";
 import { teamMorale, moraleAdjustments } from "../morale.ts";
 import { ensureOwnerGoals, runOwnerReview } from "../ownerOffice.ts";
 import { snapshot, afterSim } from "../inbox.ts";
+import { updateRankings } from "../rankingsOffice.ts";
+import { afterPress } from "../pressOffice.ts";
+import { afterProspects } from "../prospectOffice.ts";
+import { afterDesk, finishDeadline, deadlineDay } from "../deskOffice.ts";
+import { afterReview } from "../careerOffice.ts";
+import { afterBreak } from "../breakOffice.ts";
+import { afterStory, intensityMap } from "../storyOffice.ts";
+import { afterNews } from "../newsOffice.ts";
+import { afterFrontOffice } from "../frontOfficeDesk.ts";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 
@@ -39,11 +50,33 @@ function currentPlayers() {
 export function myTeamMorale(season: Season | null = current?.season ?? null, players = currentPlayers()): Map<number, Morale> | null {
   const gm = useGm.getState();
   if (!gm.teamTri) return null;
+  const record = season?.phase === "regular" || season?.phase === "playoffs" || season?.phase === "complete" ? season.records[gm.teamTri] : null;
+  const ch = gm.captainChange && gm.captainChange.year === gm.seasonYear ? gm.captainChange : null;
   return teamMorale({
     tri: gm.teamTri, players, assignments: gm.assignments,
     lineup: gm.lineups[gm.teamTri], tactics: gm.tactics[gm.teamTri],
-    record: season?.phase === "regular" || season?.phase === "playoffs" || season?.phase === "complete" ? season.records[gm.teamTri] : null,
+    record,
+    captaincy: captaincyFor(gm, gm.teamTri, players.filter((p) => p.team === gm.teamTri)),
+    stripped: ch?.stripped ?? null,
+    shakeUp: !!ch && (record?.gp ?? 0) - ch.gp < SHAKE_UP_GAMES,
+    intensity: gm.training?.intensity,
+    grudges: Object.fromEntries(Object.entries(gm.grudges ?? {}).filter(([, g]) => g.year === gm.seasonYear).map(([id, g]) => [id, g.label])),
+    press: season && season.year === gm.seasonYear ? pressFactors(gm.press?.boosts ?? [], season.year, currentDay(season)) : undefined,
   });
+}
+
+/** Morale factors from what you've said to the media lately, per player (the latest of each kind). */
+function pressFactors(boosts: { year: number; until: number; label: string; ids: Record<number, number> }[], year: number, day: number): Record<number, { label: string; delta: number }[]> {
+  const out: Record<number, { label: string; delta: number }[]> = {};
+  for (const b of boosts) {
+    if (b.year !== year || day > b.until) continue;
+    for (const [id, delta] of Object.entries(b.ids)) {
+      const list = (out[Number(id)] ??= []);
+      const i = list.findIndex((f) => f.label === b.label);
+      if (i >= 0) list[i] = { label: b.label, delta }; else list.push({ label: b.label, delta });
+    }
+  }
+  return out;
 }
 
 /** Everything the GM layer feeds into the sim. */
@@ -62,9 +95,12 @@ function simContext(players: LeaguePlayer[], season: Season | null): SimContext 
     const staff = staffFor(gm, t.tri);
     const adj = staffRatingAdj(staff, tactics[t.tri]?.style);
     special[t.tri] = specialTeams(staff);
-    for (const p of players) if (p.team === t.tri) ratingAdj.set(p.id, (ratingAdj.get(p.id) ?? 0) + (p.pos === "G" ? adj.goalie : adj.skater));
+    // your team's chemistry is worth up to a rating point either way
+    const chem = t.tri === gm.teamTri && gm.chemistry.year === season?.year ? chemistryAdj(gm.chemistry.value) : 0;
+    for (const p of players) if (p.team === t.tri) ratingAdj.set(p.id, (ratingAdj.get(p.id) ?? 0) + (p.pos === "G" ? adj.goalie : adj.skater) + chem);
   }
-  return { lineups: gm.lineups, tactics, minors, ratingAdj, specialTeams: special };
+  const injuryRisk = gm.teamTri ? { [gm.teamTri]: INJURY_RISK[gm.training?.intensity ?? "normal"] } : {};
+  return { lineups: gm.lineups, tactics, minors, ratingAdj, specialTeams: special, injuryRisk };
 }
 
 function make(seed: number, year: number): Season {
@@ -92,6 +128,7 @@ interface SavedSeason {
   injuries: Season["injuries"];
   playoffs?: Season["playoffs"];
   boxes?: Season["boxes"];
+  streaks?: Season["streaks"];
   track?: string;
   playoffStats?: Season["playoffStats"];
 }
@@ -104,7 +141,7 @@ export function saveSeason() {
     v: 1, epoch, year: s.year, seed: s.seed, nextGame: s.nextGame, phase: s.phase,
     results: s.schedule.map((g) => (g.result ? [g.result.homeGoals, g.result.awayGoals, ENDED.indexOf(g.result.endedIn) as 0 | 1 | 2] : 0)),
     records: s.records, playerStats: s.playerStats, injuries: s.injuries, playoffs: s.playoffs,
-    boxes: s.boxes, track: s.track, playoffStats: s.playoffStats,
+    boxes: s.boxes, track: s.track, playoffStats: s.playoffStats, streaks: s.streaks,
   };
   try { localStorage.setItem(SEASON_SAVE_KEY, JSON.stringify(data)); } catch { /* storage full or blocked — keep playing */ }
 }
@@ -134,6 +171,7 @@ function loadSeason(epoch: number, year: number): Season | null {
   season.injuries = data.injuries ?? {};
   season.playoffs = data.playoffs;
   season.boxes = data.boxes ?? {};
+  season.streaks = data.streaks ?? {};
   season.playoffStats = data.playoffStats ?? {};
   if (data.track) season.track = data.track;
   return season;
@@ -193,6 +231,7 @@ export function syncSeason(season: Season) {
   const players = currentPlayers();
   refreshSimTeams(season, players, simContext(players, season));
   season.track = useGm.getState().teamTri ?? undefined;
+  season.intensity = intensityMap(useGm.getState().rivalry); // rivalry games run chippier
 }
 
 /**
@@ -233,16 +272,41 @@ export function simWith(fn: (s: Season) => void) {
   syncSeason(season);
   const before = snapshot(season);
   const wasRegular = season.phase === "regular";
+  // simming on from the morning of deadline day: the rest of the day plays out first
+  if (wasRegular && currentDay(season) === deadlineDay(season.year)) finishDeadline(season);
   fn(season);
   // the waiver wire: claims settle and AI clubs waive players as the days pass
   if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records });
-  const gm = useGm.getState();
-  const deadlineDay = Math.floor(season.totalDays * DEADLINE_FRACTION);
-  if (currentDay(season) >= deadlineDay && !(gm.tradeDeadline.passed && gm.tradeDeadline.year === season.year)) {
-    gm.runTradeDeadline(season.records); // the league makes its deadline moves
-  }
+  afterDesk(season); // the trade deadline: rumours and early deals, deadline day opens on the morning, or plays out if simmed past
   saveSeason();
   runOwnerReview(season); // season over: the owner reviews your year
+  afterReview(season); // your career: the job market if you're out, a contract extension, other clubs calling
   refreshTradeOffers();
   afterSim(before, season); // injuries, milestones, results and the like go to your inbox
+  afterBreak(season); // the midseason break: rosters three weeks out, then the event itself
+  afterProspects(season); // the prospect pipeline: the World Juniors, monthly reports, rights deadlines
+  afterStory(before, season); // rivalries heat up from the games and series played
+  afterFrontOffice(season); // AI clubs on the hot seat may fire their coaches
+  afterNews(before, season); // Around the League: big nights, streaks, injuries, milestones, weekly columns
+  afterPress(before, season); // press conferences, fan mood and the beat writers' headlines
+  if (wasRegular) { trackChemistry(season); updateRankings(season, season.phase !== "regular"); } // a final ranking when the regular season ends
+}
+
+/** Chemistry drifts with results and the room's mood; reshuffled lines knock it down. */
+function trackChemistry(season: Season) {
+  const gm = useGm.getState();
+  const tri = gm.teamTri;
+  if (!tri) return;
+  const players = currentPlayers();
+  const minors = minorsSet(players, gm.assignments, tri);
+  const lineup = gm.lineups[tri] ?? autoLineupFor(players, tri, minors);
+  const rec = season.records[tri];
+  const morale = myTeamMorale(season, players);
+  const scores = morale ? [...morale.values()].map((m) => m.score) : [];
+  gm.updateChemistry({
+    year: season.year, day: currentDay(season), lineup,
+    nhlIds: players.filter((p) => p.team === tri && !minors.has(p.id)).map((p) => p.id),
+    ptsPct: rec && rec.gp >= 5 ? rec.pts / (2 * rec.gp) : null,
+    avgMorale: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null,
+  });
 }

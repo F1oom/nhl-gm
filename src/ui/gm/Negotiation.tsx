@@ -7,6 +7,9 @@ import { useGm, usePlayerPool, talkFor } from "../store.ts";
 import { allPlayers, teamByTri } from "../league.ts";
 import { offerValue, type TalkKind } from "../../engine/negotiation.ts";
 import { formatCap } from "../../engine/contracts.ts";
+import { traitsOf, has } from "../../engine/personality.ts";
+import Traits from "../Traits.tsx";
+import { awardPremium } from "../../engine/season/awards.ts";
 
 const KIND_TITLE: Record<TalkKind, string> = { resign: "Re-signing", extend: "Extension talks with", fa: "Free-agent talks with" };
 const toM = (n: number) => Math.round(n / 5e4) * 0.05; // dollars -> $M, to the nearest 0.05
@@ -18,6 +21,9 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
   const talkOffer = useGm((s) => s.talkOffer);
   const talk = useGm((s) => talkFor(s, playerId, kind));
   const pool = usePlayerPool();
+  const history = useGm((s) => s.history);
+  const seasonYear = useGm((s) => s.seasonYear);
+  const honours = awardPremium(history, playerId, talk?.year ?? seasonYear);
   const p = allPlayers(pool).find((x) => x.id === playerId);
   const [aav, setAav] = useState<number | null>(null); // $M
   const [years, setYears] = useState<number | null>(null);
@@ -37,6 +43,7 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
     <div className="sheet-head">
       <h2>{KIND_TITLE[kind]} {p.name}</h2>
       <span className="note">{p.pos}, {p.overall} overall, age {p.age}</span>
+      <Traits p={p} />
       <div className="tools"><button className="btn btn-sm btn-quiet" onClick={onClose}>Close</button></div>
     </div>
   );
@@ -64,6 +71,12 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
           </div><div className="k">patience left</div></div>
           <div className="stat"><div className="v">{talk.prefYears}</div><div className="k">years he wants{talk.age >= 30 ? " (wants security)" : talk.age <= 24 ? " (won't be locked up cheap)" : ""}</div></div>
         </div>
+        {has(traitsOf(p), "loyal") && kind !== "fa" && <p className="small good-t" style={{ marginBottom: "var(--sp-2)" }}>He's loyal to the club: a lower ask and more patience than most.</p>}
+        {has(traitsOf(p), "mercenary") && <p className="small warn-t" style={{ marginBottom: "var(--sp-2)" }}>He's a mercenary: he's asking for more, and other clubs' interest pushes his price up.</p>}
+        {honours.why.length > 0 && <p className="small warn-t" style={{ marginBottom: "var(--sp-2)" }}>Coming off {honours.why.join(", ")}: his agent has priced that in (+{Math.round((honours.mult - 1) * 100)}%).</p>}
+        {talk.rfa && <p className="small" style={{ marginBottom: "var(--sp-2)" }}>
+          He's a restricted free agent, so he can't sign anywhere else. If talks break down {talk.rfa.arb ? "he'll go to salary arbitration" : `he'll sign his qualifying offer (${formatCap(talk.rfa.qo)} for one year), and he'll resent it`}.
+        </p>}
         {talk.rivals.length > 0 && <p className="small warn-t" style={{ marginBottom: "var(--sp-2)" }}>
           {talk.rivals.length} other club{talk.rivals.length === 1 ? " is" : "s are"} interested ({talk.rivals.map((t) => teamByTri(t)?.short ?? t).join(", ")}), so he won't come down far{kind === "fa" ? ", and he could sign elsewhere while you haggle" : ""}.
         </p>}
@@ -102,7 +115,7 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
         ) : talk.status === "signed" ? (
           <div className="callout good"><span><strong>Signed.</strong> {p.name}: {formatCap(talk.rounds.at(-1)!.offer.aav)} a season for {talk.rounds.at(-1)!.offer.years} year{talk.rounds.at(-1)!.offer.years === 1 ? "" : "s"}.</span><span className="actions"><button className="btn btn-sm" onClick={onClose}>Done</button></span></div>
         ) : (
-          <div className="callout bad"><span>{talk.status === "lost" ? `${p.name} signed with the ${teamByTri(talk.lostTo ?? "")?.name ?? talk.lostTo}.` : kind === "extend" ? "No extension this season. You can try again in the offseason, when his deal is up." : kind === "resign" ? `${p.name} has gone to the open market.` : `${p.name} won't negotiate with you again this summer.`}</span><span className="actions"><button className="btn btn-sm" onClick={onClose}>Close</button></span></div>
+          <div className="callout bad"><span>{talk.status === "lost" ? `${p.name} signed with the ${teamByTri(talk.lostTo ?? "")?.name ?? talk.lostTo}.` : kind === "extend" ? "No extension this season. You can try again in the offseason, when his deal is up." : kind === "resign" ? (talk.rfa ? (talk.rfa.arb ? `${p.name} is headed to arbitration. The hearing is waiting above.` : `${p.name} has signed his qualifying offer.`) : `${p.name} has gone to the open market.`) : `${p.name} won't negotiate with you again this summer.`}</span><span className="actions"><button className="btn btn-sm" onClick={onClose}>Close</button></span></div>
         )}
         {err && <p className="small bad-t" style={{ marginTop: "var(--sp-2)" }}>{err}</p>}
       </div>

@@ -1,4 +1,6 @@
 import { useState } from "react";
+
+type RosterKey = "name" | "pos" | "age" | "ovr" | "pot" | "morale" | "cap" | "years";
 import { useGm, usePlayerPool, deadCapTotal, currentCap, capYear, needsWaivers } from "../store.ts";
 import { currentDay } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
@@ -11,7 +13,12 @@ import LineupEditor from "./LineupEditor.tsx";
 import TacticsPanel from "./TacticsPanel.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import Negotiation from "./Negotiation.tsx";
-import { PageHead, Seg, Meter, seasonLabel } from "../kit.tsx";
+import Traits from "../Traits.tsx";
+import FranchiseHistory from "../FranchiseHistory.tsx";
+import { CaptaincyPanel, ChemistryPanel } from "./Leadership.tsx";
+import { captaincyFor } from "../store.ts";
+import { chemistryLabel } from "../../engine/chemistry.ts";
+import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "../kit.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
 const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good-t", Happy: "good-t", Content: "faint", Unhappy: "warn-t", Furious: "bad-t" };
@@ -61,9 +68,10 @@ export default function TeamPage() {
   useGm((s) => (s.teamTri ? s.lineups[s.teamTri] : undefined));
   useGm((s) => (s.teamTri ? s.tactics[s.teamTri] : undefined));
   const pool = usePlayerPool();
-  const [tab, setTab] = useState<"roster" | "lines">("roster");
+  const [tab, setTab] = useState<"roster" | "lines" | "history">("roster");
   const [confirmBuyout, setConfirmBuyout] = useState<number | null>(null);
   const [extendId, setExtendId] = useState<number | null>(null);
+  const [sort, toggleSort] = useSort<RosterKey>({ key: null, desc: true }, true);
   if (!teamTri) return <TeamPicker />;
 
   const team = teamByTri(teamTri)!;
@@ -105,6 +113,12 @@ export default function TeamPage() {
   // waivers apply in the regular season (training camp included), not in the offseason
   const waiverSeason = !offseasonNow && !!season && season.year === seasonYear && season.phase === "regular";
   const onWire = new Set(waivers.filter((w) => w.from === teamTri).map((w) => w.playerId));
+  const letters = captaincyFor(useGm.getState(), teamTri, roster);
+  const chem = useGm.getState().chemistry;
+  const chemValue = chem.year === seasonYear ? chem.value : 50;
+  const rosterValue = (p: typeof roster[number], k: RosterKey): number | string | null => k === "name" ? p.name.split(" ").slice(1).join(" ") || p.name
+    : k === "pos" ? POS_ORDER[p.pos] : k === "age" ? p.age ?? null : k === "ovr" ? p.overall : k === "pot" ? p.potential ?? p.overall
+    : k === "morale" ? morale?.get(p.id)?.score ?? null : k === "cap" ? p.contract?.capHit ?? null : p.contract?.yearsRemaining ?? null;
   const rowFor = (p: typeof roster[number]) => {
     const canBuyout = !!p.contract && p.contract.yearsRemaining >= 1;
     const terms = canBuyout ? buyoutTerms(p.contract!.capHit, p.contract!.yearsRemaining, p.age ?? 27) : null;
@@ -117,8 +131,11 @@ export default function TeamPage() {
         <td className="l">
           <span className="row" style={{ gap: 6 }}>
             <PlayerLink id={p.id} name={p.name} />
+            {letters.captain === p.id && <span className="badge accent" title="Captain">C</span>}
+            {letters.alternates.includes(p.id) && <span className="badge" title="Alternate captain">A</span>}
             {assignments[p.id] && <button className="link xs" onClick={() => assignPlayer(p.id, null)} title="You placed this player. Click to let the coach decide.">pinned</button>}
             {dev && <span className={`badge ${dev.tone}`} title={dev.tip}>{dev.text}</span>}
+            <Traits p={p} />
             {mo && wantsTrade(mo.score) && <span className="badge bad" title="Has asked to be traded">Wants out</span>}
             {onWire.has(p.id) && <span className="badge warn" title="Other teams can claim him until the next day is played">On waivers</span>}
           </span>
@@ -162,7 +179,7 @@ export default function TeamPage() {
         title={team.name}
         sub={`${team.division} Division, ${team.conference} Conference`}
         actions={<>
-          <Seg label="View" value={tab} onChange={setTab} options={[{ v: "roster", label: "Roster" }, { v: "lines", label: "Lines & tactics" }]} />
+          <Seg label="View" value={tab} onChange={setTab} options={[{ v: "roster", label: "Roster" }, { v: "lines", label: "Lines & tactics" }, { v: "history", label: "History" }]} />
           <button className="btn btn-quiet" onClick={() => setTeam("")}>Change team</button>
         </>}
       />
@@ -174,6 +191,7 @@ export default function TeamPage() {
           <div className="stat"><div className="v">{nhlRoster.length}<span className="faint" style={{ fontSize: "var(--fs-md)" }}>/{NHL_ROSTER_MAX}</span></div><div className="k">NHL roster</div></div>
           <div className="stat"><div className="v">{minorsRoster.length}</div><div className="k">in the minors</div></div>
           {avgMood != null && <div className="stat"><div className="v">{avgMood}</div><div className="k">room morale{unhappy ? `, ${unhappy} unhappy` : ""}</div></div>}
+          <div className="stat" title="See Lines & tactics for what's driving it"><div className="v">{Math.round(chemValue)}</div><div className="k">chemistry, {chemistryLabel(chemValue).toLowerCase()}</div></div>
         </div>
         <Meter pct={(capUsed / SALARY_CAP) * 100} over={capUsed > SALARY_CAP} />
         {(buriedRelief > 0 || charges.length > 0 || tradeReqs.length > 0) && (
@@ -215,24 +233,30 @@ export default function TeamPage() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th>
-                  <th title="Morale: hover a number for the reasons">Morale</th><th>Cap hit</th><th>Years</th><th>Then</th><th />
+                  {([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true], ["morale", "Morale", "", true], ["cap", "Cap hit", "", true], ["years", "Years", "", true]] as [RosterKey, string, string, boolean][]).map(([k, label, cls, firstDesc]) => (
+                    <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} title={k === "morale" ? "Morale: hover a number for the reasons" : sort.key === k ? "Click again to flip; a third click returns to position order" : undefined} />
+                  ))}
+                  <th>Then</th><th />
                 </tr>
               </thead>
               <tbody>
                 <tr className="group"><td colSpan={10}>NHL roster, {nhlRoster.length} of {NHL_ROSTER_MAX}</td></tr>
-                {nhlRoster.map(rowFor)}
+                {sortRows(nhlRoster, sort, rosterValue).map(rowFor)}
                 <tr className="group"><td colSpan={10}>Minor-league affiliate, {minorsRoster.length} <span className="faint" style={{ fontWeight: 400, fontFamily: "var(--sans)" }}>(emergency call-ups when injuries leave the NHL club short)</span></td></tr>
-                {minorsRoster.map(rowFor)}
+                {sortRows(minorsRoster, sort, rosterValue).map(rowFor)}
               </tbody>
             </table>
           </div>
         </section>
-      ) : (
+      ) : tab === "history" ? <FranchiseHistory tri={teamTri} /> : (
         <div className="stack">
           <div className="cols cols-main">
             <LineupEditor tri={teamTri} part="lines" />
             <TacticsPanel tri={teamTri} />
+          </div>
+          <div className="cols cols-2">
+            <CaptaincyPanel tri={teamTri} />
+            <ChemistryPanel tri={teamTri} />
           </div>
           <LineupEditor tri={teamTri} part="special" />
         </div>

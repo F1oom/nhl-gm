@@ -51,6 +51,8 @@ export interface SimTeam {
   starterFatigue: { id: PlayerId | null; penalty: number };
   /** Coaching on special teams: share of the PP bonus added on the power play / denied on the kill. */
   specialTeams?: number;
+  /** Training load: multiplier on the team's injury rate. */
+  injuryRisk?: number;
 }
 
 /** Precomputed per-player aggregates the engine consumes. */
@@ -173,8 +175,19 @@ interface GStat { sa: number; sv: number; ga: number; toi: number }
 // Simulation
 // ---------------------------------------------------------------------------
 
-export function simulateGame(home: SimTeam, away: SimTeam, seed = 1, injured?: ReadonlySet<PlayerId>): SimResult {
-  return new GameSim(home, away, seed, injured).run();
+/**
+ * How a tied game is settled. The default is the NHL regular season: five
+ * minutes of 3-on-3, then a three-round shootout. The playoffs play 20-minute
+ * 5-on-5 periods until someone scores; international tournaments mix and match
+ * (longer 3-on-3 overtimes, five-round shootouts, unlimited 3-on-3 for gold).
+ */
+export interface OvertimeRules { length: number; skaters: 3 | 5; untilGoal: boolean; shootoutRounds: number }
+export const REGULAR_SEASON_OT: OvertimeRules = { length: 300, skaters: 3, untilGoal: false, shootoutRounds: 3 };
+export const PLAYOFF_OT: OvertimeRules = { length: 1200, skaters: 5, untilGoal: true, shootoutRounds: 0 };
+
+/** `intensity` > 1 makes a game chippier (a rivalry): more penalties, more of them roughing. */
+export function simulateGame(home: SimTeam, away: SimTeam, seed = 1, injured?: ReadonlySet<PlayerId>, intensity = 1, ot: OvertimeRules = REGULAR_SEASON_OT): SimResult {
+  return new GameSim(home, away, seed, injured, intensity, ot).run();
 }
 
 class GameSim {
@@ -196,7 +209,7 @@ class GameSim {
   private ppCount: Record<Side, number> = { home: 0, away: 0 };
 
   private injured: ReadonlySet<PlayerId>;
-  constructor(private home: SimTeam, private away: SimTeam, seed: number, injured?: ReadonlySet<PlayerId>) {
+  constructor(private home: SimTeam, private away: SimTeam, seed: number, injured?: ReadonlySet<PlayerId>, private intensity = 1, private ot: OvertimeRules = REGULAR_SEASON_OT) {
     this.rng = new Rng(seed);
     this.seed = seed;
     this.injured = injured ?? new Set();
@@ -310,7 +323,7 @@ class GameSim {
     };
     let ids: (PlayerId | null)[];
 
-    if (this.period >= 4) {
+    if (this.period >= 4 && this.ot.skaters === 3) {
       // 3-on-3 overtime: top offensive skaters
       ids = t.lineup.powerPlay1.slice(0, 3);
     } else if (myCount > oppCount) {
@@ -412,7 +425,7 @@ class GameSim {
     this.penalties[offendingSide].push({ offender: offender.id, expiresAt: this.clock + 120, minutes: 2 });
     this.statOf(offendingSide, offender.id).pim += 2;
     this.ppCount[this.other(offendingSide)]++;
-    this.emit({ clock: this.clock, period: this.period, type: "penalty", team: this.team(offendingSide).id, offender: offender.id, minutes: 2, infraction: pickInfraction(this.rng) });
+    this.emit({ clock: this.clock, period: this.period, type: "penalty", team: this.team(offendingSide).id, offender: offender.id, minutes: 2, infraction: rivalryInfraction(pickInfraction(this.rng), this.intensity) });
   }
 
   private endEarliestMinor(side: Side) {
@@ -451,10 +464,10 @@ class GameSim {
     const def = this.onIce(defending, oppCount, myCount);
     const goalie = this.goalieOf(defending);
 
-    const periodEnd = this.period >= 4 ? CONFIG.otLength : CONFIG.periodLength;
+    const periodEnd = this.period >= 4 ? this.ot.length : CONFIG.periodLength;
     const localClock = this.clock - (this.period - 1) * CONFIG.periodLength - (this.period >= 4 ? 0 : 0);
     let dur = this.rng.int(CONFIG.possMin, CONFIG.possMax);
-    const periodClockUsed = this.period >= 4 ? this.clock - 3 * CONFIG.periodLength : this.clock - (this.period - 1) * CONFIG.periodLength;
+    const periodClockUsed = this.period >= 4 ? this.clock - 3 * CONFIG.periodLength - (this.period - 4) * this.ot.length : this.clock - (this.period - 1) * CONFIG.periodLength;
     dur = Math.min(dur, periodEnd - periodClockUsed);
     if (dur <= 0) return attacking;
 
@@ -474,7 +487,7 @@ class GameSim {
     const diff = O - D;
 
     // drawn penalty? (an aggressive forecheck takes more of them)
-    if (this.period < 4 && this.rng.chance((CONFIG.penaltyBase + Math.max(0, diff) * 0.0004) * forecheck.penalty)) {
+    if (this.period < 4 && this.rng.chance((CONFIG.penaltyBase + Math.max(0, diff) * 0.0004) * forecheck.penalty * this.intensity)) {
       this.drawPenalty(defending, def);
       return attacking; // keep pressuring
     }
@@ -609,12 +622,16 @@ class GameSim {
 
     let endedIn: "REG" | "OT" | "SO" = "REG";
     if (this.score.home === this.score.away) {
-      this.period = 4;
-      this.emit({ clock: this.clock, period: 4, type: "periodStart", label: "Overtime" });
-      const decided = this.runPeriod(CONFIG.otLength);
-      this.emit({ clock: this.clock, period: 4, type: "periodEnd", label: "Overtime" });
-      if (decided) endedIn = "OT";
-      else { this.shootout(); endedIn = "SO"; }
+      // overtime: one period, or (playoffs, gold medal games) as many as it takes
+      for (let p = 4; ; p++) {
+        this.period = p;
+        const label = p === 4 ? "Overtime" : `Overtime ${p - 3}`;
+        this.emit({ clock: this.clock, period: p, type: "periodStart", label });
+        const decided = this.runPeriod(this.ot.length);
+        this.emit({ clock: this.clock, period: p, type: "periodEnd", label });
+        if (decided) { endedIn = "OT"; break; }
+        if (!this.ot.untilGoal || p >= 12) { this.shootout(this.ot.shootoutRounds || 3); endedIn = "SO"; break; }
+      }
     }
 
     const winnerSide: Side = this.score.home > this.score.away ? "home" : "away";
@@ -629,11 +646,12 @@ class GameSim {
       periods: this.periodScores,
       events: this.events,
       seed: this.seed,
+      otLength: this.ot.length,
     };
   }
 
-  private shootout() {
-    // simplified: 3 rounds + sudden death, top finishers vs goalie
+  private shootout(rounds = 3) {
+    // the best finishers take the rounds (three in the NHL, five internationally), then sudden death
     const shooters = (side: Side) =>
       this.team(side).skaterPool.map((id) => this.team(side).players.get(id)!).sort((a, b) => b.finishing - a.finishing);
     const hShoot = shooters("home"), aShoot = shooters("away");
@@ -641,11 +659,11 @@ class GameSim {
     let hGoals = 0, aGoals = 0, round = 0;
     const attempt = (sh: Agg, g: number) => this.rng.chance(clamp(0.33 + (sh.finishing - g) / 300, 0.1, 0.6));
     const hQ = this.goalieRating("home", hG), aQ = this.goalieRating("away", aG);
-    while (round < 3 || hGoals === aGoals) {
+    while (round < rounds || hGoals === aGoals) {
       if (attempt(hShoot[round % hShoot.length], aQ)) hGoals++;
       if (attempt(aShoot[round % aShoot.length], hQ)) aGoals++;
       round++;
-      if (round >= 3 && hGoals !== aGoals) break;
+      if (round >= rounds && hGoals !== aGoals) break;
     }
     if (hGoals > aGoals) this.score.home++; else this.score.away++;
   }
@@ -699,6 +717,10 @@ function dangerOf(diff: number, rng: Rng): "low" | "med" | "high" {
   return r > 0.8 ? "high" : r > 0.45 ? "med" : "low";
 }
 
+/** In a heated game the clutch-and-grab calls turn into roughing (no extra dice, so replays still match). */
+function rivalryInfraction(inf: string, intensity: number): string {
+  return intensity >= 1.1 && (inf === "Holding" || inf === "Interference") ? "Roughing" : inf;
+}
 const INFRACTIONS = ["Tripping", "Hooking", "Slashing", "Interference", "High-sticking", "Holding", "Cross-checking", "Roughing"];
 function pickInfraction(rng: Rng): string {
   return INFRACTIONS[rng.int(0, INFRACTIONS.length - 1)];

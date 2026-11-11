@@ -9,9 +9,43 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { ratePlayer, buildStatContext, normalizeName, ageFrom } from "../src/engine/ratings.ts";
 import { generateContract } from "../src/engine/contracts.ts";
+import { existsSync } from "node:fs";
+import { CapIndex, type CapRec } from "./lib/capMatch.ts";
 
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src/data/generated");
 const nhl = JSON.parse(readFileSync(resolve(DIR, "league.raw.json"), "utf8"));
+
+// --- who's in the league: today's NHL rosters, plus NHL-level players the roster
+// endpoint leaves out (injured, recent call-ups: scripts/fetchMissing.ts), plus
+// players from the previous snapshot who've since gone to their club's minors.
+// Teams and contracts come from CapWages (scripts/fetchContracts.ts).
+const capData = JSON.parse(readFileSync(resolve(DIR, "contracts.raw.json"), "utf8")) as { players: CapRec[] };
+const capIdx = new CapIndex(capData.players);
+const extra = existsSync(resolve(DIR, "extra.raw.json")) ? JSON.parse(readFileSync(resolve(DIR, "extra.raw.json"), "utf8")).players : [];
+const prevPath = resolve(DIR, "../../../.cache/league.prev.raw.json");
+const prevPlayers: any[] = existsSync(prevPath) ? JSON.parse(readFileSync(prevPath, "utf8")).players : [];
+{
+  const ids = new Set(nhl.players.map((p: any) => p.id));
+  for (const p of extra) if (!ids.has(p.id)) { nhl.players.push(p); ids.add(p.id); }
+  let kept = 0;
+  for (const p of prevPlayers) {
+    if (ids.has(p.id)) continue;
+    const c = capIdx.find(p.firstName, p.lastName, p.birthDate, p.teamTricode);
+    if (!c) continue; // no longer under contract anywhere we know of
+    nhl.players.push({ ...p, teamTricode: c.team }); ids.add(p.id); kept++;
+  }
+  // every player: team, contract and roster status from his CapWages record
+  let withContract = 0;
+  for (const p of nhl.players) {
+    const c = capIdx.find(p.firstName, p.lastName, p.birthDate, p.teamTricode);
+    if (!c) continue;
+    capIdx.used.add(c);
+    p.teamTricode = c.team;
+    p.cap = c;
+    withContract++;
+  }
+  console.log(`League: ${nhl.players.length} players (${extra.length} added from CapWages NHL lists, ${kept} kept from the earlier snapshot in their club's minors); ${withContract} with real contracts.`);
+}
 const ea = JSON.parse(readFileSync(resolve(DIR, "ea.raw.json"), "utf8"));
 const ASOF = new Date("2026-11-07");
 
@@ -92,6 +126,25 @@ writeFileSync(resolve(DIR, "rated.json"), JSON.stringify(out, null, 1));
 console.log(`Wrote ${out.length} rated players → src/data/generated/rated.json`);
 
 // --- compact, browser-ready bundle the app imports directly ----------------
+/** A real contract from CapWages, in the game's shape. */
+function realContract(c: CapRec, age: number) {
+  return {
+    capHit: c.capHit,
+    yearsTotal: c.years,
+    yearsRemaining: c.years,
+    clause: c.clause,
+    entryLevel: c.entryLevel,
+    expiryStatus: c.expiry ?? (age >= 27 ? "UFA" : "RFA"),
+  };
+}
+/** Who starts the season hurt: injured reserve, or long-term injured reserve (cap relief). */
+function injuryOf(c: CapRec | undefined): "IR" | "LTIR" | "OUT" | null {
+  if (!c) return null;
+  if (c.status === "SEIR") return "OUT"; // season-ending
+  if (c.status === "LTIR") return "LTIR";
+  if (c.status === "IR" || c.status === "SOIR") return "IR";
+  return null;
+}
 const normPos = (p: string) => (p === "L" ? "LW" : p === "R" ? "RW" : p);
 const leagueBundle = {
   teams: nhl.teams.map((t: any) => ({
@@ -105,7 +158,10 @@ const leagueBundle = {
       pos: normPos(x.nhl.positionCode), shoots: x.nhl.shoots, jersey: x.nhl.sweaterNumber ?? null,
       birthDate: x.nhl.birthDate, age: Math.floor(age),
       overall: x.r.overall, potential: x.r.potential, source: x.r.source,
-      contract: generateContract(x.nhl.id, x.r.overall, age),
+      contract: x.nhl.cap ? realContract(x.nhl.cap, age) : generateContract(x.nhl.id, x.r.overall, age),
+      ...(injuryOf(x.nhl.cap) ? { injury: injuryOf(x.nhl.cap) } : {}),
+      ...(["Minor", "Loan", "Junior"].includes(x.nhl.cap?.status) ? { startsInMinors: true } : {}),
+      ...(x.nhl.cap?.letter ? { letter: x.nhl.cap.letter, letterTeam: x.nhl.teamTricode } : {}),
       skater: x.r.skater ?? null, goalie: x.r.goalie ?? null,
     };
   }),

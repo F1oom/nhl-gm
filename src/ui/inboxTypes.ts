@@ -1,7 +1,7 @@
 /** A message in your inbox: something that happened that you may want to act on. */
 import type { View } from "./nav.ts";
 
-export type InboxKind = "owner" | "trade" | "injury" | "player" | "milestone" | "season" | "league";
+export type InboxKind = "owner" | "trade" | "injury" | "player" | "milestone" | "season" | "league" | "media";
 
 export interface InboxLink {
   label: string; // button text, e.g. "Review the offer"

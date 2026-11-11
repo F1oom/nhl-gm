@@ -16,6 +16,7 @@ import { Rng } from "../sim/rng.ts";
 import type { Lineup } from "../types.ts";
 import { BACKUP_SHARE, type Tactics } from "../tactics.ts";
 import { compactBox, type CompactBox } from "./boxscore.ts";
+import { noteGame, type GameNote, type Streak } from "./gameNotes.ts";
 
 export interface Season {
   year: number;
@@ -33,6 +34,28 @@ export interface Season {
   track?: TeamId; // the team whose box scores are kept (yours)
   boxes: Record<string, CompactBox>; // "R<gameId>" regular season, "P<round>-<series>-<game>" playoffs
   playoffStats: Record<number, SeasonPlayerStat>; // kept apart from the regular season
+  intensity?: Record<string, number>; // rivalry games by club pair ("A-B", sorted): >1 is chippier (set by the session, not saved)
+  notes?: GameNote[]; // every game since the news last read them (not saved)
+  streaks?: Record<number, Streak>; // every player's running streaks (saved)
+}
+
+/** How chippy a game between two clubs is (1 = normal). */
+export const gameIntensity = (season: Season, a: string, b: string) => season.intensity?.[a < b ? `${a}-${b}` : `${b}-${a}`] ?? 1;
+
+/** Players who start the season hurt (real IR / LTIR when the data was pulled). */
+function openingInjuries(players: LeaguePlayer[], totalDays: number): Record<number, Injury> {
+  const out: Record<number, Injury> = {};
+  for (const p of players) {
+    if (!p.injury) continue;
+    const h = (Math.imul(p.id, 2654435761) >>> 0) % 1000 / 1000;
+    const days = p.injury === "OUT" ? totalDays + 1 : p.injury === "LTIR" ? 30 + Math.round(h * 60) : 6 + Math.round(h * 20);
+    out[p.id] = {
+      playerId: p.id, name: p.name, team: p.team, pos: p.pos, type: "undisclosed",
+      severity: p.injury === "OUT" ? "season-ending" : p.injury === "LTIR" ? "long-term" : "injured reserve",
+      day: 0, returnDay: days,
+    };
+  }
+  return out;
 }
 
 export function createSeason(
@@ -40,15 +63,16 @@ export function createSeason(
   ctx: SimContext = {},
 ): Season {
   const simTeams = buildSimTeams(players, teams, ctx);
-  const schedule = generateSchedule(teams, seed);
+  const schedule = generateSchedule(teams, seed, year);
+  const totalDays = schedule.length ? schedule[schedule.length - 1].day + 1 : 0;
   return {
     year, seed, teams, simTeams, schedule,
     records: createRecords(teams),
     playerStats: {},
     nextGame: 0,
-    totalDays: schedule.length ? schedule[schedule.length - 1].day + 1 : 0,
+    totalDays,
     phase: "regular",
-    injuries: {},
+    injuries: openingInjuries(players, totalDays),
     boxes: {},
     playoffStats: {},
   };
@@ -61,6 +85,7 @@ export interface SimContext {
   minors?: ReadonlySet<number>;
   ratingAdj?: ReadonlyMap<number, number>;
   specialTeams?: Record<TeamId, number>; // coaching on the power play / penalty kill
+  injuryRisk?: Record<TeamId, number>; // training load
 }
 
 export function buildSimTeams(players: LeaguePlayer[], teams: LeagueTeam[], ctx: SimContext = {}): Map<TeamId, SimTeam> {
@@ -68,6 +93,7 @@ export function buildSimTeams(players: LeaguePlayer[], teams: LeagueTeam[], ctx:
   for (const t of teams) {
     const team = buildSimTeam(players, t, ctx.lineups?.[t.tri], ctx.tactics?.[t.tri], ctx.minors, ctx.ratingAdj);
     team.specialTeams = ctx.specialTeams?.[t.tri];
+    team.injuryRisk = ctx.injuryRisk?.[t.tri];
     simTeams.set(t.tri, team);
   }
   return simTeams;
@@ -117,8 +143,9 @@ export function simScheduledGame(season: Season, game: ScheduledGame): SimResult
   const gRng = new Rng((gameSeed(season, game.id) ^ 0x60a1e5) >>> 0);
   const home = goalieForGame(season.simTeams.get(game.homeTri)!, gRng, hurt);
   const away = goalieForGame(season.simTeams.get(game.awayTri)!, gRng, hurt);
-  const res = simulateGame(home, away, gameSeed(season, game.id), hurt);
+  const res = simulateGame(home, away, gameSeed(season, game.id), hurt, gameIntensity(season, game.homeTri, game.awayTri));
   if (season.track && (game.homeTri === season.track || game.awayTri === season.track)) season.boxes[`R${game.id}`] = compactBox(res);
+  noteGame(season, res, game.day, false);
   const result: GameResult = {
     homeGoals: res.final.home, awayGoals: res.final.away,
     winner: res.winner, endedIn: res.endedIn,
@@ -137,7 +164,7 @@ export function simScheduledGame(season: Season, game: ScheduledGame): SimResult
     for (const g of res.home.goalies) if (g.toiSeconds > 0) candidates.push({ id: g.id, name: g.name, team: game.homeTri, pos: "G" });
     for (const g of res.away.goalies) if (g.toiSeconds > 0) candidates.push({ id: g.id, name: g.name, team: game.awayTri, pos: "G" });
     const injRng = new Rng((gameSeed(season, game.id) ^ 0x51515151) >>> 0);
-    for (const inj of rollGameInjuries(candidates, game.day, injRng, hurt)) season.injuries[inj.playerId] = inj;
+    for (const inj of rollGameInjuries(candidates, game.day, injRng, hurt, (t) => season.simTeams.get(t)?.injuryRisk ?? 1)) season.injuries[inj.playerId] = inj;
   }
   return res;
 }

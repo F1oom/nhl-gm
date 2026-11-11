@@ -86,4 +86,5 @@ export interface SimResult {
   periods: { home: number; away: number }[]; // per-period goals
   events: GameEvent[];
   seed: number;
+  otLength?: number; // seconds per overtime period (5 min regular season, 20 in the playoffs...)
 }

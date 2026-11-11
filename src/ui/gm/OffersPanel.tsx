@@ -5,6 +5,7 @@ import { valueOfPlayer, pickValue } from "../../engine/trades.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import PlayerLink from "../PlayerLink.tsx";
 import TeamLink from "../TeamLink.tsx";
+import { hourLabel } from "../../engine/season/deadlineDesk.ts";
 
 const pickLabel = (id: string) => {
   const [team, year, r] = id.split("-");
@@ -35,7 +36,7 @@ export default function OffersPanel() {
     <section className="sheet" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--accent-line)" }}>
       <div className="sheet-head">
         <h2>Offers from other teams</h2>
-        <span className="note">{offers.length} waiting. Each expires after about 10 days, or when a player in it moves.</span>
+        <span className="note">{offers.length} waiting. {offers.some((o) => o.expires != null) ? "Deadline-day calls come off the table at the hour shown." : "Each expires after about 10 days, or when a player in it moves."}</span>
       </div>
       <div className="list" style={{ padding: "0 var(--sp-4)" }}>
         {offers.map((o) => {
@@ -43,11 +44,15 @@ export default function OffersPanel() {
           const recv = o.youReceive.map((id) => byId.get(id));
           const sendV = send.reduce((s, p) => s + (p ? valueOfPlayer(p) : 0), 0) + o.sendPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
           const recvV = recv.reduce((s, p) => s + (p ? valueOfPlayer(p) : 0), 0) + o.recvPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
-          const capDelta = recv.reduce((s, p) => s + (p?.contract?.capHit ?? 0), 0) - send.reduce((s, p) => s + (p?.contract?.capHit ?? 0), 0);
+          // salary retained on a player in the deal: whoever keeps it carries that share
+          const kept = (p: LeaguePlayer | undefined) => (p && o.retained?.id === p.id ? (p.contract?.capHit ?? 0) * o.retained.pct : 0);
+          const capDelta = recv.reduce((s, p) => s + (p?.contract?.capHit ?? 0) - kept(p), 0) - send.reduce((s, p) => s + (p?.contract?.capHit ?? 0) - kept(p), 0);
           return (
             <div key={o.id} style={{ padding: "var(--sp-3) 0" }}>
               <div className="row" style={{ marginBottom: 6 }}>
                 <TeamLink tri={o.from} label={<strong>{teamByTri(o.from)?.name ?? o.from}</strong>} />
+                {o.expires != null && <span className="badge warn">until {hourLabel(o.expires)}</span>}
+                {o.retained && <span className="badge accent">{o.retained.by === o.from ? `${teamByTri(o.from)?.short} retain` : "you retain"} {Math.round(o.retained.pct * 100)}%</span>}
                 <span className="muted small">{o.reason}</span>
               </div>
               <div className="cols cols-2" style={{ gap: "var(--sp-4)" }}>

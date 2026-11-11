@@ -20,6 +20,10 @@ export interface LeaguePlayer {
   potential?: number;
   source?: string;
   contract?: Contract;
+  injury?: "IR" | "LTIR" | "OUT"; // hurt when the season opens (real injured reserve; OUT = season-ending)
+  startsInMinors?: boolean; // assigned to the minors when the data was pulled (first season only)
+  letter?: "C" | "A"; // his real captaincy letter (also shapes his personality)
+  letterTeam?: string; // the club he wears it for: the letter doesn't follow him in a trade
   skater?: SkaterAttributes | null;
   goalie?: GoalieAttributes | null;
 }

@@ -45,12 +45,19 @@ export function marketAav(overall: number, age: number, year?: number): number {
   return Math.max(LEAGUE_MIN, Math.round(aav / 25_000) * 25_000);
 }
 
+/** Longest contract a player can sign with his own club, and with a new one (2026 CBA). */
+export const MAX_TERM_OWN = 7;
+export const MAX_TERM_NEW = 6;
+
+/** A new deal's status when it runs out: unrestricted if he's 27 by then, else restricted. */
+export const expiryFor = (age: number, years: number): Contract["expiryStatus"] => (age + years >= 27 ? "UFA" : "RFA");
+
 /** Term (years) a free agent wants — stars and young players get long deals. */
 export function marketYears(overall: number, age: number, rng: Rng): number {
   if (age >= 35) return 1;
   if (age >= 33) return 1 + rng.int(0, 1);
   if (age >= 31) return 2 + rng.int(0, 1);
-  if (overall >= 88) return 6 + rng.int(0, 2);
+  if (overall >= 88) return Math.min(MAX_TERM_OWN, 6 + rng.int(0, 2));
   if (overall >= 82) return 4 + rng.int(0, 3);
   if (overall >= 75) return 2 + rng.int(0, 3);
   return 1 + rng.int(0, 2);
@@ -60,25 +67,25 @@ export function clauseFor(overall: number): Contract["clause"] {
   return overall >= 90 ? "NMC" : overall >= 85 ? "NTC" : "none";
 }
 
-/** The contract a free agent will sign — deterministic per player per year. */
-export function faAsk(p: LeaguePlayer, year: number): Contract {
+/** The contract a free agent will sign — deterministic per player per year. `maxYears`: MAX_TERM_NEW for a new club. */
+export function faAsk(p: LeaguePlayer, year: number, maxYears = MAX_TERM_OWN): Contract {
   const rng = new Rng(((p.id * 131 + year * 1_000_003) >>> 0) || 1);
   const age = p.age ?? 27;
   const aav = marketAav(p.overall, age, year);
-  const years = marketYears(p.overall, age, rng);
+  const years = Math.min(maxYears, marketYears(p.overall, age, rng));
   return {
     capHit: aav,
     yearsTotal: years,
     yearsRemaining: years,
     clause: clauseFor(p.overall),
     entryLevel: false,
-    expiryStatus: age + years >= 29 ? "UFA" : "RFA",
+    expiryStatus: expiryFor(age, years),
   };
 }
 
 /** The longest extension a player will sign, by age — veterans want shorter deals. */
 export function maxExtensionYears(age: number): number {
-  return age >= 34 ? 3 : age >= 31 ? 5 : age >= 27 ? 7 : 8;
+  return age >= 34 ? 3 : age >= 31 ? 5 : MAX_TERM_OWN;
 }
 
 /**
@@ -99,7 +106,7 @@ export function extensionContract(p: LeaguePlayer, years: number, year?: number)
     yearsRemaining: yrs,
     clause: clauseFor(p.overall),
     entryLevel: false,
-    expiryStatus: age + yrs >= 29 ? "UFA" : "RFA",
+    expiryStatus: expiryFor(age, yrs),
   };
 }
 
@@ -146,7 +153,7 @@ export function aiSignMarket(
 
   for (const { p, v } of available) {
     if (signings.length >= maxSignings) break;
-    const ask = faAsk(p, year);
+    const ask = faAsk(p, year, MAX_TERM_NEW);
 
     // The team that gains the most by swapping its weakest player for this one.
     // Never bump a goalie (teams must keep their netminders), so weigh the worst

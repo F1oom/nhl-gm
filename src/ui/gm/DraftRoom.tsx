@@ -153,7 +153,7 @@ export default function DraftRoom({ go }: { go?: (v: View) => void }) {
       )}
       {complete && (
         <div className="callout good" style={{ marginBottom: "var(--sp-4)" }}>
-          <span>Your class: {myPicks.map((p) => p.playerName).join(", ") || "no picks"}. Their true ratings are on your roster page.</span>
+          <span>Your class: {myPicks.map((p) => p.playerName).join(", ") || "no picks"}. They report to their junior, college or European clubs: sign them from your Prospects page.</span>
         </div>
       )}
 

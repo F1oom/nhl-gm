@@ -3,7 +3,8 @@
  * and the market of coaches you could hire within the owner's staff budget.
  */
 import { Fragment, useState } from "react";
-import { useGm, staffFor, marketFor, staffBudget, severanceFor, SEVERANCE_SHARE } from "./store.ts";
+import { useGm, staffFor, marketFor, staffBudget, severanceFor, SEVERANCE_SHARE, type PoolCoach } from "./store.ts";
+import { teamByTri } from "./league.ts";
 import { useNav } from "./nav.ts";
 import { ROLES, ROLE_LABEL, ROLE_EFFECT, describeEffect, extensionSalary, grade, staffPayroll, systemFit, type Coach, type StaffRole } from "../engine/coaches.ts";
 import { formatCap } from "../engine/contracts.ts";
@@ -117,7 +118,8 @@ function MarketRow({ c, current, room, onHire }: { c: Coach; current?: Coach; ro
   const affordable = room - c.salary + (current ? current.salary * (1 - SEVERANCE_SHARE) : 0) >= 0;
   return (
     <tr>
-      <td className="l"><strong>{c.name}</strong>{c.system && <span className="faint small"> {STYLE_LABEL[c.system]} system</span>}</td>
+      <td className="l"><strong>{c.name}</strong>{c.system && <span className="faint small"> {STYLE_LABEL[c.system]} system</span>}
+        {(c as PoolCoach).firedBy && <div className="xs warn-t">Let go by the {teamByTri((c as PoolCoach).firedBy!)?.short ?? (c as PoolCoach).firedBy} in {(c as PoolCoach).firedYear}{(c as PoolCoach).note ? ` (${(c as PoolCoach).note})` : ""}</div>}</td>
       <td><RatingCell r={c.rating} /></td>
       <td className="dim">{c.age}</td>
       <td className="dim">{formatCap(c.salary)}</td>

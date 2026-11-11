@@ -12,7 +12,7 @@ import { activeInjuries, currentDay } from "../engine/season/season.ts";
 import { conferenceField, rank } from "../engine/season/standings.ts";
 import { formatCap } from "../engine/contracts.ts";
 import { wantsTrade } from "../engine/morale.ts";
-import { useGm, staffFor } from "./store.ts";
+import { useGm, staffFor, captaincyFor } from "./store.ts";
 import { ROLES, ROLE_LABEL } from "../engine/coaches.ts";
 import { splitRoster } from "../engine/minors.ts";
 import { allPlayers, teamByTri } from "./league.ts";
@@ -72,13 +72,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
     }
   }
 
-  if (s.tradeDeadline.passed && !prev.tradeDeadline.passed && s.tradeDeadline.year === y) {
-    const deals = s.tradeDeadline.report;
-    const yours = deals.filter((d) => d.fromTeam === you || d.toTeam === you);
-    out.push({ id: `deadline-${y}`, kind: "league", year: y, when: "Trade deadline", title: "The trade deadline has passed",
-      body: `${deals.length ? `${deals.length} deal${deals.length === 1 ? "" : "s"} went through before the deadline` : "A quiet deadline across the league"}. ${deals.slice(0, 4).map((d) => `${d.playerName} (${d.pos}, ${d.overall}) went from ${d.fromTeam} to ${d.toTeam}.`).join(" ")}${yours.length ? ` ${yours.length === 1 ? "One involved" : `${yours.length} involved`} your team.` : ""} Your trade window is closed until the offseason.`,
-      links: [{ label: "See the deals", view: "season" }] });
-  }
+  // the trade deadline's report comes from the deadline desk (deskOffice.ts)
 
   // the owner
   const g = s.owner.goals;
@@ -162,6 +156,20 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
     }
   }
 
+  // your captain leaves (traded, claimed or let go)
+  if (s.rosters !== prev.rosters && prev.teamTri === you) {
+    const before = poolOf(prev).filter((p) => p.team === you);
+    const c = captaincyFor(prev, you, before).captain;
+    const now = c != null ? poolOf(s).find((p) => p.id === c) : undefined;
+    if (now && now.team !== you) {
+      out.push({ id: `captain-gone-${y}-${c}`, kind: "player", year: y, when: at, tone: "warn", title: `Your captain is gone`,
+        body: `${now.name} wore the C, and he's no longer with the club${now.team && now.team !== "FA" ? ` (now with the ${short(now.team)})` : ""}. ${s.captaincy
+          ? "Until you name a new captain the room is without one, which costs morale."
+          : (() => { const next = captaincyFor(s, you, poolOf(s).filter((p) => p.team === you)).captain; const n = next != null ? poolOf(s).find((p) => p.id === next)?.name : null; return n ? `The C passes to ${n} for now. You can name your own captain on Lines & tactics.` : "Name a new captain on Lines & tactics."; })()}`,
+        links: [{ label: "Name a captain", view: "team" }] });
+    }
+  }
+
   // the waiver wire: players worth a look, and how claims involving you went
   if (s.waivers !== prev.waivers) {
     const had = new Set(prev.waivers.map((w) => w.playerId));
@@ -213,6 +221,32 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
         links: [{ label: short(t.teams[0]), club: t.teams[0] }, { label: short(t.teams[1]), club: t.teams[1] }] });
     }
   }
+
+  // awards night: the big winners, and every honour for your club
+  if (s.history !== prev.history) {
+    for (const h of s.history) {
+      if (prev.history.some((x) => x.year === h.year)) continue;
+      const a = h.awards;
+      const big = ([["Hart", a.hart], ["Vezina", a.vezina], ["Norris", a.norris], ["Calder", a.calder]] as const)
+        .filter(([, w]) => w).map(([t, w]) => `${t}: ${w!.name} (${short(w!.team)})`);
+      const mine: string[] = [];
+      const trophies = { hart: "Hart", vezina: "Vezina", norris: "Norris", calder: "Calder", selke: "Selke", ladyByng: "Lady Byng", artRoss: "Art Ross", rocket: "Rocket Richard" } as const;
+      for (const [k, label] of Object.entries(trophies)) {
+        const lines = a.ballots?.[k as keyof typeof trophies] ?? [];
+        lines.slice(0, 3).forEach((l, i) => { if (l.team === you && l.id >= 0) mine.push(i === 0 ? `${l.name} won the ${label}` : k === "artRoss" || k === "rocket" ? "" : `${l.name} was a ${label} finalist`); });
+      }
+      if (a.jackAdams?.team === you) mine.push(`${a.jackAdams.name} won the Jack Adams`);
+      if (a.gmOfYear?.team === you) mine.push("you were named GM of the Year");
+      for (const st of a.allStars?.first ?? []) if (st.team === you) mine.push(`${st.name} made the first All-Star team`);
+      for (const st of a.allStars?.second ?? []) if (st.team === you) mine.push(`${st.name} made the second All-Star team`);
+      for (const st of a.allStars?.rookies ?? []) if (st.team === you) mine.push(`${st.name} made the All-Rookie team`);
+      const ours = mine.filter(Boolean);
+      out.push({ id: `awards-${h.year}`, kind: "season", year: h.year, when: "Awards night", tone: ours.length ? "good" : undefined,
+        title: `${seasonLabel(h.year)} awards night`,
+        body: `${big.join(". ")}.${ours.length ? ` For the ${short(you)}: ${list(ours)}.` : ` No honours for the ${short(you)} this year.`}`,
+        links: [{ label: "See the awards", view: "season" }] });
+    }
+  }
   return out;
 }
 
@@ -238,6 +272,7 @@ export interface SimSnapshot {
   stats: Map<number, { g: number; p: number; so: number; w: number }>;
   streak: number;
   seriesWinners: string[];
+  boxes: Set<string>; // your games' box scores so far
 }
 
 export function snapshot(season: Season): SimSnapshot | null {
@@ -251,6 +286,7 @@ export function snapshot(season: Season): SimSnapshot | null {
     stats,
     streak: season.records[you]?.streak ?? 0,
     seriesWinners: seriesOf(season, you).map((x) => x.winner ?? ""),
+    boxes: new Set(Object.keys(season.boxes)),
   };
 }
 

@@ -8,7 +8,10 @@ import { autoLineupFor } from "../engine/roster.ts";
 import type { Lineup } from "../engine/types.ts";
 import type { TeamRecord } from "../engine/season/types.ts";
 import { splitRoster, type Assignment } from "../engine/minors.ts";
-import { computeMorale, moraleRatingAdj, type Morale, type RoleTier } from "../engine/morale.ts";
+import { computeMorale, moraleRatingAdj, moodOf, type Morale, type RoleTier } from "../engine/morale.ts";
+import { traitsOf, has, leadershipLift, DISRUPTION } from "../engine/personality.ts";
+import { captainRespect, captaincyFactors, type Captaincy } from "../engine/chemistry.ts";
+import { trainingMorale, type Intensity } from "../engine/training.ts";
 import { DEFAULT_TACTICS, type Tactics } from "../engine/tactics.ts";
 
 export interface MoraleContext {
@@ -18,7 +21,16 @@ export interface MoraleContext {
   lineup?: Lineup; // your custom lineup, if any
   tactics?: Tactics;
   record?: TeamRecord | null; // this season's record so far
+  captaincy?: Captaincy; // the letters
+  stripped?: number | null; // a captain you took the C from this season
+  shakeUp?: boolean; // the captaincy changed recently
+  intensity?: Intensity; // training load
+  grudges?: Record<number, string>; // a sour contract summer he holds against you (this season)
+  press?: Record<number, { label: string; delta: number }[]>; // what you've said about him (or the team) to the media lately
 }
+
+/** Morale cost of a grudge (an arbitration hearing, being forced onto a qualifying offer). */
+export const GRUDGE = 8;
 
 const groupOf = (p: LeaguePlayer) => (p.pos === "G" ? "G" : p.pos === "D" ? "D" : "F");
 
@@ -67,7 +79,33 @@ export function teamMorale(ctx: MoraleContext): Map<number, Morale> {
       actual: minors.has(p.id) ? 4 : (actual.get(p.id) ?? 3),
       teamPtsPct: ptsPct,
       deployment,
+      traits: traitsOf(p),
     }));
+  }
+
+  // the room: leaders on the NHL roster lift everyone else; an unhappy volatile player drags them down
+  const nhl = roster.filter((p) => onNhl.has(p.id));
+  const leaders = nhl.filter((p) => has(traitsOf(p), "leader"));
+  const disruptors = nhl.filter((p) => has(traitsOf(p), "volatile") && (out.get(p.id)?.score ?? 60) < 50).slice(0, 2);
+  const cap = ctx.captaincy;
+  const captain = cap?.captain != null ? roster.find((p) => p.id === cap.captain) : undefined;
+  const capScore = captain ? captainRespect(captain, roster).score : null;
+  const capName = captain ? captain.name.split(" ").slice(-1)[0] : "";
+  for (const p of roster) {
+    const mo = out.get(p.id)!;
+    const extra = cap ? captaincyFactors(p, cap, capScore, capName, { stripped: ctx.stripped, shakeUp: ctx.shakeUp, captainIsLeader: !!captain && has(traitsOf(captain), "leader") }) : [];
+    const tm = ctx.intensity ? trainingMorale(ctx.intensity, p.age ?? 27) : null;
+    if (tm) extra.push(tm);
+    const grudge = ctx.grudges?.[p.id];
+    if (grudge) extra.push({ label: grudge, delta: -GRUDGE });
+    for (const f of ctx.press?.[p.id] ?? []) extra.push(f);
+    const others = leaders.filter((l) => l.id !== p.id).length;
+    if (others) extra.push({ label: `Leadership in the room (${leaders.filter((l) => l.id !== p.id).map((l) => l.name.split(" ").pop()).join(", ")})`, delta: leadershipLift(others) });
+    for (const d of disruptors) if (d.id !== p.id) extra.push({ label: `${d.name} is unsettling the room`, delta: -DISRUPTION });
+    if (!extra.length) continue;
+    const factors = [...mo.factors, ...extra];
+    const score = Math.max(0, Math.min(100, mo.score + extra.reduce((s, f) => s + f.delta, 0)));
+    out.set(p.id, { score, mood: moodOf(score), factors });
   }
   return out;
 }

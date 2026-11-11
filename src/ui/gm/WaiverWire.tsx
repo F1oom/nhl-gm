@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import { useGm, usePlayerPool, userClaimProblem } from "../store.ts";
+import { fmtDay } from "../../engine/season/calendar.ts";
 import { allPlayers, teamByTri } from "../league.ts";
 import { splitRoster } from "../../engine/minors.ts";
 import { formatCap } from "../../engine/contracts.ts";
@@ -86,7 +87,7 @@ export default function WaiverWire() {
               <strong>{r.name}</strong> ({teamByTri(r.from)?.short ?? r.from}){" "}
               {r.to ? <>claimed by <span className={r.to === you ? "good-t" : undefined}>{r.to === you ? "you" : teamByTri(r.to)?.short ?? r.to}</span></> : "cleared and went to the minors"}
               {r.userClaimed && r.to !== you ? <span className="warn-t">, your claim lost out</span> : null}
-              <span className="faint"> (day {r.day})</span>
+              <span className="faint"> ({fmtDay(r.year, r.day)})</span>
             </div>
           ))}
         </div>

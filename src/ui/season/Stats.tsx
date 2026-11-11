@@ -10,7 +10,7 @@ import type { SeasonPlayerStat } from "../../engine/season/types.ts";
 import type { Position } from "../../engine/types.ts";
 import { getSeason } from "./seasonSession.ts";
 import PlayerLink from "../PlayerLink.tsx";
-import { PageHead, seasonLabel } from "../kit.tsx";
+import { PageHead, SortTh, seasonLabel } from "../kit.tsx";
 import TeamLink from "../TeamLink.tsx";
 
 type Kind = "skaters" | "goalies";
@@ -169,10 +169,7 @@ export default function Stats() {
                   <th className="l">#</th><th className="l">Player</th><th className="l">Team</th>
                   {kind === "skaters" && <th className="l">Pos</th>}
                   {cols.map((c) => (
-                    <th key={c.key} className="sortable" title={c.title} onClick={() => clickSort(c.key)}
-                      aria-sort={sortCol.key === c.key ? (sort.dir === -1 ? "descending" : "ascending") : undefined}>
-                      {c.label}{sortCol.key === c.key ? (sort.dir === -1 ? " ↓" : " ↑") : ""}
-                    </th>
+                    <SortTh key={c.key} label={c.label} title={c.title} active={sortCol.key === c.key} desc={sort.dir === -1} onSort={() => clickSort(c.key)} />
                   ))}
                 </tr>
               </thead>
