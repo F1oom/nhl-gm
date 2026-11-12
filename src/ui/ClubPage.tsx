@@ -28,6 +28,7 @@ import { fmtDay } from "../engine/season/calendar.ts";
 const seasonYearOf = () => useGm.getState().seasonYear;
 import FranchiseHistory from "./FranchiseHistory.tsx";
 import Rivals from "./Rivals.tsx";
+import { knower, rangeText } from "./scoutingOffice.ts";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
@@ -68,6 +69,7 @@ function Club({ tri }: { tri: string }) {
   const tactics = aiTacticsMap(players, leagueMinors, you)[tri] ?? DEFAULT_TACTICS;
   const lineup = autoLineupFor(players, tri, leagueMinors);
   const byId = new Map(players.map((p) => [p.id, p]));
+  const see = knower(useGm.getState(), players); // what your scouts know about their players
   const canAsk = !!you && you !== tri && !tradeLocked;
   const ask = useMemo(() => {
     if (askId == null || !you) return null;
@@ -102,8 +104,10 @@ function Club({ tri }: { tri: string }) {
       <td className="l"><PlayerLink id={p.id} name={p.name} />{letters.captain === p.id && <> <span className="badge accent" title="Captain">C</span></>}{letters.alternates.includes(p.id) && <> <span className="badge" title="Alternate captain">A</span></>}</td>
       <td className="l dim">{p.pos}</td>
       <td>{p.age ?? "—"}</td>
-      <td className="strong">{p.overall}</td>
-      <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "—"}</td>
+      {(() => { const { known, report: r } = see(p); return <>
+        <td className="strong">{known.ovrExact ? p.overall : <span className="range" title="Your scouts' range: send a scout for a full report">{rangeText(r.ovrLo, r.ovrHi)}</span>}</td>
+        <td className={r.potLo === r.potHi && r.pot > p.overall ? "good-t" : "dim"}>{r.potLo === r.potHi ? r.pot : <span className="range" title="Your scouts' range: send a scout for a full report">{rangeText(r.potLo, r.potHi)}</span>}</td>
+      </>; })()}
       <td>{p.contract ? formatCap(capCharge(p.contract.capHit, minorIds.has(p.id))) : "—"}</td>
       <td>{p.contract?.yearsRemaining ?? "—"}</td>
       <td className="l small">{seasonCell(p)}</td>

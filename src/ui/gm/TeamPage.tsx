@@ -1,12 +1,12 @@
 import { useState } from "react";
 
 type RosterKey = "name" | "pos" | "age" | "ovr" | "pot" | "morale" | "cap" | "years";
-import { useGm, usePlayerPool, deadCapTotal, currentCap, capYear, needsWaivers } from "../store.ts";
+import { useGm, usePlayerPool, deadCapTotal, currentCap, capYear, needsWaivers, staffFor } from "../store.ts";
 import { currentDay } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
 import { splitRoster, dressedSet, capCharge, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
-import { TEAMS, rosterOf, teamByTri } from "../league.ts";
+import { TEAMS, LEAGUE, rosterOf, teamByTri, allPlayers } from "../league.ts";
 import { formatCap, buyoutTerms } from "../../engine/contracts.ts";
 import { barColor } from "../teamColors.ts";
 import LineupEditor from "./LineupEditor.tsx";
@@ -21,6 +21,10 @@ import { captaincyFor } from "../store.ts";
 import { chemistryLabel } from "../../engine/chemistry.ts";
 import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "../kit.tsx";
 import TeamLogo from "../TeamLogo.tsx";
+import { autoLineupFor } from "../../engine/roster.ts";
+import { activeInjuries } from "../../engine/season/season.ts";
+import type { Lineup } from "../../engine/types.ts";
+import type { SeasonPlayerStat } from "../../engine/season/types.ts";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
 const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good-t", Happy: "good-t", Content: "faint", Unhappy: "warn-t", Furious: "bad-t" };
@@ -51,6 +55,22 @@ function TeamPicker() {
     </>
   );
 }
+
+/** Each player's job in the lineup: "L1 C", "P2 LD", "Starter"... (empty if he isn't in it). */
+function rolesOf(l: Lineup): Map<number, { label: string; rank: number; special: string[] }> {
+  const m = new Map<number, { label: string; rank: number; special: string[] }>();
+  l.forwardLines.forEach((line, i) => line.forEach((id, j) => { if (id != null) m.set(id, { label: `L${i + 1} ${["LW", "C", "RW"][j]}`, rank: i * 3 + j, special: [] }); }));
+  l.defensePairs.forEach((pair, i) => pair.forEach((id, j) => { if (id != null) m.set(id, { label: `P${i + 1} ${["LD", "RD"][j]}`, rank: 20 + i * 2 + j, special: [] }); }));
+  if (l.starter != null) m.set(l.starter, { label: "Starter", rank: 30, special: [] });
+  if (l.backup != null) m.set(l.backup, { label: "Backup", rank: 31, special: [] });
+  const tag = (ids: number[] | undefined, t: string) => (ids ?? []).forEach((id) => m.get(id)?.special.push(t));
+  tag(l.powerPlay1, "PP1"); tag(l.powerPlay2, "PP2"); tag(l.penaltyKill1, "PK1"); tag(l.penaltyKill2, "PK2");
+  return m;
+}
+/** A rating as a colored chip: elite, top-line, regular, depth. */
+const ovrTier = (o: number) => (o >= 90 ? "elite" : o >= 82 ? "top" : o >= 72 ? "reg" : "depth");
+const GROUPS: { key: "F" | "D" | "G"; label: string }[] = [{ key: "F", label: "Forwards" }, { key: "D", label: "Defence" }, { key: "G", label: "Goalies" }];
+const groupOf = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : "F");
 
 const NONE_HOLD: Record<number, import("../store.ts").Holdout> = {};
 const NONE_DEM: Record<number, import("../store.ts").Demand> = {};
@@ -108,6 +128,23 @@ export default function TeamPage() {
     return null;
   };
   const space = SALARY_CAP - capUsed;
+  const seasonNow = peekSeason();
+  const players = allPlayers(pool);
+  const lineup = useGm.getState().lineups[teamTri] ?? autoLineupFor(players, teamTri, minorIds);
+  const roles = rolesOf(lineup);
+  const statOf = (id: number): SeasonPlayerStat | undefined => (seasonNow && seasonNow.year === seasonYear ? seasonNow.playerStats[id] : undefined);
+  const rec = seasonNow?.year === seasonYear ? seasonNow.records[teamTri] : undefined;
+  const divTeams = LEAGUE.teams.filter((t) => t.division === team.division).map((t) => seasonNow?.records[t.tri]).filter(Boolean).sort((a, b) => b!.pts - a!.pts || a!.gp - b!.gp);
+  const divRank = divTeams.findIndex((r) => r!.tri === teamTri) + 1;
+  const form: string[] = [];
+  if (seasonNow && seasonNow.year === seasonYear) for (let i = Math.min(seasonNow.nextGame, seasonNow.schedule.length) - 1; i >= 0 && form.length < 5; i--) {
+    const g = seasonNow.schedule[i];
+    if (g.result && (g.homeTri === teamTri || g.awayTri === teamTri)) form.unshift(g.result.winner === teamTri ? "w" : g.result.endedIn === "REG" ? "l" : "o");
+  }
+  const hurt = seasonNow && seasonNow.year === seasonYear ? activeInjuries(seasonNow).filter((i) => i.team === teamTri) : [];
+  const hurtIds = new Set(hurt.map((i) => i.playerId));
+  const expiring = roster.filter((p) => p.contract && p.contract.yearsRemaining <= 1 && !p.contract.unsigned);
+  const coach = staffFor(useGm.getState(), teamTri).head;
 
   const confirmP = confirmBuyout != null ? roster.find((p) => p.id === confirmBuyout) : undefined;
   const confirmTerms = confirmP?.contract ? buyoutTerms(confirmP.contract.capHit, confirmP.contract.yearsRemaining, confirmP.age ?? 27) : null;
@@ -136,6 +173,7 @@ export default function TeamPage() {
     const moodTip = mo ? `${mo.mood} (${mo.score})\n` + (mo.factors.length ? mo.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta}  ${f.label}`).join("\n") : "No complaints") : "";
     return (
       <tr key={p.id}>
+        <td className="l role-cell">{(() => { const r = roles.get(p.id); if (hurtIds.has(p.id)) return <span className="bad-t">Injured</span>; if (inMinors) return <span className="faint">Minors</span>; if (!r) return <span className="warn-t" title="Healthy scratch: not in your lineup">Scratch</span>; return <>{r.label}{r.special.length > 0 && <span className="faint"> {r.special.join(" ")}</span>}</>; })()}</td>
         <td className="l">
           <span className="row" style={{ gap: 6 }}>
             <PlayerLink id={p.id} name={p.name} />
@@ -152,12 +190,16 @@ export default function TeamPage() {
         </td>
         <td className="l dim">{p.pos}</td>
         <td>{p.age ?? "—"}</td>
-        <td className="strong">{p.overall}</td>
+        <td><span className={`ovr ${ovrTier(p.overall)}`}>{p.overall}</span></td>
         <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "—"}</td>
+        {(() => { const st = statOf(p.id); if (!st || !st.gp) return <><td className="dim">—</td><td /><td /></>;
+          return p.pos === "G"
+            ? <><td>{st.gp}</td><td className="dim" title="Wins-losses-overtime losses">{st.gWins}-{st.gLosses}-{st.gOtl}</td><td title="Save percentage">{st.shotsAgainst ? (st.saves / st.shotsAgainst).toFixed(3).replace(/^0/, "") : "—"}</td></>
+            : <><td>{st.gp}</td><td className="dim" title="Goals-assists">{st.g}-{st.a}</td><td className="strong">{st.p}</td></>; })()}
         <td title={moodTip} style={{ cursor: mo ? "help" : undefined }}>{mo ? <span className={MOOD_TONE[mo.mood]}>{mo.score}</span> : <span className="dim">—</span>}</td>
         <td>
           {p.contract ? formatCap(p.contract.capHit) : "—"}
-          {inMinors && p.contract && charge(p) !== p.contract.capHit && <div className="xs accent-t">counts {formatCap(charge(p))}</div>}
+          {inMinors && p.contract && charge(p) > 0 && charge(p) !== p.contract.capHit && <div className="xs accent-t" title="Buried in the minors: only the part above the allowance counts against the cap">counts {formatCap(charge(p))}</div>}
         </td>
         <td>{p.contract?.yearsRemaining ?? "—"}</td>
         <td className="dim">{p.contract?.expiryStatus ?? ""}</td>
@@ -185,35 +227,26 @@ export default function TeamPage() {
 
   return (
     <>
-      <PageHead
-        title={team.name}
-        sub={`${team.division} Division, ${team.conference} Conference`}
-        actions={<>
+      <section className="club-head">
+        <TeamLogo tri={teamTri} size={72} />
+        <div className="club-id">
+          <h1>{team.name}</h1>
+          <p className="muted">{team.division} Division, {team.conference} Conference</p>
+        </div>
+        <dl className="club-facts">
+          {rec && rec.gp > 0 && <div><dt>Record</dt><dd>{rec.w}-{rec.l}-{rec.otl} <span className="faint">({rec.pts} pts)</span></dd></div>}
+          {rec && rec.gp > 0 && divRank > 0 && <div><dt>Standing</dt><dd>{divRank}{["th", "st", "nd", "rd"][divRank] ?? "th"} in the {team.division}</dd></div>}
+          {form.length > 0 && <div><dt>Last {form.length}</dt><dd className="form">{form.map((f, i) => <span key={i} className={f}>{f === "w" ? "W" : f === "l" ? "L" : "OT"}</span>)}</dd></div>}
+          {letters.captain != null && <div><dt>Captain</dt><dd><PlayerLink id={letters.captain} name={roster.find((x) => x.id === letters.captain)?.name ?? ""} /></dd></div>}
+          {coach && <div><dt>Head coach</dt><dd>{coach.name}</dd></div>}
+        </dl>
+        <div className="club-tools">
           <Seg label="View" value={tab} onChange={setTab} options={[{ v: "roster", label: "Roster" }, { v: "lines", label: "Lines & tactics" }, { v: "history", label: "History" }]} />
           <button className="btn btn-quiet" onClick={() => setTeam("")}>Change team</button>
-        </>}
-      />
-
-      <HoldoutPanel />
-      <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
-        <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
-          <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of {formatCap(SALARY_CAP)} cap, {seasonLabel(yearOfCap)}</div></div>
-          <div className="stat"><div className={`v ${space >= 0 ? "" : "bad-t"}`}>{formatCap(Math.abs(space))}</div><div className="k">{space >= 0 ? "cap space" : "over the cap"}</div></div>
-          <div className="stat"><div className="v">{nhlRoster.length}<span className="faint" style={{ fontSize: "var(--fs-md)" }}>/{NHL_ROSTER_MAX}</span></div><div className="k">NHL roster</div></div>
-          <div className="stat"><div className="v">{minorsRoster.length}</div><div className="k">in the minors</div></div>
-          {avgMood != null && <div className="stat"><div className="v">{avgMood}</div><div className="k">room morale{unhappy ? `, ${unhappy} unhappy` : ""}</div></div>}
-          <div className="stat" title="See Lines & tactics for what's driving it"><div className="v">{Math.round(chemValue)}</div><div className="k">chemistry, {chemistryLabel(chemValue).toLowerCase()}</div></div>
         </div>
-        <Meter pct={(capUsed / SALARY_CAP) * 100} over={capUsed > SALARY_CAP} />
-        {(buriedRelief > 0 || charges.length > 0 || tradeReqs.length > 0) && (
-          <div className="small muted" style={{ marginTop: "var(--sp-3)", display: "grid", gap: 2 }}>
-            {tradeReqs.length > 0 && <div><span className="bad-t" style={{ fontWeight: 600 }}>Trade request{tradeReqs.length > 1 ? "s" : ""}:</span> {tradeReqs.map((p) => p.name).join(", ")}. Hover a player's morale to see why.</div>}
-            {buriedRelief > 0 && <div><span className="accent-t" style={{ fontWeight: 600 }}>Buried relief {formatCap(buriedRelief)}.</span> Minor-leaguers count only above {formatCap(BURIED_ALLOWANCE)} each.</div>}
-            {charges.length > 0 && <div><span className="warn-t" style={{ fontWeight: 600 }}>Dead cap {formatCap(dead)}:</span> {charges.map((c) => `${c.name} ${formatCap(c.annual)} for ${c.years} yr`).join(", ")}.</div>}
-          </div>
-        )}
       </section>
 
+      <HoldoutPanel />
       {extendP && extendMult == null && (
         <div className="callout bad" style={{ marginBottom: "var(--sp-4)" }}>
           <span><strong>{extendP.name}</strong> won't negotiate an extension while he's this unhappy ({extendMorale?.factors.filter((f) => f.delta < 0).map((f) => f.label.toLowerCase()).join("; ")}). Fix what's bothering him first.</span>
@@ -239,26 +272,58 @@ export default function TeamPage() {
       )}
 
       {tab === "roster" ? (
-        <section className="sheet">
-          <div className="tbl-wrap">
-            <table className="tbl">
-              <thead>
-                <tr>
-                  {([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true], ["morale", "Morale", "", true], ["cap", "Cap hit", "", true], ["years", "Years", "", true]] as [RosterKey, string, string, boolean][]).map(([k, label, cls, firstDesc]) => (
-                    <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} title={k === "morale" ? "Morale: hover a number for the reasons" : sort.key === k ? "Click again to flip; a third click returns to position order" : undefined} />
-                  ))}
-                  <th>Then</th><th />
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="group"><td colSpan={10}>NHL roster, {nhlRoster.length} of {NHL_ROSTER_MAX}</td></tr>
-                {sortRows(nhlRoster, sort, rosterValue).map(rowFor)}
-                <tr className="group"><td colSpan={10}>Minor-league affiliate, {minorsRoster.length} <span className="faint" style={{ fontWeight: 400, fontFamily: "var(--sans)" }}>(emergency call-ups when injuries leave the NHL club short)</span></td></tr>
-                {sortRows(minorsRoster, sort, rosterValue).map(rowFor)}
-              </tbody>
-            </table>
+        <>
+          <section className="sheet squad">
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th className="l" title="His place in your lineup (set it under Lines & tactics)">Role</th>
+                    {([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true]] as [RosterKey, string, string, boolean][]).map(([k, label, cls, firstDesc]) => (
+                      <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} title={sort.key === k ? "Click again to flip; a third click returns to lineup order" : undefined} />
+                    ))}
+                    <th title="Games played this season">GP</th><th title="Goals-assists, or a goalie's record">G-A</th><th title="Points, or save percentage">P</th>
+                    {([["morale", "Morale", "", true], ["cap", "Cap hit", "", true], ["years", "Years", "", true]] as [RosterKey, string, string, boolean][]).map(([k, label, cls, firstDesc]) => (
+                      <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} title={k === "morale" ? "Morale: hover a number for the reasons" : undefined} />
+                    ))}
+                    <th>Then</th><th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {GROUPS.map((g) => {
+                    const rows = nhlRoster.filter((p) => groupOf(p.pos) === g.key)
+                      .sort((a, b) => (roles.get(a.id)?.rank ?? 99) - (roles.get(b.id)?.rank ?? 99) || b.overall - a.overall);
+                    if (!rows.length) return null;
+                    return [<tr key={g.key} className="group"><td colSpan={15}>{g.label} <span className="faint" style={{ fontWeight: 400 }}>{rows.length}</span></td></tr>, ...sortRows(rows, sort, rosterValue).map(rowFor)];
+                  })}
+                  <tr className="group"><td colSpan={15}>Minor-league affiliate <span className="faint" style={{ fontWeight: 400 }}>{minorsRoster.length}, called up when injuries leave the NHL club short</span></td></tr>
+                  {sortRows(minorsRoster, sort, rosterValue).map(rowFor)}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <div className="figures squad-figures">
+            <div className="figure static">
+              <span className="k">Cap space, {seasonLabel(yearOfCap)}</span>
+              <span className={`v ${space < 0 ? "bad-t" : ""}`}>{formatCap(Math.abs(space))}</span>
+              <span className="s">{space < 0 ? "over" : "under"} the {formatCap(SALARY_CAP)} cap, {formatCap(capUsed)} used</span>
+              <Meter pct={(capUsed / SALARY_CAP) * 100} over={capUsed > SALARY_CAP} />
+            </div>
+            <div className="figure static"><span className="k">NHL roster</span><span className="v">{nhlRoster.length}<span className="faint" style={{ fontSize: 18 }}>/{NHL_ROSTER_MAX}</span></span><span className="s">{minorsRoster.length} in the minors</span></div>
+            <div className="figure static" title={unhappy ? "Hover a player's morale for the reasons" : undefined}><span className="k">Room morale</span><span className="v">{avgMood ?? "—"}</span><span className="s">{unhappy ? `${unhappy} unhappy` : "no complaints"}</span></div>
+            <div className="figure static" title="See Lines & tactics for what's driving it"><span className="k">Chemistry</span><span className="v">{Math.round(chemValue)}</span><span className="s">{chemistryLabel(chemValue)}</span></div>
+            <div className="figure static"><span className="k">Injuries</span><span className={`v ${hurt.length >= 3 ? "warn-t" : ""}`}>{hurt.length}</span><span className="s">{hurt.length ? hurt.slice(0, 3).map((i) => i.name.split(" ").slice(-1)[0]).join(", ") : "everyone's healthy"}</span></div>
+            <div className="figure static"><span className="k">Contracts ending</span><span className="v">{expiring.length}</span><span className="s">{expiring.length ? `${expiring.filter((p) => p.contract!.expiryStatus === "UFA").length} UFA, ${expiring.filter((p) => p.contract!.expiryStatus === "RFA").length} RFA` : "none this summer"}</span></div>
           </div>
-        </section>
+          {(buriedRelief > 0 || charges.length > 0 || tradeReqs.length > 0) && (
+            <div className="small muted" style={{ marginTop: "var(--sp-3)", display: "grid", gap: 2 }}>
+              {tradeReqs.length > 0 && <div><span className="bad-t" style={{ fontWeight: 600 }}>Trade request{tradeReqs.length > 1 ? "s" : ""}:</span> {tradeReqs.map((p) => p.name).join(", ")}. Hover a player's morale to see why.</div>}
+              {buriedRelief > 0 && <div><span className="accent-t" style={{ fontWeight: 600 }}>Buried relief {formatCap(buriedRelief)}.</span> Minor-leaguers count only above {formatCap(BURIED_ALLOWANCE)} each.</div>}
+              {charges.length > 0 && <div><span className="warn-t" style={{ fontWeight: 600 }}>Dead cap {formatCap(dead)}:</span> {charges.map((c) => `${c.name} ${formatCap(c.annual)} for ${c.years} yr`).join(", ")}.</div>}
+            </div>
+          )}
+        </>
       ) : tab === "history" ? <FranchiseHistory tri={teamTri} /> : (
         <div className="stack">
           <div className="cols cols-main">

@@ -17,6 +17,7 @@ import type { BreakRecord } from "../engine/intlRun.ts";
 import type { WjcRecord } from "../engine/wjc.ts";
 import type { DeskDeal, Rumour } from "../engine/season/deadlineDesk.ts";
 import type { GmDeal, Offer, Opening } from "../engine/career.ts";
+import type { Magazine } from "../engine/preview.ts";
 import { agentFor, faFit, rfaHoldoutChance } from "../engine/agents.ts";
 import { prospectFromDraft, prospectToPlayer, pipelineOffseason, entryLevelDeal, backToJunior, canSignNow, ageDec31, leagueName, type Prospect } from "../engine/pipeline.ts";
 import { nationOf as nationFor } from "../engine/intl.ts";
@@ -396,6 +397,9 @@ export interface NewsState { year: number; injDay: number; week: number }
 export interface Holdout { id: number; name: string; team: string; year: number; since: number; kind: "refuses" | "suspended" | "rfa" | "ineligible"; approved: string[]; meetings: number; lastMeeting?: number; real?: boolean }
 /** A pending free agent who's told his club he won't re-sign. */
 export interface Demand { id: number; name: string; team: string; year: number; since: number }
+/** Pro scouting: full reports you hold (player -> level 3), assignments under way, and your shortlist. */
+export interface ProScoutState { known: Record<number, number>; queue: { id: number; due: number; year: number }[]; shortlist: number[] }
+export const FRESH_PRO_SCOUT: ProScoutState = { known: {}, queue: [], shortlist: [] };
 /** Your GM career: your contract, the job market when you're on it, and how each job ended. */
 export interface JobMarket {
   year: number;
@@ -492,7 +496,7 @@ interface GmState {
   captainChange: { year: number; gp: number; stripped: number | null } | null; // last time you changed captains
   chemistry: ChemistryState;
   training: { intensity: Intensity; focus: Record<number, Focus> }; // your club's training program
-  preview: { year: number; proj: Record<string, number>; late: boolean } | null; // preseason projections
+  preview: { year: number; proj: Record<string, number>; late: boolean; mag?: Magazine } | null; // preseason projections and the season preview magazine
   rankings: { year: number; weeks: { week: number; day: number; lines: RankLine[] }[] } | null; // this season's power rankings
   grudges: Record<number, { year: number; label: string }>; // a sour contract summer, held against you for the season (year)
   press: PressState; // press conferences
@@ -511,6 +515,7 @@ interface GmState {
   news: NewsItem[]; // Around the League, newest first
   newsState: NewsState; // what the news has covered this season
   newsSeen: string | null; // newest story you've seen
+  proScout: ProScoutState; // pro scouting: reports, assignments, shortlist
   holdouts: Record<number, Holdout>; // players refusing to play, suspended, or unsigned RFAs holding out
   demands: Record<number, Demand>; // pending free agents who won't re-sign
   career: CareerState; // your GM career: contract, job market, departures
@@ -541,6 +546,9 @@ interface GmState {
   setDesk: (desk: DeskState) => void;
   setCareer: (patch: Partial<CareerState>) => void;
   setHoldout: (h: Holdout | null, id?: number) => void;
+  scoutPro: (id: number, due: number | null, year: number) => string | null;
+  completeScouting: (day: number, year: number, all?: boolean) => number[];
+  toggleShortlist: (id: number) => void;
   setDemand: (d: Demand | null, id?: number) => void;
   recordInterview: (tri: string, it: JobMarket["interviews"][string]) => void;
   acceptJob: (offer: Offer) => void;
@@ -563,7 +571,7 @@ interface GmState {
   setCaptaincy: (c: Captaincy, gp: number) => void;
   setFocus: (playerId: number, focus: Focus) => void;
   setIntensity: (intensity: Intensity) => void;
-  setPreview: (p: { year: number; proj: Record<string, number>; late: boolean }) => void;
+  setPreview: (p: { year: number; proj: Record<string, number>; late: boolean; mag?: Magazine }) => void;
   pushRankings: (year: number, week: { week: number; day: number; lines: RankLine[] }) => void;
   updateChemistry: (o: { year: number; day: number; lineup: LineupT; nhlIds: number[]; ptsPct: number | null; avgMorale: number | null }) => void;
   claimWaiver: (playerId: number) => string | null; // toggles your claim; null on success, else why not
@@ -672,6 +680,32 @@ export const useGm = create<GmState>()(
       career: FRESH_CAREER,
       holdouts: {},
       demands: {},
+      proScout: FRESH_PRO_SCOUT,
+
+      // send a scout: a full report in a few days (straight away in the offseason, when due is null)
+      scoutPro: (id, due, year) => {
+        const s = get();
+        const ps = s.proScout ?? FRESH_PRO_SCOUT;
+        if ((ps.known[id] ?? 0) >= 3) return "You already have a full report on him.";
+        if (ps.queue.some((q) => q.id === id)) return "A scout is already on him.";
+        if (due == null) { set({ proScout: { ...ps, known: { ...ps.known, [id]: 3 } } }); return null; }
+        if (ps.queue.length >= 4) return "All four of your scouts are out on assignments. Wait for a report to come in.";
+        set({ proScout: { ...ps, queue: [...ps.queue, { id, due, year }] } });
+        return null;
+      },
+      completeScouting: (day, year, all) => {
+        const ps = get().proScout ?? FRESH_PRO_SCOUT;
+        const done = ps.queue.filter((q) => all || q.year < year || q.due <= day);
+        if (!done.length) return [];
+        const known = { ...ps.known };
+        for (const q of done) known[q.id] = 3;
+        set({ proScout: { ...ps, known, queue: ps.queue.filter((q) => !done.includes(q)) } });
+        return done.map((q) => q.id);
+      },
+      toggleShortlist: (id) => set((s) => {
+        const ps = s.proScout ?? FRESH_PRO_SCOUT;
+        return { proScout: { ...ps, shortlist: ps.shortlist.includes(id) ? ps.shortlist.filter((x) => x !== id) : [...ps.shortlist, id] } };
+      }),
 
       setHoldout: (h, id) => set((s) => { const n = { ...(s.holdouts ?? {}) }; if (h) n[h.id] = h; else if (id != null) delete n[id]; return { holdouts: n }; }),
       setDemand: (d, id) => set((s) => { const n = { ...(s.demands ?? {}) }; if (d) n[d.id] = d; else if (id != null) delete n[id]; return { demands: n }; }),
@@ -1986,7 +2020,7 @@ export const useGm = create<GmState>()(
 
       resetFranchise: () => set(() => {
         try { localStorage.removeItem(SEASON_SAVE_KEY); } catch { /* ignore */ }
-        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {} };
+        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT };
       }),
     }),
     { name: "nhl-gm-v1" },

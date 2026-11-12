@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useGm, usePlayerPool, capUsedFor, tradablePickYear, currentCap, retainedCount } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { formatCap } from "../../engine/contracts.ts";
-import { generatePicks, pickValue, valueOfPlayer, evaluateTrade } from "../../engine/trades.ts";
+import { generatePicks, pickValue, valueOfPlayer, evaluateTrade, playerTradeValue } from "../../engine/trades.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import OffersPanel from "./OffersPanel.tsx";
 import TradeBlock from "./TradeBlock.tsx";
@@ -11,6 +11,7 @@ import { PageHead, TeamTag } from "../kit.tsx";
 import { useNav } from "../nav.ts";
 import TeamLink from "../TeamLink.tsx";
 import PlayerLink from "../PlayerLink.tsx";
+import { knower, rangeText } from "../scoutingOffice.ts";
 
 
 export default function TradeCenter() {
@@ -67,8 +68,12 @@ export default function TradeCenter() {
   const retained = retain && sendP.has(retain.id) ? retain : null;
   const retainedHit = retained ? Math.round(((sentPlayers.find((p) => p.id === retained.id)?.contract?.capHit ?? 0) * retained.pct) / 2_500) * 2_500 : 0;
   const sentForCap = sentPlayers.map((p) => (retained && p.id === retained.id && p.contract ? { ...p, contract: { ...p.contract, capHit: p.contract.capHit - retainedHit } } : p));
+  const see = knower(useGm.getState(), [...yourPlayers, ...partnerPlayers]);
   const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p), 0) + sentPicks.reduce((s, p) => s + pickValue(p.round), 0) + (retainedHit / 1_000_000) * 1.5;
   const recvValue = recvdPlayers.reduce((s, p) => s + valueOfPlayer(p), 0) + recvdPicks.reduce((s, p) => s + pickValue(p.round), 0);
+  // what you think you're getting: your scouts' estimate for players you haven't fully scouted (the other GM decides on the true values)
+  const recvShown = recvdPlayers.reduce((s, p) => { const k = see(p); return s + (k.known.level >= 3 ? valueOfPlayer(p) : playerTradeValue(k.report.ovr, p.age ?? 27, k.report.pot)); }, 0) + recvdPicks.reduce((s, p) => s + pickValue(p.round), 0);
+  const estimated = recvdPlayers.some((p) => see(p).known.level < 3);
 
   const verdict = evaluateTrade({
     youReceive: recvdPlayers, youSend: sentForCap,
@@ -107,9 +112,11 @@ export default function TradeCenter() {
                   <td className="c"><input type="checkbox" readOnly checked={on} aria-label={`Include ${p.name}`} /></td>
                   <td className="l"><PlayerLink id={p.id} name={p.name} /></td>
                   <td className="l dim">{p.pos}</td>
-                  <td className="strong">{p.overall}</td>
-                  <td className="dim">{p.contract ? formatCap(p.contract.capHit) : ""}</td>
-                  <td>{valueOfPlayer(p).toFixed(0)}</td>
+                  {(() => { const { known, report: r } = see(p); const sure = known.level >= 3; return <>
+                    <td className="strong">{known.ovrExact ? p.overall : <span className="range" title="Your scouts' range">{rangeText(r.ovrLo, r.ovrHi)}</span>}</td>
+                    <td className="dim">{p.contract ? formatCap(p.contract.capHit) : ""}</td>
+                    <td title={sure ? undefined : "Your scouts' estimate: scout him for a full report"}>{sure ? valueOfPlayer(p).toFixed(0) : <span className="range">~{playerTradeValue(r.ovr, p.age ?? 27, r.pot).toFixed(0)}</span>}</td>
+                  </>; })()}
                 </tr>
               );
             })}
@@ -130,7 +137,7 @@ export default function TradeCenter() {
     </section>
   );
 
-  const balance = sendValue - recvValue; // >0 you overpay
+  const balance = sendValue - recvShown; // >0 you overpay (as far as you know)
   const sendCap = sentForCap.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
   const recvCap = recvdPlayers.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
 
@@ -154,7 +161,7 @@ export default function TradeCenter() {
       <section className={`sheet sheet-pad ${nothingSelected ? "" : "dock"}`}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           <div className="stat"><div className="v">{sendValue.toFixed(0)}</div><div className="k">value you give, {formatCap(sendCap)} in salary</div></div>
-          <div className="stat"><div className="v">{recvValue.toFixed(0)}</div><div className="k">value you get, {formatCap(recvCap)} in salary</div></div>
+          <div className="stat"><div className="v">{estimated ? "~" : ""}{recvShown.toFixed(0)}</div><div className="k">value you get{estimated ? " (your scouts' estimate)" : ""}, {formatCap(recvCap)} in salary</div></div>
           <div className="stat">
             <div className={`v ${Math.abs(balance) < 4 ? "good-t" : balance > 0 ? "warn-t" : "accent-t"}`}>{Math.abs(balance) < 4 ? "Even" : balance > 0 ? `−${balance.toFixed(0)}` : `+${(-balance).toFixed(0)}`}</div>
             <div className="k">{Math.abs(balance) < 4 ? "a fair deal" : balance > 0 ? "you overpay" : "in your favor"}</div>

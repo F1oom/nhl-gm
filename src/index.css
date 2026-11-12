@@ -472,3 +472,57 @@ label.inline { display: inline-flex; gap: var(--sp-2); align-items: center; colo
 .board-team.right .board-id { flex-direction: row-reverse; }
 .cal-opp .team-logo { margin-right: 2px; vertical-align: -3px; }
 @media (max-width: 560px) { .board-id .team-logo { width: 40px; height: 40px; } }
+
+/* the roster: club header, squad table, summary strip */
+.club-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "logo id tools" "logo facts facts"; gap: var(--sp-2) var(--sp-4); align-items: center; margin-bottom: var(--sp-5); }
+.club-head > .team-logo { grid-area: logo; align-self: start; }
+.club-id { grid-area: id; min-width: 0; }
+.club-id p { margin-top: 4px; }
+.club-tools { grid-area: tools; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.club-facts { grid-area: facts; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: 0; }
+.club-facts dt { color: var(--ink-3); font-size: var(--fs-xs); }
+.club-facts dd { margin: 2px 0 0; font-weight: 600; }
+.club-facts .form span { width: 24px; height: 20px; }
+.squad .tbl td { padding-top: 4px; padding-bottom: 4px; }
+.role-cell { font-size: var(--fs-sm); color: var(--ink-2); font-weight: 600; }
+.ovr { display: inline-block; min-width: 32px; padding: 1px 0; border-radius: 3px; text-align: center; font-weight: 700; font-size: var(--fs-sm); }
+.ovr.elite { background: var(--accent); color: var(--on-accent); }
+.ovr.top { background: color-mix(in srgb, var(--accent) 30%, var(--sheet)); color: var(--ink); }
+.ovr.reg { background: var(--sheet-2); color: var(--ink); }
+.ovr.depth { background: transparent; color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--rule); }
+.squad-figures { margin-top: var(--sp-4); }
+.figure.static { cursor: default; }
+.figure.static:hover { background: transparent; }
+.figure .meter { margin-top: 6px; }
+@media (max-width: 760px) {
+  .club-head { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "logo id" "facts facts" "tools tools"; }
+  .club-head > .team-logo { width: 52px; height: 52px; }
+  .club-tools { justify-content: flex-start; }
+}
+
+/* the top bar narrows in steps: the club's name and job status go first, then the scoreboard's records, then its logos */
+@media (max-width: 1320px) { .club-mark .meta { display: none; } }
+@media (max-width: 1120px) { .sb-rec { display: none; } .topbar-main { padding-right: var(--sp-3); } }
+@media (max-width: 1040px) and (min-width: 961px) { .scoreboard .team-logo { display: none; } .section-btn { padding: 0 8px; font-size: 18px; } }
+
+/* phones: the role column keeps just the line slot */
+@media (max-width: 560px) { .role-cell .faint { display: none; } .squad .tbl td, .squad .tbl th { padding-left: 6px; padding-right: 6px; } }
+
+/* the player database */
+.db-filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--rule); }
+.db-filters input[type="search"] { width: 200px; }
+.tbl.db td { padding-top: 4px; padding-bottom: 4px; }
+.range { color: var(--ink-2); font-style: italic; }
+.star { border: 0; background: none; padding: 0 2px; color: var(--ink-3); font-size: 16px; line-height: 1; cursor: pointer; }
+.star:hover { color: var(--warn); }
+.star.on { color: var(--warn); }
+.db-figures { margin-top: 0; }
+@media (max-width: 760px) { .db-filters input[type="search"] { width: 100%; } }
+
+/* the season preview */
+.preview-mine { display: flex; gap: var(--sp-4); align-items: flex-start; margin-bottom: var(--sp-4); }
+.preview-mine h2 { margin-bottom: 6px; }
+.preview-mine p { max-width: 75ch; }
+.preview-team { display: grid; gap: 4px; }
+.preview-team p { max-width: 75ch; }
+.preview-team.mine { box-shadow: inset 3px 0 0 var(--accent); padding-left: var(--sp-2); }

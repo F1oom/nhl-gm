@@ -22,6 +22,9 @@ import { currentDay } from "../engine/season/season.ts";
 import { breakHonours } from "./breakOffice.ts";
 import { wjcHonours } from "./prospectOffice.ts";
 import { agentFor, STYLE_LABEL, STYLE_TIP } from "../engine/agents.ts";
+import { knower, sendScout, rangeText } from "./scoutingOffice.ts";
+import { KNOWLEDGE_LABEL } from "../engine/proScouting.ts";
+import { useState } from "react";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import type { SkaterAttributes, GoalieAttributes } from "../engine/types.ts";
 
@@ -63,6 +66,8 @@ export default function PlayerCard() {
   const hall = useGm((s) => s.hall ?? []);
   const numbers = useGm((s) => s.numbers ?? []);
   const retired = useGm((s) => s.retired);
+  const gmAll = useGm();
+  const [scoutMsg, setScoutMsg] = useState<string | null>(null);
 
   if (id == null) return null;
   const everyone = allPlayers(pool);
@@ -73,6 +78,11 @@ export default function PlayerCard() {
   const color = team ? teamBar(team) : "#456";
   const age = p.age ?? 27;
   const pot = p.potential ?? p.overall;
+  // what your club knows about him (everything, if he's yours or you've scouted him)
+  const seen = knower(gmAll, everyone)(p);
+  const full = seen.known.level >= 3;
+  const queued = (gmAll.proScout?.queue ?? []).some((q) => q.id === p.id);
+  const listed = (gmAll.proScout?.shortlist ?? []).includes(p.id);
 
   // status
   const season = peekSeason();
@@ -124,31 +134,37 @@ export default function PlayerCard() {
             <div style={{ marginTop: 4 }}><DraftAndAwards id={id} /></div>
           </div>
           <div className="stats" style={{ gap: "var(--sp-5)", alignItems: "center" }}>
-            <div className="stat"><div className="v">{p.overall}</div><div className="k">overall</div></div>
-            {pot > p.overall && <div className="stat"><div className="v good-t">{pot}</div><div className="k">ceiling</div></div>}
+            <div className="stat"><div className="v">{seen.known.ovrExact ? p.overall : rangeText(seen.report.ovrLo, seen.report.ovrHi)}</div><div className="k">overall</div></div>
+            {full ? pot > p.overall && <div className="stat"><div className="v good-t">{pot}</div><div className="k">ceiling</div></div>
+              : <div className="stat"><div className="v range">{rangeText(seen.report.potLo, seen.report.potHi)}</div><div className="k">ceiling, scouts' range</div></div>}
           </div>
+          {!mine && !isRetired && <div style={{ display: "grid", gap: 4, alignSelf: "center" }}>
+            <button className="btn btn-sm" aria-pressed={listed} onClick={() => gmAll.toggleShortlist(p.id)}>{listed ? "★ Shortlisted" : "☆ Shortlist"}</button>
+            {!full && <button className="btn btn-sm" disabled={queued} onClick={() => setScoutMsg(sendScout(p.id) ?? "Scout sent: his report is on the way.")}>{queued ? "Scout on him" : "Scout him"}</button>}
+          </div>}
           <button className="btn btn-quiet" onClick={close} aria-label="Close profile" style={{ alignSelf: "center" }}>Close</button>
         </div>
 
         <div className="dialog-body">
           <div className="cols cols-wide" style={{ marginBottom: "var(--sp-4)" }}>
             <div>
-              {sk && SKATER_GROUPS.map(([g, attrs]) => (
+              {!full && <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>{KNOWLEDGE_LABEL[seen.known.level]}: you don't have a full scouting report on him, so his detailed ratings and true ceiling are unknown.{scoutMsg ? ` ${scoutMsg}` : queued ? " A scout is on him now." : " Send a scout to find out."}</p>}
+              {full && sk && SKATER_GROUPS.map(([g, attrs]) => (
                 <div key={g} style={{ marginBottom: "var(--sp-3)" }}>
                   <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>{g}</h3>
                   {attrs.map(([k, label]) => <Bar key={k} label={label} value={sk[k]} />)}
                 </div>
               ))}
-              {gk && (
+              {full && gk && (
                 <div>
                   <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>Goaltending</h3>
                   {GOALIE_ATTRS.map(([k, label]) => <Bar key={k} label={label} value={gk[k]} />)}
                 </div>
               )}
-              <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
+              {full && <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
                 {sk && <>The sim rates him {Math.round(skaterOffense(sk))} on offense and {Math.round(skaterDefense(sk))} on defense.</>}
                 {gk && <>The sim rates his goaltending {Math.round(goalieQuality(gk))}.</>}
-              </p>
+              </p>}
             </div>
 
             <div className="stack" style={{ gap: "var(--sp-3)" }}>
@@ -183,13 +199,13 @@ export default function PlayerCard() {
                     <dt>When it ends</dt><dd>{c.expiryStatus === "UFA" ? "Unrestricted free agent" : "Restricted free agent"}</dd>
                     {c.clause !== "none" && <><dt>Clause</dt><dd>{c.clause === "NMC" ? "No-movement" : "No-trade"}</dd></>}
                     {c.entryLevel && <><dt>Type</dt><dd>Entry-level</dd></>}
-                    {!isRetired && <><dt>Trade value</dt><dd>{valueOfPlayer(p).toFixed(0)}</dd></>}
+                    {!isRetired && <><dt>Trade value</dt><dd>{full ? valueOfPlayer(p).toFixed(0) : <span className="faint" title="Scout him for a value">unknown</span>}</dd></>}
                   </dl>
                 ) : <p className="muted">{isRetired ? "Retired." : "Not under contract."}</p>}
               </section>
               <section className="sheet sheet-pad">
                 <h3 style={{ marginBottom: "var(--sp-2)" }}>Outlook</h3>
-                <p>{outlook}.</p>
+                <p>{full ? outlook : (p.age ?? 27) <= 23 ? "Young and still developing, but how far he'll go is a guess until your scouts see him" : "Your scouts haven't seen enough of him to say"}.</p>
                 {mine && inMinors && age <= 21 && pot > p.overall && <p className="small good-t" style={{ marginTop: 4 }}>Big minutes in the minors add +1 this year.</p>}
               </section>
               {trophies.length > 0 && (

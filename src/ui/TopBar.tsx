@@ -26,8 +26,8 @@ export interface NavSection { id: string; label: string; items: NavItem[] }
 export const SECTIONS: NavSection[] = [
   { id: "home", label: "Home", items: [{ v: "home", label: "Home" }] },
   { id: "club", label: "Club", items: [{ v: "team", label: "Roster & lines" }, { v: "prospects", label: "Prospects" }, { v: "staff", label: "Coaching staff" }, { v: "training", label: "Training" }, { v: "owner", label: "Owner" }, { v: "career", label: "Your career" }] },
-  { id: "office", label: "Office", items: [{ v: "inbox", label: "Inbox" }, { v: "trades", label: "Trades" }, { v: "deadline", label: "Deadline desk" }, { v: "freeagency", label: "Free agency" }, { v: "draft", label: "Draft & scouting" }, { v: "press", label: "Press room" }] },
-  { id: "league", label: "League", items: [{ v: "season", label: "Standings" }, { v: "schedule", label: "Schedule" }, { v: "stats", label: "League stats" }, { v: "rankings", label: "Power rankings" }, { v: "news", label: "Around the league" }, { v: "wjc", label: "World Juniors" }, { v: "break", label: "Midseason break" }, { v: "hall", label: "Hall of Fame" }, { v: "history", label: "Record book" }, { v: "match", label: "Exhibition game" }] },
+  { id: "office", label: "Office", items: [{ v: "inbox", label: "Inbox" }, { v: "players", label: "Player database" }, { v: "trades", label: "Trades" }, { v: "deadline", label: "Deadline desk" }, { v: "freeagency", label: "Free agency" }, { v: "draft", label: "Draft & scouting" }, { v: "press", label: "Press room" }] },
+  { id: "league", label: "League", items: [{ v: "season", label: "Standings" }, { v: "preview", label: "Season preview" }, { v: "schedule", label: "Schedule" }, { v: "stats", label: "League stats" }, { v: "rankings", label: "Power rankings" }, { v: "news", label: "Around the league" }, { v: "wjc", label: "World Juniors" }, { v: "break", label: "Midseason break" }, { v: "hall", label: "Hall of Fame" }, { v: "history", label: "Record book" }, { v: "match", label: "Exhibition game" }] },
 ];
 export const sectionOf = (v: View) => SECTIONS.find((s) => s.items.some((i) => i.v === v)) ?? (v === "club" ? SECTIONS[3] : SECTIONS[0]);
 

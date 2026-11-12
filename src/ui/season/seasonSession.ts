@@ -34,6 +34,7 @@ import { afterProspects } from "../prospectOffice.ts";
 import { afterDesk, finishDeadline, deadlineDay } from "../deskOffice.ts";
 import { afterReview } from "../careerOffice.ts";
 import { afterAgents } from "../agentOffice.ts";
+import { afterScouting } from "../scoutingOffice.ts";
 import { afterBreak } from "../breakOffice.ts";
 import { afterStory, intensityMap } from "../storyOffice.ts";
 import { afterNews } from "../newsOffice.ts";
@@ -284,6 +285,7 @@ export function simWith(fn: (s: Season) => void) {
   fn(season);
   // the waiver wire: claims settle and AI clubs waive players as the days pass
   if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records });
+  afterScouting(season); // pro scouting: reports that are due come in
   afterAgents(season); // agents: holdouts, players who won't re-sign, the December 1 RFA deadline
   afterDesk(season); // the trade deadline: rumours and early deals, deadline day opens on the morning, or plays out if simmed past
   saveSeason();

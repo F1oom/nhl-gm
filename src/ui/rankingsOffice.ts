@@ -10,6 +10,8 @@ import { currentDay, activeInjuries } from "../engine/season/season.ts";
 import { splitRoster, aiAssignments } from "../engine/minors.ts";
 import { projectPoints, powerScore, blurb, ord, SEASON_GAMES, type RankLine } from "../engine/rankings.ts";
 import { useGm } from "./store.ts";
+import { buildMagazine, MAG_VERSION, type Magazine } from "../engine/preview.ts";
+import { isRookie } from "./awardsOffice.ts";
 import { allPlayers } from "./league.ts";
 import { peekSeason } from "./season/seasonSession.ts";
 
@@ -41,10 +43,27 @@ export function projections(): Record<string, number> {
 export function ensurePreview() {
   const s = useGm.getState();
   if (s.draft || s.fa) return;
-  if (s.preview && s.preview.year === s.seasonYear) return;
+  if (s.preview && s.preview.year === s.seasonYear && s.preview.mag?.v === MAG_VERSION) return;
   const season = peekSeason();
   const late = !!season && season.year === s.seasonYear && season.nextGame > 0;
-  s.setPreview({ year: s.seasonYear, proj: projections(), late });
+  // keep the projections a season already has; the magazine is made with them
+  const proj = s.preview?.year === s.seasonYear ? s.preview.proj : projections();
+  const wasLate = s.preview?.year === s.seasonYear ? s.preview.late || late : late;
+  s.setPreview({ year: s.seasonYear, proj, late: wasLate, mag: magazine(proj, wasLate) });
+}
+
+/** The season preview magazine, from the projections and each club's NHL roster. */
+function magazine(proj: Record<string, number>, late: boolean): Magazine {
+  const s = useGm.getState();
+  const players = poolOf(s);
+  const rosters = nhlRosters(s, players, new Set());
+  const year = s.seasonYear;
+  const lastSeason = (id: number) => {
+    const rows = (s.careers[id] ?? []).filter((r) => r[0] === year - 1);
+    if (rows.length) return { gp: rows.reduce((a, r) => a + r[2], 0), p: rows.reduce((a, r) => a + r[3] + r[4], 0), team: rows[rows.length - 1][1] };
+    return null;
+  };
+  return buildMagazine({ year, late, teams: LEAGUE.teams, proj, nhl: rosters, lastSeason, rookie: (p) => isRookie(p, year, s.careers) });
 }
 
 function last10(season: Season, tri: string) {

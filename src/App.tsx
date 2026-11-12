@@ -27,6 +27,8 @@ import ProspectsPage from "./ui/ProspectsPage.tsx";
 import WjcPage from "./ui/WjcPage.tsx";
 import DeadlinePage from "./ui/DeadlinePage.tsx";
 import CareerPage from "./ui/CareerPage.tsx";
+import PlayerDatabase from "./ui/PlayerDatabase.tsx";
+import SeasonPreview from "./ui/SeasonPreview.tsx";
 import { startNews } from "./ui/newsOffice.ts";
 import { ensureMediaDay } from "./ui/pressOffice.ts";
 import { ensurePreview } from "./ui/rankingsOffice.ts";
@@ -40,6 +42,7 @@ import { refreshTradeOffers, useSeasonTick } from "./ui/season/seasonSession.ts"
 import { accentOnDark, barColor } from "./ui/teamColors.ts";
 import TopBar from "./ui/TopBar.tsx";
 import HomePage from "./ui/HomePage.tsx";
+import ErrorBoundary from "./ui/ErrorBoundary.tsx";
 
 export type { View } from "./ui/nav.ts";
 
@@ -76,7 +79,7 @@ export default function App() {
       <TopBar onSearch={() => setSearchOpen(true)} />
       <main className="main">
         <div className="page">
-          {fired ? <FiredScreen /> : view === "home" ? (teamTri ? <HomePage /> : <TeamPage />) : view === "owner" ? <OwnerPage /> : view === "inbox" ? <InboxPage /> : view === "staff" ? <StaffPage /> : view === "training" ? <TrainingPage /> : view === "rankings" ? <PowerRankings /> : view === "press" ? <PressRoom /> : view === "break" ? <BreakPage /> : view === "hall" ? <HallOfFame /> : view === "news" ? <NewsPage /> : view === "prospects" ? <ProspectsPage /> : view === "wjc" ? <WjcPage /> : view === "deadline" ? <DeadlinePage /> : view === "career" ? <CareerPage /> : view === "team" ? <TeamPage /> : view === "trades" ? <TradeCenter /> : view === "season" ? <SeasonDashboard /> : view === "schedule" ? <Schedule /> : view === "stats" ? <Stats /> : view === "draft" ? <DraftRoom go={setView} /> : view === "freeagency" ? <FreeAgency go={setView} /> : view === "history" ? <History /> : view === "club" && club ? <ClubPage tri={club} /> : <MatchViewer />}
+          <ErrorBoundary resetKey={`${view}-${club ?? ""}`}>{fired ? <FiredScreen /> : view === "home" ? (teamTri ? <HomePage /> : <TeamPage />) : view === "owner" ? <OwnerPage /> : view === "inbox" ? <InboxPage /> : view === "staff" ? <StaffPage /> : view === "training" ? <TrainingPage /> : view === "rankings" ? <PowerRankings /> : view === "press" ? <PressRoom /> : view === "break" ? <BreakPage /> : view === "hall" ? <HallOfFame /> : view === "news" ? <NewsPage /> : view === "prospects" ? <ProspectsPage /> : view === "wjc" ? <WjcPage /> : view === "deadline" ? <DeadlinePage /> : view === "career" ? <CareerPage /> : view === "players" ? <PlayerDatabase /> : view === "preview" ? <SeasonPreview /> : view === "team" ? <TeamPage /> : view === "trades" ? <TradeCenter /> : view === "season" ? <SeasonDashboard /> : view === "schedule" ? <Schedule /> : view === "stats" ? <Stats /> : view === "draft" ? <DraftRoom go={setView} /> : view === "freeagency" ? <FreeAgency go={setView} /> : view === "history" ? <History /> : view === "club" && club ? <ClubPage tri={club} /> : <MatchViewer />}</ErrorBoundary>
         </div>
       </main>
       <PlayerCard />
