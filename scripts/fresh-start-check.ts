@@ -11,6 +11,8 @@ import { capForYear, formatCap, OPENING_GRACE } from "../src/engine/contracts.ts
 import { splitRoster, aiAssignments } from "../src/engine/minors.ts";
 
 const G = () => useGm.getState();
+let fails = 0;
+const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
 G().ensureCapCompliance();
 const s = G();
 console.log(`opening cap step: ${s.capReport?.released ?? 0} players released, ${Object.keys(s.rosters).length} roster changes`);
@@ -22,6 +24,9 @@ for (const t of TEAMS) {
   if (used > cap + OPENING_GRACE) { over++; console.log(`  ${t.tri} over: ${formatCap(used)}`); }
 }
 console.log(`clubs over the cap even with the opening allowance: ${over}`);
+check(over === 0, "every club fits under the cap on opening night (with the opening allowance)");
+check((s.capReport?.released ?? 0) === 0 && Object.keys(s.rosters).length === 0, "no real roster is touched by the opening cap step");
+check(TEAMS.every((t) => { const r = players.filter((p) => p.team === t.tri); const sp = splitRoster(r, aiAssignments(r)); return sp.nhl.length <= 23 && sp.nhl.filter((p) => p.pos === "G").length >= 2; }), "every club has a legal NHL roster: 23 at most, two goalies at least");
 
 const tri = process.argv[2] ?? "NYI";
 const roster = players.filter((p) => p.team === tri);
@@ -32,3 +37,4 @@ const sort = (a: (typeof roster)[number], b: (typeof roster)[number]) => order[a
 console.log(`\n${tri}: ${roster.length} players, cap ${formatCap(capUsedFor(tri, players, {}, null, {}))}`);
 console.log(" NHL roster:"); split.nhl.sort(sort).forEach((p) => console.log(line(p)));
 console.log(" Minors:"); split.minors.sort(sort).forEach((p) => console.log(line(p)));
+console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

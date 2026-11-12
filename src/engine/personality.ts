@@ -40,7 +40,7 @@ export const TRAIT_TONE: Record<Trait, "good" | "warn" | "bad" | ""> = {
 };
 
 /** Traits that can't go together. */
-const CLASH: Partial<Record<Trait, Trait>> = { professional: "volatile", volatile: "professional", loyal: "mercenary", mercenary: "loyal" };
+export const CLASH: Partial<Record<Trait, Trait>> = { professional: "volatile", volatile: "professional", loyal: "mercenary", mercenary: "loyal" };
 
 /** A player's traits: deterministic from his id; leaders are mostly established veterans. */
 export function traitsOf(p: { id: number; age?: number; overall: number; letter?: "C" | "A" }): Trait[] {

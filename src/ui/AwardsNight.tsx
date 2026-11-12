@@ -32,7 +32,7 @@ export default function AwardsNight({ awards, you }: { awards: SeasonAwards; you
           {stars.first.length > 0 && (
             <section className="sheet">
               <div className="sheet-head"><h3>All-Star teams</h3><span className="note">writers' vote by position</span></div>
-              <table className="tbl compact">
+              <div className="tbl-wrap"><table className="tbl compact">
                 <thead><tr><th className="l">Position</th><th className="l">First team</th><th className="l">Second team</th></tr></thead>
                 <tbody>
                   {stars.first.map((s, i) => {
@@ -46,13 +46,13 @@ export default function AwardsNight({ awards, you }: { awards: SeasonAwards; you
                     );
                   })}
                 </tbody>
-              </table>
+              </table></div>
             </section>
           )}
           {stars.rookies.length > 0 && (
             <section className="sheet">
               <div className="sheet-head"><h3>All-Rookie team</h3></div>
-              <table className="tbl compact">
+              <div className="tbl-wrap"><table className="tbl compact">
                 <tbody>
                   {stars.rookies.map((s) => (
                     <tr key={s.playerId}>
@@ -62,7 +62,7 @@ export default function AwardsNight({ awards, you }: { awards: SeasonAwards; you
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </section>
           )}
         </div>

@@ -38,6 +38,7 @@ import { afterAgents } from "../agentOffice.ts";
 import { afterScouting } from "../scoutingOffice.ts";
 import { afterArcs } from "../arcOffice.ts";
 import { afterAhl } from "../ahlOffice.ts";
+import { closeSeason } from "../reviewOffice.ts";
 import { afterMedical, ltirOut } from "../medicalOffice.ts";
 import { medicalOf, durabilityOf, hurtPenalty } from "../../engine/medical.ts";
 import { VACANT } from "../../engine/coaches.ts";
@@ -354,6 +355,7 @@ export function simWith(fn: (s: Season) => void) {
   afterAgents(season); // agents: holdouts, players who won't re-sign, the December 1 RFA deadline
   afterDesk(season); // the trade deadline: rumours and early deals, deadline day opens on the morning, or plays out if simmed past
   saveSeason();
+  closeSeason(season); // season over: awards, the record book, career lines
   runOwnerReview(season); // season over: the owner reviews your year
   afterReview(season); // your career: the job market if you're out, a contract extension, other clubs calling
   refreshTradeOffers();

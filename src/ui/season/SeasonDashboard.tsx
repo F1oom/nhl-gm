@@ -8,14 +8,14 @@ import { rank, conferenceField } from "../../engine/season/standings.ts";
 import StandingsTable from "./StandingsTable.tsx";
 import Leaders from "./Leaders.tsx";
 import PlayoffBracket from "./PlayoffBracket.tsx";
-import { useGm, usePlayerPool, capUsedFor, type TeamSeasonLine } from "../store.ts";
+import { useGm, usePlayerPool, capUsedFor } from "../store.ts";
 import { allPlayers } from "../league.ts";
 import { capForYear, formatCap, DATA_SEASON, OPENING_GRACE } from "../../engine/contracts.ts";
 import { seasonCalendar, fmtDay } from "../../engine/season/calendar.ts";
-import { baseDraftOrder } from "../../engine/offseason/draft.ts";
 import { computeAwards, computeConnSmythe } from "../../engine/season/awards.ts";
 import { awardContext } from "../awardsOffice.ts";
 import AwardsNight from "../AwardsNight.tsx";
+import { closeSeason, startOffseason } from "../reviewOffice.ts";
 import { breakStop, breakInfo } from "../breakOffice.ts";
 import { deadlineStop } from "../deskOffice.ts";
 import PlayerLink from "../PlayerLink.tsx";
@@ -31,11 +31,8 @@ export default function SeasonDashboard() {
   const [, force] = useReducer((x) => x + 1, 0);
   const seasonYear = useGm((s) => s.seasonYear);
   const seasonEpoch = useGm((s) => s.seasonEpoch);
-  const enterOffseason = useGm((s) => s.enterOffseason);
   const deadline = useGm((s) => s.tradeDeadline);
   const myTeam = useGm((s) => s.teamTri);
-  const recordSeason = useGm((s) => s.recordSeason);
-  const recordCareers = useGm((s) => s.recordCareers);
   const draftActive = useGm((s) => !!s.draft);
   const faActive = useGm((s) => !!s.fa);
   const draftIncomplete = useGm((s) => !!s.draft && s.draft.onClock < s.draft.order.length);
@@ -58,11 +55,7 @@ export default function SeasonDashboard() {
   // sync rosters/tactics, sim, run the deadline if passed, save, let the league move
   const run = (fn: (s: Season) => void) => { simWith(fn); force(); };
   const newSeason = () => { freshSeason(seasonEpoch, seasonYear); force(); };
-  const goOffseason = () => {
-    const worstFirst = rank(LEAGUE.teams.map((t) => t.tri), season.records).reverse();
-    const base = baseDraftOrder(worstFirst, season.playoffs); // non-playoff teams, then by playoff exit
-    enterOffseason(base.order, base.lotteryTeams);
-  };
+  const goOffseason = () => startOffseason(season);
 
   // playoff-cut highlighting
   const clinch = new Set<string>();
@@ -107,28 +100,7 @@ export default function SeasonDashboard() {
     return "Missed the playoffs";
   })();
 
-  useEffect(() => {
-    if (complete && awards && champion) {
-      // every club's line goes in the record book: its record and how far it went
-      const teams: Record<string, TeamSeasonLine> = {};
-      for (const t of LEAGUE.teams) {
-        const r = season.records[t.tri];
-        teams[t.tri] = { w: r.w, l: r.l, otl: r.otl, pts: r.pts, gf: r.gf, ga: r.ga };
-      }
-      const po = season.playoffs;
-      po?.rounds.forEach((round, i) => round.forEach((s) => {
-        if (!s.winner) return;
-        const loser = s.winner === s.high ? s.low : s.high;
-        const last = i === po.rounds.length - 1;
-        teams[s.winner].rounds = (teams[s.winner].rounds ?? 0) + 1;
-        if (last) { teams[s.winner].cup = true; teams[s.winner].po = "Won the Stanley Cup"; }
-        teams[loser].po = `Lost in the ${po.roundNames[i]}`;
-      }));
-      recordSeason({ year: season.year, champion, userTeam: myTeam, userResult, awards, teams });
-      recordCareers(season.year, season.playerStats); // the season goes into every player's career line
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [complete, season.year]);
+  useEffect(() => { closeSeason(season); }, [complete, season.year]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // longer sims stop at the midseason break and on the morning of deadline day
   const nextStop = (s: typeof season) => { const a = breakStop(s), b = deadlineStop(s); const after = (x: number) => (x > currentDay(s) ? x : Infinity); return Math.min(after(a), after(b)); };

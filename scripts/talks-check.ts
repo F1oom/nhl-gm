@@ -4,10 +4,17 @@
  *
  * Run:  node --import tsx scripts/talks-check.ts
  */
-import { useGm, talkFor } from "../src/ui/store.ts";
-import { allPlayers } from "../src/ui/league.ts";
-import { FA_TEAM } from "../src/engine/offseason/freeagency.ts";
-import leagueData from "../src/data/generated/league.json";
+const mem = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
+  clear: () => mem.clear(), key: () => null, length: 0,
+};
+const { useGm, talkFor } = await import("../src/ui/store.ts");
+const { allPlayers } = await import("../src/ui/league.ts");
+const { FA_TEAM } = await import("../src/engine/offseason/freeagency.ts");
+const leagueData = (await import("../src/data/generated/league.json")).default;
+let fails = 0;
+const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
 
 const teams = (leagueData as { teams: { tri: string }[] }).teams.map((t) => t.tri);
 const pool = () => { const s = useGm.getState(); return allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired }); };
@@ -30,6 +37,11 @@ function haggle(id: number, kind: "extend" | "resign" | "fa", label: string) {
   }
   const after = pool().find((x) => x.id === id)!;
   console.log(`  result: ${t.status}; team ${after.team}; contract ${after.contract ? money(after.contract.capHit) + " x " + after.contract.yearsRemaining : "none"}`);
+  const last = t.rounds.at(-1);
+  if (t.status === "signed") check(after.team === G().teamTri && !!last && Math.abs((after.contract?.capHit ?? 0) - last.offer.aav) < 1e4 && after.contract?.yearsRemaining === last.offer.years, `${label}: he signs with you, on the terms you offered`);
+  else if (t.status === "lost") check(t.rivals.includes(after.team), `${label}: he signs with one of the suitors (${after.team})`);
+  else if (t.status === "walked") check(kind === "extend" ? after.team === G().teamTri : after.team === FA_TEAM, `${label}: he walks (${kind === "extend" ? "playing out his deal" : "to the open market"})`);
+  check(t.status !== "open" || t.rounds.length === 6, `${label}: talks end one way or another`);
 }
 
 G().setTeam("CGY"); // a club with cap room in the base data
@@ -45,3 +57,4 @@ if (exp.length) haggle(exp[0], "resign", "Re-signing");
 const fas = pool().filter((p) => p.team === FA_TEAM).sort((a, b) => b.overall - a.overall);
 haggle(fas[0].id, "fa", "Free agent");
 haggle(fas[1].id, "fa", "Free agent");
+console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

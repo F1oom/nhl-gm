@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNav, type View } from "./nav.ts";
 import { useGm, capUsedFor, currentCap } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
-import { getSeason, simWith, useSeasonTick } from "./season/seasonSession.ts";
+import { getSeason, simWith, useSeasonTick, peekSeason } from "./season/seasonSession.ts";
 import { currentDay, simDay, simRegularSeason, type Season } from "../engine/season/season.ts";
 import { simPlayoffDay, simPlayoffRound, simPlayoffs } from "../engine/season/playoffs.ts";
 import { fmtDay } from "../engine/season/calendar.ts";
@@ -27,7 +27,7 @@ export const SECTIONS: NavSection[] = [
   { id: "home", label: "Home", items: [{ v: "home", label: "Home" }] },
   { id: "club", label: "Club", items: [{ v: "team", label: "Roster & lines" }, { v: "gameplan", label: "Game plan" }, { v: "affiliate", label: "AHL affiliate" }, { v: "prospects", label: "Prospects" }, { v: "staff", label: "Coaching staff" }, { v: "medical", label: "Medical room" }, { v: "training", label: "Training" }, { v: "owner", label: "Owner" }, { v: "career", label: "Your career" }] },
   { id: "office", label: "Office", items: [{ v: "inbox", label: "Inbox" }, { v: "players", label: "Player database" }, { v: "trades", label: "Trades" }, { v: "deadline", label: "Deadline desk" }, { v: "freeagency", label: "Free agency" }, { v: "draft", label: "Draft & scouting" }, { v: "press", label: "Press room" }] },
-  { id: "league", label: "League", items: [{ v: "season", label: "Standings" }, { v: "preview", label: "Season preview" }, { v: "schedule", label: "Schedule" }, { v: "stats", label: "League stats" }, { v: "rankings", label: "Power rankings" }, { v: "news", label: "Around the league" }, { v: "wjc", label: "World Juniors" }, { v: "break", label: "Midseason break" }, { v: "hall", label: "Hall of Fame" }, { v: "history", label: "Record book" }, { v: "match", label: "Exhibition game" }] },
+  { id: "league", label: "League", items: [{ v: "season", label: "Standings" }, { v: "review", label: "Season review" }, { v: "preview", label: "Season preview" }, { v: "schedule", label: "Schedule" }, { v: "stats", label: "League stats" }, { v: "rankings", label: "Power rankings" }, { v: "news", label: "Around the league" }, { v: "wjc", label: "World Juniors" }, { v: "break", label: "Midseason break" }, { v: "hall", label: "Hall of Fame" }, { v: "history", label: "Record book" }, { v: "match", label: "Exhibition game" }] },
 ];
 export const sectionOf = (v: View) => SECTIONS.find((s) => s.items.some((i) => i.v === v)) ?? (v === "club" ? SECTIONS[3] : SECTIONS[0]);
 
@@ -43,7 +43,9 @@ function useNavState() {
   const hasWjc = useGm((s) => Object.keys(s.wjc ?? {}).length > 0);
   const deskOn = useGm((s) => s.desk?.year === s.seasonYear && !s.draft && !s.fa);
   const newsUnread = useGm((s) => { const i = (s.news ?? []).findIndex((n) => n.id === s.newsSeen); return i < 0 ? (s.news ?? []).length : i; });
-  const shown = (v: View) => (v !== "break" || breakHappened || view === "break") && (v !== "wjc" || hasWjc || view === "wjc") && (v !== "deadline" || deskOn || view === "deadline");
+  useSeasonTick((t) => t.n);
+  const reviewable = draftActive || faActive || peekSeason()?.phase === "complete";
+  const shown = (v: View) => (v !== "review" || reviewable || view === "review") && (v !== "break" || breakHappened || view === "break") && (v !== "wjc" || hasWjc || view === "wjc") && (v !== "deadline" || deskOn || view === "deadline");
   const badge = (v: View): { n?: number; dot?: boolean } | null => {
     if (v === "news" && newsUnread) return { n: newsUnread };
     if (v === "press" && pressWaiting) return { n: pressWaiting };
@@ -175,7 +177,7 @@ interface Step { label: string; sub?: string; run?: (s: Season) => void; to?: Vi
 export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, you: string): { main: Step; more: Step[]; blocked?: string } {
   if (gm.draft) return { main: { label: gm.draft.onClock < gm.draft.order.length ? "Go to the draft" : "Free agency", to: gm.draft.onClock < gm.draft.order.length ? "draft" : "freeagency" }, more: [] };
   if (gm.fa) return { main: { label: "Free agency", to: "freeagency" }, more: [] };
-  if (season.phase === "complete") return { main: { label: "Season review", sub: "Awards, then the offseason", to: "season" }, more: [] };
+  if (season.phase === "complete") return { main: { label: "Season review", sub: "Your year, awards, then the offseason", to: "review" }, more: [] };
   if (season.phase === "playoffs") return { main: { label: "Sim a game", sub: "One game in every series", run: (s) => simPlayoffDay(s) }, more: [{ label: "Sim the round", run: simPlayoffRound }, { label: "Sim to the Cup", run: simPlayoffs }] };
   const day = currentDay(season);
   // opening night needs a cap-compliant roster (real rosters get a little leeway in the data season)

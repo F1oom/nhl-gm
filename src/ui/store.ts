@@ -320,6 +320,8 @@ export interface ArcState { log: ArcEvent[]; history: Record<number, number[]>; 
 export const ARC_BASE = 2026;
 /** One AHL season: [year, club, gp, g, a, +/-, pim, w, l, otl, saves, shotsAgainst, shutouts]. */
 export type AhlRow = [number, string, number, number, number, number, number, number, number, number, number, number, number];
+/** One of your trades: who went where (the season it counts for: an offseason trade counts for the coming one). */
+export interface YourTrade { year: number; day?: number; offseason: boolean; partner: string; sent: string[]; received: string[]; picksSent: number; picksReceived: number }
 /** A Calder Cup: who won, who they beat, and how your affiliate did. */
 export interface AhlCupRecord { year: number; champion: string; finalist: string; yours?: string }
 export const FRESH_ARCS: ArcState = { log: [], history: {}, mid: { year: 0, done: 0 } };
@@ -532,6 +534,7 @@ interface GmState {
   ahlCareers: Record<number, AhlRow[]>; // AHL seasons, by player
   medicalStaffAdded?: boolean; // an older save's staff has been given the medical roles (once)
   ltir: Record<number, LtirSpot>; // players on long-term injured reserve this season (yours and AI clubs')
+  yourTrades: YourTrade[]; // the trades you've made (season they count for; latest last)
   setLtir: (id: number, spot: LtirSpot | null) => void;
   ahlCups: AhlCupRecord[]; // Calder Cup winners in this league
   recordAhlSeason: (rows: Record<number, AhlRow>) => void;
@@ -708,6 +711,7 @@ export const useGm = create<GmState>()(
       ahlCareers: {},
       medicalStaffAdded: true,
       ltir: {},
+      yourTrades: [],
       ahlCups: [],
 
       // send a scout: a full report in a few days (straight away in the offseason, when due is null)
@@ -1625,7 +1629,11 @@ export const useGm = create<GmState>()(
         const lineups = { ...s.lineups };
         delete lineups[t.you];
         delete lineups[t.partner];
-        return { rosters, pickOwners, lineups, contracts, deadCap };
+        // your trades, for the season's story
+        const pool = allPlayers(poolOf(s));
+        const names = (ids: number[]) => ids.map((id) => pool.find((x) => x.id === id)?.name ?? `#${id}`);
+        const log: YourTrade = { year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: t.partner, sent: names(t.sendPlayers), received: names(t.recvPlayers), picksSent: t.sendPicks.length, picksReceived: t.recvPicks.length };
+        return { rosters, pickOwners, lineups, contracts, deadCap, yourTrades: [...(s.yourTrades ?? []), log].slice(-60) };
       }),
 
       runTradeDeadline: (records) => set((s) => {

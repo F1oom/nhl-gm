@@ -566,3 +566,30 @@ label.inline { display: inline-flex; gap: var(--sp-2); align-items: center; colo
 
 /* medical room */
 .v-big { font-family: var(--display); font-size: 34px; line-height: 1.1; margin-bottom: 4px; }
+
+/* season review */
+.review-hero { display: flex; gap: var(--sp-4); align-items: center; flex-wrap: wrap; }
+.review-hero.cup { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.review-hero-main { flex: 1; min-width: 220px; }
+.review-hero h2 { font-family: var(--display); font-size: 34px; line-height: 1.05; margin-bottom: 4px; }
+.review-figs { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
+.review-figs > div { display: grid; gap: 2px; min-width: 120px; background: var(--sheet-2); border: 1px solid var(--rule); border-radius: 6px; padding: var(--sp-2) var(--sp-3); }
+.review-figs .k { font-size: 12px; color: var(--ink-3); }
+.review-figs .v { font-family: var(--display); font-size: 26px; line-height: 1.1; }
+.review-figs .s { font-size: 12px; }
+.review-story { list-style: none; margin: 0; padding: var(--sp-2) var(--sp-4) var(--sp-4); display: grid; gap: var(--sp-3); }
+.review-story li { display: grid; grid-template-columns: 92px 1fr; gap: var(--sp-3); padding-left: var(--sp-3); border-left: 3px solid var(--rule); }
+.review-story li.good { border-left-color: var(--good); }
+.review-story li.bad { border-left-color: var(--bad); }
+.review-story .when { font-size: 12px; color: var(--ink-3); padding-top: 2px; }
+.review-list { margin: 0; padding: var(--sp-3) var(--sp-4) var(--sp-3) calc(var(--sp-4) + 1em); display: grid; gap: 4px; }
+.review-steps { list-style: none; margin: 0; padding: var(--sp-2) var(--sp-4) var(--sp-4); display: grid; gap: var(--sp-2); }
+.review-steps li { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--rule); border-radius: 6px; }
+.review-steps li.now { border-color: var(--accent); background: var(--sheet-2); }
+.review-steps li.later { opacity: 0.6; }
+.review-steps .grow { flex: 1; min-width: 0; }
+.review-steps .dotmark { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--rule); display: grid; place-items: center; font-size: 13px; color: var(--good); flex: none; }
+.review-steps li.done .dotmark { border-color: var(--good); }
+.review-steps li.now .dotmark { border-color: var(--accent); }
+.review-leaders td { white-space: normal; }
+@media (max-width: 560px) { .review-story li { grid-template-columns: 1fr; gap: 2px; } .review-hero h2 { font-size: 28px; } }
