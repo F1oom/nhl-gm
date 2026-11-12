@@ -59,6 +59,18 @@ export function splitRoster(players: LeaguePlayer[], pinned: Record<number, Assi
     nhl.push(p); placed.add(p.id);
   }
   for (const p of free) if (!placed.has(p.id)) minors.push(p);
+  // every club dresses two goalies: one sent down only by an old assignment flag (not by you) comes up,
+  // and the weakest unpinned skater makes room
+  while (nhl.filter((p) => p.pos === "G").length < 2) {
+    const g = minors.filter((p) => p.pos === "G" && pinned[p.id] !== "AHL").sort((a, b) => b.overall - a.overall)[0];
+    if (!g) break;
+    minors.splice(minors.indexOf(g), 1);
+    nhl.push(g);
+    if (nhl.length > NHL_ROSTER_MAX) {
+      const out = nhl.filter((p) => p.pos !== "G" && pinned[p.id] !== "NHL").sort((a, b) => a.overall - b.overall)[0];
+      if (out) { nhl.splice(nhl.indexOf(out), 1); minors.push(out); }
+    }
+  }
   return { nhl, minors };
 }
 

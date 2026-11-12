@@ -11,7 +11,6 @@ import type { Season } from "../engine/season/season.ts";
 import { activeInjuries, currentDay } from "../engine/season/season.ts";
 import { conferenceField, rank } from "../engine/season/standings.ts";
 import { formatCap } from "../engine/contracts.ts";
-import { wantsTrade } from "../engine/morale.ts";
 import { useGm, staffFor, captaincyFor } from "./store.ts";
 import { ROLES, ROLE_LABEL } from "../engine/coaches.ts";
 import { splitRoster } from "../engine/minors.ts";
@@ -19,7 +18,6 @@ import { allPlayers, teamByTri } from "./league.ts";
 import { seasonLabel } from "./kit.tsx";
 import { rangeLabel, LTIR_DAYS } from "../engine/medical.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
-import { myTeamMorale } from "./season/seasonSession.ts";
 
 type Gm = ReturnType<typeof useGm.getState>;
 type Draft = Omit<InboxMessage, "read">;
@@ -66,8 +64,8 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
         const picksIn = o.recvPicks.length ? `${give.length ? " plus " : ""}${o.recvPicks.length} draft pick${o.recvPicks.length === 1 ? "" : "s"}` : "";
         const picksOut = o.sendPicks.length ? `${want.length ? " and " : ""}${o.sendPicks.length} of your picks` : "";
         out.push({ id: `offer-${o.id}`, kind: "trade", year: y, when: o.phase === "offseason" ? "Offseason" : `Day ${o.day}`,
-          title: `${short(o.from)} offer for ${want[0] ?? "your pick"}`,
-          body: `The ${full(o.from)} want ${list(want)}${picksOut}, and would send ${list(give)}${picksIn}. ${o.reason}`,
+          title: o.kind === "cap" ? `${short(o.from)} offer ${give[0]} for your cap room` : o.kind === "sell" ? `${short(o.from)} shopping ${give[0]}` : o.kind === "goalie" ? `${short(o.from)} want your goalie, ${want[0]}` : `${short(o.from)} offer for ${want[0] ?? "your pick"}`,
+          body: want.length || o.sendPicks.length ? `The ${full(o.from)} want ${list(want)}${picksOut}, and would send ${list(give)}${picksIn}. ${o.reason}` : `The ${full(o.from)} would send ${list(give)}${picksIn}. ${o.reason}`,
           links: [{ label: "Review the offer", view: "trades" }, { label: `${short(o.from)} club page`, club: o.from }] });
       }
     }
@@ -375,25 +373,9 @@ export function afterSim(before: SimSnapshot | null, season: Season) {
       links: [{ label: "See the bracket", view: "season" }] });
   });
 
-  // players asking out (once per player per season)
-  const morale = myTeamMorale(season);
-  if (morale) {
-    const byId = new Map(poolOf(gm).map((p) => [p.id, p]));
-    for (const [id, m] of morale) {
-      if (!wantsTrade(m.score)) continue;
-      const p = byId.get(id);
-      if (!p) continue;
-      out.push({ id: `wantsout-${y}-${id}`, kind: "player", year: y, when: at, tone: "warn", title: `${p.name} wants a trade`,
-        body: `${p.name} (${p.pos}, ${p.overall}) is unhappy${neg(m.factors)}. He's asked to be moved, and other clubs know it. ${p.contract ? `He carries a ${formatCap(p.contract.capHit)} cap hit.` : ""}`,
-        links: [{ label: "Player profile", playerId: id }, { label: "Trades", view: "trades" }] });
-    }
-  }
+  // players asking out: the locker room handles it now (roomOffice), with an agent's call, a deadline and promises
 
   post(out);
 }
 
-const neg = (f: { label: string; delta: number }[]) => {
-  const bad = f.filter((x) => x.delta < 0).sort((a, b) => a.delta - b.delta).slice(0, 2).map((x) => x.label.toLowerCase());
-  return bad.length ? ` (${bad.join(", ")})` : "";
-};
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;

@@ -33,10 +33,12 @@ function tierOverall(i: number, rng: Rng): number {
 }
 
 function potentialFor(overall: number, i: number, rng: Rng): number {
-  // Higher picks carry more upside; every class has a few boom/bust projects.
+  // Higher picks carry more upside; every class has a few boom/bust projects, and a few late steals.
   const baseGap = i < 10 ? 20 : i < 32 ? 15 : i < 96 ? 11 : 7;
-  const gap = Math.round(baseGap * (0.5 + rng.next()));
-  return Math.min(95, overall + gap);
+  let gap = Math.round(baseGap * (0.5 + rng.next()));
+  // the steals: now and then a later pick turns out to have a star's ceiling
+  if (rng.chance(i < 96 ? 0.07 : 0.03)) gap += 8 + rng.int(0, 6);
+  return Math.min(i < 5 ? 98 : 95, overall + gap); // a generational talent can project above 95
 }
 
 function clampAttr(x: number) { return Math.max(30, Math.min(95, Math.round(x))); }

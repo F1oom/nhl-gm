@@ -593,3 +593,17 @@ label.inline { display: inline-flex; gap: var(--sp-2); align-items: center; colo
 .review-steps li.now .dotmark { border-color: var(--accent); }
 .review-leaders td { white-space: normal; }
 @media (max-width: 560px) { .review-story li { grid-template-columns: 1fr; gap: 2px; } .review-hero h2 { font-size: 28px; } }
+
+/* locker room */
+.locker-head { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-3); }
+.locker-head > div { display: grid; gap: 2px; }
+.locker-head .k { font-size: 12px; color: var(--ink-3); }
+.locker-head .v { font-family: var(--display); font-size: 26px; line-height: 1.1; }
+.locker-head .s { font-size: 12px; }
+.locker-situations { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.locker-case { display: grid; gap: 6px; padding: var(--sp-3); border: 1px solid var(--rule); border-left: 3px solid var(--warn); border-radius: 6px; background: var(--sheet-2); }
+.locker-case.public { border-left-color: var(--bad); }
+.locker-case.promised { border-left-color: var(--accent); }
+.locker-meet { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 960px) { .locker-head { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .locker-head { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

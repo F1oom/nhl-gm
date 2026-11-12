@@ -380,7 +380,8 @@ export interface OffseasonResult {
  * move up a level, AI clubs sign the prospects they want, rights lapse, and
  * signed players who are old enough turn pro. `newYear` is the season about to start.
  */
-export function pipelineOffseason(players: Record<number, Prospect>, newYear: number, you: string | null): OffseasonResult {
+/** `slots`: contracts each AI club can still sign this summer (the 50-contract limit); signings use them up. */
+export function pipelineOffseason(players: Record<number, Prospect>, newYear: number, you: string | null, slots?: Record<string, number>): OffseasonResult {
   const out: Record<number, Prospect> = {};
   const turnedPro: Prospect[] = [], lapsed: Prospect[] = [], aiSigned: Prospect[] = [];
   const exception: Record<string, number> = {};
@@ -398,7 +399,9 @@ export function pipelineOffseason(players: Record<number, Prospect>, newYear: nu
     // AI clubs sign who they want before his rights run out or he leaves school
     if (ai && p.status === "unsigned") {
       const expiring = (p.mustSignBy != null && p.mustSignBy < cutoff) || move === "done";
-      if (p.ovr >= 66 || (p.pot >= 80 && ageDec31(p.born, newYear) >= 19) || (expiring && (p.pot >= 72 || p.ovr >= 63))) {
+      const room = !slots || (slots[p.team] ?? 0) > 0;
+      if (room && (p.ovr >= 66 || (p.pot >= 80 && ageDec31(p.born, newYear) >= 19) || (expiring && (p.pot >= 72 || p.ovr >= 63)))) {
+        if (slots) slots[p.team] = (slots[p.team] ?? 0) - 1;
         p = { ...p, status: "signed", contract: entryLevelDeal(p, newYear), mustSignBy: null };
         aiSigned.push(p);
       }

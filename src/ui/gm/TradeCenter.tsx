@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { publicRequests } from "../roomOffice.ts";
+import { PUBLIC_DISCOUNT } from "../../engine/locker.ts";
 import { useGm, usePlayerPool, capUsedFor, tradablePickYear, currentCap, retainedCount } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { formatCap } from "../../engine/contracts.ts";
@@ -69,7 +71,8 @@ export default function TradeCenter() {
   const retainedHit = retained ? Math.round(((sentPlayers.find((p) => p.id === retained.id)?.contract?.capHit ?? 0) * retained.pct) / 2_500) * 2_500 : 0;
   const sentForCap = sentPlayers.map((p) => (retained && p.id === retained.id && p.contract ? { ...p, contract: { ...p.contract, capHit: p.contract.capHit - retainedHit } } : p));
   const see = knower(useGm.getState(), [...yourPlayers, ...partnerPlayers]);
-  const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p), 0) + sentPicks.reduce((s, p) => s + pickValue(p.round), 0) + (retainedHit / 1_000_000) * 1.5;
+  const publicReq = publicRequests(useGm.getState()); // everyone knows you have to move them
+  const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p) * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1), 0) + sentPicks.reduce((s, p) => s + pickValue(p.round), 0) + (retainedHit / 1_000_000) * 1.5;
   const recvValue = recvdPlayers.reduce((s, p) => s + valueOfPlayer(p), 0) + recvdPicks.reduce((s, p) => s + pickValue(p.round), 0);
   // what you think you're getting: your scouts' estimate for players you haven't fully scouted (the other GM decides on the true values)
   const recvShown = recvdPlayers.reduce((s, p) => { const k = see(p); return s + (k.known.level >= 3 ? valueOfPlayer(p) : playerTradeValue(k.report.ovr, p.age ?? 27, k.report.pot)); }, 0) + recvdPicks.reduce((s, p) => s + pickValue(p.round), 0);

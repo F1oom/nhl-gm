@@ -1,0 +1,110 @@
+/**
+ * The long run: sims seasons back to back through the whole loop (regular
+ * season, playoffs, the books, the draft, free agency, the next season) with
+ * every club in AI hands, and checks the league stays healthy: talent level,
+ * stars, rosters, goalies, contracts, the cap, scoring, parity, the player
+ * pool's size and age, and the size of the save.
+ *
+ * Run:  node --import tsx scripts/longrun-check.ts [seasons=10]
+ */
+const mem = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
+  clear: () => mem.clear(), key: () => null, length: 0,
+};
+const N = Number(process.argv[2] ?? 10);
+const { useGm, capUsedFor } = await import("../src/ui/store.ts");
+const { getSeason, simWith } = await import("../src/ui/season/seasonSession.ts");
+const { simRegularSeason } = await import("../src/engine/season/season.ts");
+const { simPlayoffs } = await import("../src/engine/season/playoffs.ts");
+const { allPlayers, LEAGUE } = await import("../src/ui/league.ts");
+const { splitRoster, aiAssignments, CONTRACT_LIMIT } = await import("../src/engine/minors.ts");
+const { capForYear, OPENING_GRACE } = await import("../src/engine/contracts.ts");
+const { startOffseason } = await import("../src/ui/reviewOffice.ts");
+const { peekAhl } = await import("../src/ui/ahlSession.ts");
+
+let fails = 0;
+const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
+const G = () => useGm.getState();
+const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
+const tris = LEAGUE.teams.map((t) => t.tri);
+
+// observer mode: no club of yours, every club run by the AI
+useGm.setState({ teamTri: null });
+G().ensureCapCompliance();
+
+interface Row { year: number; dressedOvr: number; top10: number; stars90: number; players: number; fa: number; age: number; nhlMin: number; nhlMax: number; goaliesMin: number; contractsMax: number; overCap: number; capAvg: number; gpg: number; bestPts: number; worstPts: number; retired: number; drafted: number; saveKB: number; secs: number; champ: string; ahlChamp: string }
+const rows: Row[] = [];
+const snapshot = (year: number, extra: Partial<Row>): Row => {
+  const players = allPlayers(G());
+  const cap = capForYear(year);
+  const dressed: number[] = [], nhlSizes: number[] = [], goalies: number[] = [], contracts: number[] = [], caps: number[] = [];
+  let over = 0;
+  for (const tri of tris) {
+    const r = players.filter((p) => p.team === tri);
+    const sp = splitRoster(r, aiAssignments(r));
+    nhlSizes.push(sp.nhl.length);
+    goalies.push(sp.nhl.filter((p) => p.pos === "G").length);
+    contracts.push(r.filter((p) => p.contract && p.contract.yearsRemaining > 0).length);
+    const top = [...sp.nhl.filter((p) => p.pos !== "G").sort((a, b) => b.overall - a.overall).slice(0, 18), ...sp.nhl.filter((p) => p.pos === "G").sort((a, b) => b.overall - a.overall).slice(0, 1)];
+    dressed.push(avg(top.map((p) => p.overall)));
+    const used = capUsedFor(tri, players, {}, null, G().deadCap);
+    caps.push(used);
+    if (used > cap + OPENING_GRACE) over++;
+  }
+  const onTeams = players.filter((p) => p.team && p.team !== "FA");
+  const sorted = [...onTeams].sort((a, b) => b.overall - a.overall);
+  const saveKB = Math.round([...mem.values()].reduce((a, v) => a + v.length, 0) / 1024);
+  return {
+    year, dressedOvr: avg(dressed), top10: avg(sorted.slice(0, 10).map((p) => p.overall)), stars90: onTeams.filter((p) => p.overall >= 90).length,
+    players: onTeams.length, fa: players.filter((p) => p.team === "FA").length, age: avg(onTeams.map((p) => p.age ?? 27)),
+    nhlMin: Math.min(...nhlSizes), nhlMax: Math.max(...nhlSizes), goaliesMin: Math.min(...goalies), contractsMax: Math.max(...contracts),
+    overCap: over, capAvg: avg(caps) / cap, gpg: 0, bestPts: 0, worstPts: 0, retired: 0, drafted: 0, saveKB, secs: 0, champ: "", ahlChamp: "", ...extra,
+  };
+};
+
+const start = snapshot(G().seasonYear, {});
+console.log(`start ${start.year}: dressed ${start.dressedOvr.toFixed(1)}, top-10 ${start.top10.toFixed(1)}, 90+ ${start.stars90}, ${start.players} on clubs, age ${start.age.toFixed(1)}`);
+for (let i = 0; i < N; i++) {
+  const t0 = Date.now();
+  const year = G().seasonYear;
+  const opening = snapshot(year, {});
+  const season = getSeason(G().seasonEpoch, year);
+  simWith((s) => simRegularSeason(s));
+  simWith((s) => simPlayoffs(s));
+  const recs = Object.values(season.records);
+  const gpg = recs.reduce((a, r) => a + r.gf, 0) / recs.reduce((a, r) => a + r.gp, 0);
+  const pts = recs.map((r) => r.pts).sort((a, b) => b - a);
+  const retiredBefore = G().retired.length, prospectsBefore = G().prospects.length;
+  startOffseason(season);
+  G().draftSimRest();
+  G().openFreeAgency();
+  G().startNextSeason();
+  G().ensureCapCompliance();
+  const row: Row = { ...opening, gpg, bestPts: pts[0], worstPts: pts[pts.length - 1], champ: season.playoffs?.champion ?? "?", ahlChamp: peekAhl()?.cup?.champion ?? "?",
+    retired: G().retired.length - retiredBefore, drafted: G().prospects.length - prospectsBefore, secs: (Date.now() - t0) / 1000, saveKB: snapshot(year, {}).saveKB };
+  rows.push(row);
+  console.log(`${year}: dressed ${row.dressedOvr.toFixed(1)} top-10 ${row.top10.toFixed(1)} 90+ ${row.stars90} | ${row.players} on clubs (${row.fa} FA), age ${row.age.toFixed(1)} | NHL rosters ${row.nhlMin}-${row.nhlMax}, goalies >= ${row.goaliesMin}, contracts <= ${row.contractsMax} | over cap ${row.overCap}, cap used ${(row.capAvg * 100).toFixed(0)}% | ${row.gpg.toFixed(2)} gpg, pts ${row.bestPts}-${row.worstPts} | retired ${row.retired}, drafted ${row.drafted} | Cup ${row.champ}, Calder ${row.ahlChamp} | save ${row.saveKB} KB | ${row.secs.toFixed(0)}s`);
+}
+
+const lastRow = rows[rows.length - 1];
+const end = snapshot(G().seasonYear, {});
+console.log(`end ${end.year}: dressed ${end.dressedOvr.toFixed(1)}, top-10 ${end.top10.toFixed(1)}, 90+ ${end.stars90}, ${end.players} on clubs, age ${end.age.toFixed(1)}`);
+check(G().history.length === N, `${N} seasons in the books`);
+check(Math.abs(end.dressedOvr - start.dressedOvr) < 3, `the league's talent holds (dressed lineups ${start.dressedOvr.toFixed(1)} -> ${end.dressedOvr.toFixed(1)})`);
+check(end.stars90 >= start.stars90 * 0.6 && end.stars90 <= start.stars90 * 1.4, `stars keep coming: ${end.stars90} players rated 90+ (started with ${start.stars90})`);
+// the real data lists mostly NHL regulars; organizations fill out to realistic depth, then it should settle
+const settle = rows.slice(-3).map((r) => r.players);
+check(Math.max(...settle) - Math.min(...settle) < Math.max(...settle) * 0.1 && end.players <= 32 * 50, `the player pool settles (${start.players} at the start, ${settle.join(", ")} lately)`);
+check(end.age > 24 && end.age < 29, `a sensible age profile (average ${end.age.toFixed(1)})`);
+check(rows.every((r) => r.nhlMax <= 23 && r.nhlMin >= 20), "every club opens every season with a full NHL roster (20-23)");
+check(rows.every((r) => r.goaliesMin >= 2), "every club has two goalies");
+check(rows.every((r) => r.contractsMax <= CONTRACT_LIMIT), `nobody carries more than ${CONTRACT_LIMIT} contracts`);
+check(rows.every((r) => r.overCap <= 2), `clubs stay under the cap (most over in a season: ${Math.max(...rows.map((r) => r.overCap))})`);
+check(rows.every((r) => r.gpg > 2.6 && r.gpg < 3.5), `scoring stays NHL-like (${Math.min(...rows.map((r) => r.gpg)).toFixed(2)}-${Math.max(...rows.map((r) => r.gpg)).toFixed(2)} goals a team a game)`);
+check(rows.every((r) => r.bestPts <= 135 && r.worstPts >= 35), "parity holds: no 140-point juggernauts, no 30-point disasters");
+check(new Set(rows.map((r) => r.champ)).size >= Math.min(4, N), `different champions (${[...new Set(rows.map((r) => r.champ))].join(", ")})`);
+check(rows.every((r) => r.retired > 20 && r.drafted > 20), "players retire and draft classes arrive every year");
+check(lastRow.saveKB < 4500, `the save stays small enough for the browser (${lastRow.saveKB} KB after ${N} seasons)`);
+console.log(`\n${rows.map((r) => r.secs).reduce((a, b) => a + b, 0).toFixed(0)}s for ${N} seasons`);
+console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

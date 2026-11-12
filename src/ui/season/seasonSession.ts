@@ -40,6 +40,7 @@ import { afterArcs } from "../arcOffice.ts";
 import { afterAhl } from "../ahlOffice.ts";
 import { closeSeason } from "../reviewOffice.ts";
 import { afterMedical, ltirOut } from "../medicalOffice.ts";
+import { afterRoom, roomExtras, publicRequests } from "../roomOffice.ts";
 import { medicalOf, durabilityOf, hurtPenalty } from "../../engine/medical.ts";
 import { VACANT } from "../../engine/coaches.ts";
 import { afterBreak } from "../breakOffice.ts";
@@ -72,6 +73,7 @@ export function myTeamMorale(season: Season | null = current?.season ?? null, pl
     intensity: gm.training?.intensity,
     grudges: Object.fromEntries(Object.entries(gm.grudges ?? {}).filter(([, g]) => g.year === gm.seasonYear).map(([id, g]) => [id, g.label])),
     press: season && season.year === gm.seasonYear ? pressFactors(gm.press?.boosts ?? [], season.year, currentDay(season)) : undefined,
+    room: season && season.year === gm.seasonYear ? roomExtras(gm, season.year, currentDay(season), players.filter((p) => p.team === gm.teamTri).map((p) => p.id)) : undefined,
   });
 }
 
@@ -243,10 +245,10 @@ export function refreshTradeOffers() {
   if (!offseason && (!season || season.phase !== "regular")) return; // no in-season trades during the playoffs
   const morale = myTeamMorale(season);
   const gmNow = useGm.getState();
-  const wantsOut = [...new Set([...Object.values(gmNow.holdouts ?? {}).filter((h) => h.team === gmNow.teamTri && (h.kind === "refuses" || h.kind === "suspended")).map((h) => h.id), ...Object.values(gmNow.demands ?? {}).filter((d) => d.team === gmNow.teamTri).map((d) => d.id), ...(morale ? [...morale].filter(([, m]) => wantsTrade(m.score)).map(([id]) => id) : [])])];
+  const wantsOut = [...new Set([...Object.values(gmNow.holdouts ?? {}).filter((h) => h.team === gmNow.teamTri && (h.kind === "refuses" || h.kind === "suspended")).map((h) => h.id), ...Object.values(gmNow.demands ?? {}).filter((d) => d.team === gmNow.teamTri).map((d) => d.id), ...(morale ? [...morale].filter(([, m]) => wantsTrade(m.score)).map(([id]) => id) : []), ...publicRequests(gmNow)])];
   const phase = offseason ? "offseason" : "season";
   const day = season ? currentDay(season) : 0;
-  gm.runAiTrades({ phase, day }); // AI clubs deal with each other first
+  gm.runAiTrades({ phase, day, records: season?.records }); // AI clubs deal with each other first
   useGm.getState().refreshOffers({ phase, day, records: season?.records, wantsOut });
 }
 
@@ -350,6 +352,7 @@ export function simWith(fn: (s: Season) => void) {
   if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records });
   afterScouting(season); // pro scouting: reports that are due come in
   afterMedical(season); // injuries: LTIR placements and returns, setbacks
+  afterRoom(season, myTeamMorale(season)); // the locker room: grievances escalate, promises come due, departures ripple
   afterAhl(season); // the AHL plays up to the same day (or its playoffs alongside the NHL's)
   afterArcs(season); // development arcs: mid-season breakouts and veterans hitting the wall
   afterAgents(season); // agents: holdouts, players who won't re-sign, the December 1 RFA deadline

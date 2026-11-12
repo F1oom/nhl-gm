@@ -27,6 +27,7 @@ export interface TradeOffer {
   day: number; // season day it was made (0 in the offseason)
   retained?: { id: number; pct: number; by: string }; // salary one side keeps on a player in the deal
   expires?: number; // deadline day: the hour the offer comes off the table
+  kind?: "sell" | "cap" | "goalie"; // a call from the other club's plan (see pitches.ts): they're selling, need cap room, or need a goalie
 }
 
 export interface OfferContext {

@@ -52,6 +52,7 @@ export default function OffersPanel() {
               <div className="row" style={{ marginBottom: 6 }}>
                 <TeamLink tri={o.from} label={<strong>{teamByTri(o.from)?.name ?? o.from}</strong>} />
                 {o.expires != null && <span className="badge warn">until {hourLabel(o.expires)}</span>}
+                {o.kind && <span className="badge">{o.kind === "sell" ? "They're selling" : o.kind === "cap" ? "Cap dump" : "Need a goalie"}</span>}
                 {o.retained && <span className="badge accent">{o.retained.by === o.from ? `${teamByTri(o.from)?.short} retain` : "you retain"} {Math.round(o.retained.pct * 100)}%</span>}
                 <span className="muted small">{o.reason}</span>
               </div>
@@ -60,6 +61,7 @@ export default function OffersPanel() {
                   <div className="small warn-t" style={{ fontWeight: 600, marginBottom: 2 }}>You give</div>
                   {send.map(line)}
                   {o.sendPicks.map((id) => <div key={id}>{pickLabel(id)}</div>)}
+                  {!send.length && !o.sendPicks.length && <div className="muted">Nothing: just the cap room</div>}
                 </div>
                 <div>
                   <div className="small good-t" style={{ fontWeight: 600, marginBottom: 2 }}>You get</div>

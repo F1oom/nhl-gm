@@ -169,9 +169,13 @@ export function aiSignMarket(
       }
       if (wi < 0) continue;
       const worst = team.players[wi];
-      if (worst.value >= v) continue; // not an upgrade
+      // a goalie who'd be the new starter is weighed against the current starter: a club with weak
+      // goaltending goes after one, even if he costs them a decent skater
+      const starter = p.pos === "G" ? Math.max(0, ...team.players.filter((x) => x.isGoalie).map((x) => x.value)) : 0;
+      const starterGain = p.pos === "G" && v > starter ? (v - starter) * 1.6 : 0;
+      if (worst.value >= v && !starterGain) continue; // not an upgrade
       if (team.capUsed - worst.capHit + ask.capHit > cap) continue; // won't fit
-      const gain = v - worst.value;
+      const gain = Math.max(v - worst.value, starterGain);
       if (!best || gain > best.gain) best = { team, idx: wi, gain };
     }
     if (!best) continue;

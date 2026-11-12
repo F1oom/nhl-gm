@@ -27,6 +27,7 @@ export interface MoraleContext {
   intensity?: Intensity; // training load
   grudges?: Record<number, string>; // a sour contract summer he holds against you (this season)
   press?: Record<number, { label: string; delta: number }[]>; // what you've said about him (or the team) to the media lately
+  room?: Record<number, { label: string; delta: number }[]>; // the locker room: promises, distractions, a lost leader
 }
 
 /** Morale cost of a grudge (an arbitration hearing, being forced onto a qualifying offer). */
@@ -99,6 +100,7 @@ export function teamMorale(ctx: MoraleContext): Map<number, Morale> {
     const grudge = ctx.grudges?.[p.id];
     if (grudge) extra.push({ label: grudge, delta: -GRUDGE });
     for (const f of ctx.press?.[p.id] ?? []) extra.push(f);
+    for (const f of ctx.room?.[p.id] ?? []) extra.push(f);
     const others = leaders.filter((l) => l.id !== p.id).length;
     if (others) extra.push({ label: `Leadership in the room (${leaders.filter((l) => l.id !== p.id).map((l) => l.name.split(" ").pop()).join(", ")})`, delta: leadershipLift(others) });
     for (const d of disruptors) if (d.id !== p.id) extra.push({ label: `${d.name} is unsettling the room`, delta: -DISRUPTION });
