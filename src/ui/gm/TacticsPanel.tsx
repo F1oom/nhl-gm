@@ -82,7 +82,7 @@ export default function TacticsPanel({ tri }: { tri: string }) {
           <span><strong>Adapt to the score.</strong> <span className="muted">In the last 10 minutes, chase when trailing and lock it down when leading.</span></span>
         </label>
       </div>
-      <div className="sheet-foot">Changes apply from your next game, mid-season included.</div>
+      <div className="sheet-foot">Changes apply from your next game, mid-season included. A new style or forecheck is a system your players have to learn: it costs a little until they do. Plans for single opponents are under Club, Game plan.</div>
     </section>
   );
 }

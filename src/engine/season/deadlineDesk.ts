@@ -128,6 +128,8 @@ export interface DealContext {
   picks: DraftPickAsset[];
   pickOwner: (id: string, orig: string) => string;
   capUsed: (tri: string) => number;
+  /** The buyer's cap after a deal, with its roster refilled from the minors as it would be (when the caller can work it out). */
+  capAfter?: (tri: string, add: { p: LeaguePlayer; hit: number }, remove: number[]) => number;
   cap: number;
   stances: TeamStance[];
   retainedCount: (tri: string) => number;
@@ -195,12 +197,14 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
         need -= hit * retained;
       }
       if (need > 0) {
-        // salary going back: the buyer's cheapest-value player who clears the gap
-        const dump = ctx.players.filter((x) => x.team === b.tri && !ctx.moved.has(x.id) && x.pos !== "G" && (x.contract?.capHit ?? 0) >= need && x.overall < p.overall)
+        // salary going back: the buyer's cheapest-value player who clears the gap (off the NHL roster:
+        // a minor-leaguer's salary doesn't count against the cap, so sending him clears nothing)
+        const dump = ctx.players.filter((x) => x.team === b.tri && !ctx.moved.has(x.id) && !ctx.minors.has(x.id) && x.pos !== "G" && (x.contract?.capHit ?? 0) >= need && x.overall < p.overall)
           .sort((x, y) => valueOfPlayer(x) - valueOfPlayer(y))[0];
         if (!dump) continue;
         back.push({ kind: "player", p: dump, v: valueOfPlayer(dump) * 0.5 });
       }
+      if (ctx.capAfter && ctx.capAfter(b.tri, { p, hit: hit * (1 - retained) }, back.flatMap((a) => (a.kind === "player" ? [a.p.id] : []))) > ctx.cap + 1) continue;
       const price = (forced ? valueOfPlayer(p) * 0.8 : deadlinePrice(chip)) * (opts?.discount ?? 1) * (1 + retained * 0.4) - back.reduce((s, a) => s + a.v, 0); // retained salary costs extra
       const pool: Asset[] = [];
       for (const pk of ctx.picks) if (pk.round <= 5 && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri) pool.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });

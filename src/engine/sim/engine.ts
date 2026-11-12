@@ -22,6 +22,7 @@ import { Rng } from "./rng.ts";
 import {
   DEFAULT_TACTICS, STYLE_EFFECT, FORECHECK_EFFECT, DEPLOYMENT_SHIFTS, PULL_SECONDS, starterFatigue, skaterFatigue,
   type Tactics, type Style,
+  type GamePlan,
 } from "../tactics.ts";
 import type { GameEvent, SimResult, TeamBox, SkaterLine, GoalieLine, Zone, Strength } from "./events.ts";
 
@@ -53,9 +54,23 @@ export interface SimTeam {
   specialTeams?: number;
   /** Training load: multiplier on the team's injury rate. */
   injuryRisk?: number;
+  /** Game plans by opponent (your club): style/forecheck overrides and line matching. */
+  plans?: Record<TeamId, GamePlan>;
+  /** AI clubs counter-plan against each opponent's roster. */
+  smartPlans?: boolean;
+  /** Familiarity with each system, "style/forecheck" -> 0..100 (your club). */
+  familiarity?: Record<string, number>;
+  // --- set per game by teamForGame (gamePlan.ts) ---
+  /** Line matching tonight: which of our line / pair goes out against their top line, and whether we have the last change. */
+  shadow?: { fwd: number | null; def: number | null; lastChange: boolean };
+  /** How well tonight's forecheck and trap suit this opponent, -1..1 (see gamePlan.ts). */
+  edge?: { forecheck: number; trap: number };
+  /** Rating points lost to running a system the players don't know yet (0 or negative). */
+  systemAdj?: number;
 }
 
 /** Precomputed per-player aggregates the engine consumes. */
+export type SimAgg = Agg;
 interface Agg {
   id: PlayerId;
   name: string;
@@ -72,6 +87,8 @@ interface Agg {
   shotBlocking: number;
   goalie: number; // quality (0 for skaters)
   stamina: number;
+  skating: number; // speed, acceleration and agility
+  puckHandling: number;
 }
 
 export function makeSimTeam(
@@ -100,6 +117,8 @@ export function makeSimTeam(
       shotBlocking: s?.shotBlocking ?? 50,
       goalie: g ? goalieQuality(g) + adj : 0,
       stamina: (s?.stamina ?? g?.stamina) ?? 70,
+      skating: s ? (s.speed + s.acceleration + s.agility) / 3 : 0,
+      puckHandling: s?.puckHandling ?? 0,
     });
   }
   const bestFirst = [...players.values()]
@@ -130,7 +149,7 @@ const CONFIG = {
   defShift: 52,
   possMin: 8,
   possMax: 28,
-  shotAttemptBase: 0.5,
+  shotAttemptBase: 0.515,
   shotAttemptPerDiff: 0.003,
   blockBase: 0.2,
   missBase: 0.26,
@@ -154,6 +173,8 @@ const CONFIG = {
   emptyNetGoal: 0.88,
   assist2: 0.78, // of those, share with a second
 };
+/** How much a matchup edge of ±1 is worth (see gamePlan.ts for the edges themselves). */
+const MATCHUP = { forecheckAttempt: 0.025, forecheckDefense: 1.2, trapAttempt: 0.006, trapDefense: 0.5 };
 const SHOOTER_AVG = 78;
 const GOALIE_AVG = 80;
 
@@ -190,6 +211,20 @@ export function simulateGame(home: SimTeam, away: SimTeam, seed = 1, injured?: R
   return new GameSim(home, away, seed, injured, intensity, ot).run();
 }
 
+/**
+ * A game you coach as it happens: it advances a little at a time (staying just
+ * ahead of what you're watching) and takes your decisions between possessions.
+ * Played straight through, it's the same game `simulateGame` would produce.
+ */
+export function startGame(home: SimTeam, away: SimTeam, seed = 1, injured?: ReadonlySet<PlayerId>, intensity = 1, ot: OvertimeRules = REGULAR_SEASON_OT): GameSim {
+  return new GameSim(home, away, seed, injured, intensity, ot);
+}
+
+export type { GameSim };
+export type CoachSide = "home" | "away";
+/** How long a timeout's rest and rallying lasts, in game seconds, and what it's worth. */
+const TIMEOUT = { seconds: 150, boost: 1.5 };
+
 class GameSim {
   private rng: Rng;
   private clock = 0;
@@ -200,12 +235,19 @@ class GameSim {
   private penalties: Record<Side, Penalty[]> = { home: [], away: [] };
   private stat: Record<Side, Map<PlayerId, Stat>> = { home: new Map(), away: new Map() };
   private gstat: Record<Side, Map<PlayerId, GStat>> = { home: new Map(), away: new Map() };
-  private rot: Record<Side, { fwd: number; def: number; nextFwd: number; nextDef: number; lastUnit: string }> = {
-    home: { fwd: 0, def: 0, nextFwd: CONFIG.fwdShift, nextDef: CONFIG.defShift, lastUnit: "" },
-    away: { fwd: 0, def: 0, nextFwd: CONFIG.fwdShift, nextDef: CONFIG.defShift, lastUnit: "" },
+  private rot: Record<Side, { fwd: number; def: number; nextFwd: number; nextDef: number; lastUnit: string; shifts: number }> = {
+    home: { fwd: 0, def: 0, nextFwd: CONFIG.fwdShift, nextDef: CONFIG.defShift, lastUnit: "", shifts: 0 },
+    away: { fwd: 0, def: 0, nextFwd: CONFIG.fwdShift, nextDef: CONFIG.defShift, lastUnit: "", shifts: 0 },
   };
   private pulled: Record<Side, boolean> = { home: false, away: false }; // goalie on the bench for an extra attacker
   private pGoals: Record<Side, number> = { home: 0, away: 0 }; // power-play goals
+  private manualPull: Record<Side, boolean | null> = { home: null, away: null }; // the coach's call on the goalie (null = by the tactics)
+  private timeoutUntil: Record<Side, number> = { home: -1, away: -1 };
+  private timeoutUsed: Record<Side, boolean> = { home: false, away: false };
+  private flow: Generator<void, SimResult, void> | null = null;
+  private atBreak = false; // just after a period ended, before the next faceoff
+  private holdBreaks = false; // live games wait at each intermission for the coaches
+  private final: SimResult | null = null;
   private ppCount: Record<Side, number> = { home: 0, away: 0 };
 
   private injured: ReadonlySet<PlayerId>;
@@ -292,9 +334,11 @@ class GameSim {
       const deficit = this.score[this.other(side)] - this.score[side];
       const left = 3 * CONFIG.periodLength - this.clock;
       const when = PULL_SECONDS[this.team(side).tactics.goaliePull ?? "normal"];
-      this.pulled[side] = this.period === 3 && (deficit === 1 || deficit === 2)
+      const notShort = this.baseCount(side) >= this.baseCount(this.other(side)); // not while shorthanded
+      const call = this.manualPull[side];
+      this.pulled[side] = call !== null ? call && notShort && this.period <= 4 : this.period === 3 && (deficit === 1 || deficit === 2)
         && left <= when[deficit as 1 | 2]
-        && this.baseCount(side) >= this.baseCount(this.other(side)); // not while shorthanded
+        && notShort;
     }
   }
 
@@ -340,7 +384,8 @@ class GameSim {
       // facing an extra attacker (their goalie is pulled): keep rolling the lines
       ids = [...dr.fwd[this.rot[side].fwd], ...dr.def[this.rot[side].def]];
     } else {
-      ids = [...dr.fwd[this.rot[side].fwd], ...dr.def[this.rot[side].def]];
+      const m = this.matchup(side);
+      ids = [...dr.fwd[m.fwd], ...dr.def[m.def]];
     }
 
     const chosen: Agg[] = [];
@@ -366,6 +411,26 @@ class GameSim {
     return chosen.slice(0, myCount);
   }
 
+  /**
+   * Line matching at even strength. Forwards: our lines follow theirs, offset
+   * so the shadow line goes out with their top line (every line still plays a
+   * turn each cycle). The shutdown pair jumps on whenever their top line does,
+   * on top of its own turns, so it logs heavy minutes. The home side has the
+   * last change and always gets the matchup; on the road it only works on
+   * every other shift.
+   */
+  private matchup(side: Side): { fwd: number; def: number } {
+    const r = this.rot[side];
+    const sh = this.team(side).shadow;
+    if (!sh) return { fwd: r.fwd, def: r.def };
+    const opp = this.rot[this.other(side)];
+    if (!sh.lastChange && opp.shifts % 2 === 1) return { fwd: r.fwd, def: r.def };
+    return {
+      fwd: sh.fwd != null ? (opp.fwd + sh.fwd) % 4 : r.fwd,
+      def: sh.def != null && opp.fwd === 0 ? sh.def : r.def,
+    };
+  }
+
   /** Rating lost to tiredness: ice time so far vs. the player's stamina. */
   private fatigue(side: Side, p: Agg): number {
     const toi = this.stat[side].get(p.id)?.toi ?? 0;
@@ -374,12 +439,16 @@ class GameSim {
   private unitOffense(side: Side, sk: Agg[]): number {
     let num = 0, den = 0;
     for (const p of sk) { const w = p.pos === "D" ? 0.6 : 1; num += (p.offense - this.fatigue(side, p)) * w; den += w; }
-    return den ? num / den : 50;
+    return (den ? num / den : 50) + (this.team(side).systemAdj ?? 0) + this.rally(side);
   }
   private unitDefense(side: Side, sk: Agg[]): number {
     let num = 0, den = 0;
     for (const p of sk) { const w = p.pos === "D" ? 1 : 0.7; num += (p.defense - this.fatigue(side, p)) * w; den += w; }
-    return den ? num / den : 50;
+    return (den ? num / den : 50) + (this.team(side).systemAdj ?? 0) + this.rally(side);
+  }
+  /** Fresh legs and a calmer bench for a couple of minutes after a timeout. */
+  private rally(side: Side): number {
+    return this.clock < this.timeoutUntil[side] ? TIMEOUT.boost : 0;
   }
 
   /** Base style, or — if adaptive — chase/protect in the last 10 minutes of the 3rd. */
@@ -407,7 +476,7 @@ class GameSim {
     for (const side of ["home", "away"] as Side[]) {
       const r = this.rot[side];
       const dep = DEPLOYMENT_SHIFTS[this.team(side).tactics.deployment];
-      while (this.clock >= r.nextFwd) { r.fwd = (r.fwd + 1) % 4; r.nextFwd += CONFIG.fwdShift * dep.fwd[r.fwd]; }
+      while (this.clock >= r.nextFwd) { r.fwd = (r.fwd + 1) % 4; r.shifts++; r.nextFwd += CONFIG.fwdShift * dep.fwd[r.fwd]; }
       while (this.clock >= r.nextDef) { r.def = (r.def + 1) % 3; r.nextDef += CONFIG.defShift * dep.def[r.def]; }
     }
   }
@@ -481,9 +550,14 @@ class GameSim {
     const strength: Strength = bA > bD ? "PP" : bA < bD ? "PK" : "EV";
     const atkStyle = STYLE_EFFECT[this.styleOf(attacking)];
     const defStyle = STYLE_EFFECT[this.styleOf(defending)];
-    const forecheck = FORECHECK_EFFECT[this.team(defending).tactics.forecheck];
+    const defTeam = this.team(defending);
+    const forecheck = FORECHECK_EFFECT[defTeam.tactics.forecheck];
+    // matchups: an aggressive forecheck feasts on a defence that can't move the puck
+    // (and gets burned by one that can); a trap smothers speed
+    const fcEdge = defTeam.tactics.forecheck === "aggressive" ? (defTeam.edge?.forecheck ?? 0) : 0;
+    const trapEdge = this.styleOf(defending) === "defensive" ? (defTeam.edge?.trap ?? 0) : 0;
     const O = this.unitOffense(attacking, atk) + atkStyle.offense + (extraAttacker ? CONFIG.extraAttackerOffense : 0);
-    const D = this.unitDefense(defending, def) + defStyle.defense;
+    const D = this.unitDefense(defending, def) + defStyle.defense + MATCHUP.trapDefense * trapEdge + MATCHUP.forecheckDefense * fcEdge;
     const diff = O - D;
 
     // drawn penalty? (an aggressive forecheck takes more of them)
@@ -495,11 +569,11 @@ class GameSim {
     // shot attempt?
     const pAttempt = clamp01(
       CONFIG.shotAttemptBase + diff * CONFIG.shotAttemptPerDiff + (strength === "PP" ? 0.12 : strength === "PK" ? -0.12 : 0)
-      + (strength === "EV" ? atkStyle.attempt + defStyle.oppAttempt + forecheck.oppAttempt : 0)
+      + (strength === "EV" ? atkStyle.attempt + defStyle.oppAttempt + forecheck.oppAttempt - MATCHUP.forecheckAttempt * fcEdge - MATCHUP.trapAttempt * trapEdge : 0)
       + (extraAttacker ? CONFIG.extraAttackerAttempt : 0) + (emptyNet ? CONFIG.emptyNetAttempt : 0),
     );
     if (!this.rng.chance(pAttempt)) {
-      if (this.rng.chance(forecheck.takeaway)) {
+      if (this.rng.chance(forecheck.takeaway * (1 + 0.4 * fcEdge))) {
         const taker = this.rng.weightedPick(def, (p) => p.defense);
         this.emit({ clock: this.clock, period: this.period, type: "takeaway", team: this.team(defending).id, byPlayer: taker.id });
       }
@@ -567,6 +641,7 @@ class GameSim {
     this.statOf(attacking, shooter.id).g++;
     if (!emptyNet) this.gstatOf(defending, goalie.id).ga++; // empty-net goals aren't on the goalie
     if (strength === "PP") { this.pGoals[attacking]++; this.endEarliestMinor(defending); }
+    this.manualPull = { home: null, away: null }; // after a goal the goalie goes back by the book
 
     // assists: 0–2, weighted by passing/offIQ of the other attackers
     const helpers = atk.filter((p) => p.id !== shooter.id);
@@ -598,7 +673,7 @@ class GameSim {
 
   // --- period / game flow -------------------------------------------------
 
-  private runPeriod(length: number): boolean {
+  private *runPeriod(length: number): Generator<void, boolean, void> {
     // returns true if a sudden-death goal ended the game (OT)
     const startScore = { ...this.score };
     let possessor = this.faceoff("NZ");
@@ -607,17 +682,116 @@ class GameSim {
       const before = this.score.home + this.score.away;
       possessor = this.possession(possessor);
       if (this.period >= 4 && this.score.home + this.score.away > before) return true; // OT sudden death
+      yield;
     }
     this.periodScores.push({ home: this.score.home - startScore.home, away: this.score.away - startScore.away });
     return false;
   }
 
+  /** Play the whole game. */
   run(): SimResult {
+    this.advance(Infinity);
+    return this.final!;
+  }
+
+  /** Play on until the game clock reaches `until` (or the game ends). */
+  advance(until: number) {
+    this.flow ??= this.play();
+    while (!this.final && this.clock < until && !(this.holdBreaks && this.atBreak)) {
+      const step = this.flow.next();
+      if (step.done) this.final = step.value;
+    }
+  }
+
+  /** Live games: stop at every intermission until `resume()`. */
+  holdAtBreaks() { this.holdBreaks = true; }
+  /** At an intermission (a period just ended and the next hasn't started). */
+  get onBreak() { return this.holdBreaks && this.atBreak && !this.final; }
+  resume() { this.atBreak = false; }
+  get done() { return !!this.final; }
+  get otLength() { return this.ot.length; }
+  get result() { return this.final; }
+  get gameClock() { return this.clock; }
+  get liveEvents(): readonly GameEvent[] { return this.events; }
+  get currentPeriod() { return this.period; }
+  get scoreNow() { return { ...this.score }; }
+
+  // --- the coach's decisions (take effect from the next possession) --------
+
+  /** What a coach can see from the bench. */
+  bench(side: CoachSide) {
+    const t = this.team(side);
+    const dr = this.dressed[side];
+    const tired = (ids: (PlayerId | null)[]) => {
+      const ps = ids.map((id) => (id != null ? t.players.get(id) : undefined)).filter((p): p is Agg => !!p);
+      return ps.length ? ps.reduce((s, p) => s + this.fatigue(side, p), 0) / ps.length : 0;
+    };
+    const g = this.goalieOf(side);
+    const gs = this.gstat[side].get(g.id);
+    return {
+      tactics: t.tactics,
+      shadow: t.shadow ?? null,
+      lines: dr.fwd.map(tired), // rating lost to tiredness, per forward line
+      pairs: dr.def.map(tired),
+      goalie: { id: g.id, name: g.name, saves: gs?.sv ?? 0, shots: gs?.sa ?? 0, rating: Math.round(this.goalieRating(side, g)) },
+      backup: t.lineup.backup != null && t.lineup.backup !== g.id && !this.injured.has(t.lineup.backup) ? { id: t.lineup.backup, name: t.players.get(t.lineup.backup)?.name ?? "" } : null,
+      pulled: this.pulled[side],
+      pullCall: this.manualPull[side],
+      timeoutUsed: this.timeoutUsed[side],
+      shots: [...this.stat[side].values()].reduce((s, x) => s + x.sh, 0),
+    };
+  }
+
+  private note(side: Side, text: string) {
+    this.emit({ clock: this.clock, period: this.period, type: "coach", team: this.team(side).id, text });
+  }
+  private setTeam(side: Side, t: SimTeam) { if (side === "home") this.home = t; else this.away = t; }
+
+  /** Change the system, forecheck, deployment or pulling plan mid-game. */
+  setTactics(side: CoachSide, patch: Partial<Tactics>, text?: string) {
+    const t = this.team(side);
+    this.setTeam(side, { ...t, tactics: { ...t.tactics, ...patch } });
+    if (text) this.note(side, text);
+  }
+  /** Line matching on or off. */
+  setShadow(side: CoachSide, shadow: { fwd: number | null; def: number | null } | null) {
+    const t = this.team(side);
+    this.setTeam(side, { ...t, shadow: shadow && (shadow.fwd != null || shadow.def != null) ? { ...shadow, lastChange: side === "home" } : undefined });
+  }
+  /** Pull the goalie now (true), keep him in (false), or go by the tactics (null). */
+  callGoalie(side: CoachSide, call: boolean | null) {
+    this.manualPull[side] = call;
+    if (call === true) this.note(side, "pulls the goalie for an extra attacker");
+    if (call === false && this.pulled[side]) this.note(side, "sends the goalie back in");
+    this.updatePull();
+  }
+  /** Put the backup in. */
+  changeGoalie(side: CoachSide): boolean {
+    const t = this.team(side);
+    const out = this.goalieOf(side);
+    const inId = t.lineup.backup;
+    if (inId == null || inId === out.id || this.injured.has(inId) || !t.players.get(inId)) return false;
+    this.setTeam(side, { ...t, lineup: { ...t.lineup, starter: inId, backup: out.id } });
+    this.note(side, `${t.players.get(inId)!.name} replaces ${out.name} in goal`);
+    return true;
+  }
+  /** One timeout a game: a breather and a word on the bench. */
+  callTimeout(side: CoachSide): boolean {
+    if (this.timeoutUsed[side] || this.final) return false;
+    this.timeoutUsed[side] = true;
+    this.timeoutUntil[side] = this.clock + TIMEOUT.seconds;
+    this.note(side, "calls a timeout");
+    return true;
+  }
+
+  private *play(): Generator<void, SimResult, void> {
     for (let p = 1; p <= 3; p++) {
       this.period = p;
       this.emit({ clock: this.clock, period: p, type: "periodStart", label: `Period ${p}` });
-      this.runPeriod(CONFIG.periodLength);
+      yield* this.runPeriod(CONFIG.periodLength);
       this.emit({ clock: this.clock, period: p, type: "periodEnd", label: `Period ${p}` });
+      if (p < 3 || this.score.home === this.score.away) this.atBreak = true; // intermission (or the break before overtime)
+      yield;
     }
 
     let endedIn: "REG" | "OT" | "SO" = "REG";
@@ -627,8 +801,9 @@ class GameSim {
         this.period = p;
         const label = p === 4 ? "Overtime" : `Overtime ${p - 3}`;
         this.emit({ clock: this.clock, period: p, type: "periodStart", label });
-        const decided = this.runPeriod(this.ot.length);
+        const decided = yield* this.runPeriod(this.ot.length);
         this.emit({ clock: this.clock, period: p, type: "periodEnd", label });
+        if (!decided && this.ot.untilGoal && p < 12) { this.atBreak = true; yield; } // playoff overtime intermissions
         if (decided) { endedIn = "OT"; break; }
         if (!this.ot.untilGoal || p >= 12) { this.shootout(this.ot.shootoutRounds || 3); endedIn = "SO"; break; }
       }
@@ -682,12 +857,14 @@ class GameSim {
       shots += s.sh; hits += s.hits; blocks += s.blocks; pim += s.pim;
       skaters.push({ id, name: agg.name, pos: agg.pos, goals: s.g, assists: s.a, points: s.g + s.a, shots: s.sh, hits: s.hits, blocks: s.blocks, pim: s.pim, plusMinus: s.pm, toiSeconds: Math.round(s.toi) });
     }
+    // the decision goes to the goalie who played the most (a pulled starter gets none)
+    const most = [...this.gstat[side].entries()].filter(([, g]) => g.toi > 0).sort((a, b) => b[1].toi - a[1].toi)[0]?.[0];
     for (const [id, g] of this.gstat[side]) {
       if (g.toi <= 0) continue;
       const agg = t.players.get(id)!;
       goalies.push({
         id, name: agg.name, shotsAgainst: g.sa, saves: g.sv, goalsAgainst: g.ga, toiSeconds: Math.round(g.toi),
-        decision: won ? "W" : endedIn === "REG" ? "L" : "OTL",
+        decision: id !== most ? null : won ? "W" : endedIn === "REG" ? "L" : "OTL",
       });
     }
     faceoffWins = this.events.filter((e) => e.type === "faceoff" && e.winner === t.id).length;

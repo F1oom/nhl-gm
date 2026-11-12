@@ -18,7 +18,7 @@ export function lastName(id: number): string {
 
 // --- composing the live player pool ---------------------------------------
 
-export interface PlayerMod { ageDelta: number; ovrDelta: number; attr?: Record<string, number> }
+export interface PlayerMod { ageDelta: number; ovrDelta: number; attr?: Record<string, number>; potDelta?: number }
 export interface PlayerPool {
   rosters: Record<number, string>;
   playerMods: Record<number, PlayerMod>;
@@ -50,6 +50,7 @@ function applyMods(p: LeaguePlayer, mod: PlayerMod | undefined, team: string, co
     np.age = (p.age ?? 27) + mod.ageDelta;
     if (mod.ageDelta > 0) { delete np.injury; delete np.startsInMinors; } // opening-day status belongs to the first season only
     np.overall = clampAttr(p.overall + mod.ovrDelta);
+    if (mod.potDelta || mod.ovrDelta) np.potential = Math.max(np.overall, clampAttr((p.potential ?? p.overall) + (mod.potDelta ?? 0)));
     if (p.skater) np.skater = shape(bump(p.skater as unknown as Record<string, number>, mod.ovrDelta), mod.attr) as unknown as SkaterAttributes;
     if (p.goalie) np.goalie = shape(bump(p.goalie as unknown as Record<string, number>, mod.ovrDelta), mod.attr) as unknown as GoalieAttributes;
   }

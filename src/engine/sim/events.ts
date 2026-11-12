@@ -32,6 +32,7 @@ export type GameEvent = BaseEvent &
     | { type: "periodStart"; label: string }
     | { type: "periodEnd"; label: string }
     | { type: "gameEnd"; winner: TeamId }
+    | { type: "coach"; team: TeamId; text: string } // a coaching decision: timeout, goalie change, pulled goalie, new system
   );
 
 // ---------------------------------------------------------------------------

@@ -30,7 +30,7 @@ import { DEFAULT_STAFF_BUDGET } from "../engine/owner.ts";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
 import type { Lineup, Contract } from "../engine/types.ts";
-import type { Tactics } from "../engine/tactics.ts";
+import type { Tactics, GamePlan } from "../engine/tactics.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import { allPlayers, teamByTri, playerById } from "./league.ts";
 import { legacyOf, honouringClubs, realRetired } from "./legacyOffice.ts";
@@ -38,7 +38,9 @@ import { hofClass, careerLine, trophyLine, type Inductee } from "../engine/legac
 import { generateProspectClass } from "../engine/offseason/prospects.ts";
 import { runLottery, aiSelect, type DraftPickMade, type Lottery } from "../engine/offseason/draft.ts";
 import { scoutReport, perceivedValue, aiPerceivedValue, SCOUT_BUDGET, MAX_SCOUT_LEVEL } from "../engine/offseason/scouting.ts";
-import { devDelta, retires } from "../engine/offseason/development.ts";
+import { retires } from "../engine/offseason/development.ts";
+import { arcOf, curveDelta, summerTurn, performance, arcStory, KIND_LABEL, GOOD_KINDS, type ArcEvent } from "../engine/arcs.ts";
+import { autoLineupFor } from "../engine/roster.ts";
 import { faAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, extensionContract, maxExtensionYears, clauseFor, expiryFor, FA_TEAM, MAX_TERM_NEW, type MarketTeam } from "../engine/offseason/freeagency.ts";
 import { qualifyingOffer, arbEligible, aiSheetFor, compensation, describeComp, pickId, playerSignsSheet, aiMatches, comparables, arbValue, playerFiling, arbAward, walkAwayThreshold, SHEET_MAX_YEARS, type CompPick } from "../engine/rfa.ts";
 import { valueOfPlayer, generatePicks } from "../engine/trades.ts";
@@ -311,7 +313,11 @@ const INBOX_MAX = 250;
 const FA_POOL_CAP = 140;
 import { Rng } from "../engine/sim/rng.ts";
 
-export interface PlayerMod { ageDelta: number; ovrDelta: number; attr?: Record<string, number> }
+export interface PlayerMod { ageDelta: number; ovrDelta: number; attr?: Record<string, number>; potDelta?: number }
+/** Development arcs: every turn so far, each player's overall by season (index = year - ARC_BASE), and mid-season checkpoints done. */
+export interface ArcState { log: ArcEvent[]; history: Record<number, number[]>; mid: { year: number; done: number } }
+export const ARC_BASE = 2026;
+export const FRESH_ARCS: ArcState = { log: [], history: {}, mid: { year: 0, done: 0 } };
 
 export interface DraftState {
   year: number;
@@ -459,6 +465,7 @@ interface GmState {
   teamTri: string | null;
   lineups: Record<string, Lineup>;
   tactics: Record<string, Tactics>; // coaching settings (teams without one use the defaults)
+  gamePlans: Record<string, GamePlan>; // your game plans, by opponent
   assignments: Record<number, Assignment>; // your pinned call-ups / send-downs (others are coach's choice)
   scouting: ScoutingState; // your scouting of the upcoming draft class
   rosters: Record<number, string>; // traded / free-agent players → team
@@ -516,6 +523,8 @@ interface GmState {
   newsState: NewsState; // what the news has covered this season
   newsSeen: string | null; // newest story you've seen
   proScout: ProScoutState; // pro scouting: reports, assignments, shortlist
+  arcs: ArcState; // development arcs: breakouts, stalls, late blooms, declines
+  applyArcTurns: (events: ArcEvent[], news: NewsItem[], msgs: InboxMessage[], year: number, done: number) => void;
   holdouts: Record<number, Holdout>; // players refusing to play, suspended, or unsigned RFAs holding out
   demands: Record<number, Demand>; // pending free agents who won't re-sign
   career: CareerState; // your GM career: contract, job market, departures
@@ -584,6 +593,7 @@ interface GmState {
   setLineup: (tri: string, lineup: Lineup) => void;
   clearLineup: (tri: string) => void;
   setTactics: (tri: string, tactics: Tactics) => void;
+  setGamePlan: (opp: string, plan: GamePlan | null) => void;
   assignPlayer: (playerId: number, where: Assignment | null) => void;
   scoutProspect: (playerId: number) => void;
   executeTrade: (t: TradePayload) => void;
@@ -618,6 +628,7 @@ export const useGm = create<GmState>()(
       teamTri: null,
       lineups: {},
       tactics: {},
+      gamePlans: {},
       assignments: {},
       scouting: { year: 0, levels: {} },
       rosters: {},
@@ -681,6 +692,7 @@ export const useGm = create<GmState>()(
       holdouts: {},
       demands: {},
       proScout: FRESH_PRO_SCOUT,
+      arcs: FRESH_ARCS,
 
       // send a scout: a full report in a few days (straight away in the offseason, when due is null)
       scoutPro: (id, due, year) => {
@@ -1342,6 +1354,23 @@ export const useGm = create<GmState>()(
         return null;
       },
 
+      applyArcTurns: (events, news, msgs, year, done) => set((s) => {
+        const playerMods = { ...s.playerMods };
+        for (const e of events) {
+          const prev = playerMods[e.id] ?? { ageDelta: 0, ovrDelta: 0 };
+          playerMods[e.id] = { ...prev, ovrDelta: prev.ovrDelta + e.d, potDelta: (prev.potDelta ?? 0) + e.pot };
+        }
+        const arcs = s.arcs ?? FRESH_ARCS;
+        const have = new Set((s.news ?? []).map((n) => n.id));
+        const inboxHave = new Set(s.inbox.map((m) => m.id));
+        return {
+          playerMods,
+          arcs: { ...arcs, log: [...events, ...arcs.log].slice(0, 600), mid: { year, done } },
+          news: [...news.filter((n) => !have.has(n.id)).reverse(), ...(s.news ?? [])].slice(0, NEWS_MAX),
+          inbox: [...msgs.filter((m) => !inboxHave.has(m.id)).reverse(), ...s.inbox].slice(0, INBOX_MAX),
+        };
+      }),
+
       postMessages: (msgs) => set((s) => {
         const have = new Set(s.inbox.map((m) => m.id));
         const fresh = msgs.filter((m) => !have.has(m.id) && (have.add(m.id), true));
@@ -1368,6 +1397,11 @@ export const useGm = create<GmState>()(
       setLineup: (tri, lineup) => set((s) => ({ lineups: { ...s.lineups, [tri]: lineup } })),
       clearLineup: (tri) => set((s) => { const n = { ...s.lineups }; delete n[tri]; return { lineups: n }; }),
       setTactics: (tri, tactics) => set((s) => ({ tactics: { ...s.tactics, [tri]: tactics } })),
+      setGamePlan: (opp, plan) => set((s) => {
+        const next = { ...(s.gamePlans ?? {}) };
+        if (plan && (plan.style || plan.forecheck || plan.shadow?.fwd != null || plan.shadow?.def != null)) next[opp] = plan; else delete next[opp];
+        return { gamePlans: next };
+      }),
       scoutProspect: (playerId) => set((s) => {
         const year = draftClassYear(s);
         const levels = s.scouting.year === year ? s.scouting.levels : {};
@@ -1607,17 +1641,36 @@ export const useGm = create<GmState>()(
         const where = new Map<number, "dressed" | "scratch" | "minors">();
         const byTeam: Record<string, LeaguePlayer[]> = {};
         for (const p of current) if (p.team && p.team !== FA_TEAM) (byTeam[p.team] ??= []).push(p);
+        // and who they played with: a young player on a line or pair with a veteran star has a mentor
+        const mentorOf = new Map<number, string>();
+        const byId = new Map(current.map((p) => [p.id, p]));
         for (const tri in byTeam) {
           const split = splitRoster(byTeam[tri], tri === s.teamTri ? s.assignments : aiAssignments(byTeam[tri]));
           const dressed = dressedSet(split.nhl);
           for (const p of split.nhl) where.set(p.id, dressed.has(p.id) ? "dressed" : "scratch");
           for (const p of split.minors) where.set(p.id, "minors");
+          const lu = (tri === s.teamTri && s.lineups[tri]) || autoLineupFor(split.nhl, tri);
+          for (const unit of [...lu.forwardLines, ...lu.defensePairs]) {
+            const ps = unit.map((id) => (id != null ? byId.get(id) : undefined)).filter((x): x is LeaguePlayer => !!x);
+            const vet = ps.filter((v) => (v.age ?? 27) >= 30 && v.overall >= 85).sort((a, b) => b.overall - a.overall)[0];
+            if (vet) for (const y of ps) if ((y.age ?? 27) <= 23) mentorOf.set(y.id, vet.name);
+          }
         }
+        const arcs = s.arcs ?? FRESH_ARCS;
+        const history = { ...arcs.history };
+        const turns: ArcEvent[] = [];
+        const mineDev: { id: number; name: string; d: number; ovr: number; age: number }[] = [];
+        const arcRng = new Rng(year * 6151 + 17);
+        const lastSeason = (id: number) => {
+          const rows = (s.careers[id] ?? []).filter((r) => r[0] === s.seasonYear);
+          return rows.length ? { gp: rows.reduce((a, r) => a + r[2], 0), p: rows.reduce((a, r) => a + r[3] + r[4], 0), saves: rows.reduce((a, r) => a + r[11], 0), shotsAgainst: rows.reduce((a, r) => a + r[12], 0) } : null;
+        };
 
         for (const p of current) {
           // 1) develop every player (climb toward potential / decline with age),
           //    nudged by playing time for the young
-          const base = devDelta(p.overall, p.age ?? 27, p.potential ?? p.overall);
+          const arc = arcOf(p.id);
+          const base = curveDelta(p.overall, p.age ?? 27, p.potential ?? p.overall, p.pos, arc);
           const w = where.get(p.id);
           let d = base + (w ? playingTimeDev(p.age ?? 27, w, base, (p.potential ?? p.overall) - p.overall) : 0);
           // the development (or goalie) coach: an extra point of growth, or a missed one
@@ -1630,17 +1683,40 @@ export const useGm = create<GmState>()(
           }
           const prev = playerMods[p.id] ?? { ageDelta: 0, ovrDelta: 0 };
           let attr = prev.attr;
+          if (p.team === s.teamTri) d = intensityGrowth(s.training?.intensity ?? "normal", d, p.age ?? 27, (p.potential ?? p.overall) - p.overall, devRng);
+          // the arc's turn: a breakout, a stall, a late bloom, defying age, hitting the wall
+          let potD = 0;
+          {
+            const hist = history[p.id] ? [...history[p.id]] : [];
+            const yi = s.seasonYear - ARC_BASE;
+            if (yi >= 0 && hist[yi] == null) hist[yi] = p.overall;
+            const lastD = yi >= 1 && hist[yi] != null && hist[yi - 1] != null ? hist[yi] - hist[yi - 1] : null;
+            const ls = lastSeason(p.id);
+            const perf = ls ? performance(p, ls) : null;
+            const turn = summerTurn({ age: p.age ?? 27, pos: p.pos, overall: p.overall, potential: p.potential ?? p.overall, arc, d, perf, lastD,
+              stalledLast: lastD === 0 && (p.age ?? 27) <= 26 && (p.potential ?? p.overall) > p.overall, benched: w === "minors" || w === "scratch", mentor: mentorOf.has(p.id) }, arcRng);
+            d = turn.d;
+            potD = Math.max(turn.pot, p.overall + d - (p.potential ?? p.overall)); // a breakout past his ceiling raises it
+            if (yi + 1 >= 0) hist[yi + 1] = Math.max(30, Math.min(99, p.overall + d));
+            history[p.id] = hist;
+            if (p.team === s.teamTri) mineDev.push({ id: p.id, name: p.name, d, ovr: Math.max(30, Math.min(99, p.overall + d)), age: (p.age ?? 27) + 1 });
+            if (turn.kind && p.team && p.team !== FA_TEAM) {
+              const note = turn.kind === "breakout" && mentorOf.has(p.id) ? `A year alongside ${mentorOf.get(p.id)} rubbed off.`
+                : turn.kind === "breakout" && ls && perf !== null && perf >= 1.2 ? `He built on a ${ls.p}-point season.`
+                : turn.kind === "stall" && w === "minors" ? "A year in the minors didn't help." : turn.kind === "stall" && w === "scratch" ? "Too many nights in the press box." : undefined;
+              turns.push({ id: p.id, name: p.name, team: p.team, pos: p.pos, age: (p.age ?? 27) + 1, year, when: "Offseason", kind: turn.kind, d, pot: potD, ovr: Math.max(30, Math.min(99, p.overall + d)), note });
+            }
+          }
           if (p.team === s.teamTri) {
-            // your training program: intensity nudges growth, focus steers it
+            // your training program: focus steers the summer's growth
             const age = p.age ?? 27;
-            d = intensityGrowth(s.training?.intensity ?? "normal", d, age, (p.potential ?? p.overall) - p.overall, devRng);
             const focus = s.training?.focus?.[p.id];
             if (focus) {
               const fd = focusDeltas(focus, d, Object.keys(p.skater ?? p.goalie ?? {}), age, devRng);
               if (Object.keys(fd).length) { attr = { ...(attr ?? {}) }; for (const k in fd) attr[k] = (attr[k] ?? 0) + fd[k]; }
             }
           }
-          playerMods[p.id] = { ageDelta: prev.ageDelta + 1, ovrDelta: prev.ovrDelta + d, ...(attr ? { attr } : {}) };
+          playerMods[p.id] = { ageDelta: prev.ageDelta + 1, ovrDelta: prev.ovrDelta + d, ...(attr ? { attr } : {}), ...(prev.potDelta || potD ? { potDelta: (prev.potDelta ?? 0) + potD } : {}) };
 
           // 2) retirements — age and attrition take players out of the league
           const newAge = (p.age ?? 27) + 1;
@@ -1772,12 +1848,35 @@ export const useGm = create<GmState>()(
         }
         const foPrev = s.frontOffice ?? { year, week: 0, firings: 0, moves: [] };
 
+        // development: the summer's turns make the news, and your club gets a report
+        const club = (tri: string) => teamByTri(tri)?.name ?? tri;
+        const notable = turns.filter((e) => e.team === s.teamTri || e.ovr >= 80 || (e.age <= 22 && (e.kind === "breakout" || e.kind === "bust")))
+          .sort((a, b) => Number(b.team === s.teamTri) - Number(a.team === s.teamTri) || Math.abs(b.d) + b.ovr / 20 - (Math.abs(a.d) + a.ovr / 20)).slice(0, 12);
+        const arcNews: NewsItem[] = notable.map((e) => ({ id: `n-arc-${e.id}-${year}`, year: s.seasonYear, when: "Offseason", cat: "column" as NewsCat, weight: e.ovr >= 85 || e.team === s.teamTri ? 3 : 2, teams: [e.team], players: [e.id], ...arcStory(e, club(e.team)) }));
+        if (s.teamTri && mineDev.length) {
+          const myTurns = turns.filter((e) => e.team === s.teamTri);
+          const up = [...mineDev].filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 4);
+          const down = [...mineDev].filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 4);
+          const fmt = (x: { name: string; d: number; ovr: number }) => `${x.name} (${x.d > 0 ? "+" : ""}${x.d}, now ${x.ovr})`;
+          const lines = [
+            myTurns.length ? myTurns.map((e) => `${KIND_LABEL[e.kind]}: ${e.name} (${e.d > 0 ? "+" : ""}${e.d}, now ${e.ovr}${e.age <= 27 && e.pot > 0 ? ", ceiling raised" : e.pot < 0 ? ", ceiling lowered" : ""}).`).join(" ") : "No surprises this summer: everyone followed the expected curve.",
+            up.length ? `Biggest gains: ${up.map(fmt).join(", ")}.` : "",
+            down.length ? `Biggest drops: ${down.map(fmt).join(", ")}.` : "",
+          ].filter(Boolean);
+          const good = myTurns.filter((e) => GOOD_KINDS.includes(e.kind)).length, bad = myTurns.length - good;
+          legacyMsgs.push(msg({ id: `dev-${year}`, kind: "player", year, title: "Summer development report", body: lines.join(" "), tone: good > bad ? "good" : bad > good ? "warn" : undefined,
+            links: [{ label: "Training", view: "training" }, { label: "Roster", view: "team" }] }));
+        }
+        const haveNews = new Set((s.news ?? []).map((n) => n.id));
+        const news = [...arcNews.filter((n) => !haveNews.has(n.id)).reverse(), ...(s.news ?? [])].slice(0, NEWS_MAX);
+
         const haveMsg = new Set(s.inbox.map((m) => m.id));
         const inbox = [...legacyMsgs.filter((m) => !haveMsg.has(m.id)).reverse(), ...s.inbox].slice(0, INBOX_MAX);
 
         return {
           aiStaff, gms, coachPool: coachPool.slice(0, 24), frontOffice: { ...foPrev, moves: [...foMoves, ...foPrev.moves].slice(0, 80) },
-          retiredYear, numbers, hall: [...(s.hall ?? []), ...newClass], inbox,
+          retiredYear, numbers, hall: [...(s.hall ?? []), ...newClass], inbox, news,
+          arcs: { ...arcs, history, log: [...turns, ...arcs.log].slice(0, 600) },
           playerMods, contracts, rosters, retired, deadCap,
           tradeDeadline: { ...s.tradeDeadline, passed: false }, // trade window reopens for the offseason
           tradeOffers: [], // in-season offers lapse
@@ -2020,7 +2119,7 @@ export const useGm = create<GmState>()(
 
       resetFranchise: () => set(() => {
         try { localStorage.removeItem(SEASON_SAVE_KEY); } catch { /* ignore */ }
-        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT };
+        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, arcs: FRESH_ARCS };
       }),
     }),
     { name: "nhl-gm-v1" },

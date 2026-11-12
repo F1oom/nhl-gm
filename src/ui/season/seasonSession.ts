@@ -11,7 +11,8 @@
 import leagueData from "../../data/generated/league.json";
 import { create } from "zustand";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
-import { createSeason, refreshSimTeams, currentDay, simDay, type Season } from "../../engine/season/season.ts";
+import { createSeason, refreshSimTeams, currentDay, simDay, simScheduledGame, prepareGame, recordGame, type Season } from "../../engine/season/season.ts";
+import { startGame, PLAYOFF_OT, type GameSim, type CoachSide } from "../../engine/sim/engine.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
 import type { GameResult } from "../../engine/season/types.ts";
 import { useGm, SEASON_SAVE_KEY, staffFor, captaincyFor } from "../store.ts";
@@ -21,7 +22,7 @@ import { autoLineupFor } from "../../engine/roster.ts";
 import { staffRatingAdj, specialTeams } from "../../engine/coaches.ts";
 import { effectivePlayers } from "../league.ts";
 import { minorsSet } from "../../engine/minors.ts";
-import { simPlayoffDay } from "../../engine/season/playoffs.ts";
+import { simPlayoffDay, simPlayoffNightExcept, recordSeriesGame, finishPlayoffNight } from "../../engine/season/playoffs.ts";
 import { aiTacticsMap } from "../../engine/aiCoach.ts";
 import type { SimContext } from "../../engine/season/season.ts";
 import { wantsTrade, type Morale } from "../../engine/morale.ts";
@@ -35,6 +36,7 @@ import { afterDesk, finishDeadline, deadlineDay } from "../deskOffice.ts";
 import { afterReview } from "../careerOffice.ts";
 import { afterAgents } from "../agentOffice.ts";
 import { afterScouting } from "../scoutingOffice.ts";
+import { afterArcs } from "../arcOffice.ts";
 import { afterBreak } from "../breakOffice.ts";
 import { afterStory, intensityMap } from "../storyOffice.ts";
 import { afterNews } from "../newsOffice.ts";
@@ -103,7 +105,10 @@ function simContext(players: LeaguePlayer[], season: Season | null): SimContext 
     for (const p of players) if (p.team === t.tri) ratingAdj.set(p.id, (ratingAdj.get(p.id) ?? 0) + (p.pos === "G" ? adj.goalie : adj.skater) + chem);
   }
   const injuryRisk = gm.teamTri ? { [gm.teamTri]: INJURY_RISK[gm.training?.intensity ?? "normal"] } : {};
-  return { lineups: gm.lineups, tactics, minors, ratingAdj, specialTeams: special, injuryRisk };
+  // your game plans by opponent; every AI club counter-plans against whoever it plays
+  const plans = gm.teamTri ? { [gm.teamTri]: gm.gamePlans ?? {} } : {};
+  const smart = new Set(LEAGUE.teams.map((t) => t.tri).filter((t) => t !== gm.teamTri));
+  return { lineups: gm.lineups, tactics, minors, ratingAdj, specialTeams: special, injuryRisk, plans, smart };
 }
 
 function make(seed: number, year: number): Season {
@@ -134,6 +139,8 @@ interface SavedSeason {
   streaks?: Season["streaks"];
   track?: string;
   playoffStats?: Season["playoffStats"];
+  familiarity?: Season["familiarity"];
+  planLog?: Season["planLog"];
 }
 
 /** Write the season to localStorage. Never throws — saving is best-effort. */
@@ -144,7 +151,7 @@ export function saveSeason() {
     v: 1, epoch, year: s.year, seed: s.seed, nextGame: s.nextGame, phase: s.phase,
     results: s.schedule.map((g) => (g.result ? [g.result.homeGoals, g.result.awayGoals, ENDED.indexOf(g.result.endedIn) as 0 | 1 | 2] : 0)),
     records: s.records, playerStats: s.playerStats, injuries: s.injuries, playoffs: s.playoffs,
-    boxes: s.boxes, track: s.track, playoffStats: s.playoffStats, streaks: s.streaks,
+    boxes: s.boxes, track: s.track, playoffStats: s.playoffStats, streaks: s.streaks, familiarity: s.familiarity, planLog: s.planLog,
   };
   try { localStorage.setItem(SEASON_SAVE_KEY, JSON.stringify(data)); } catch { /* storage full or blocked — keep playing */ }
 }
@@ -177,6 +184,8 @@ function loadSeason(epoch: number, year: number): Season | null {
   season.streaks = data.streaks ?? {};
   season.playoffStats = data.playoffStats ?? {};
   if (data.track) season.track = data.track;
+  if (data.familiarity) season.familiarity = data.familiarity;
+  if (data.planLog) season.planLog = data.planLog;
   return season;
 }
 
@@ -240,21 +249,6 @@ export function syncSeason(season: Season) {
 }
 
 /**
- * Play the league up to and including one of your games, capturing that game's
- * full result (every event) so it can be watched on the rink. The result counts
- * like any other: it's decided now and revealed as the playback runs.
- */
-export function playToGame(gameId: number): SimResult | null {
-  let captured: SimResult | null = null;
-  simWith((s) => {
-    const game = s.schedule.find((g) => g.id === gameId);
-    if (!game) return;
-    while (s.phase === "regular" && !game.result) simDay(s, (g, res) => { if (g.id === gameId) captured = res; });
-  });
-  return captured;
-}
-
-/**
  * Play one playoff night (a game in every live series) and capture your game,
  * so it can be watched. Returns null if your team didn't play tonight.
  */
@@ -263,6 +257,58 @@ export function playPlayoffNight(): { res: SimResult; key: string; home: string;
   const you = useGm.getState().teamTri;
   simWith((s) => simPlayoffDay(s, (key, res, home, away) => { if (home === you || away === you) captured = { res, key, home, away }; }));
   return captured;
+}
+
+/** A game of yours being coached live: the league has played up to it, and it's held open until it ends. */
+export interface LiveGame { sim: GameSim; home: string; away: string; you: CoachSide; label: string; playoff: boolean; record: (s: Season) => void }
+let live: LiveGame | null = null;
+export const liveGame = () => live;
+
+/**
+ * Coach one of your scheduled games live: play the league up to that night
+ * and the night's other games, then hand back your game, ready for the
+ * opening faceoff. It counts like any other once it ends (`finishLiveGame`).
+ */
+export function startLiveGame(gameId: number, label: string): LiveGame | null {
+  const you = useGm.getState().teamTri;
+  if (!you) return null;
+  simWith((s) => {
+    const game = s.schedule.find((g) => g.id === gameId);
+    if (!game || game.result) return;
+    while (s.phase === "regular" && currentDay(s) < game.day) simDay(s);
+    if (s.phase !== "regular") return;
+    for (let i = s.nextGame; i < s.schedule.length && s.schedule[i].day === game.day; i++) if (s.schedule[i] !== game) simScheduledGame(s, s.schedule[i]);
+    const setup = prepareGame(s, game);
+    const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity);
+    sim.holdAtBreaks();
+    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label, playoff: false,
+      record: (s2) => { recordGame(s2, game, setup, sim.result!); simDay(s2); } };
+  });
+  return live;
+}
+
+/** Coach tonight's playoff game live (the other series play their games first). */
+export function startLivePlayoff(): LiveGame | null {
+  const you = useGm.getState().teamTri;
+  if (!you) return null;
+  simWith((s) => {
+    const setup = simPlayoffNightExcept(s, you);
+    if (!setup) { finishPlayoffNight(s); return; }
+    const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, PLAYOFF_OT);
+    sim.holdAtBreaks();
+    live = { sim, home: setup.homeTri, away: setup.awayTri, you: setup.homeTri === you ? "home" : "away", label: `${s.playoffs!.roundNames[setup.roundIdx]}, game ${setup.g + 1}`, playoff: true,
+      record: (s2) => { recordSeriesGame(s2, setup, sim.result!); finishPlayoffNight(s2); } };
+  });
+  return live;
+}
+
+/** The live game is over (or you left): play out whatever's left and count it. */
+export function finishLiveGame() {
+  const g = live;
+  if (!g) return;
+  live = null;
+  while (!g.sim.done) { g.sim.resume(); g.sim.advance(Infinity); }
+  simWith((s) => g.record(s));
 }
 
 /**
@@ -276,6 +322,7 @@ export const useSeasonTick = create<{ n: number }>(() => ({ n: 0 }));
 export function simWith(fn: (s: Season) => void) {
   const season = current?.season;
   if (!season) return;
+  if (live) finishLiveGame(); // a game left open counts before anything else is played
   ensureOwnerGoals(); // the owner's expectations are set before the first puck drops
   syncSeason(season);
   const before = snapshot(season);
@@ -286,6 +333,7 @@ export function simWith(fn: (s: Season) => void) {
   // the waiver wire: claims settle and AI clubs waive players as the days pass
   if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records });
   afterScouting(season); // pro scouting: reports that are due come in
+  afterArcs(season); // development arcs: mid-season breakouts and veterans hitting the wall
   afterAgents(season); // agents: holdouts, players who won't re-sign, the December 1 RFA deadline
   afterDesk(season); // the trade deadline: rumours and early deals, deadline day opens on the morning, or plays out if simmed past
   saveSeason();

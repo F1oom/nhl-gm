@@ -6,12 +6,12 @@
 import { usePlayerModal } from "./playerModal.ts";
 import TeamLink from "./TeamLink.tsx";
 import Modal from "./Modal.tsx";
-import { useGm, usePlayerPool, type CareerRow } from "./store.ts";
+import { useGm, usePlayerPool, FRESH_ARCS, ARC_BASE, type CareerRow } from "./store.ts";
 import { allPlayers, playerById, teamByTri } from "./league.ts";
 import { barColor as teamBar } from "./teamColors.ts";
 import { formatCap } from "../engine/contracts.ts";
 import { valueOfPlayer } from "../engine/trades.ts";
-import { devDelta } from "../engine/offseason/development.ts";
+import { arcOf, curveDelta, ARC_LABEL, ARC_NOTE, KIND_LABEL, GOOD_KINDS } from "../engine/arcs.ts";
 import { splitRoster, aiAssignments } from "../engine/minors.ts";
 import { skaterOffense, skaterDefense, goalieQuality } from "../engine/playerPower.ts";
 import { wantsTrade } from "../engine/morale.ts";
@@ -67,6 +67,7 @@ export default function PlayerCard() {
   const numbers = useGm((s) => s.numbers ?? []);
   const retired = useGm((s) => s.retired);
   const gmAll = useGm();
+  const arcsRaw = useGm((s) => s.arcs);
   const [scoutMsg, setScoutMsg] = useState<string | null>(null);
 
   if (id == null) return null;
@@ -95,9 +96,15 @@ export default function PlayerCard() {
   const mood = mine ? myTeamMorale(season)?.get(id) : undefined;
 
   // development outlook
-  const d = devDelta(p.overall, age, pot);
+  const arc = arcOf(id);
+  const d = curveDelta(p.overall, age, pot, p.pos, arc);
   const outlook = d > 0 ? `Still improving: about +${d} next summer (ceiling ${pot})`
-    : age <= 27 ? "At his ceiling" : age <= 30 ? "In his prime: holding steady" : `Past his peak: about ${d} a year from here`;
+    : d === 0 ? (age <= 27 && pot <= p.overall ? "At his ceiling" : "In his prime: holding steady") : `Past his peak: about ${d} a year from here`;
+  const arcState = arcsRaw ?? FRESH_ARCS;
+  const seasonYear = gmAll.seasonYear;
+  const ratingHistory = (arcState.history[id] ?? []).map((v, i) => ({ year: ARC_BASE + i, v })).filter((x) => x.v != null && x.year < seasonYear);
+  if (!isRetired) ratingHistory.push({ year: seasonYear, v: p.overall });
+  const turns = arcState.log.filter((e) => e.id === id);
 
   // trophies
   const trophies = history.flatMap((h) => Object.values(h.awards).filter((a): a is { trophy: string; playerId: number } & Record<string, unknown> =>
@@ -206,6 +213,13 @@ export default function PlayerCard() {
               <section className="sheet sheet-pad">
                 <h3 style={{ marginBottom: "var(--sp-2)" }}>Outlook</h3>
                 <p>{full ? outlook : (p.age ?? 27) <= 23 ? "Young and still developing, but how far he'll go is a guess until your scouts see him" : "Your scouts haven't seen enough of him to say"}.</p>
+                {full && !isRetired && <p className="small" style={{ marginTop: 6 }}><strong>{ARC_LABEL[arc]}.</strong> <span className="muted">{ARC_NOTE[arc]}</span></p>}
+                {ratingHistory.length > 1 && <RatingHistory points={ratingHistory} />}
+                {turns.length > 0 && (
+                  <ul className="dev-turns">{turns.map((e, i) => (
+                    <li key={i}><span className={GOOD_KINDS.includes(e.kind) ? "good-t" : "warn-t"}>{KIND_LABEL[e.kind]}</span> <span className="faint small">{e.when === "Offseason" ? `summer ${e.year}` : `${e.year}–${String((e.year + 1) % 100).padStart(2, "0")}`}</span> <span className="small">{e.d > 0 ? "+" : ""}{e.d}{e.pot ? `, ceiling ${e.pot > 0 ? "+" : ""}${e.pot}` : ""}</span></li>
+                  ))}</ul>
+                )}
                 {mine && inMinors && age <= 21 && pot > p.overall && <p className="small good-t" style={{ marginTop: 4 }}>Big minutes in the minors add +1 this year.</p>}
               </section>
               {trophies.length > 0 && (
@@ -220,5 +234,22 @@ export default function PlayerCard() {
           <PlayerCareer id={id} isG={isG} league={rows} />
         </div>
     </Modal>
+  );
+}
+
+/** Overall by season: a small line, with the numbers. */
+function RatingHistory({ points }: { points: { year: number; v: number }[] }) {
+  const W = 220, H = 44, pad = 6;
+  const lo = Math.min(...points.map((p) => p.v)) - 2, hi = Math.max(...points.map((p) => p.v)) + 2;
+  const x = (i: number) => pad + (i * (W - pad * 2)) / Math.max(1, points.length - 1);
+  const y = (v: number) => H - pad - ((v - lo) / Math.max(1, hi - lo)) * (H - pad * 2);
+  return (
+    <figure className="dev-history" aria-label={`Overall by season: ${points.map((p) => `${p.year} ${p.v}`).join(", ")}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img">
+        <polyline points={points.map((p, i) => `${x(i)},${y(p.v)}`).join(" ")} fill="none" stroke="var(--accent)" strokeWidth="2" />
+        {points.map((p, i) => <circle key={p.year} cx={x(i)} cy={y(p.v)} r="2.5" fill="var(--accent)" />)}
+      </svg>
+      <figcaption className="small faint">{points.map((p) => `${String(p.year).slice(2)}: ${p.v}`).join("  ")}</figcaption>
+    </figure>
   );
 }

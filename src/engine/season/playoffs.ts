@@ -3,8 +3,9 @@
  * 2-2-1-1-1 home ice to the higher seed, run from the regular-season standings
  * to a champion.
  */
+import { teamsForGame, afterGame } from "./matchday.ts";
 import type { TeamId } from "../types.ts";
-import { simulateGame, PLAYOFF_OT } from "../sim/engine.ts";
+import { simulateGame, PLAYOFF_OT, type SimTeam } from "../sim/engine.ts";
 import { compactBox } from "./boxscore.ts";
 import type { GameResult } from "./types.ts";
 import { conferenceField, compareRecords } from "./standings.ts";
@@ -99,9 +100,9 @@ function simSeries(season: Season, s: Series, roundIdx: number, seriesIdx: numbe
   while (!s.winner) simSeriesGame(season, s, roundIdx, seriesIdx);
 }
 
-/** Play the next game of a best-of-7 (2-2-1-1-1 home ice to the higher seed). */
-function simSeriesGame(season: Season, s: Series, roundIdx: number, seriesIdx: number): { res: SimResult; home: TeamId; away: TeamId } | undefined {
-  if (s.winner) return;
+/** The next game of a best-of-7, ready to play (2-2-1-1-1 home ice to the higher seed). */
+export interface SeriesGameSetup { s: Series; roundIdx: number; seriesIdx: number; g: number; homeTri: TeamId; awayTri: TeamId; home: SimTeam; away: SimTeam; seed: number; hurt: Set<number>; intensity: number }
+export function prepareSeriesGame(season: Season, s: Series, roundIdx: number, seriesIdx: number): SeriesGameSetup {
   const homeOrder: TeamId[] = [s.high, s.high, s.low, s.low, s.high, s.low, s.high];
   // Season-ending injuries (return day beyond the schedule) carry into the playoffs.
   const hurt = new Set<number>();
@@ -111,14 +112,47 @@ function simSeriesGame(season: Season, s: Series, roundIdx: number, seriesIdx: n
   const homeTri = homeOrder[g];
   const awayTri = homeTri === s.high ? s.low : s.high;
   const seed = (Math.imul(season.seed ^ 0x51ed, 2654435761) + roundIdx * 100003 + seriesIdx * 1009 + g * 17) >>> 0;
+  const [home, away] = teamsForGame(season, season.simTeams.get(homeTri)!, season.simTeams.get(awayTri)!);
+  return { s, roundIdx, seriesIdx, g, homeTri, awayTri, home, away, seed, hurt, intensity: gameIntensity(season, homeTri, awayTri) };
+}
+
+/** Play the next game of a best-of-7. */
+function simSeriesGame(season: Season, s: Series, roundIdx: number, seriesIdx: number): { res: SimResult; home: TeamId; away: TeamId } | undefined {
+  if (s.winner) return;
+  const setup = prepareSeriesGame(season, s, roundIdx, seriesIdx);
   // playoff overtime: 20-minute 5-on-5 periods until somebody scores
-  const res = simulateGame(season.simTeams.get(homeTri)!, season.simTeams.get(awayTri)!, seed, hurt, gameIntensity(season, homeTri, awayTri), PLAYOFF_OT);
+  const res = simulateGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, PLAYOFF_OT);
+  recordSeriesGame(season, setup, res);
+  return { res, home: setup.homeTri, away: setup.awayTri };
+}
+
+/** A playoff game is over (simmed, or coached live): the series, stats and box. */
+export function recordSeriesGame(season: Season, setup: SeriesGameSetup, res: SimResult) {
+  const { s, roundIdx, seriesIdx, g, homeTri, awayTri, home, away } = setup;
+  if (s.winner || s.games.length !== g) return;
   if (season.track && (homeTri === season.track || awayTri === season.track)) season.boxes[`P${roundIdx}-${seriesIdx}-${g}`] = compactBox(res);
+  afterGame(season, home, away, res, `P${roundIdx}-${seriesIdx}-${g}`, true);
   noteGame(season, res, season.totalDays, true);
   accumulate(season.playoffStats, res.home, homeTri);
   accumulate(season.playoffStats, res.away, awayTri);
   s.games.push({ homeGoals: res.final.home, awayGoals: res.final.away, winner: res.winner, endedIn: res.endedIn });
   if (res.winner === s.high) s.highWins++; else s.lowWins++;
   if (s.highWins === 4 || s.lowWins === 4) s.winner = s.highWins === 4 ? s.high : s.low;
-  return { res, home: homeTri, away: awayTri };
 }
+
+/** Tonight's playoff games, all but `tri`'s (its game is being coached live). */
+export function simPlayoffNightExcept(season: Season, tri: TeamId): SeriesGameSetup | null {
+  const po = season.playoffs;
+  if (!po || po.champion) return null;
+  const ri = po.currentRound;
+  let mine: SeriesGameSetup | null = null;
+  po.rounds[ri].forEach((s, i) => {
+    if (s.winner) return;
+    if (s.high === tri || s.low === tri) mine = prepareSeriesGame(season, s, ri, i);
+    else simSeriesGame(season, s, ri, i);
+  });
+  return mine;
+}
+
+/** After a live playoff game: draw the next round if this one is done. */
+export function finishPlayoffNight(season: Season) { advanceRound(season); }

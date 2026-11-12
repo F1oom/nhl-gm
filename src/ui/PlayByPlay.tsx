@@ -19,7 +19,7 @@ function stamp(e: GameEvent, periodStartClocks: Map<number, number>, otLength = 
 
 export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTri, homeColor, awayColor, otLength }: Props) {
   const rows = revealed
-    .filter((e) => e.type === "goal" || e.type === "penalty" || e.type === "periodStart" || e.type === "gameEnd")
+    .filter((e) => e.type === "goal" || e.type === "penalty" || e.type === "periodStart" || e.type === "gameEnd" || e.type === "coach")
     .slice(-60)
     .reverse();
 
@@ -44,13 +44,15 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
               kind = ""; text = `Start of ${e.label.toLowerCase().startsWith("period") ? e.label.toLowerCase() : e.label}`;
             } else if (e.type === "gameEnd") {
               kind = ""; text = "Final horn";
+            } else if (e.type === "coach") {
+              kind = "Bench"; text = `${e.team} ${e.text}`;
             }
             return (
               <div key={i} className="row" style={{ alignItems: "baseline", gap: "var(--sp-3)" }}>
                 <span className="faint small num" style={{ minWidth: 60 }}>{stamp(e, periodStartClocks, otLength)}</span>
                 {teamColor && <span className="chip-team" style={{ background: teamColor, marginRight: 0 }} />}
                 <span className="small">
-                  {kind && <strong className={kind === "Goal" ? "" : "warn-t"} style={{ marginRight: 6 }}>{kind}</strong>}
+                  {kind && <strong className={kind === "Goal" ? "" : kind === "Bench" ? "accent-t" : "warn-t"} style={{ marginRight: 6 }}>{kind}</strong>}
                   <span className={kind ? "" : "muted"}>{text}</span>
                 </span>
               </div>

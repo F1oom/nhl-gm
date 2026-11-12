@@ -15,10 +15,9 @@ import ScheduleCalendar from "./ScheduleCalendar.tsx";
 import { expandTeam, strengthLabel, type CompactBox, type PlayerInfo } from "../../engine/season/boxscore.ts";
 import type { GameResult } from "../../engine/season/types.ts";
 import type { Position } from "../../engine/types.ts";
-import { getSeason, simWith, playToGame, playPlayoffNight } from "./seasonSession.ts";
+import { getSeason, simWith, startLiveGame, startLivePlayoff, type LiveGame as LiveHandle } from "./seasonSession.ts";
 import { simPlayoffDay } from "../../engine/season/playoffs.ts";
 import LiveGame from "./LiveGame.tsx";
-import type { SimResult } from "../../engine/sim/events.ts";
 import BoxScore from "../BoxScore.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import TeamLink from "../TeamLink.tsx";
@@ -87,7 +86,7 @@ function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) 
 export default function Schedule() {
   const [, force] = useReducer((x) => x + 1, 0);
   const [openBox, setOpenBox] = useState<string | null>(null);
-  const [live, setLive] = useState<{ res: SimResult; home: string; away: string; label: string } | null>(null);
+  const [live, setLive] = useState<LiveHandle | null>(null);
   const [view, setView] = useState<"calendar" | "list">("calendar");
   const you = useGm((s) => s.teamTri);
   const seasonYear = useGm((s) => s.seasonYear);
@@ -143,9 +142,9 @@ export default function Schedule() {
   const eliminated = !!po && po.rounds.flat().some((s) => (s.high === you || s.low === you) && !!s.winner && s.winner !== you);
   const othersStillPlaying = po && !po.champion && !liveSeries && !eliminated && po.rounds[po.currentRound].some((s) => !s.winner);
   const watchPlayoff = () => {
-    const night = playPlayoffNight();
+    const g = startLivePlayoff();
     force();
-    if (night) setLive({ res: night.res, home: night.home, away: night.away, label: `Playoffs, game ${Number(night.key.split("-")[2]) + 1}` });
+    if (g) setLive(g);
   };
   const simPlayoffNight = () => { simWith((s) => simPlayoffDay(s)); force(); };
 
@@ -165,9 +164,9 @@ export default function Schedule() {
   // play the league up to your game, then watch it on the rink
   const watch = (r: Row) => {
     if (r.gameId == null) return;
-    const res = playToGame(r.gameId);
+    const g = startLiveGame(r.gameId, `Game ${r.label}, ${r.home === you ? "home" : "away"}`);
     force();
-    if (res) setLive({ res, home: r.home, away: r.away, label: `Game ${r.label}, ${r.home === you ? "home" : "away"}` });
+    if (g) setLive(g);
   };
 
   const result = (r: Row) => {
@@ -194,7 +193,7 @@ export default function Schedule() {
           {r.result ? (season.boxes[r.key] ? <button className="btn btn-sm btn-quiet" onClick={() => setOpenBox(r.key)}>Box score</button> : null)
             : r.gameId != null && canSim ? (
               <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
-                {isNext && <button className="btn btn-sm btn-primary" onClick={() => watch(r)} title="Watch this game play out on the rink">Watch</button>}
+                {isNext && <button className="btn btn-sm btn-primary" onClick={() => watch(r)} title="Coach this game live from the bench">Coach live</button>}
                 <button className="btn btn-sm btn-quiet" onClick={() => simTo(r.gameId!)}>{isNext ? "Sim it" : "Sim to here"}</button>
               </span>
             ) : null}
@@ -213,7 +212,7 @@ export default function Schedule() {
         title="Schedule"
         sub={`${teamByTri(you)?.name}, ${seasonLabel(season.year)}. ${w}-${l}-${otl}, ${pts} points, ${played} of ${rows.length} played.`}
         actions={nextGame && canSim && nextOpp ? <>
-          <button className="btn btn-primary" onClick={() => watch(nextGame)}>Watch next game, {nextGame.home === you ? "vs" : "at"} {teamByTri(nextOpp)?.short}</button>
+          <button className="btn btn-primary" onClick={() => watch(nextGame)}>Coach next game live, {nextGame.home === you ? "vs" : "at"} {teamByTri(nextOpp)?.short}</button>
           <button className="btn" onClick={() => simTo(nextGame.gameId!)}>Sim it</button>
         </> : undefined}
       />
@@ -229,7 +228,7 @@ export default function Schedule() {
               {eliminated && !po?.champion && <span className="note">Eliminated. The rest of the playoffs sim from Standings.</span>}
               <div className="tools">
                 {liveSeries && !offseason && <>
-                  <button className="btn btn-sm btn-primary" onClick={watchPlayoff}>Watch game {liveSeries.games.length + 1}</button>
+                  <button className="btn btn-sm btn-primary" onClick={watchPlayoff}>Coach game {liveSeries.games.length + 1} live</button>
                   <button className="btn btn-sm" onClick={simPlayoffNight}>Sim it</button>
                 </>}
                 {othersStillPlaying && !offseason && <>
@@ -269,7 +268,7 @@ export default function Schedule() {
       </div>
 
       {openBox && season.boxes[openBox] && <BoxModal box={season.boxes[openBox]} info={info} onClose={() => setOpenBox(null)} />}
-      {live && <LiveGame result={live.res} homeTri={live.home} awayTri={live.away} label={live.label} onClose={() => setLive(null)} />}
+      {live && <LiveGame game={live} onClose={() => { setLive(null); force(); }} />}
     </>
   );
 }

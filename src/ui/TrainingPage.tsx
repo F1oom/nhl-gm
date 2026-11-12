@@ -4,7 +4,7 @@
  */
 import { useGm, usePlayerPool } from "./store.ts";
 import { rosterOf } from "./league.ts";
-import { devDelta } from "../engine/offseason/development.ts";
+import { arcOf, curveDelta, ARC_LABEL, ARC_NOTE } from "../engine/arcs.ts";
 import {
   SKATER_FOCUS, GOALIE_FOCUS, FOCUS_LABEL, FOCUS_ATTRS, INTENSITY_LABEL, INTENSITY_EFFECT, INJURY_RISK,
   weakestFocus, focusAverage, type Focus, type Intensity,
@@ -42,13 +42,14 @@ export default function TrainingPage() {
       <div style={{ height: "var(--sp-4)" }} />
       <Sheet title="Development focus" note={`${focused} player${focused === 1 ? "" : "s"} with a focus`} pad={false}>
         <table className="tbl">
-          <thead><tr><th className="l">Player</th><th>Age</th><th>OVR</th><th>POT</th><th className="l">Outlook</th><th className="l">Focus</th><th className="l">Focus area</th></tr></thead>
+          <thead><tr><th className="l">Player</th><th>Age</th><th>OVR</th><th>POT</th><th className="l">Outlook</th><th className="l">Arc</th><th className="l">Focus</th><th className="l">Focus area</th></tr></thead>
           <tbody>
             {roster.map((p) => {
               const isG = p.pos === "G";
               const attrs = (p.skater ?? p.goalie ?? {}) as unknown as Record<string, number>;
               const focus: Focus = training.focus[p.id] ?? "balanced";
-              const d = devDelta(p.overall, p.age ?? 27, p.potential ?? p.overall);
+              const arc = arcOf(p.id);
+              const d = curveDelta(p.overall, p.age ?? 27, p.potential ?? p.overall, p.pos, arc);
               const suggest = weakestFocus(attrs, isG);
               const avg = focus !== "balanced" ? focusAverage(attrs, focus) : null;
               return (
@@ -58,6 +59,7 @@ export default function TrainingPage() {
                   <td className="strong">{p.overall}</td>
                   <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "—"}</td>
                   <td className={`l small ${d > 0 ? "good-t" : d < 0 ? "warn-t" : "muted"}`}>{outlook(d)}</td>
+                  <td className={`l small ${arc === "steady" ? "faint" : ""}`} title={ARC_NOTE[arc]}>{ARC_LABEL[arc]}</td>
                   <td className="l">
                     <select className="field" style={{ width: 150 }} aria-label={`Development focus for ${p.name}`} value={focus} onChange={(e) => setFocus(p.id, e.target.value as Focus)}>
                       {(isG ? GOALIE_FOCUS : SKATER_FOCUS).map((f) => <option key={f} value={f}>{FOCUS_LABEL[f]}{f === suggest ? " (weakest area)" : ""}</option>)}
@@ -72,7 +74,7 @@ export default function TrainingPage() {
           </tbody>
         </table>
         <div className="sheet-foot small muted">
-          A growing player's focus area grows twice as fast while the rest grows a little slower. For a veteran in decline, the focus area holds steady while the rest fades faster.
+          The arc is your staff's read on each player's career curve: late bloomers keep growing longer, early peakers slip sooner, some age slowly and some fade fast. Every summer can bring a surprise either way, and production, ice time and a veteran linemate tilt the odds. A growing player's focus area grows twice as fast while the rest grows a little slower. For a veteran in decline, the focus area holds steady while the rest fades faster.
           Overall rating doesn't change with focus; how he plays does.
         </div>
       </Sheet>

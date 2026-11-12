@@ -1,13 +1,23 @@
-/** Full-screen live view of one of your scheduled games, played back on the rink. */
-import { useEffect, useMemo } from "react";
-import type { SimResult } from "../../engine/sim/events.ts";
+/**
+ * Full-screen live view of one of your games, coached from the bench: it's
+ * simmed as you watch, your calls land about a shift later, and the game
+ * stops at each intermission for the bench's read.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlayerPool, useGm } from "../store.ts";
 import { allPlayers, playerById, teamByTri } from "../league.ts";
+import { finishLiveGame, type LiveGame as Live } from "./seasonSession.ts";
+import { aiAtBreak, benchRead } from "../../engine/liveCoach.ts";
+import { TACTIC_LABELS, type Style, type Forecheck, type Deployment } from "../../engine/tactics.ts";
 import GamePlayback from "../GamePlayback.tsx";
+import { Seg } from "../kit.tsx";
 
-export default function LiveGame({ result, homeTri, awayTri, label, onClose }: {
-  result: SimResult; homeTri: string; awayTri: string; label: string; onClose: () => void;
-}) {
+type Ctl = { play: () => void; pause: () => void; running: boolean; clock: number; period: number; periodElapsed: number };
+const ordinal = (n: number) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
+
+export default function LiveGame({ game, onClose }: { game: Live; onClose: () => void }) {
+  const { sim, home, away, you } = game;
+  const opp = you === "home" ? "away" : "home";
   const pool = usePlayerPool();
   const prospects = useGm((s) => s.prospects);
   const lastNames = useMemo(() => {
@@ -16,30 +26,158 @@ export default function LiveGame({ result, homeTri, awayTri, label, onClose }: {
     return m;
   }, [pool, prospects]);
   const nameOf = (id: number) => lastNames.get(id) ?? playerById(id)?.name ?? `#${id}`;
+  const [, setTick] = useState(0);
+  const redraw = () => setTick((t) => t + 1);
+  const ctl = useRef<Ctl | null>(null);
+  const [breakCard, setBreakCard] = useState<{ period: number; read: string[] } | null>(null);
+  const [late, setLate] = useState<"unseen" | "open" | "seen">("unseen");
+  const recorded = useRef(false);
 
+  const close = () => { finishLiveGame(); onClose(); };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
-  }, [onClose]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the game is over: it counts now, even if you keep watching the final
+  useEffect(() => {
+    if (sim.done && !recorded.current) { recorded.current = true; finishLiveGame(); }
+  });
+
+  const onBreak = () => {
+    aiAtBreak(sim, opp); // the other bench makes its adjustments
+    setBreakCard({ period: sim.currentPeriod, read: benchRead(sim, you) });
+  };
+  const startNext = () => { sim.resume(); setBreakCard(null); ctl.current?.play(); };
+
+  // late in a close 3rd: stop once for a decision
+  const onControls = (c: Ctl) => {
+    ctl.current = c;
+    if (late === "unseen" && c.period === 3 && c.periodElapsed >= 900 && !sim.onBreak) {
+      const sc = sim.scoreNow;
+      if (Math.abs(sc.home - sc.away) <= 2) { c.pause(); setLate("open"); }
+      else setLate("seen");
+    }
+  };
+
+  const yourTri = you === "home" ? home : away;
+  const oppTri = you === "home" ? away : home;
+  const breakName = (p: number) => (p < 3 ? `${ordinal(p)} intermission` : p === 3 ? "Before overtime" : "Overtime intermission");
+  const nextName = (p: number) => (p < 3 ? `Start the ${ordinal(p + 1)} period` : "Start overtime");
 
   return (
     <div role="dialog" aria-label="Live game" className="fullscreen">
-      <div style={{ maxWidth: 1180, margin: "0 auto", padding: "var(--sp-5) var(--sp-6) 64px" }}>
+      <div style={{ maxWidth: 1240, margin: "0 auto", padding: "var(--sp-5) var(--sp-6) 64px" }}>
         <header className="page-head">
           <div className="titles">
             <div className="row" style={{ gap: "var(--sp-3)" }}>
               <span className="badge bad">Live</span>
-              <h1>{teamByTri(awayTri)?.short} at {teamByTri(homeTri)?.short}</h1>
+              <h1>{teamByTri(away)?.short} at {teamByTri(home)?.short}</h1>
             </div>
-            <div className="sub">{label}. This game counts: the result was decided when you started watching, and leaving early only skips the rest.</div>
+            <div className="sub">{game.label}. You're behind the bench: change the system, the matchups or the goalie, or call your timeout. The game stops at each intermission. Leaving early sims the rest as things stand.</div>
           </div>
-          <div className="actions"><button className="btn" onClick={onClose}>Back to the schedule</button></div>
+          <div className="actions"><button className="btn" onClick={close}>{sim.done ? "Back to the schedule" : "Leave (sim the rest)"}</button></div>
         </header>
-        <GamePlayback result={result} homeTri={homeTri} awayTri={awayTri} nameOf={nameOf} hideBoxUntilDone />
+
+        {breakCard && !sim.done && (
+          <section className="sheet live-break" aria-live="polite">
+            <div className="sheet-head"><h2>{breakName(breakCard.period)}</h2><span className="note">{teamByTri(yourTri)?.short} {you === "home" ? sim.scoreNow.home : sim.scoreNow.away}, {teamByTri(oppTri)?.short} {you === "home" ? sim.scoreNow.away : sim.scoreNow.home}. Shots {sim.bench(you).shots}-{sim.bench(opp).shots}</span></div>
+            <div className="sheet-body">
+              <h3 className="gp-h">The bench's read</h3>
+              <ul className="live-read">{breakCard.read.map((r, i) => <li key={i}>{r}</li>)}</ul>
+              {sim.liveEvents.filter((e) => e.type === "coach" && e.team === oppTri && e.clock === sim.gameClock).map((e, i) => <p key={i} className="small gp-warn">{teamByTri(oppTri)?.short} {e.type === "coach" ? e.text : ""}.</p>)}
+              <p className="small muted">Make your changes in the bench panel, then start the period.</p>
+              <button className="btn btn-primary" style={{ marginTop: "var(--sp-3)" }} onClick={startNext}>{nextName(breakCard.period)}</button>
+            </div>
+          </section>
+        )}
+        {late === "open" && !sim.done && (
+          <section className="sheet live-break">
+            <div className="sheet-head"><h2>Five minutes left</h2><span className="note">a close game</span></div>
+            <div className="sheet-body">
+              <p>{(() => { const sc = sim.scoreNow; const lead = you === "home" ? sc.home - sc.away : sc.away - sc.home; return lead > 0 ? "You're ahead. Lock it down, or keep pushing?" : lead < 0 ? "You're behind. When do you pull the goalie, and is it time for your timeout?" : "Tied. Play for the point, or go for the win?"; })()}</p>
+              <button className="btn btn-primary" style={{ marginTop: "var(--sp-3)" }} onClick={() => { setLate("seen"); ctl.current?.play(); }}>Back to the game</button>
+            </div>
+          </section>
+        )}
+
+        <GamePlayback live={sim} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone
+          aside={<BenchPanel game={game} redraw={redraw} />} />
       </div>
     </div>
+  );
+}
 
+function BenchPanel({ game, redraw }: { game: Live; redraw: () => void }) {
+  const { sim, you, home, away } = game;
+  const b = sim.bench(you);
+  const t = b.tactics;
+  const oppTri = you === "home" ? away : home;
+  const plan = useGm((s) => s.gamePlans[oppTri]);
+  const done = sim.done;
+  const act = (f: () => void) => { if (!done) { f(); redraw(); } };
+  const tiredBar = (v: number) => <div className="meter over" title={`${v.toFixed(1)} rating points lost to fatigue`}><span style={{ width: `${Math.min(100, v * 25)}%` }} /></div>;
+  const shadow = b.shadow ?? { fwd: null, def: null };
+  const toNum = (v: string) => (v === "off" ? null : Number(v));
+  return (
+    <section className="sheet">
+      <div className="sheet-head"><h2>Your bench</h2><span className="note">calls land about a shift later</span></div>
+      <div className="sheet-body stack live-bench" style={{ gap: "var(--sp-3)" }}>
+        <div>
+          <h3 className="gp-h">System</h3>
+          <Seg label="Style" disabled={done} value={t.style} onChange={(v: Style) => act(() => sim.setTactics(you, { style: v }, v === "offensive" ? "opens the game up" : v === "defensive" ? "goes into a trap" : "goes back to a balanced game"))}
+            options={[{ v: "offensive", label: "Offensive" }, { v: "balanced", label: "Balanced" }, { v: "defensive", label: "Trap" }]} />
+          <div style={{ height: 6 }} />
+          <Seg label="Forecheck" disabled={done} value={t.forecheck} onChange={(v: Forecheck) => act(() => sim.setTactics(you, { forecheck: v }, `switches to a${v === "aggressive" ? "n aggressive" : ` ${v}`} forecheck`))}
+            options={(["passive", "normal", "aggressive"] as Forecheck[]).map((f) => ({ v: f, label: TACTIC_LABELS.forecheck[f] }))} />
+          <label className="row small" style={{ marginTop: 6, gap: 6, cursor: "pointer" }}>
+            <input type="checkbox" checked={t.adaptive} disabled={done} onChange={(e) => act(() => sim.setTactics(you, { adaptive: e.target.checked }))} /> Adapt to the score late in the 3rd
+          </label>
+        </div>
+        <div>
+          <h3 className="gp-h">Ice time</h3>
+          <Seg label="Ice time" disabled={done} value={t.deployment} onChange={(v: Deployment) => act(() => sim.setTactics(you, { deployment: v }, v === "ride" ? "shortens the bench" : v === "roll" ? "rolls four lines" : undefined))}
+            options={[{ v: "ride", label: "Shorten bench" }, { v: "balanced", label: "Balanced" }, { v: "roll", label: "Roll four" }]} />
+          <div className="live-legs">
+            {b.lines.map((v, i) => <div key={`f${i}`}><span className="small">Line {i + 1}</span>{tiredBar(v)}</div>)}
+            {b.pairs.map((v, i) => <div key={`d${i}`}><span className="small">Pair {i + 1}</span>{tiredBar(v)}</div>)}
+          </div>
+          <p className="small faint">Red is legs going: rating lost to fatigue.</p>
+        </div>
+        <div>
+          <h3 className="gp-h">Line matching</h3>
+          <div className="gp-match">
+            <span className="small">Forwards</span>
+            <Seg label="Forward line against their top line" disabled={done} value={shadow.fwd == null ? "off" : String(shadow.fwd)} onChange={(v) => act(() => sim.setShadow(you, { fwd: toNum(v), def: shadow.def }))}
+              options={[{ v: "off", label: "Off" }, ...[0, 1, 2, 3].map((i) => ({ v: String(i), label: `L${i + 1}` }))]} />
+            <span className="small">Defence</span>
+            <Seg label="Pair against their top line" disabled={done} value={shadow.def == null ? "off" : String(shadow.def)} onChange={(v) => act(() => sim.setShadow(you, { fwd: shadow.fwd, def: toNum(v) }))}
+              options={[{ v: "off", label: "Off" }, ...[0, 1, 2].map((i) => ({ v: String(i), label: `P${i + 1}` }))]} />
+          </div>
+          {plan?.shadow && <p className="small faint" style={{ marginTop: 4 }}>From your game plan for {teamByTri(oppTri)?.short}.</p>}
+        </div>
+        <div>
+          <h3 className="gp-h">In goal</h3>
+          <p className="small">{b.goalie.name}: {b.goalie.saves} saves on {b.goalie.shots} shots{b.goalie.shots ? ` (${(b.goalie.saves / b.goalie.shots).toFixed(3).replace(/^0/, "")})` : ""}{b.pulled ? <strong className="warn-t">, on the bench for an extra attacker</strong> : null}</p>
+          <div className="row-wrap" style={{ gap: 6, marginTop: 6 }}>
+            <button className="btn btn-sm" disabled={done || !b.backup} onClick={() => act(() => sim.changeGoalie(you))}>{b.backup ? `Put in ${b.backup.name.split(" ").slice(1).join(" ") || b.backup.name}` : "No backup available"}</button>
+          </div>
+          <div style={{ marginTop: 6 }}>
+            <Seg label="Pulling the goalie" disabled={done} value={b.pullCall === null ? "book" : b.pullCall ? "pull" : "keep"} onChange={(v) => act(() => sim.callGoalie(you, v === "book" ? null : v === "pull"))}
+              options={[{ v: "book", label: "By the book" }, { v: "pull", label: "Pull now" }, { v: "keep", label: "Keep him in" }]} />
+          </div>
+          <p className="small faint" style={{ marginTop: 4 }}>By the book follows your pulling plan ({TACTIC_LABELS.goaliePull[t.goaliePull ?? "normal"].toLowerCase()}). After any goal the goalie goes back by the book.</p>
+        </div>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <div>
+            <h3 className="gp-h">Timeout</h3>
+            <p className="small faint">One a game: a couple of minutes of fresher legs.</p>
+          </div>
+          <button className="btn" disabled={done || b.timeoutUsed} onClick={() => act(() => sim.callTimeout(you))}>{b.timeoutUsed ? "Used" : "Call timeout"}</button>
+        </div>
+      </div>
+    </section>
   );
 }

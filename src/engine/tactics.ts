@@ -30,6 +30,19 @@ export interface Tactics {
   goaliePull?: GoaliePull; // optional: older saved tactics predate it (treated as "normal")
 }
 
+/**
+ * A game plan against one opponent: a different style or forecheck for that
+ * club, and line matching (which of your lines and pairs shadow their top line).
+ */
+export interface GamePlan {
+  style?: Style;
+  forecheck?: Forecheck;
+  shadow?: { fwd: number | null; def: number | null };
+}
+
+/** A system is a style and a forecheck; players learn each one with games played. */
+export const systemKey = (t: { style: Style; forecheck: Forecheck }) => `${t.style}/${t.forecheck}`;
+
 export const DEFAULT_TACTICS: Tactics = {
   style: "balanced",
   forecheck: "normal",

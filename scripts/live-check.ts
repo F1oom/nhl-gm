@@ -1,0 +1,159 @@
+/**
+ * Live coaching, headlessly: a game coached in steps is the same game when
+ * nobody touches it; it waits at intermissions; timeouts, goalie changes,
+ * pulled goalies and a new system do what they say; the AI coach reacts; and
+ * live games (regular season and playoffs) count like any other.
+ *
+ * Run:  node --import tsx scripts/live-check.ts
+ */
+const mem = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
+  clear: () => mem.clear(), key: () => null, length: 0,
+};
+const { LEAGUE } = await import("../src/ui/league.ts");
+const { buildSimTeams, simDay, simRegularSeason } = await import("../src/engine/season/season.ts");
+const { simulateGame, startGame, PLAYOFF_OT } = await import("../src/engine/sim/engine.ts");
+const { aiAtBreak, benchRead } = await import("../src/engine/liveCoach.ts");
+const { DEFAULT_TACTICS } = await import("../src/engine/tactics.ts");
+
+let fails = 0;
+const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
+const teams = buildSimTeams(LEAGUE.players, LEAGUE.teams, { tactics: Object.fromEntries(LEAGUE.teams.map((t) => [t.tri, DEFAULT_TACTICS])) });
+const T = (tri: string) => teams.get(tri)!;
+
+// 1. same game when nobody touches it
+let same = 0;
+for (let i = 0; i < 40; i++) {
+  const a = simulateGame(T("TOR"), T("MTL"), 500 + i);
+  const live = startGame(T("TOR"), T("MTL"), 500 + i);
+  live.holdAtBreaks();
+  while (!live.done) { live.advance(live.gameClock + 17); if (live.onBreak) live.resume(); }
+  const b = live.result!;
+  if (a.final.home === b.final.home && a.final.away === b.final.away && a.events.length === b.events.length && a.endedIn === b.endedIn) same++;
+}
+check(same === 40, `a live game left alone is the same game as a simmed one (${same}/40)`);
+
+// 2. intermissions
+const g = startGame(T("TOR"), T("MTL"), 77);
+g.holdAtBreaks();
+g.advance(5000);
+check(g.onBreak && g.gameClock === 1200 && g.liveEvents.at(-1)?.type === "periodEnd", `waits at the first intermission (clock ${g.gameClock})`);
+g.advance(5000);
+check(g.gameClock === 1200, "and stays there until the coaches are done");
+g.resume(); g.advance(5000);
+check(g.onBreak && g.gameClock === 2400, "then plays to the second intermission");
+const read = benchRead(g, "home");
+console.log(`  bench read: ${read.join(" | ")}`);
+check(read.length > 0, "the bench has a read at the break");
+
+// 3. coaching moves
+const c = startGame(T("TOR"), T("MTL"), 91);
+c.holdAtBreaks();
+c.advance(600);
+check(c.callTimeout("home") && !c.callTimeout("home"), "one timeout a game");
+check(c.liveEvents.some((e) => e.type === "coach" && e.text.includes("timeout")), "the timeout shows in the play-by-play");
+check(c.changeGoalie("home"), "the backup goes in");
+while (!c.done) { c.advance(Infinity); c.resume(); }
+const tg = c.result!.home.goalies;
+console.log(`  goalies: ${tg.map((x) => `${x.name} ${Math.round(x.toiSeconds / 60)} min ${x.decision ?? "no decision"}`).join(", ")}`);
+check(tg.length === 2 && tg.filter((x) => x.decision).length === 1, "both goalies played; only one gets the decision");
+
+// a pulled goalie: down after two, pull with half the 3rd left, many games
+let en = 0, pulledGames = 0;
+for (let i = 0; i < 200; i++) {
+  const p = startGame(T("CHI"), T("COL"), 3000 + i);
+  p.holdAtBreaks();
+  p.advance(2400 + 600); p.resume(); p.advance(2400 + 600);
+  const sc = p.scoreNow;
+  if (sc.home >= sc.away) { p.advance(Infinity); continue; }
+  pulledGames++;
+  p.callGoalie("home", true);
+  check.length; // (keep the loop quiet)
+  while (!p.done) { p.advance(Infinity); p.resume(); }
+  en += p.result!.events.filter((e) => e.type === "goal" && e.emptyNet && e.team === "COL").length;
+}
+console.log(`  pulling the goalie with 10 minutes left when trailing: ${en} empty-net goals against in ${pulledGames} games`);
+check(pulledGames > 30 && en / pulledGames > 0.4, "pulling the goalie early gives up empty-netters");
+
+// a new system in the 3rd: down two after two, go offensive vs stay put
+function thirdPeriod(change: boolean) {
+  let gf = 0, ga = 0, n = 0;
+  for (let i = 0; i < 600; i++) {
+    const s = startGame(T("BUF"), T("TBL"), 8000 + i);
+    s.holdAtBreaks();
+    s.advance(Infinity); s.resume(); s.advance(Infinity);
+    const before = s.scoreNow;
+    if (change) s.setTactics("home", { style: "offensive", forecheck: "aggressive" }, "opens it up");
+    s.resume(); s.advance(3600);
+    const after = s.scoreNow;
+    gf += after.home - before.home; ga += after.away - before.away; n++;
+    s.resume(); s.advance(Infinity);
+  }
+  return { gf: gf / n, ga: ga / n };
+}
+const stay = thirdPeriod(false), open = thirdPeriod(true);
+console.log(`  3rd period: ${stay.gf.toFixed(2)}-${stay.ga.toFixed(2)} as you were, ${open.gf.toFixed(2)}-${open.ga.toFixed(2)} opened up`);
+check(open.gf > stay.gf && open.ga > stay.ga, "opening the game up creates more at both ends");
+
+// the AI coach: a shelled goalie comes out at the break
+let swapped = 0, tries = 0;
+for (let i = 0; i < 300 && tries < 40; i++) {
+  const s = startGame(T("SJS"), T("COL"), 12000 + i);
+  s.holdAtBreaks(); s.advance(Infinity);
+  const b = s.bench("home");
+  if (!(b.goalie.shots - b.goalie.saves >= 4 && b.goalie.saves / Math.max(1, b.goalie.shots) < 0.84)) continue;
+  tries++;
+  aiAtBreak(s, "home");
+  if (s.bench("home").goalie.id !== b.goalie.id) swapped++;
+}
+check(tries > 0 && swapped === tries, `the AI pulls a shelled goalie at the break (${swapped}/${tries})`);
+
+// 4. in the season
+const { useGm } = await import("../src/ui/store.ts");
+const { getSeason, simWith, startLiveGame, startLivePlayoff, finishLiveGame, liveGame } = await import("../src/ui/season/seasonSession.ts");
+const G = () => useGm.getState();
+G().setTeam("TOR");
+const season = getSeason(G().seasonEpoch, G().seasonYear);
+const mine = season.schedule.filter((x) => x.homeTri === "TOR" || x.awayTri === "TOR")[2];
+const gpBefore = (season.records.TOR?.gp ?? 0);
+const lg = startLiveGame(mine.id, "test")!;
+const night = season.schedule.filter((x) => x.day === mine.day);
+check(!!lg && !mine.result && night.filter((x) => x !== mine).every((x) => !!x.result), "the night's other games are played; yours waits for you");
+check(season.schedule[season.nextGame].day === mine.day, "the season stays on that night until your game ends");
+lg.sim.advance(Infinity); lg.sim.callTimeout(lg.you); lg.sim.resume();
+finishLiveGame();
+const r = season.records.TOR;
+check(!!mine.result && r.gp === gpBefore + 3 && !liveGame(), `your game counts (TOR ${r.w}-${r.l}-${r.otl})`);
+check(season.schedule[season.nextGame].day > mine.day, "and the season moves on");
+check(!!season.boxes[`R${mine.id}`] && (season.planLog ?? []).some((x) => x.key === `R${mine.id}`), "box score and plan log kept");
+const nextMine = season.schedule.find((x) => !x.result && (x.homeTri === "TOR" || x.awayTri === "TOR"))!;
+startLiveGame(nextMine.id, "left open");
+simWith((s) => simDay(s));
+check(!!nextMine.result && !liveGame(), "a live game left open counts before anything else is played");
+
+// playoffs
+simWith((s) => simRegularSeason(s));
+const po = season.playoffs!;
+const { simPlayoffNightExcept, recordSeriesGame, finishPlayoffNight } = await import("../src/engine/season/playoffs.ts");
+const inIt = po.rounds[0].some((s) => s.high === "TOR" || s.low === "TOR");
+const club = inIt ? "TOR" : po.rounds[0][0].high; // Toronto, or any playoff club if they missed
+const games0 = po.rounds[0].map((s) => s.games.length);
+const mySeries = po.rounds[0].find((s) => s.high === club || s.low === club)!;
+let finish: () => void;
+if (inIt) {
+  const lp = startLivePlayoff()!;
+  check(!!lp && lp.playoff && lp.sim.liveEvents.length === 0, "a playoff game is ready to coach");
+  finish = finishLiveGame;
+} else {
+  console.log(`  (Toronto missed the playoffs in this run: coaching ${club}'s game through the same steps)`);
+  const setup = simPlayoffNightExcept(season, club)!;
+  const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, PLAYOFF_OT);
+  sim.holdAtBreaks();
+  check(sim.liveEvents.length === 0, "a playoff game is ready to coach");
+  finish = () => { while (!sim.done) { sim.advance(Infinity); sim.resume(); } recordSeriesGame(season, setup, sim.result!); finishPlayoffNight(season); };
+}
+check(po.rounds[0].every((s, i) => (s === mySeries ? s.games.length === games0[i] : s.games.length === games0[i] + 1)), "the other series play their games first");
+finish();
+check(mySeries.games.length === games0[po.rounds[0].indexOf(mySeries)] + 1, "your playoff game counts in the series");
+console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

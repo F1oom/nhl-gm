@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SimResult, GameEvent } from "../engine/sim/events.ts";
+import type { GameSim } from "../engine/sim/engine.ts";
+
+/** How far a live game is simmed ahead of what you see, in game seconds: your calls land about a shift later. */
+const LIVE_LEAD = 20;
 
 export interface ActivePenalty { team: string; offender: number; endsAt: number }
 
@@ -29,11 +33,15 @@ export interface PlaybackControls {
  * Drives an animated game clock over a SimResult's event stream. The clock
  * advances at `speed` game-seconds per real second; everything the viewer shows
  * (score, play-by-play, rink markers, penalties) is derived from the clock.
+ *
+ * A live game (`live`) is simmed as it's watched, a little ahead of the clock,
+ * and the clock stops at each intermission (`onBreak`) until the game resumes.
  */
 export function useMatchPlayback(
   result: SimResult | null,
   homeTri: string,
   awayTri: string,
+  live?: { sim: GameSim; onBreak: () => void },
 ): [PlaybackState, PlaybackControls] {
   const [clock, setClock] = useState(0);
   const [running, setRunning] = useState(false);
@@ -41,13 +49,18 @@ export function useMatchPlayback(
   const raf = useRef(0);
   const last = useRef(0);
 
-  const maxClock = result?.events.at(-1)?.clock ?? 0;
+  const sim = live?.sim;
+  const events = sim ? sim.liveEvents : result?.events ?? [];
+  const evLen = events.length;
+  const maxClock = sim ? (sim.done ? sim.liveEvents.at(-1)?.clock ?? 0 : Infinity) : result?.events.at(-1)?.clock ?? 0;
+  const onBreak = useRef(live?.onBreak);
+  onBreak.current = live?.onBreak;
 
   // reset whenever a new game is loaded
   useEffect(() => {
     setClock(0);
-    setRunning(!!result);
-  }, [result]);
+    setRunning(!!result || !!sim);
+  }, [result, sim]);
 
   useEffect(() => {
     if (!running) return;
@@ -56,7 +69,17 @@ export function useMatchPlayback(
       const dt = (now - last.current) / 1000;
       last.current = now;
       setClock((c) => {
-        const nc = c + dt * speed;
+        let nc = c + dt * speed;
+        if (sim) {
+          sim.advance(nc + LIVE_LEAD);
+          const cap = sim.done ? sim.liveEvents.at(-1)?.clock ?? 0 : sim.gameClock;
+          if (nc >= cap) {
+            nc = cap;
+            setRunning(false);
+            if (!sim.done && sim.onBreak) queueMicrotask(() => onBreak.current?.());
+          }
+          return nc;
+        }
         if (nc >= maxClock) {
           setRunning(false);
           return maxClock;
@@ -70,7 +93,6 @@ export function useMatchPlayback(
   }, [running, speed, maxClock]);
 
   const state = useMemo<PlaybackState>(() => {
-    const events = result?.events ?? [];
     const revealed = events.filter((e) => e.clock <= clock);
     let homeGoals = 0, awayGoals = 0, period = 1, periodStartClock = 0;
     for (const e of revealed) {
@@ -101,17 +123,20 @@ export function useMatchPlayback(
 
     return {
       clock, period, running, speed,
-      done: clock >= maxClock && maxClock > 0,
+      done: sim ? sim.done && clock >= maxClock : clock >= maxClock && maxClock > 0,
       homeGoals, awayGoals, periodElapsed: clock - periodStartClock,
       revealed, recentShots, penalties: pen,
     };
-  }, [clock, result, homeTri, awayTri, running, speed, maxClock]);
+  }, [clock, result, homeTri, awayTri, running, speed, maxClock, events, evLen, sim]);
 
   const controls: PlaybackControls = {
     play: () => setRunning(true),
     pause: () => setRunning(false),
-    restart: () => { setClock(0); setRunning(true); },
-    skipToEnd: () => { setClock(maxClock); setRunning(false); },
+    restart: () => { if (!sim) { setClock(0); setRunning(true); } },
+    skipToEnd: () => {
+      if (sim) { while (!sim.done) { sim.resume(); sim.advance(Infinity); } setClock(sim.liveEvents.at(-1)?.clock ?? 0); setRunning(false); return; }
+      setClock(maxClock); setRunning(false);
+    },
     setSpeed,
   };
 

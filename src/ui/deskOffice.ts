@@ -61,6 +61,11 @@ function context(gm: Gm, season: Season, day: number, moved: Set<number>, done: 
     picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(gm)),
     pickOwner: (id, orig) => gm.pickOwners[id] ?? orig,
     capUsed: (tri) => capUsedFor(tri, players, gm.assignments, gm.teamTri, gm.deadCap),
+    capAfter: (tri, add, remove) => {
+      const out = new Set(remove);
+      const after = players.map((x) => (x.id === add.p.id ? { ...x, team: tri, contract: x.contract && { ...x.contract, capHit: add.hit } } : out.has(x.id) ? { ...x, team: "FA" } : x));
+      return capUsedFor(tri, after, gm.assignments, gm.teamTri, gm.deadCap);
+    },
     cap: currentCap(gm),
     stances: stancesNow(gm, season, players),
     retainedCount: (tri) => retainedCount(gm.deadCap[tri]),

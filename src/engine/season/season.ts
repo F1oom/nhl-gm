@@ -17,6 +17,8 @@ import type { Lineup } from "../types.ts";
 import { BACKUP_SHARE, type Tactics } from "../tactics.ts";
 import { compactBox, type CompactBox } from "./boxscore.ts";
 import { noteGame, type GameNote, type Streak } from "./gameNotes.ts";
+import { teamsForGame, afterGame, type PlanGame } from "./matchday.ts";
+import type { GamePlan } from "../tactics.ts";
 
 export interface Season {
   year: number;
@@ -39,6 +41,8 @@ export interface Season {
   intensity?: Record<string, number>; // rivalry games by club pair ("A-B", sorted): >1 is chippier (set by the session, not saved)
   notes?: GameNote[]; // every game since the news last read them (not saved)
   streaks?: Record<number, Streak>; // every player's running streaks (saved)
+  familiarity?: Record<string, number>; // your club's familiarity with each system, "style/forecheck" -> 0..100 (saved)
+  planLog?: PlanGame[]; // your games and the plan you ran in each (saved)
 }
 
 /** How chippy a game between two clubs is (1 = normal). */
@@ -88,6 +92,8 @@ export interface SimContext {
   ratingAdj?: ReadonlyMap<number, number>;
   specialTeams?: Record<TeamId, number>; // coaching on the power play / penalty kill
   injuryRisk?: Record<TeamId, number>; // training load
+  plans?: Record<TeamId, Record<TeamId, GamePlan>>; // game plans by club, then opponent
+  smart?: ReadonlySet<TeamId>; // clubs that counter-plan against each opponent (the AI)
 }
 
 export function buildSimTeams(players: LeaguePlayer[], teams: LeagueTeam[], ctx: SimContext = {}): Map<TeamId, SimTeam> {
@@ -96,6 +102,8 @@ export function buildSimTeams(players: LeaguePlayer[], teams: LeagueTeam[], ctx:
     const team = buildSimTeam(players, t, ctx.lineups?.[t.tri], ctx.tactics?.[t.tri], ctx.minors, ctx.ratingAdj);
     team.specialTeams = ctx.specialTeams?.[t.tri];
     team.injuryRisk = ctx.injuryRisk?.[t.tri];
+    team.plans = ctx.plans?.[t.tri];
+    team.smartPlans = ctx.smart?.has(t.tri);
     simTeams.set(t.tri, team);
   }
   return simTeams;
@@ -139,15 +147,30 @@ export function gameSeed(season: Season, gameId: number): number {
   return (Math.imul(season.seed ^ 0x9e3779b9, 0x85ebca6b) + gameId * 2654435761) >>> 0;
 }
 
+/** Everything a scheduled game needs before the opening faceoff: both clubs ready, the seed, who's hurt, how chippy it is. */
+export interface GameSetup { home: SimTeam; away: SimTeam; seed: number; hurt: Set<number>; intensity: number }
+export function prepareGame(season: Season, game: ScheduledGame): GameSetup {
+  const hurt = injuredSet(season, game.day);
+  const gRng = new Rng((gameSeed(season, game.id) ^ 0x60a1e5) >>> 0);
+  const [home, away] = teamsForGame(season, goalieForGame(season.simTeams.get(game.homeTri)!, gRng, hurt), goalieForGame(season.simTeams.get(game.awayTri)!, gRng, hurt));
+  return { home, away, seed: gameSeed(season, game.id), hurt, intensity: gameIntensity(season, game.homeTri, game.awayTri) };
+}
+
 /** Sim a single scheduled game: updates its result, standings, and player stats. Returns the full result (events included). */
 export function simScheduledGame(season: Season, game: ScheduledGame): SimResult | undefined {
   if (game.result) return;
-  const hurt = injuredSet(season, game.day);
-  const gRng = new Rng((gameSeed(season, game.id) ^ 0x60a1e5) >>> 0);
-  const home = goalieForGame(season.simTeams.get(game.homeTri)!, gRng, hurt);
-  const away = goalieForGame(season.simTeams.get(game.awayTri)!, gRng, hurt);
-  const res = simulateGame(home, away, gameSeed(season, game.id), hurt, gameIntensity(season, game.homeTri, game.awayTri));
+  const setup = prepareGame(season, game);
+  const res = simulateGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity);
+  recordGame(season, game, setup, res);
+  return res;
+}
+
+/** A scheduled game is over (simmed, or coached live): result, standings, stats, injuries. */
+export function recordGame(season: Season, game: ScheduledGame, setup: GameSetup, res: SimResult) {
+  if (game.result) return;
+  const { home, away, hurt } = setup;
   if (season.track && (game.homeTri === season.track || game.awayTri === season.track)) season.boxes[`R${game.id}`] = compactBox(res);
+  afterGame(season, home, away, res, `R${game.id}`, false);
   noteGame(season, res, game.day, false);
   const result: GameResult = {
     homeGoals: res.final.home, awayGoals: res.final.away,
@@ -169,7 +192,6 @@ export function simScheduledGame(season: Season, game: ScheduledGame): SimResult
     const injRng = new Rng((gameSeed(season, game.id) ^ 0x51515151) >>> 0);
     for (const inj of rollGameInjuries(candidates, game.day, injRng, hurt, (t) => season.simTeams.get(t)?.injuryRisk ?? 1)) season.injuries[inj.playerId] = inj;
   }
-  return res;
 }
 
 /**

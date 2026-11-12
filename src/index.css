@@ -526,3 +526,33 @@ label.inline { display: inline-flex; gap: var(--sp-2); align-items: center; colo
 .preview-team { display: grid; gap: 4px; }
 .preview-team p { max-width: 75ch; }
 .preview-team.mine { box-shadow: inset 3px 0 0 var(--accent); padding-left: var(--sp-2); }
+
+/* game plan */
+.gp-figs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-2); }
+.gp-figs > div { background: var(--sheet-2); border: 1px solid var(--rule); border-radius: 6px; padding: var(--sp-2) var(--sp-3); display: grid; gap: 2px; }
+.gp-figs .k { font-size: var(--fs-xs, 12px); color: var(--muted, #8fa5ae); }
+.gp-figs .v { font-family: var(--display); font-size: 22px; line-height: 1.1; }
+.gp-h { font-size: var(--fs-base); margin-bottom: 4px; }
+.gp-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+.gp-list { list-style: none; padding: 0; margin: 0 0 var(--sp-3); display: grid; gap: 2px; }
+.gp-warn { color: var(--warn, #e3b55b); }
+.gp-edge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--rule); color: var(--muted, #8fa5ae); margin-right: 6px; }
+.gp-edge.good { color: var(--good, #5fc48a); border-color: currentColor; }
+.gp-edge.bad { color: var(--bad, #e06a5a); border-color: currentColor; }
+.gp-match { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-2); }
+.gp-match .seg { justify-self: start; }
+.gp-fam { background: var(--sheet-2); border: 1px solid var(--rule); border-radius: 6px; padding: var(--sp-3); }
+@media (max-width: 960px) { .gp-figs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .gp-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-two { grid-template-columns: 1fr; } }
+
+/* live coaching */
+.live-break { margin-bottom: var(--sp-4); border-color: var(--accent); }
+.live-read { margin: 0 0 var(--sp-2) 1.1em; padding: 0; display: grid; gap: 4px; max-width: 75ch; }
+.live-legs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--sp-3); margin-top: var(--sp-2); }
+.live-legs > div { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 6px; }
+.live-bench .seg button { padding-left: 8px; padding-right: 8px; }
+
+/* development arcs */
+.dev-history { margin: var(--sp-3) 0 0; }
+.dev-history svg { display: block; max-width: 100%; height: auto; }
+.dev-turns { list-style: none; padding: 0; margin: var(--sp-2) 0 0; display: grid; gap: 2px; }
