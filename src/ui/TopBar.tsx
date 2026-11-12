@@ -25,7 +25,7 @@ export interface NavSection { id: string; label: string; items: NavItem[] }
 
 export const SECTIONS: NavSection[] = [
   { id: "home", label: "Home", items: [{ v: "home", label: "Home" }] },
-  { id: "club", label: "Club", items: [{ v: "team", label: "Roster & lines" }, { v: "gameplan", label: "Game plan" }, { v: "prospects", label: "Prospects" }, { v: "staff", label: "Coaching staff" }, { v: "training", label: "Training" }, { v: "owner", label: "Owner" }, { v: "career", label: "Your career" }] },
+  { id: "club", label: "Club", items: [{ v: "team", label: "Roster & lines" }, { v: "gameplan", label: "Game plan" }, { v: "affiliate", label: "AHL affiliate" }, { v: "prospects", label: "Prospects" }, { v: "staff", label: "Coaching staff" }, { v: "medical", label: "Medical room" }, { v: "training", label: "Training" }, { v: "owner", label: "Owner" }, { v: "career", label: "Your career" }] },
   { id: "office", label: "Office", items: [{ v: "inbox", label: "Inbox" }, { v: "players", label: "Player database" }, { v: "trades", label: "Trades" }, { v: "deadline", label: "Deadline desk" }, { v: "freeagency", label: "Free agency" }, { v: "draft", label: "Draft & scouting" }, { v: "press", label: "Press room" }] },
   { id: "league", label: "League", items: [{ v: "season", label: "Standings" }, { v: "preview", label: "Season preview" }, { v: "schedule", label: "Schedule" }, { v: "stats", label: "League stats" }, { v: "rankings", label: "Power rankings" }, { v: "news", label: "Around the league" }, { v: "wjc", label: "World Juniors" }, { v: "break", label: "Midseason break" }, { v: "hall", label: "Hall of Fame" }, { v: "history", label: "Record book" }, { v: "match", label: "Exhibition game" }] },
 ];
@@ -179,7 +179,7 @@ export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, 
   if (season.phase === "playoffs") return { main: { label: "Sim a game", sub: "One game in every series", run: (s) => simPlayoffDay(s) }, more: [{ label: "Sim the round", run: simPlayoffRound }, { label: "Sim to the Cup", run: simPlayoffs }] };
   const day = currentDay(season);
   // opening night needs a cap-compliant roster (real rosters get a little leeway in the data season)
-  const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired });
+  const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir });
   const over = season.nextGame === 0 && capUsedFor(you, players, gm.assignments, you, gm.deadCap) > capForYear(season.year) + (season.year === DATA_SEASON ? OPENING_GRACE : 0);
   void currentCap;
   const after = (x: number) => (x > day ? x : Infinity);

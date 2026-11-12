@@ -37,6 +37,10 @@ import { afterReview } from "../careerOffice.ts";
 import { afterAgents } from "../agentOffice.ts";
 import { afterScouting } from "../scoutingOffice.ts";
 import { afterArcs } from "../arcOffice.ts";
+import { afterAhl } from "../ahlOffice.ts";
+import { afterMedical, ltirOut } from "../medicalOffice.ts";
+import { medicalOf, durabilityOf, hurtPenalty } from "../../engine/medical.ts";
+import { VACANT } from "../../engine/coaches.ts";
 import { afterBreak } from "../breakOffice.ts";
 import { afterStory, intensityMap } from "../storyOffice.ts";
 import { afterNews } from "../newsOffice.ts";
@@ -48,7 +52,7 @@ let current: { epoch: number; season: Season } | null = null;
 
 function currentPlayers() {
   const gm = useGm.getState();
-  return effectivePlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired });
+  return effectivePlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir });
 }
 
 /** Your club's morale right now (null if you haven't picked a team). */
@@ -105,6 +109,8 @@ function simContext(players: LeaguePlayer[], season: Season | null): SimContext 
     for (const p of players) if (p.team === t.tri) ratingAdj.set(p.id, (ratingAdj.get(p.id) ?? 0) + (p.pos === "G" ? adj.goalie : adj.skater) + chem);
   }
   const injuryRisk = gm.teamTri ? { [gm.teamTri]: INJURY_RISK[gm.training?.intensity ?? "normal"] } : {};
+  // playing hurt: a player rushed back from an injury plays below his rating until he'd have healed
+  if (season) for (const [id, r] of Object.entries(season.rushed ?? {})) ratingAdj.set(+id, (ratingAdj.get(+id) ?? 0) - hurtPenalty(r, currentDay(season)));
   // your game plans by opponent; every AI club counter-plans against whoever it plays
   const plans = gm.teamTri ? { [gm.teamTri]: gm.gamePlans ?? {} } : {};
   const smart = new Set(LEAGUE.teams.map((t) => t.tri).filter((t) => t !== gm.teamTri));
@@ -141,6 +147,8 @@ interface SavedSeason {
   playoffStats?: Season["playoffStats"];
   familiarity?: Season["familiarity"];
   planLog?: Season["planLog"];
+  injuryLog?: Season["injuryLog"];
+  rushed?: Season["rushed"];
 }
 
 /** Write the season to localStorage. Never throws — saving is best-effort. */
@@ -151,7 +159,7 @@ export function saveSeason() {
     v: 1, epoch, year: s.year, seed: s.seed, nextGame: s.nextGame, phase: s.phase,
     results: s.schedule.map((g) => (g.result ? [g.result.homeGoals, g.result.awayGoals, ENDED.indexOf(g.result.endedIn) as 0 | 1 | 2] : 0)),
     records: s.records, playerStats: s.playerStats, injuries: s.injuries, playoffs: s.playoffs,
-    boxes: s.boxes, track: s.track, playoffStats: s.playoffStats, streaks: s.streaks, familiarity: s.familiarity, planLog: s.planLog,
+    boxes: s.boxes, track: s.track, playoffStats: s.playoffStats, streaks: s.streaks, familiarity: s.familiarity, planLog: s.planLog, injuryLog: s.injuryLog, rushed: s.rushed,
   };
   try { localStorage.setItem(SEASON_SAVE_KEY, JSON.stringify(data)); } catch { /* storage full or blocked — keep playing */ }
 }
@@ -186,6 +194,8 @@ function loadSeason(epoch: number, year: number): Season | null {
   if (data.track) season.track = data.track;
   if (data.familiarity) season.familiarity = data.familiarity;
   if (data.planLog) season.planLog = data.planLog;
+  if (data.injuryLog) season.injuryLog = data.injuryLog;
+  if (data.rushed) season.rushed = data.rushed;
   return season;
 }
 
@@ -246,6 +256,11 @@ export function syncSeason(season: Season) {
   season.track = useGm.getState().teamTri ?? undefined;
   season.intensity = intensityMap(useGm.getState().rivalry); // rivalry games run chippier
   season.out = new Set(Object.values(useGm.getState().holdouts ?? {}).map((h) => h.id)); // holdouts and suspensions don't play
+  for (const id of ltirOut(season)) season.out.add(id); // still on LTIR: healed but not activated, or out for the season (no playoffs)
+  // the medical side: each club's staff, and each player's age and durability
+  const gm = useGm.getState();
+  season.medical = Object.fromEntries(LEAGUE.teams.map((t) => { const st = staffFor(gm, t.tri); return [t.tri, medicalOf(st.trainer?.rating ?? VACANT, st.strength?.rating ?? VACANT)]; }));
+  season.injuryWeight = new Map(players.map((p) => [p.id, ((p.age ?? 27) >= 35 ? 1.45 : (p.age ?? 27) >= 32 ? 1.25 : (p.age ?? 27) <= 21 ? 0.9 : 1) * durabilityOf(p.id)]));
 }
 
 /**
@@ -333,6 +348,8 @@ export function simWith(fn: (s: Season) => void) {
   // the waiver wire: claims settle and AI clubs waive players as the days pass
   if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records });
   afterScouting(season); // pro scouting: reports that are due come in
+  afterMedical(season); // injuries: LTIR placements and returns, setbacks
+  afterAhl(season); // the AHL plays up to the same day (or its playoffs alongside the NHL's)
   afterArcs(season); // development arcs: mid-season breakouts and veterans hitting the wall
   afterAgents(season); // agents: holdouts, players who won't re-sign, the December 1 RFA deadline
   afterDesk(season); // the trade deadline: rumours and early deals, deadline day opens on the morning, or plays out if simmed past

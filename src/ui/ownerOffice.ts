@@ -18,7 +18,7 @@ import { peekSeason } from "./season/seasonSession.ts";
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[] };
 
 type Gm = ReturnType<typeof useGm.getState>;
-const poolOf = (gm: Gm) => allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired });
+const poolOf = (gm: Gm) => allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir });
 
 /** Where a team's roster ranks in the league (0 = strongest). */
 export function strengthRank(tri: string, players: LeaguePlayer[]): number {

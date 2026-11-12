@@ -5,14 +5,18 @@
  *  - Special-teams assistant: power-play and penalty-kill results.
  *  - Development coach: how fast players 25 and under grow each offseason.
  *  - Goalie coach: your goalies' play, and their development.
+ *  - Head athletic trainer: how fast injured players recover, how sure the
+ *    diagnosis is, setbacks and the risk of rushing a player back.
+ *  - Strength and conditioning coach: how often players get hurt.
  * A 60 is a league-average coach and changes nothing; a 90 is a real edge.
  * Coaches are paid out of the owner's staff budget, not the salary cap.
  */
 import { Rng } from "./sim/rng.ts";
 import type { Style } from "./tactics.ts";
 
-export type StaffRole = "head" | "assistant" | "development" | "goalie";
-export const ROLES: StaffRole[] = ["head", "assistant", "development", "goalie"];
+export type StaffRole = "head" | "assistant" | "development" | "goalie" | "trainer" | "strength";
+export const ROLES: StaffRole[] = ["head", "assistant", "development", "goalie", "trainer", "strength"];
+export const MEDICAL_ROLES: StaffRole[] = ["trainer", "strength"];
 
 export interface Coach {
   id: string;
@@ -32,6 +36,8 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
   assistant: "Special-teams assistant",
   development: "Development coach",
   goalie: "Goalie coach",
+  trainer: "Head athletic trainer",
+  strength: "Strength and conditioning coach",
 };
 
 export const ROLE_EFFECT: Record<StaffRole, string> = {
@@ -39,6 +45,8 @@ export const ROLE_EFFECT: Record<StaffRole, string> = {
   assistant: "Runs the power play and penalty kill.",
   development: "Speeds up the growth of players 25 and under each offseason.",
   goalie: "Sharpens your goalies in games and helps young goalies develop.",
+  trainer: "Gets injured players back sooner, gives surer diagnoses, and cuts setbacks and the risk of rushing a player back.",
+  strength: "Keeps players healthy: fewer injuries.",
 };
 
 export const AVG = 60;
@@ -102,7 +110,7 @@ const SYSTEMS: Style[] = ["offensive", "balanced", "defensive"];
 /** What a coach of this role and rating earns per season. */
 export function coachSalary(role: StaffRole, rating: number): number {
   const t = Math.max(0, Math.min(1, (rating - 35) / 60));
-  const [lo, hi] = role === "head" ? [0.9e6, 5.5e6] : role === "assistant" ? [0.35e6, 1.4e6] : role === "development" ? [0.3e6, 1.2e6] : [0.25e6, 1.0e6];
+  const [lo, hi] = role === "head" ? [0.9e6, 5.5e6] : role === "assistant" ? [0.35e6, 1.4e6] : role === "development" ? [0.3e6, 1.2e6] : role === "trainer" ? [0.2e6, 0.8e6] : role === "strength" ? [0.15e6, 0.6e6] : [0.25e6, 1.0e6];
   return Math.round((lo + (hi - lo) * t * t) / 25e3) * 25e3;
 }
 
@@ -169,5 +177,7 @@ export function describeEffect(staff: Staff, role: StaffRole, style?: Style): st
   }
   if (role === "assistant") return `Power play and penalty kill ${sign(specialTeams(staff) * 100, 0)}%`;
   if (role === "goalie") return `${sign(rel(r) * GOALIE_MAX)} rating for your goalies; ${sign(rel(r) * 45, 0)}% chance young goalies grow an extra point`;
+  if (role === "trainer") return `Injured players back ${sign(rel(r) * 12, 0)}% sooner; ${sign(-rel(r) * 30, 0)}% risk when rushing one back`;
+  if (role === "strength") return `${sign(-rel(r) * 16, 0)}% injuries`;
   return `${sign(rel(r) * 45, 0)}% chance each skater 25 and under grows an extra point each summer`;
 }

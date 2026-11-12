@@ -6,6 +6,7 @@ import { currentDay } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
 import { splitRoster, dressedSet, capCharge, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
+import { ahlLine, ahlForm } from "../ahlSession.ts";
 import { TEAMS, LEAGUE, rosterOf, teamByTri, allPlayers } from "../league.ts";
 import { formatCap, buyoutTerms } from "../../engine/contracts.ts";
 import { barColor } from "../teamColors.ts";
@@ -192,7 +193,15 @@ export default function TeamPage() {
         <td>{p.age ?? "—"}</td>
         <td><span className={`ovr ${ovrTier(p.overall)}`}>{p.overall}</span></td>
         <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "—"}</td>
-        {(() => { const st = statOf(p.id); if (!st || !st.gp) return <><td className="dim">—</td><td /><td /></>;
+        {(() => { const st = statOf(p.id); if (!st || !st.gp) {
+            // a minor-leaguer: his AHL line instead, with his last ten games
+            const al = minorIds.has(p.id) ? ahlLine(p.id) : null;
+            if (!al || !al.gp) return <><td className="dim">—</td><td /><td /></>;
+            const f = ahlForm(p.id).reduce((a, b) => a + b, 0);
+            return p.pos === "G"
+              ? <><td title="AHL games">{al.gp}<span className="faint xs"> AHL</span></td><td className="dim">{al.w}-{al.l}-{al.otl}</td><td title={`AHL save percentage; ${f} goals against in his last ${ahlForm(p.id).length}`}>{al.sa ? (al.sv / al.sa).toFixed(3).replace(/^0/, "") : "—"}</td></>
+              : <><td title="AHL games">{al.gp}<span className="faint xs"> AHL</span></td><td className="dim" title="AHL goals-assists">{al.g}-{al.a}</td><td className={f >= 8 ? "good-t strong" : "strong"} title={`AHL points; ${f} in his last ${ahlForm(p.id).length} games`}>{al.p}</td></>;
+          }
           return p.pos === "G"
             ? <><td>{st.gp}</td><td className="dim" title="Wins-losses-overtime losses">{st.gWins}-{st.gLosses}-{st.gOtl}</td><td title="Save percentage">{st.shotsAgainst ? (st.saves / st.shotsAgainst).toFixed(3).replace(/^0/, "") : "—"}</td></>
             : <><td>{st.gp}</td><td className="dim" title="Goals-assists">{st.g}-{st.a}</td><td className="strong">{st.p}</td></>; })()}

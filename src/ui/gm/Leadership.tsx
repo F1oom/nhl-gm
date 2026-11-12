@@ -97,7 +97,7 @@ export function ChemistryPanel({ tri }: { tri: string }) {
   const scores = morale ? [...morale.values()].map((m) => m.score) : [];
   const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
   const base = new Set(gm.chemistry.base);
-  const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired });
+  const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir });
   const minors = minorsSet(players, gm.assignments, tri);
   const newFaces = live ? players.filter((p) => p.team === tri && !minors.has(p.id) && !base.has(p.id)).length : 0;
   const t = chemistryTarget({ ptsPct: rec && rec.gp >= 5 ? rec.pts / (2 * rec.gp) : null, avgMorale: avg, newFaces });

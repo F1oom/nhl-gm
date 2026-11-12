@@ -6,6 +6,8 @@
 import { useEffect, useState } from "react";
 import type { CareerRow } from "./store.ts";
 import { teamByTri } from "./league.ts";
+import { ahlClub } from "../engine/ahl.ts";
+import type { AhlRow } from "./store.ts";
 import { Seg } from "./kit.tsx";
 
 // [endYear, league, team, gameType, gp, g, a, p, pim, pm, w, l, otl, so, gaa, svp]
@@ -50,7 +52,17 @@ export function DraftAndAwards({ id }: { id: number }) {
   );
 }
 
-export default function PlayerCareer({ id, isG, league }: { id: number; isG: boolean; league: (CareerRow & { live?: boolean })[] }) {
+/** This league's AHL seasons, in the same shape. */
+function ahlRows(rows: (AhlRow & { live?: boolean })[], isG: boolean): Row[] {
+  return rows.map((c) => {
+    const gp = c[2], ga = c[11] - c[10];
+    const r: RealRow = [c[0] + 1, "AHL", ahlClub(c[1])?.name ?? c[1], 2, gp, c[3], c[4], c[3] + c[4], c[6], c[5],
+      isG ? c[7] : null, isG ? c[8] : null, isG ? c[9] : null, isG ? c[12] : null, isG && gp ? ga / gp : null, isG && c[11] ? c[10] / c[11] : null];
+    return { r, game: true, live: c.live };
+  });
+}
+
+export default function PlayerCareer({ id, isG, league, ahl = [] }: { id: number; isG: boolean; league: (CareerRow & { live?: boolean })[]; ahl?: (AhlRow & { live?: boolean })[] }) {
   const data = useCareers();
   const [tab, setTab] = useState<"nhl" | "playoffs" | "all">("nhl");
   const real = data?.players[id]?.rows ?? [];
@@ -58,7 +70,7 @@ export default function PlayerCareer({ id, isG, league }: { id: number; isG: boo
   const rows: Row[] =
     tab === "nhl" ? [...real.filter((r) => r[1] === "NHL" && r[3] === 2).map((r) => ({ r })), ...mine]
     : tab === "playoffs" ? real.filter((r) => r[1] === "NHL" && r[3] === 3).map((r) => ({ r }))
-    : [...real.filter((r) => r[3] === 2).map((r) => ({ r })), ...mine];
+    : [...real.filter((r) => r[3] === 2).map((r) => ({ r })), ...mine, ...ahlRows(ahl, isG)];
   rows.sort((a, b) => a.r[0] - b.r[0]);
   const showLeague = tab === "all";
 

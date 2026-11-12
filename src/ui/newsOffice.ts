@@ -53,7 +53,7 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
   const nowWhen = before?.phase === "regular" && season.phase !== "regular" ? "Late regular season" : season.phase === "regular" ? `Day ${currentDay(season)}` : "Playoffs";
   const dayWhen = (d: number, po: boolean) => (po ? "Playoffs" : `Day ${Math.max(1, d)}`);
 
-  const pool = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired });
+  const pool = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir });
   const byId = new Map<number, LeaguePlayer>(pool.map((p) => [p.id, p]));
   const stat = (id: number) => season.playerStats[id];
   const seasonLine = (id: number) => { const s = stat(id); return s ? `He has ${pl(s.g, "goal")} and ${pl(s.p, "point")} in ${s.gp} games this season.` : ""; };

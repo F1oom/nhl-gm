@@ -26,7 +26,7 @@ const { fmtDay } = await import("../src/engine/season/calendar.ts");
 const G = () => useGm.getState();
 let fails = 0;
 const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
-const pool = () => allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired });
+const pool = () => allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir });
 
 // ---- agents ----
 const ps = pool();

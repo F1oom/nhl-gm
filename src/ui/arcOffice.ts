@@ -8,7 +8,9 @@ import { useGm, FRESH_ARCS, type NewsItem, type NewsCat } from "./store.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 import { allPlayers, teamByTri } from "./league.ts";
 import { currentDay, type Season } from "../engine/season/season.ts";
-import { arcOf, midseasonTurn, performance, arcStory, type ArcEvent } from "../engine/arcs.ts";
+import { arcOf, midseasonTurn, performance, ahlPerformance, arcStory, type ArcEvent } from "../engine/arcs.ts";
+import { ahlLine } from "./ahlSession.ts";
+import { ahlClub } from "../engine/ahl.ts";
 import { Rng } from "../engine/sim/rng.ts";
 
 export const CHECKPOINTS = [0.35, 0.65];
@@ -28,12 +30,15 @@ export function afterArcs(season: Season) {
     for (const p of players) {
       if (!p.team || p.team === "FA" || turnedThisYear.has(p.id)) continue;
       const st = season.playerStats[p.id];
-      if (!st) continue;
-      const perf = performance(p, st, 20);
-      const t = midseasonTurn({ age: p.age ?? 27, pos: p.pos, overall: p.overall, potential: p.potential ?? p.overall, arc: arcOf(p.id), gp: st.gp, perf }, rng);
+      const al = ahlLine(p.id);
+      // NHL production, or the AHL's for a player who's mostly been there
+      const inAhl = (!st || st.gp < 10) && !!al && al.gp >= 20;
+      if (!st && !inAhl) continue;
+      const perf = inAhl ? ahlPerformance(p, { gp: al!.gp, p: al!.p, saves: al!.sv, shotsAgainst: al!.sa }, 20) : performance(p, st!, 20);
+      const t = midseasonTurn({ age: p.age ?? 27, pos: p.pos, overall: p.overall, potential: p.potential ?? p.overall, arc: arcOf(p.id), gp: inAhl ? al!.gp : st!.gp, perf }, rng);
       if (!t?.kind) continue;
       turnedThisYear.add(p.id);
-      events.push({ id: p.id, name: p.name, team: p.team, pos: p.pos, age: p.age ?? 27, year: season.year, when: `Day ${currentDay(season)}`, kind: t.kind, d: t.d, pot: t.pot, ovr: Math.max(30, Math.min(99, p.overall + t.d)) });
+      events.push({ id: p.id, name: p.name, team: p.team, pos: p.pos, age: p.age ?? 27, year: season.year, when: `Day ${currentDay(season)}`, kind: t.kind, d: t.d, pot: t.pot, ovr: Math.max(30, Math.min(99, p.overall + t.d)), ...(inAhl ? { ahl: ahlClub(al!.club)?.name } : {}) });
     }
     done++;
   }

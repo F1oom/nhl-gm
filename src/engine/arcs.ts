@@ -149,16 +149,26 @@ export function midseasonTurn(x: MidInput, rng: Rng): SummerTurn | null {
 }
 
 /** One development event, for the log, the news and the player card. */
-export interface ArcEvent { id: number; name: string; team: string; pos: Position; age: number; year: number; when: string; kind: ArcKind; d: number; pot: number; ovr: number; note?: string }
+export interface ArcEvent { id: number; name: string; team: string; pos: Position; age: number; year: number; when: string; kind: ArcKind; d: number; pot: number; ovr: number; note?: string; ahl?: string }
 
 const art = (pos: Position) => (pos === "G" ? "goalie" : pos === "D" ? "defenceman" : pos === "C" ? "centre" : "winger");
+
+/** Rating points AHL players are lifted by in the AHL game sim (so production is judged on the same scale). */
+export const AHL_LIFT = 19;
+
+/** AHL production against what his rating predicts there (1 = as expected); null when he barely played. */
+export function ahlPerformance(p: Pick<LeaguePlayer, "overall" | "pos" | "skater">, s: { gp: number; p: number; saves?: number; shotsAgainst?: number }, minGp = 25): number | null {
+  const lift = (a: object | null | undefined) => (a ? Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Math.min(99, (v as number) + AHL_LIFT)])) : a);
+  return performance({ ...p, overall: Math.min(99, p.overall + AHL_LIFT), skater: lift(p.skater) as never }, s, minGp);
+}
 
 /** A news story about a development turn. */
 export function arcStory(e: ArcEvent, club: string): { title: string; body: string } {
   const who = `the ${e.age}-year-old ${art(e.pos)}`;
   switch (e.kind) {
     case "breakout": return { title: `${e.name} breaks out`, body: `${club}'s ${e.name} came to camp a different player. ${cap(who)} jumps ${e.d} to ${e.ovr}${e.pot > 0 ? ", and scouts have raised his ceiling" : ""}.${e.note ? ` ${e.note}` : ""}` };
-    case "midBreakout": return { title: `${e.name} is figuring it out`, body: `Twenty-plus games in, ${who} is playing well above his billing for ${club}. Coaches say the game has slowed down for him: his rating climbs to ${e.ovr}.` };
+    case "midBreakout": if (e.ahl) return { title: `${e.name} is tearing up the AHL`, body: `${cap(who)} is dominating for the ${e.ahl}, ${club}'s affiliate, and his rating climbs to ${e.ovr}. A call-up can't be far off.` };
+      return { title: `${e.name} is figuring it out`, body: `Twenty-plus games in, ${who} is playing well above his billing for ${club}. Coaches say the game has slowed down for him: his rating climbs to ${e.ovr}.` };
     case "lateBloom": return { title: `A late bloom for ${e.name}`, body: `Few saw it coming: at ${e.age}, ${e.name} has taken another step for ${club}, up to ${e.ovr}. Some players just take longer.` };
     case "stall": return { title: `${e.name}'s development stalls`, body: `${cap(who)} didn't take the step ${club} hoped for this summer and holds at ${e.ovr}.${e.note ? ` ${e.note}` : ""}` };
     case "bust": return { title: `Questions about ${e.name}'s ceiling`, body: `A second summer without progress for ${club}'s ${e.name}. Scouts have lowered their projection for ${who}.` };

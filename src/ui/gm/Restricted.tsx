@@ -278,4 +278,4 @@ function SheetForm({ p, onClose }: { p: LeaguePlayer; onClose: () => void }) {
   );
 }
 
-const allOf = (s: ReturnType<typeof useGm.getState>) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
+const allOf = (s: ReturnType<typeof useGm.getState>) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });

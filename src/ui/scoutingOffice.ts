@@ -44,7 +44,7 @@ export function afterScouting(season: Season) {
   if (season.year !== gm.seasonYear) return;
   const done = gm.completeScouting(currentDay(season), season.year, season.phase !== "regular");
   if (!done.length) return;
-  const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired });
+  const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir });
   const byId = new Map(players.map((p) => [p.id, p]));
   const lines = done.map((id) => byId.get(id)).filter((p): p is LeaguePlayer => !!p).map((p) => {
     const pot = p.potential ?? p.overall;

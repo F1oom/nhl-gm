@@ -25,7 +25,7 @@ export function isRookie(p: Pick<LeaguePlayer, "id" | "age">, year: number, care
 }
 
 export function awardContext(season: Season, gm: Gm = useGm.getState()): AwardContext {
-  const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired });
+  const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir });
   const byId = new Map(players.map((p) => [p.id, p]));
   const rounds: Record<string, number> = {};
   for (const round of season.playoffs?.rounds ?? []) for (const s of round) if (s.winner) rounds[s.winner] = (rounds[s.winner] ?? 0) + 1;

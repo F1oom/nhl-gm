@@ -17,6 +17,7 @@ import { ROLES, ROLE_LABEL } from "../engine/coaches.ts";
 import { splitRoster } from "../engine/minors.ts";
 import { allPlayers, teamByTri } from "./league.ts";
 import { seasonLabel } from "./kit.tsx";
+import { rangeLabel, LTIR_DAYS } from "../engine/medical.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 import { myTeamMorale } from "./season/seasonSession.ts";
 
@@ -25,7 +26,7 @@ type Draft = Omit<InboxMessage, "read">;
 
 const short = (tri: string) => teamByTri(tri)?.short ?? tri;
 const full = (tri: string) => teamByTri(tri)?.name ?? tri;
-const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
+const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
 const post = (msgs: Draft[]) => { if (msgs.length) useGm.getState().postMessages(msgs.map((m) => ({ ...m, read: false }))); };
 const list = (xs: string[]) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 
@@ -315,8 +316,8 @@ export function afterSim(before: SimSnapshot | null, season: Season) {
     const days = i.returnDay - i.day;
     if (days < MIN_INJURY_DAYS) continue; // day-to-day knocks aren't worth a message
     out.push({ id: `inj-${y}-${i.playerId}-${i.day}`, kind: "injury", year: y, when: `Day ${i.day}`, tone: days >= 20 ? "bad" : "warn",
-      title: `${i.name} injured`, body: `${i.name} (${i.pos}) has a ${i.severity} ${i.type} injury and is expected to miss about ${days} days. The coach will adjust the lines, or you can set them yourself.`,
-      links: [{ label: "Adjust the lines", view: "team" }, { label: "Player profile", playerId: i.playerId }] });
+      title: `${i.name} injured`, body: `${i.name} (${i.pos}) has ${/^[aeiou]/i.test(i.type) ? "an" : "a"} ${i.type}${i.aggravated ? ", aggravated playing hurt" : ""}. The trainer's estimate: ${i.est ? rangeLabel(i.est).toLowerCase() : `about ${days} days`}.${(i.est?.[1] ?? days) >= LTIR_DAYS ? " He may qualify for long-term injured reserve and its cap relief." : ""} The coach will adjust the lines, or you can set them yourself.`,
+      links: [{ label: "Medical room", view: "medical" }, { label: "Adjust the lines", view: "team" }, { label: "Player profile", playerId: i.playerId }] });
   }
   const stillOut = new Set(now.map((i) => i.playerId));
   for (const id of before.injured) {

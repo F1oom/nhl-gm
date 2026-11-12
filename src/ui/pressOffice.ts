@@ -19,7 +19,7 @@ import { heatOf, FRESH_RIVALRY } from "../engine/rivalry.ts";
 import { rivalryTag } from "./storyOffice.ts";
 
 type Gm = ReturnType<typeof useGm.getState>;
-const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
+const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
 const short = (tri: string) => teamByTri(tri)?.short ?? tri;
 const last = (name: string) => name.split(" ").slice(-1)[0];
 const who = (p: LeaguePlayer) => ({ id: p.id, name: p.name, last: last(p.name) });

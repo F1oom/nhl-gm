@@ -44,7 +44,7 @@ for (const r of desk.rumours.slice(-4)) console.log(`    ${r.who}: ${r.text}`);
 for (const d of desk.deals) console.log(`    early, ${fmtDay(season.year, d.day)}: ${dealLine(d, full)}`);
 const st = stancesNow(G(), season);
 console.log(`  buyers ${st.filter((s) => s.stance === "buyer").map((s) => s.tri).join(" ")} | bubble ${st.filter((s) => s.stance === "bubble").map((s) => s.tri).join(" ")} | sellers ${st.filter((s) => s.stance === "seller").map((s) => s.tri).join(" ")}`);
-const players0 = allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired });
+const players0 = allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir });
 console.log(`  top trade bait: ${tradeBait(players0, st, you).slice(0, 6).map((c) => `${c.p.name} (${c.p.team}, ${c.p.overall}${c.expiring ? ", UFA" : ""})`).join(", ")}`);
 
 // deadline day, hour by hour
@@ -75,7 +75,7 @@ const buys: Record<string, number> = {}, goalies: Record<string, number> = {};
 for (const d of desk.deals) { buys[d.buyer] = (buys[d.buyer] ?? 0) + 1; if (d.player.pos === "G") goalies[d.buyer] = (goalies[d.buyer] ?? 0) + 1; }
 check(Object.values(buys).every((n) => n <= 3) && Object.values(goalies).every((n) => n <= 1), `no club buys more than three players or two goalies (most: ${Math.max(...Object.values(buys))})`);
 check(leagueData.teams.every((t) => retainedCount(G().deadCap[t.tri]) <= 3), "no club retains on more than three contracts");
-const players = allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired });
+const players = allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir });
 const cap = currentCap(G());
 const over = [...new Set(desk.deals.map((d) => d.buyer))].filter((t) => capUsedFor(t, players, G().assignments, you, G().deadCap) > cap + 1);
 check(over.length === 0, `every buyer is cap-compliant after its deals${over.length ? ` (over: ${over.join(", ")})` : ""}`);

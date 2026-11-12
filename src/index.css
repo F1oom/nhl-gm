@@ -556,3 +556,13 @@ label.inline { display: inline-flex; gap: var(--sp-2); align-items: center; colo
 .dev-history { margin: var(--sp-3) 0 0; }
 .dev-history svg { display: block; max-width: 100%; height: auto; }
 .dev-turns { list-style: none; padding: 0; margin: var(--sp-2) 0 0; display: grid; gap: 2px; }
+
+/* AHL */
+.ahl-head { display: flex; gap: var(--sp-4); align-items: center; flex-wrap: wrap; }
+.ahl-head h2 { margin-bottom: 2px; }
+.linkish { background: none; border: 0; padding: 0; color: var(--ink); font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.linkish:hover { color: var(--accent); }
+.tbl tr.cut td { border-bottom: 2px solid var(--accent); }
+
+/* medical room */
+.v-big { font-family: var(--display); font-size: 34px; line-height: 1.1; margin-bottom: 4px; }

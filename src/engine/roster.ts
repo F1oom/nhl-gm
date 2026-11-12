@@ -24,6 +24,7 @@ export interface LeaguePlayer {
   startsInMinors?: boolean; // assigned to the minors when the data was pulled (first season only)
   letter?: "C" | "A"; // his real captaincy letter (also shapes his personality)
   letterTeam?: string; // the club he wears it for: the letter doesn't follow him in a trade
+  ltirRelief?: number; // on long-term injured reserve this season: this much of his cap hit is relieved
   skater?: SkaterAttributes | null;
   goalie?: GoalieAttributes | null;
 }

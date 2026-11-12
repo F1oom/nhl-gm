@@ -19,7 +19,7 @@ import { stancesNow, tradeAway, deadlineDay } from "./deskOffice.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 
 type Gm = ReturnType<typeof useGm.getState>;
-const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
+const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
 const full = (tri: string) => teamByTri(tri)?.name ?? tri;
 const DAY = 86_400_000;
 const dayOf = (year: number, m: number, d: number, y = year) => Math.round((Date.UTC(y, m, d) - dateOf(year, 0).getTime()) / DAY);

@@ -25,6 +25,7 @@ export interface PlayerPool {
   prospects: LeaguePlayer[];
   contracts?: Record<number, Contract>; // offseason re-signings & free-agent deals
   retired?: number[]; // players who have hung them up — out of the league
+  ltir?: Record<number, { relief: number }>; // players on long-term injured reserve: cap relief
 }
 
 const clampAttr = (x: number) => Math.max(30, Math.min(99, Math.round(x)));
@@ -66,7 +67,9 @@ export function allPlayers(g: PlayerPool): LeaguePlayer[] {
   const retired = g.retired && g.retired.length ? new Set(g.retired) : null;
   const base = LEAGUE.players.map((p) => applyMods(p, mods[p.id], rosters[p.id] ?? p.team, contracts[p.id]));
   const pros = (g.prospects ?? []).map((p) => applyMods(p, mods[p.id], rosters[p.id] ?? p.team, contracts[p.id]));
-  const all = pros.length ? [...base, ...pros] : base;
+  let all = pros.length ? [...base, ...pros] : base;
+  const ltir = g.ltir;
+  if (ltir && Object.keys(ltir).length) all = all.map((p) => (ltir[p.id] ? { ...p, ltirRelief: ltir[p.id].relief } : p));
   return retired ? all.filter((p) => !retired.has(p.id)) : all;
 }
 

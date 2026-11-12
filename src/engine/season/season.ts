@@ -11,7 +11,8 @@ import type { ScheduledGame, TeamRecord, SeasonPlayerStat, Phase, GameResult } f
 import { createRecords, applyResult } from "./standings.ts";
 import { generateSchedule } from "./schedule.ts";
 import { createPlayoffs, type Playoffs } from "./playoffs.ts";
-import { rollGameInjuries, type Injury, type InjuryCandidate } from "./injuries.ts";
+import { rollGameInjuries, makeInjury, type Injury, type InjuryCandidate } from "./injuries.ts";
+import { injuryWeight, aggravationChance, remaining, typeOf, type Medical, type Rushed } from "../medical.ts";
 import { Rng } from "../sim/rng.ts";
 import type { Lineup } from "../types.ts";
 import { BACKUP_SHARE, type Tactics } from "../tactics.ts";
@@ -43,6 +44,10 @@ export interface Season {
   streaks?: Record<number, Streak>; // every player's running streaks (saved)
   familiarity?: Record<string, number>; // your club's familiarity with each system, "style/forecheck" -> 0..100 (saved)
   planLog?: PlanGame[]; // your games and the plan you ran in each (saved)
+  injuryLog?: Injury[]; // every injury this season, healed or not (saved)
+  rushed?: Record<number, Rushed>; // players rushed back from an injury, playing hurt (saved)
+  injuryWeight?: Map<number, number>; // each player's age and durability, for who gets hurt (set by the session, not saved)
+  medical?: Record<TeamId, Medical>; // each club's medical staff (set by the session, not saved)
 }
 
 /** How chippy a game between two clubs is (1 = normal). */
@@ -185,12 +190,31 @@ export function recordGame(season: Season, game: ScheduledGame, setup: GameSetup
   // run derailed by the dice; injuries carry over as records regardless).
   if (season.phase === "regular") {
     const candidates: InjuryCandidate[] = [];
-    for (const sk of res.home.skaters) if (sk.toiSeconds > 0) candidates.push({ id: sk.id, name: sk.name, team: game.homeTri, pos: sk.pos });
-    for (const sk of res.away.skaters) if (sk.toiSeconds > 0) candidates.push({ id: sk.id, name: sk.name, team: game.awayTri, pos: sk.pos });
-    for (const g of res.home.goalies) if (g.toiSeconds > 0) candidates.push({ id: g.id, name: g.name, team: game.homeTri, pos: "G" });
-    for (const g of res.away.goalies) if (g.toiSeconds > 0) candidates.push({ id: g.id, name: g.name, team: game.awayTri, pos: "G" });
+    for (const sk of res.home.skaters) if (sk.toiSeconds > 0) candidates.push({ id: sk.id, name: sk.name, team: game.homeTri, pos: sk.pos, toi: sk.toiSeconds });
+    for (const sk of res.away.skaters) if (sk.toiSeconds > 0) candidates.push({ id: sk.id, name: sk.name, team: game.awayTri, pos: sk.pos, toi: sk.toiSeconds });
+    for (const g of res.home.goalies) if (g.toiSeconds > 0) candidates.push({ id: g.id, name: g.name, team: game.homeTri, pos: "G", toi: g.toiSeconds * 0.35 });
+    for (const g of res.away.goalies) if (g.toiSeconds > 0) candidates.push({ id: g.id, name: g.name, team: game.awayTri, pos: "G", toi: g.toiSeconds * 0.35 });
     const injRng = new Rng((gameSeed(season, game.id) ^ 0x51515151) >>> 0);
-    for (const inj of rollGameInjuries(candidates, game.day, injRng, hurt, (t) => season.simTeams.get(t)?.injuryRisk ?? 1)) season.injuries[inj.playerId] = inj;
+    const prior = (id: number) => (season.injuryLog ?? []).filter((i) => i.playerId === id).map((i) => i.type);
+    const fresh = rollGameInjuries(candidates, game.day, injRng, hurt, {
+      risk: (t) => season.simTeams.get(t)?.injuryRisk ?? 1,
+      medical: (t) => season.medical?.[t],
+      prior,
+      weight: (c) => injuryWeight({ toi: c.toi ?? 900, age: 27, durability: 1, hurtBefore: prior(c.id).length > 0 }) * (season.injuryWeight?.get(c.id) ?? 1),
+    });
+    // playing hurt: a rushed-back player can aggravate his injury
+    for (const c of candidates) {
+      const r = season.rushed?.[c.id];
+      if (!r || fresh.some((i) => i.playerId === c.id)) continue;
+      if (game.day >= r.until) { delete season.rushed![c.id]; continue; }
+      if (injRng.chance(aggravationChance(r, game.day, season.medical?.[c.team]?.aggravation ?? 1))) {
+        const t = typeOf(r.type);
+        const inj = makeInjury(c, game.day, injRng, season.medical?.[c.team], [], t, 1 + remaining(r, game.day));
+        fresh.push({ ...inj, aggravated: true });
+        delete season.rushed![c.id];
+      }
+    }
+    for (const inj of fresh) { season.injuries[inj.playerId] = inj; (season.injuryLog ??= []).push(inj); }
   }
 }
 

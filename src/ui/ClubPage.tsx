@@ -4,6 +4,7 @@
  * recent and upcoming games, and injuries. Read-only, with a shortcut to
  * propose a trade.
  */
+import { estimateFromToday } from "./medicalOffice.ts";
 import { useMemo, useState } from "react";
 import leagueData from "../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
@@ -260,7 +261,7 @@ function Club({ tri }: { tri: string }) {
                     <tr key={i.playerId}>
                       <td className="l"><PlayerLink id={i.playerId} name={i.name} /> <span className="faint small">{i.pos}</span></td>
                       <td className="l dim small">{i.type}</td>
-                      <td className="warn-t small">{Math.max(1, i.returnDay - day)} days</td>
+                      <td className="warn-t small">{estimateFromToday(i, day)}</td>
                     </tr>
                   ))}
                 </tbody>

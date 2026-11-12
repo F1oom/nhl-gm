@@ -25,7 +25,7 @@ import { allPlayers, LEAGUE, teamByTri } from "./league.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 
 type Gm = ReturnType<typeof useGm.getState>;
-const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
+const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
 const name = (tri: string) => teamByTri(tri)?.short ?? tri;
 const full = (tri: string) => teamByTri(tri)?.name ?? tri;
 

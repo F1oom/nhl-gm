@@ -16,7 +16,7 @@ import { allPlayers, LEAGUE, teamByTri } from "./league.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 
 type Gm = ReturnType<typeof useGm.getState>;
-const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
+const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
 const full = (tri: string) => teamByTri(tri)?.name ?? tri;
 
 /** Every season you've run a club, from the owners' reviews and the record book. */

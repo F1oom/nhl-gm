@@ -17,7 +17,7 @@ import { allPlayers, teamByTri, TEAMS } from "./league.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 
 type Gm = ReturnType<typeof useGm.getState>;
-const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
+const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** The season day the break falls on. */

@@ -29,7 +29,7 @@ const you = process.argv[2] ?? "BOS";
 G().setTeam(you);
 ensurePipeline();
 const pipe = () => Object.values(G().pipeline.players);
-const pool = () => allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired });
+const pool = () => allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir });
 
 console.log(`Pipeline: ${pipe().length} prospects outside the organizations (${pipe().filter((p) => p.status === "unsigned").length} unsigned), ${G().prospects.length} signed young pros added to the minors`);
 const mine = pipe().filter((p) => p.team === you).sort((a, b) => b.pot - a.pot);

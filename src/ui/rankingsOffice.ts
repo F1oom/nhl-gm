@@ -17,7 +17,7 @@ import { peekSeason } from "./season/seasonSession.ts";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[] };
 type Gm = ReturnType<typeof useGm.getState>;
-const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });
+const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
 
 /** Each club's NHL roster, healthy players only (as of now). */
 function nhlRosters(s: Gm, players: LeaguePlayer[], hurt: Set<number>) {

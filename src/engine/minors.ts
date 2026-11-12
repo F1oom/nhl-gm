@@ -105,7 +105,7 @@ export function capCharge(capHit: number, inMinors: boolean): number {
  * (LTIR relief), as in the NHL.
  */
 export function teamCapCharge(roster: LeaguePlayer[], minors: ReadonlySet<number>): number {
-  return roster.reduce((s, p) => s + (onLtir(p) ? 0 : capCharge(p.contract?.capHit ?? 0, minors.has(p.id))), 0);
+  return roster.reduce((s, p) => s + (p.ltirRelief != null ? Math.max(0, (p.contract?.capHit ?? 0) - p.ltirRelief) : onLtir(p) ? 0 : capCharge(p.contract?.capHit ?? 0, minors.has(p.id))), 0);
 }
 
 /** On long-term injured reserve this season: his cap hit is relieved. */

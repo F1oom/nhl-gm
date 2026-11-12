@@ -24,7 +24,7 @@ let fails = 0;
 const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
 G().setTeam("TOR");
 const season = getSeason(G().seasonEpoch, G().seasonYear);
-const players = allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired });
+const players = allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir });
 const see = knower(G(), players);
 const minors = new Set<number>(); for (const t of LEAGUE.teams) for (const id of minorsSet(players, G().assignments, t.tri)) minors.add(id);
 const div = new Set(LEAGUE.teams.filter((t) => t.division === "Atlantic").map((t) => t.tri));

@@ -6,7 +6,9 @@
 import { usePlayerModal } from "./playerModal.ts";
 import TeamLink from "./TeamLink.tsx";
 import Modal from "./Modal.tsx";
-import { useGm, usePlayerPool, FRESH_ARCS, ARC_BASE, type CareerRow } from "./store.ts";
+import { useGm, usePlayerPool, FRESH_ARCS, ARC_BASE, type CareerRow, type AhlRow } from "./store.ts";
+import { peekAhl } from "./ahlSession.ts";
+import { estimateFromToday } from "./medicalOffice.ts";
 import { allPlayers, playerById, teamByTri } from "./league.ts";
 import { barColor as teamBar } from "./teamColors.ts";
 import { formatCap } from "../engine/contracts.ts";
@@ -68,6 +70,7 @@ export default function PlayerCard() {
   const retired = useGm((s) => s.retired);
   const gmAll = useGm();
   const arcsRaw = useGm((s) => s.arcs);
+  const ahlRaw = useGm((s) => (id != null ? s.ahlCareers?.[id] : undefined));
   const [scoutMsg, setScoutMsg] = useState<string | null>(null);
 
   if (id == null) return null;
@@ -105,6 +108,10 @@ export default function PlayerCard() {
   const ratingHistory = (arcState.history[id] ?? []).map((v, i) => ({ year: ARC_BASE + i, v })).filter((x) => x.v != null && x.year < seasonYear);
   if (!isRetired) ratingHistory.push({ year: seasonYear, v: p.overall });
   const turns = arcState.log.filter((e) => e.id === id);
+  // AHL seasons, plus this one while it's being played
+  const liveAhl = peekAhl();
+  const al = liveAhl && !liveAhl.closed ? liveAhl.stats[id] : undefined;
+  const ahlCareerRows: (AhlRow & { live?: boolean })[] = [...(ahlRaw ?? []), ...(al ? [Object.assign([liveAhl!.year, al.club, al.gp, al.g, al.a, al.pm, al.pim, al.w, al.l, al.otl, al.sv, al.sa, al.so] as AhlRow, { live: true })] : [])];
 
   // trophies
   const trophies = history.flatMap((h) => Object.values(h.awards).filter((a): a is { trophy: string; playerId: number } & Record<string, unknown> =>
@@ -187,7 +194,7 @@ export default function PlayerCard() {
               )}
               {hold && <div className="callout bad"><span><strong>{hold.kind === "suspended" ? "Suspended without pay" : hold.kind === "refuses" ? "Refusing to play" : hold.kind === "rfa" ? "Unsigned: holding out" : "Out for the season"}</strong>{hold.kind === "refuses" || hold.kind === "suspended" ? `: he wants a trade${hold.approved.length < 31 ? ` to ${hold.approved.join(", ")}` : ""}.` : hold.kind === "rfa" ? ": he must sign by December 1 to play this season." : ": he missed the December 1 deadline."}</span></div>}
               {demand && <div className="callout warn"><span><strong>Won't re-sign:</strong> he's told his club he'll test free agency.</span></div>}
-              {injured && <div className="callout bad"><span><strong>Injured:</strong> {injured.type.toLowerCase()} ({injured.severity}), out about {injured.returnDay - currentDay(season!)} more days.</span></div>}
+              {injured && <div className="callout bad"><span><strong>Injured:</strong> {injured.type} ({injured.severity}). Out: {estimateFromToday(injured, currentDay(season!)).toLowerCase()}{gmAll.ltir?.[id] ? ", on LTIR" : ""}.</span></div>}
               {mood && (
                 <div className={`callout ${mood.score >= 70 ? "good" : mood.score < 32 ? "bad" : mood.score < 50 ? "warn" : ""}`}>
                   <div>
@@ -231,7 +238,7 @@ export default function PlayerCard() {
             </div>
           </div>
 
-          <PlayerCareer id={id} isG={isG} league={rows} />
+          <PlayerCareer id={id} isG={isG} league={rows} ahl={ahlCareerRows} />
         </div>
     </Modal>
   );
