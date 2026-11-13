@@ -38,26 +38,61 @@ function potentialFor(overall: number, i: number, rng: Rng): number {
   let gap = Math.round(baseGap * (0.5 + rng.next()));
   // the steals: now and then a later pick turns out to have a star's ceiling
   if (rng.chance(i < 96 ? 0.07 : 0.03)) gap += 8 + rng.int(0, 6);
-  return Math.min(i < 5 ? 98 : 95, overall + gap); // a generational talent can project above 95
+  let pot = Math.min(i < 5 ? 98 : 95, overall + gap); // a generational talent can project above 95
+  // star ceilings: as in the real league, about eight players a draft become stars (90+): most of the
+  // top three, a good share of the rest of the top ten, a few later first-rounders and the odd late steal.
+  // Without them the league would run out of stars as today's retire.
+  if (rng.chance(STAR_CHANCE(i))) pot = Math.max(pot, 90 + rng.int(0, i < 5 ? 8 : 5));
+  return pot;
+}
+const STAR_CHANCE = (i: number) => (i < 3 ? 0.45 : i < 10 ? 0.18 : i < 32 ? 0.04 : i < 96 ? 0.01 : 0.003);
+
+function clampAttr(x: number) { return Math.max(30, Math.min(99, Math.round(x))); }
+
+/**
+ * How a real NHL player's attributes sit against his overall, by position:
+ * [mean of attribute − overall, spread]. Measured on the real players in the
+ * opening-night lineups (each club's top 12 forwards, 6 defencemen and 2
+ * goalies), the league the match engine is calibrated on. An overall isn't the
+ * average of the attributes: forwards' defensive numbers (checking above all)
+ * sit well below it, defencemen give up speed and faceoffs, and so on.
+ *
+ * Every invented player (draft picks, AHL depth, national teams) is built from
+ * these, so a made-up 80 plays like a real 80. Built flat at his overall he'd
+ * outplay one: a few points better defensively, and a goalie a point or so
+ * better in net. As the real players retired the league would tighten up
+ * defensively and scoring would sink season by season.
+ */
+type Profile = Record<string, readonly [number, number]>;
+const SKATER_PROFILE: Record<"C" | "W" | "D", Profile> = {
+  C: { speed: [1.2, 6.9], acceleration: [1.3, 6.9], agility: [-0.3, 6.6], shooting: [0.3, 5.9], finishing: [0.7, 5.6], passing: [1.4, 5.5], puckHandling: [1.2, 5.5], offensiveIQ: [1.9, 5.4],
+    defensiveIQ: [-1.0, 6.1], checking: [-9.4, 7.2], shotBlocking: [-3.0, 6.2], faceoffs: [-6.7, 7.3], strength: [-8.0, 8.7], stamina: [0.1, 6.2], discipline: [-0.3, 7.3], hockeyIQ: [0.9, 5.6] },
+  W: { speed: [-0.2, 6.9], acceleration: [-0.1, 6.8], agility: [-1.7, 6.7], shooting: [-0.8, 5.3], finishing: [-0.9, 5.0], passing: [-0.4, 5.1], puckHandling: [-0.7, 5.1], offensiveIQ: [0.0, 5.2],
+    defensiveIQ: [-3.5, 5.5], checking: [-10.2, 8.2], shotBlocking: [-5.2, 5.5], faceoffs: [-31.8, 11.2], strength: [-8.6, 10.2], stamina: [-1.9, 5.3], discipline: [-1.5, 6.6], hockeyIQ: [-1.2, 5.0] },
+  D: { speed: [-3.6, 6.1], acceleration: [-3.6, 6.1], agility: [-4.9, 6.4], shooting: [-0.3, 3.8], finishing: [-0.8, 3.4], passing: [-0.1, 3.4], puckHandling: [0.0, 3.4], offensiveIQ: [0.2, 3.4],
+    defensiveIQ: [-0.8, 4.2], checking: [-10.7, 9.5], shotBlocking: [-1.8, 4.9], faceoffs: [-38.0, 8.5], strength: [-8.6, 11.5], stamina: [-1.0, 3.9], discipline: [-4.7, 4.6], hockeyIQ: [0.1, 3.3] },
+};
+const GOALIE_PROFILE: Profile = {
+  reflexes: [-1.2, 7.8], positioning: [-1.5, 7.9], glove: [-0.8, 8.0], blocker: [-0.6, 8.1], reboundControl: [-2.3, 7.9], puckHandling: [-5.0, 8.2], lowShots: [-0.8, 8.0], composure: [-1.0, 8.1], stamina: [0.4, 7.9],
+};
+
+/** Roughly normal noise with this spread (the sum of three uniforms), never more than three spreads out. */
+function noise(rng: Rng, sd: number): number {
+  return (rng.next() + rng.next() + rng.next() - 1.5) * 2 * sd;
 }
 
-function clampAttr(x: number) { return Math.max(30, Math.min(95, Math.round(x))); }
+function fromProfile<T>(ovr: number, profile: Profile, rng: Rng): T {
+  const out: Record<string, number> = {};
+  for (const k in profile) out[k] = clampAttr(ovr + profile[k][0] + noise(rng, profile[k][1]));
+  return out as T;
+}
 
 export function skaterAttrs(ovr: number, pos: Position, rng: Rng): SkaterAttributes {
-  const n = () => clampAttr(ovr + (rng.next() - 0.5) * 18);
-  const a: SkaterAttributes = {
-    speed: n(), acceleration: n(), agility: n(), shooting: n(), finishing: n(), passing: n(),
-    puckHandling: n(), offensiveIQ: n(), defensiveIQ: n(), checking: n(), shotBlocking: n(),
-    faceoffs: n(), strength: n(), stamina: n(), discipline: n(), hockeyIQ: n(),
-  };
-  if (pos === "D") { a.defensiveIQ = clampAttr(a.defensiveIQ + 8); a.shotBlocking = clampAttr(a.shotBlocking + 8); a.finishing = clampAttr(a.finishing - 6); }
-  if (pos === "C") a.faceoffs = clampAttr(a.faceoffs + 8);
-  return a;
+  return fromProfile<SkaterAttributes>(ovr, SKATER_PROFILE[pos === "D" ? "D" : pos === "C" ? "C" : "W"], rng);
 }
 
 export function goalieAttrs(ovr: number, rng: Rng): GoalieAttributes {
-  const n = () => clampAttr(ovr + (rng.next() - 0.5) * 16);
-  return { reflexes: n(), positioning: n(), glove: n(), blocker: n(), reboundControl: n(), puckHandling: n(), lowShots: n(), composure: n(), stamina: n() };
+  return fromProfile<GoalieAttributes>(ovr, GOALIE_PROFILE, rng);
 }
 
 export function generateProspectClass(year: number, count = 240, seed = year): LeaguePlayer[] {

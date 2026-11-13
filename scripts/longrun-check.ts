@@ -92,7 +92,10 @@ const end = snapshot(G().seasonYear, {});
 console.log(`end ${end.year}: dressed ${end.dressedOvr.toFixed(1)}, top-10 ${end.top10.toFixed(1)}, 90+ ${end.stars90}, ${end.players} on clubs, age ${end.age.toFixed(1)}`);
 check(G().history.length === N, `${N} seasons in the books`);
 check(Math.abs(end.dressedOvr - start.dressedOvr) < 3, `the league's talent holds (dressed lineups ${start.dressedOvr.toFixed(1)} -> ${end.dressedOvr.toFixed(1)})`);
-check(end.stars90 >= start.stars90 * 0.6 && end.stars90 <= start.stars90 * 1.4, `stars keep coming: ${end.stars90} players rated 90+ (started with ${start.stars90})`);
+// today's stars age out and draft picks take four or five years to arrive: the count of 90+ players
+// should hold through that gap, not just recover by the end
+const stars = [...rows.map((r) => r.stars90), end.stars90];
+check(stars.every((n) => n >= 70 && n <= 100), `stars keep coming: 70-100 players rated 90+ every season (${stars.join(", ")})`);
 // the real data lists mostly NHL regulars; organizations fill out to realistic depth, then it should settle
 const settle = rows.slice(-3).map((r) => r.players);
 check(Math.max(...settle) - Math.min(...settle) < Math.max(...settle) * 0.1 && end.players <= 32 * 50, `the player pool settles (${start.players} at the start, ${settle.join(", ")} lately)`);
@@ -101,7 +104,8 @@ check(rows.every((r) => r.nhlMax <= 23 && r.nhlMin >= 20), "every club opens eve
 check(rows.every((r) => r.goaliesMin >= 2), "every club has two goalies");
 check(rows.every((r) => r.contractsMax <= CONTRACT_LIMIT), `nobody carries more than ${CONTRACT_LIMIT} contracts`);
 check(rows.every((r) => r.overCap <= 2), `clubs stay under the cap (most over in a season: ${Math.max(...rows.map((r) => r.overCap))})`);
-check(rows.every((r) => r.gpg > 2.6 && r.gpg < 3.5), `scoring stays NHL-like (${Math.min(...rows.map((r) => r.gpg)).toFixed(2)}-${Math.max(...rows.map((r) => r.gpg)).toFixed(2)} goals a team a game)`);
+// the engine is calibrated to about 3.1 goals a club game; invented players and development must not drift it
+check(rows.every((r) => Math.abs(r.gpg - 3.1) <= 0.15), `scoring holds at about 3.1 goals a club game, within 0.15 every season (${rows.map((r) => r.gpg.toFixed(2)).join(", ")})`);
 check(rows.every((r) => r.bestPts <= 135 && r.worstPts >= 35), "parity holds: no 140-point juggernauts, no 30-point disasters");
 check(new Set(rows.map((r) => r.champ)).size >= Math.min(4, N), `different champions (${[...new Set(rows.map((r) => r.champ))].join(", ")})`);
 check(rows.every((r) => r.retired > 20 && r.drafted > 20), "players retire and draft classes arrive every year");

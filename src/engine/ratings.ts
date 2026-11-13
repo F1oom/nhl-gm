@@ -104,11 +104,17 @@ export function eaToGoalie(s: EaStats): GoalieAttributes {
 /**
  * Potential Ability (ceiling). Young players with high current ratings have the
  * most headroom; by the late 20s PA converges to current ability, and veterans
- * have none left. Hockey age curve: skaters peak ~24–27.
+ * have none left. The peak follows the position, as the development curve does
+ * (arcs.ts curveWindows): forwards about 26, defencemen 27, goalies 28. A
+ * ceiling that stopped at 25 for everyone left real players short of the
+ * curve: they stalled in their mid-twenties, and the league ran short of stars
+ * once today's aged out.
  */
-export function potentialFor(overall: number, age: number): number {
-  if (age >= 29) return overall; // at/after peak — no projected growth
-  const yearsToPeak = Math.max(0, 25 - age);
+export const PEAK_AGE: Record<string, number> = { G: 28, D: 27 };
+export function potentialFor(overall: number, age: number, pos?: string): number {
+  const peak = (pos && PEAK_AGE[pos]) || 26;
+  if (age >= peak + 4) return overall; // well past peak: no projected growth
+  const yearsToPeak = Math.max(0, peak - age);
   const talent = 0.55 + overall / 120; // better players realize more of their room
   return clamp(overall + yearsToPeak * talent, overall, 99);
 }
@@ -228,7 +234,7 @@ export function ratePlayer(nhl: any, ea: any | null, ctx: StatContext, asOf: Dat
       overall,
       eaOverall: base,
       currentAbility: overall,
-      potential: potentialFor(Math.max(overall, base), age),
+      potential: potentialFor(Math.max(overall, base), age, nhl.positionCode),
       formAdjustment: formAdj,
       source: "ea+stats",
       skater,
@@ -246,7 +252,7 @@ export function ratePlayer(nhl: any, ea: any | null, ctx: StatContext, asOf: Dat
     overall,
     eaOverall: null,
     currentAbility: overall,
-    potential: potentialFor(overall, age),
+    potential: potentialFor(overall, age, nhl.positionCode),
     formAdjustment: 0,
     source: "stats-only",
     skater: isGoalie ? undefined : (attrs as SkaterAttributes),

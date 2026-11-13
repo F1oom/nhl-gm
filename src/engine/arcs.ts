@@ -153,13 +153,19 @@ export interface ArcEvent { id: number; name: string; team: string; pos: Positio
 
 const art = (pos: Position) => (pos === "G" ? "goalie" : pos === "D" ? "defenceman" : pos === "C" ? "centre" : "winger");
 
-/** Rating points AHL players are lifted by in the AHL game sim (so production is judged on the same scale). */
-export const AHL_LIFT = 19;
+/**
+ * Rating points AHL players are lifted by in the AHL game sim (so production is judged on the same
+ * scale): skaters and goalies apart. AHL rosters are almost all invented players, built like real
+ * NHL players of their rating (prospects.ts), so this pair sets the AHL's scoring and save
+ * percentage (about 3 goals a team a game, .905).
+ */
+export const AHL_LIFT = 17;
+export const AHL_GOALIE_LIFT = 23;
 
 /** AHL production against what his rating predicts there (1 = as expected); null when he barely played. */
 export function ahlPerformance(p: Pick<LeaguePlayer, "overall" | "pos" | "skater">, s: { gp: number; p: number; saves?: number; shotsAgainst?: number }, minGp = 25): number | null {
   const lift = (a: object | null | undefined) => (a ? Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Math.min(99, (v as number) + AHL_LIFT)])) : a);
-  return performance({ ...p, overall: Math.min(99, p.overall + AHL_LIFT), skater: lift(p.skater) as never }, s, minGp);
+  return performance({ ...p, overall: Math.min(99, p.overall + (p.pos === "G" ? AHL_GOALIE_LIFT : AHL_LIFT)), skater: lift(p.skater) as never }, s, minGp);
 }
 
 /** A news story about a development turn. */

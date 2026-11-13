@@ -61,7 +61,11 @@ check(Math.abs(avg(oldW.map((p) => p.ovr)) - avg(newW.map((p) => p.ovr))) < 1.5,
 console.log(`  turns in the first summer (of ${n} players): ` + Object.entries(first).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", "));
 check((first.breakout ?? 0) >= 8 && (first.breakout ?? 0) <= 60, "a dozen or two breakouts a summer, not hundreds");
 check((first.hitTheWall ?? 0) <= 40 && (first.defyingAge ?? 0) <= 40, "hitting the wall and defying age stay notable");
-check((kinds.hitTheWall ?? 0) > 0 && (kinds.defyingAge ?? 0) > 0 && (kinds.lateBloom ?? 0) > 0 && (kinds.bust ?? 0) > 0, "every kind of turn happens");
+// a bust takes two stalled summers in a row, a handful in eight league summers at most: sample that case directly
+const bustRng = new Rng(5);
+let busts = 0;
+for (let i = 0; i < 1000; i++) if (summerTurn({ age: 21, pos: "C", overall: 70, potential: 80, arc: "steady", d: 2, perf: null, lastD: 0, stalledLast: true, benched: false, mentor: false }, bustRng).kind === "bust") busts++;
+check((kinds.hitTheWall ?? 0) > 0 && (kinds.defyingAge ?? 0) > 0 && (kinds.lateBloom ?? 0) > 0 && (kinds.stall ?? 0) > 0 && busts > 0, `every kind of turn happens (a second stalled summer lowers the ceiling ${busts} times in 1000)`);
 // peak ages for players who started young
 const young = (w: P[], pos: string[]) => avg(w.filter((p, i) => oldW[i].age - 8 <= 21 && pos.includes(p.pos)).map((p) => p.peakAge));
 console.log(`  peak age of players who started at 21 or younger: forwards ${young(newW, ["C", "LW", "RW"]).toFixed(1)}, defence ${young(newW, ["D"]).toFixed(1)}, goalies ${young(newW, ["G"]).toFixed(1)} (old curve: ${young(oldW, ["C", "LW", "RW"]).toFixed(1)} / ${young(oldW, ["D"]).toFixed(1)} / ${young(oldW, ["G"]).toFixed(1)})`);

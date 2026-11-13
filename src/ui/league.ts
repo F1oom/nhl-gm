@@ -2,8 +2,15 @@
 import leagueData from "../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
 import type { SkaterAttributes, GoalieAttributes, Contract } from "../engine/types.ts";
+import { potentialFor } from "../engine/ratings.ts";
 
 export const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
+// The bundled ceilings were built when every player's peak was 25; lift them to the
+// position's peak (ratings.ts potentialFor) until the data is rebuilt. Ages are whole
+// years in the bundle, so take the middle of the year.
+for (const p of LEAGUE.players) {
+  if (p.age != null) p.potential = Math.max(p.potential ?? p.overall, potentialFor(p.overall, p.age + 0.5, p.pos));
+}
 export const TEAMS = [...LEAGUE.teams].sort((a, b) => a.name.localeCompare(b.name));
 
 const byId = new Map(LEAGUE.players.map((p) => [p.id, p]));

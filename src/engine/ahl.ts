@@ -260,7 +260,8 @@ export const isDepthPlayer = (id: number) => id >= 9_100_000 && id < 9_200_000;
  * sim (relative strengths kept): scoring and save percentages then land where
  * the AHL's are.
  */
-export function liftForAhl(p: LeaguePlayer, lift: number, club: string): LeaguePlayer {
+export function liftForAhl(p: LeaguePlayer, lift: number, club: string, goalieLift = lift): LeaguePlayer {
+  if (p.pos === "G") lift = goalieLift;
   const up = (a: Record<string, number> | undefined) => (a ? Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Math.min(99, v + lift)])) : undefined);
   return { ...p, team: club, overall: Math.min(99, p.overall + lift), skater: up(p.skater as unknown as Record<string, number>) as never, goalie: up(p.goalie as unknown as Record<string, number>) as never };
 }

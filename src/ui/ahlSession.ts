@@ -6,7 +6,7 @@
  * during the NHL playoffs. Saved on its own, apart from the GM save.
  */
 import { useGm } from "./store.ts";
-import { AHL_LIFT } from "../engine/arcs.ts"; // rating lift for the AHL game sim (calibrated: AHL scoring and save percentages)
+import { AHL_LIFT, AHL_GOALIE_LIFT } from "../engine/arcs.ts"; // rating lift for the AHL game sim (calibrated: AHL scoring and save percentages)
 import { allPlayers } from "./league.ts";
 import { minorsSet } from "../engine/minors.ts";
 import { buildSimTeam, type LeaguePlayer } from "../engine/roster.ts";
@@ -99,7 +99,7 @@ function simTeams(year: number, s: AhlSeason): Map<string, SimTeam> {
   const rosters = ahlRosters(year);
   const teams = new Map<string, SimTeam>();
   for (const c of AHL_CLUBS) {
-    const lifted = rosters[c.id].map((p) => liftForAhl(p, AHL_LIFT, c.id));
+    const lifted = rosters[c.id].map((p) => liftForAhl(p, AHL_LIFT, c.id, AHL_GOALIE_LIFT));
     for (const p of rosters[c.id]) s.names[p.id] = p.name;
     teams.set(c.id, buildSimTeam(lifted, ahlTeam(c)));
   }
