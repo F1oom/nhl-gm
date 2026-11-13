@@ -8,7 +8,15 @@ import type { Season } from "../engine/season/season.ts";
 import type { SeasonPlayerStat } from "../engine/season/types.ts";
 import { cfPct, xgfPct, gfPct, rel, goalsAboveExpected, gsax, percentile, toiPerGame, ADV_MIN_TOI } from "../engine/advstats.ts";
 import { ZoneMap, sumZones } from "./ShotMap.tsx";
-import { SHOT_ZONES, ZONE_LABEL } from "../engine/sim/shotLoc.ts";
+import { SHOT_ZONES, ZONE_LABEL, SHOT_TYPES, SHOT_TYPE_LABEL, shooterStyle, styleName, type StyleInput } from "../engine/sim/shotLoc.ts";
+import type { SkaterAttributes } from "../engine/types.ts";
+
+/** What the card knows about the player, to describe how he shoots. */
+interface ShooterInfo { pos: string; shoots?: "L" | "R"; skater?: SkaterAttributes | null }
+function styleInput(p: ShooterInfo): StyleInput | null {
+  const s = p.skater;
+  return s ? { pos: p.pos, shoots: p.shoots, shooting: s.shooting, finishing: s.finishing, passing: s.passing, puckHandling: s.puckHandling, skating: (s.speed + s.acceleration + s.agility) / 3, strength: s.strength, checking: s.checking } : null;
+}
 import { accentOnDark } from "./teamColors.ts";
 
 const pct = (v: number) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : "—");
@@ -16,7 +24,7 @@ const signed = (v: number) => (Number.isFinite(v) ? `${v > 0 ? "+" : v < 0 ? "�
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th"}`;
 const tone = (p: number) => (!Number.isFinite(p) ? "" : p >= 75 ? "good-t" : p < 25 ? "bad-t" : "");
 
-export default function UnderlyingNumbers({ id, season }: { id: number; season: Season | null }) {
+export default function UnderlyingNumbers({ id, season, player }: { id: number; season: Season | null; player?: ShooterInfo }) {
   const s = season?.playerStats[id];
   if (!season || !s || s.gp === 0) return null;
 
@@ -58,16 +66,21 @@ export default function UnderlyingNumbers({ id, season }: { id: number; season: 
         <dt title="Goals for his club as a share of both clubs' while he's on the ice">Goal share</dt><dd>{pct(gfPct(a))} <span className="faint small">({a.gf}–{a.ga})</span></dd>
         {row("Goals vs. expected", "Goals scored minus the expected goals of his own shots, every strength (empty-net goals left out)", `${a.ig ?? s.g} on ${a.ixg.toFixed(1)} xG (${signed(goalsAboveExpected(s))})`, goalsAboveExpected)}
       </dl>
-      <ShotSpots s={s} all={all} />
+      <ShotSpots s={s} all={all} player={player} />
     </section>
   );
 }
 
 /** Where he shoots from: his unblocked attempts by zone, every strength, with how often they go in against the league. */
-function ShotSpots({ s, all }: { s: SeasonPlayerStat; all: SeasonPlayerStat[] }) {
+function ShotSpots({ s, all, player }: { s: SeasonPlayerStat; all: SeasonPlayerStat[]; player?: ShooterInfo }) {
   const z = s.adv?.z;
   const n = z ? z.slice(0, 8).reduce((t, v) => t + v, 0) : 0;
-  if (!z || n < 10) return null;
+  const inp = player ? styleInput(player) : null;
+  const style = inp ? styleName(shooterStyle(inp), inp) : null;
+  if (!z || n < 10) return style ? <StyleLine style={style} /> : null;
+  const types = s.adv?.t;
+  const tn = types ? types.reduce((a, b) => a + b, 0) : 0;
+  const mix = types && tn >= 10 ? SHOT_TYPES.map((t, i) => ({ t, k: types[i] ?? 0 })).filter((x) => x.k / tn >= 0.04).sort((a, b) => b.k - a.k) : [];
   const dman = s.pos === "D";
   const league = sumZones(all.filter((x) => x.pos !== "G" && (x.pos === "D") === dman).map((x) => x.adv?.z)); // against his own position
   const top = SHOT_ZONES.map((zone, i) => ({ zone, i })).sort((a, b) => z[b.i] - z[a.i])[0];
@@ -75,11 +88,27 @@ function ShotSpots({ s, all }: { s: SeasonPlayerStat; all: SeasonPlayerStat[] })
   const lgN = league.slice(0, 8).reduce((t, v) => t + v, 0), lgInside = lgN ? (100 * (league[0] + league[1])) / lgN : 0;
   return (
     <div style={{ marginTop: "var(--sp-3)" }}>
+      {style && <StyleLine style={style} />}
       <h4 className="small strong" style={{ margin: "0 0 2px" }}>Where he shoots from</h4>
       <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>
         {n} unblocked attempts, most from {ZONE_LABEL[top.zone]}; {inside.toFixed(0)}% from the slot or in front (the league's {dman ? "defencemen" : "forwards"} {lgInside.toFixed(0)}%). Each zone shows its share, then goals over attempts; green or red where he scores more or less often than the league's {dman ? "defencemen" : "forwards"} by more than chance.
       </p>
       <ZoneMap z={z} league={league} color={accentOnDark(s.team).accent} label={`${s.name}: attempts by zone`} id={`pz-${s.id}`} />
+      {mix.length > 0 && (
+        <p className="small" style={{ margin: "var(--sp-2) 0 0" }}>
+          <span className="muted">Shot mix: </span>
+          {mix.map((x) => `${SHOT_TYPE_LABEL[x.t].replace(/^\w/, (c) => c.toUpperCase())} ${Math.round((100 * x.k) / tn)}%`).join(", ")}
+        </p>
+      )}
     </div>
+  );
+}
+
+/** The kind of shooter he is, from his ratings and handedness. */
+function StyleLine({ style }: { style: { name: string; blurb: string } }) {
+  return (
+    <p className="small" style={{ margin: "var(--sp-3) 0 var(--sp-2)" }}>
+      <strong>{style.name}.</strong> <span className="muted">{style.blurb}</span>
+    </p>
   );
 }

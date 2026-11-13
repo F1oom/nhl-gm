@@ -230,7 +230,7 @@ export default function PlayerCard() {
                 )}
                 {mine && inMinors && age <= 21 && pot > p.overall && <p className="small good-t" style={{ marginTop: 4 }}>Big minutes in the minors add +1 this year.</p>}
               </section>
-              <UnderlyingNumbers id={id} season={season} />
+              <UnderlyingNumbers id={id} season={season} player={full || mine ? p : undefined} />
               {trophies.length > 0 && (
                 <section className="sheet sheet-pad">
                   <h3 style={{ marginBottom: "var(--sp-2)" }}>Trophies</h3>

@@ -16,6 +16,7 @@ import PlayByPlay from "./PlayByPlay.tsx";
 import BoxScore from "./BoxScore.tsx";
 import { GameShotMap } from "./ShotMap.tsx";
 import { eventShots } from "../engine/season/boxscore.ts";
+import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim/shotLoc.ts";
 
 
 export default function GamePlayback({ result, live, onBreak, aside, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false }: {
@@ -79,7 +80,25 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
         <div className="cols cols-main">
           <div className="stack">
             <section className="sheet sheet-pad">
-              <Rink recentShots={state.recentShots} events={events} clock={state.clock} speed={state.speed} homeTri={homeTri} homeColor={hc} awayColor={ac} />
+              <div className="rink-wrap">
+                <Rink recentShots={state.recentShots} events={events} clock={state.clock} speed={state.speed} homeTri={homeTri} homeColor={hc} awayColor={ac} />
+                {state.goal && (() => {
+                  const g = state.goal;
+                  const home = g.team === homeTri;
+                  const club = home ? homeMeta : awayMeta;
+                  const how = g.x != null && g.shotType && !g.emptyNet ? `${SHOT_TYPE_LABEL[g.shotType]} from ${ZONE_LABEL[zoneOf({ x: g.x, y: g.y ?? 0 })]}, ${Math.round(shotDistance({ x: g.x, y: g.y ?? 0 }))} ft` : g.emptyNet ? "into the empty net" : "";
+                  const tags = [g.rebound ? "Rebound" : g.rush ? "Off the rush" : "", g.strength === "PP" ? "Power play" : g.strength === "PK" ? "Short-handed" : "", g.emptyNet ? "Empty net" : ""].filter(Boolean).join(", ");
+                  return (
+                    <div className="goal-flash" role="status" aria-live="assertive" style={{ ["--flash" as string]: home ? hb : ab }}>
+                      <span className="goal-flash-word">Goal</span>
+                      <span className="goal-flash-club">{club.name}{tags ? <span className="goal-flash-tag">{tags}</span> : null}</span>
+                      <span className="goal-flash-who">{nameOf(g.scorer)}{how ? <span className="goal-flash-how">, {how}</span> : null}</span>
+                      <span className="goal-flash-assist">{g.assists.length ? `Assists: ${g.assists.map(nameOf).join(", ")}` : "Unassisted"}</span>
+                      <span className="goal-flash-score">{awayMeta.short} {state.awayGoals}, {homeMeta.short} {state.homeGoals}</span>
+                    </div>
+                  );
+                })()}
+              </div>
               <div className="row small muted" style={{ justifyContent: "space-between", marginTop: "var(--sp-2)" }}>
                 <span>{awayMeta.short} attack left</span>
                 <span>{homeMeta.short} attack right</span>

@@ -46,13 +46,13 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
             if (e.type === "goal") {
               kind = "Goal";
               const assists = e.assists.map(nameOf).join(", ");
-              const tags = [e.strength === "PP" ? "power play" : e.strength === "PK" ? "short-handed" : "", e.emptyNet ? "empty net" : ""].filter(Boolean).join(", ");
+              const tags = [e.rebound ? "rebound" : e.rush ? "off the rush" : "", e.strength === "PP" ? "power play" : e.strength === "PK" ? "short-handed" : "", e.emptyNet ? "empty net" : ""].filter(Boolean).join(", ");
               const how = e.x != null && e.shotType && !e.emptyNet ? `, ${SHOT_TYPE_LABEL[e.shotType]} from ${ZONE_LABEL[zoneOf({ x: e.x, y: e.y ?? 0 })]} (${Math.round(shotDistance({ x: e.x, y: e.y ?? 0 }))} ft)` : "";
               text = `${nameOf(e.scorer)}${how}${assists ? `; assisted by ${assists}` : "; unassisted"}${tags ? ` (${tags})` : ""}`;
             } else if (e.type === "shot") {
               kind = "Shot";
               const where = e.x != null && e.shotType ? `${SHOT_TYPE_LABEL[e.shotType]} from ${ZONE_LABEL[zoneOf({ x: e.x, y: e.y ?? 0 })]} (${Math.round(shotDistance({ x: e.x, y: e.y ?? 0 }))} ft)` : "shot";
-              text = `${nameOf(e.shooter)}, ${where}: ${e.result === "save" ? `saved by ${nameOf(e.goalie)}` : e.result === "miss" ? "wide of the net" : "blocked"}`;
+              text = `${nameOf(e.shooter)}, ${e.rebound ? "rebound, " : e.rush ? "off the rush, " : ""}${where}: ${e.result === "save" ? `saved by ${nameOf(e.goalie)}` : e.result === "miss" ? "wide of the net" : "blocked"}`;
             } else if (e.type === "penalty") {
               kind = "Penalty";
               text = `${nameOf(e.offender)}, ${e.infraction.toLowerCase()}, ${e.minutes} minutes`;

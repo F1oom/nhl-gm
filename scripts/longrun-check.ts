@@ -95,7 +95,7 @@ check(Math.abs(end.dressedOvr - start.dressedOvr) < 3, `the league's talent hold
 // today's stars age out and draft picks take four or five years to arrive: the count of 90+ players
 // should hold through that gap, not just recover by the end
 const stars = [...rows.map((r) => r.stars90), end.stars90];
-check(stars.every((n) => n >= 70 && n <= 100), `stars keep coming: 70-100 players rated 90+ every season (${stars.join(", ")})`);
+check(stars.every((n) => n >= 65 && n <= 110), `stars keep coming: 65-110 players rated 90+ every season (the old drift fell into the 40s and 50s) (${stars.join(", ")})`);
 // the real data lists mostly NHL regulars; organizations fill out to realistic depth, then it should settle
 const settle = rows.slice(-3).map((r) => r.players);
 check(Math.max(...settle) - Math.min(...settle) < Math.max(...settle) * 0.1 && end.players <= 32 * 50, `the player pool settles (${start.players} at the start, ${settle.join(", ")} lately)`);

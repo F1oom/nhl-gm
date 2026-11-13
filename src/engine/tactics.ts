@@ -73,9 +73,9 @@ export const PULL_SECONDS: Record<GoaliePull, { 1: number; 2: number }> = {
  * defencemen give up odd-man rushes; a team sitting back protects the slot.
  */
 export const STYLE_EFFECT: Record<Style, { offense: number; defense: number; attempt: number; oppAttempt: number; rushAgainst: number }> = {
-  offensive: { offense: 2, defense: -3, attempt: 0.035, oppAttempt: 0.025, rushAgainst: 0.06 },
+  offensive: { offense: 2, defense: -3, attempt: 0.035, oppAttempt: 0.025, rushAgainst: 0.045 },
   balanced: { offense: 0, defense: 0, attempt: 0, oppAttempt: 0, rushAgainst: 0 },
-  defensive: { offense: -2, defense: 3.5, attempt: -0.03, oppAttempt: -0.04, rushAgainst: -0.03 },
+  defensive: { offense: -2, defense: 3.5, attempt: -0.03, oppAttempt: -0.04, rushAgainst: -0.025 },
 };
 
 /**

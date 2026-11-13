@@ -27,7 +27,8 @@ import {
 import type { GameEvent, SimResult, TeamBox, SkaterLine, GoalieLine, Zone, Strength, OnIce, ShotResult } from "./events.ts";
 import { emptyOnIce } from "./events.ts";
 import { xgOf, type Danger } from "./xg.ts";
-import { sampleShot, sampleEmptyNetShot, spotFactor, shooterGrade, zoneIndex, type ShotSpot } from "./shotLoc.ts";
+import { sampleShot, sampleEmptyNetShot, sampleRebound, spotFactor, shooterGrade, zoneIndex, shotDistance, shooterStyle, NEUTRAL_STYLE, SHOT_TYPES, type ShotSpot, type ShooterStyle } from "./shotLoc.ts";
+import type { ShotFlags } from "./xg.ts";
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -96,6 +97,7 @@ interface Agg {
   stamina: number;
   skating: number; // speed, acceleration and agility
   puckHandling: number;
+  style: ShooterStyle; // how he shoots: where from and what kind (shotLoc.shooterStyle)
 }
 
 export function makeSimTeam(
@@ -126,6 +128,7 @@ export function makeSimTeam(
       stamina: (s?.stamina ?? g?.stamina) ?? 70,
       skating: s ? (s.speed + s.acceleration + s.agility) / 3 : 0,
       puckHandling: s?.puckHandling ?? 0,
+      style: s ? shooterStyle({ pos: p.pos, shoots: p.shoots, shooting: s.shooting, finishing: s.finishing, passing: s.passing, puckHandling: s.puckHandling, skating: (s.speed + s.acceleration + s.agility) / 3, strength: s.strength, checking: s.checking }) : NEUTRAL_STYLE,
     });
   }
   const bestFirst = [...players.values()]
@@ -162,8 +165,13 @@ const CONFIG = {
   blockBase: 0.205,
   dBlocked: 0.07, // a defenceman's shot from the point runs into more bodies
   dShooter: 0.68, // how often a defenceman takes the shot, against a forward of the same shooting skill
+  reboundBase: 0.05, // how often a save kicks out a second chance (more from long shots, less off a good goalie)
+  reboundMiss: 0.25, // rebounds hurried wide
+  reboundGoal: 1.25, // a rebound goes in more often than a settled shot from the same spot: the goalie is down or across
+  rushBase: 0.32, // how often a possession won in open play becomes a rush (more against a pinching, forechecking side; faster legs help)
+  rushGoal: 1.15, // a rush chance goes in more often: the goalie is moving and the defence isn't set
   missBase: 0.293,
-  goalBase: 0.099, // shooting % on net for an average shooter vs an average goalie
+  goalBase: 0.0835, // shooting % on net for an average shooter vs an average goalie
   shooterSkill: 1 / 380, // per point of finishing above/below SHOOTER_AVG
   goalieSkill: 1 / 850, // per point of goalie quality above/below GOALIE_AVG
   goalPerDiff: 1 / 2200,
@@ -172,7 +180,7 @@ const CONFIG = {
   // before where exactly it came from (shotLoc.spotFactor): as in the NHL, a high-danger chance goes in about five times as often as a low one
   gradeGoal: { low: 0.41, med: 0.885, high: 1.98 } as Record<"low" | "med" | "high", number>,
   penaltyBase: 0.028,
-  ppGoalBonus: 0.111,
+  ppGoalBonus: 0.0937,
   pkGoalPenalty: 0.015,
   // Who gets the puck: star shooters/playmakers get a disproportionate share
   // (exponents > 1 concentrate scoring at the top, like the real league).
@@ -205,6 +213,7 @@ interface Stat {
   g: number; a: number; sh: number; hits: number; blocks: number; pim: number; pm: number; toi: number;
   icf: number; ixg: number; ig: number; on: OnIce; // own shot attempts, xG and goals on them; on-ice at 5-on-5
   z: number[]; // unblocked attempts (0-7) and goals (8-15) by zone, not at an empty net
+  t: number[]; // unblocked attempts by kind of shot (SHOT_TYPES order), not at an empty net
 }
 interface GStat { sa: number; sv: number; ga: number; toi: number; xga: number }
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -275,6 +284,7 @@ class GameSim {
   private rng: Rng;
   private shiftRng: Rng; // shift lengths: its own stream, so line changes don't reshuffle the rest of the game's dice
   private spotRng: Rng; // where shots come from and what kind: its own stream too
+  private breakout: Side | null = null; // the side that just won the puck in open play (its next possession can be a rush)
   private clock = 0;
   private period = 1;
   private score = { home: 0, away: 0 };
@@ -352,7 +362,7 @@ class GameSim {
 
   private statOf(side: Side, id: PlayerId): Stat {
     let s = this.stat[side].get(id);
-    if (!s) { s = { g: 0, a: 0, sh: 0, hits: 0, blocks: 0, pim: 0, pm: 0, toi: 0, icf: 0, ixg: 0, ig: 0, on: emptyOnIce(), z: new Array(16).fill(0) }; this.stat[side].set(id, s); }
+    if (!s) { s = { g: 0, a: 0, sh: 0, hits: 0, blocks: 0, pim: 0, pm: 0, toi: 0, icf: 0, ixg: 0, ig: 0, on: emptyOnIce(), z: new Array(16).fill(0), t: new Array(SHOT_TYPES.length).fill(0) }; this.stat[side].set(id, s); }
     return s;
   }
   private gstatOf(side: Side, id: PlayerId): GStat {
@@ -598,6 +608,8 @@ class GameSim {
 
   private possession(attacking: Side): Side {
     const defending = this.other(attacking);
+    const transition = this.breakout === attacking; // won the puck in open play last time
+    this.breakout = null;
     this.advanceRotation();
     this.updatePull();
     const extraAttacker = this.pulled[attacking];
@@ -657,6 +669,7 @@ class GameSim {
         const taker = this.rng.weightedPick(def, (p) => p.defense);
         this.emit({ clock: this.clock, period: this.period, type: "takeaway", team: this.team(defending).id, byPlayer: taker.id });
       }
+      this.breakout = defending;
       return defending; // turnover
     }
 
@@ -665,13 +678,18 @@ class GameSim {
       ? atk[this.rng.int(0, atk.length - 1)]
       : this.rng.weightedPick(atk, (p) => (p.pos === "D" ? CONFIG.dShooter : 1) * Math.pow((p.shooting + p.finishing) / 150, CONFIG.shooterExp));
     const dman = shooter.pos === "D";
+    // off the rush? a possession won in open play, against a side caught pinching or forechecking, with the legs to go
+    const legs = (ps: Agg[]) => ps.reduce((t, p) => t + p.skating, 0) / (ps.length || 1);
+    const rush = transition && !emptyNet && this.spotRng.chance(clamp(CONFIG.rushBase + 1.5 * rushAgainst + (legs(atk) - legs(def)) / 50, 0.1, 0.65));
+    const flags: ShotFlags = rush ? { rush: true } : {};
+    const tags = rush ? { rush: true as const } : {};
     // advanced stats for the attempt (no dice: replays stay the same)
-    const shotAdv = (result: ShotResult, danger: Danger, sp: ShotSpot) => {
+    const shotAdv = (result: ShotResult, danger: Danger, sp: ShotSpot, who: Agg = shooter, f: ShotFlags = flags) => {
       if (emptyNet) return;
-      const xg = xgOf(result, sp, even5 || strength !== "EV" ? strength : "EVO", danger);
-      const st = this.statOf(attacking, shooter.id); st.icf++; st.ixg += xg;
+      const xg = xgOf(result, sp, even5 || strength !== "EV" ? strength : "EVO", danger, f);
+      const st = this.statOf(attacking, who.id); st.icf++; st.ixg += xg;
       this.xgFor[attacking] += xg;
-      if (result !== "block") { const zi = zoneIndex(sp); st.z[zi]++; if (result === "goal") st.z[8 + zi]++; }
+      if (result !== "block") { const zi = zoneIndex(sp); st.z[zi]++; if (result === "goal") st.z[8 + zi]++; st.t[SHOT_TYPES.indexOf(sp.type)]++; }
       if (result === "goal") { st.ig++; this.xgGoals[attacking]++; }
       if (result !== "block") this.gstatOf(defending, goalie.id).xga += xg;
       if (!even5) return;
@@ -684,18 +702,22 @@ class GameSim {
     if (this.rng.chance(CONFIG.blockBase + this.unitBlock(def) + (dman ? CONFIG.dBlocked : 0))) {
       const blocker = this.rng.weightedPick(def, (p) => p.shotBlocking);
       this.statOf(defending, blocker.id).blocks++;
-      const sp = emptyNet ? sampleEmptyNetShot(this.spotRng) : sampleShot(this.spotRng, "block", dman);
+      const sp = emptyNet ? sampleEmptyNetShot(this.spotRng) : sampleShot(this.spotRng, "block", dman, shooter.style, rush);
       shotAdv("block", "low", sp);
-      this.emit({ clock: this.clock, period: this.period, type: "shot", team: this.team(attacking).id, shooter: shooter.id, goalie: goalie.id, result: "block", danger: "low", x: sp.x, y: sp.y, shotType: sp.type });
-      return this.rng.chance(0.6) ? defending : attacking;
+      this.emit({ clock: this.clock, period: this.period, type: "shot", team: this.team(attacking).id, shooter: shooter.id, goalie: goalie.id, result: "block", danger: "low", x: sp.x, y: sp.y, shotType: sp.type, ...tags });
+      const next = this.rng.chance(0.6) ? defending : attacking;
+      if (next === defending) this.breakout = defending;
+      return next;
     }
     // missed net? (long shots at an empty net miss — and ice it — more often)
     if (this.rng.chance(CONFIG.missBase + (emptyNet ? CONFIG.emptyNetMiss : 0))) {
       const missDanger = shooterGrade(this.spotRng, dangerOf(diff, this.rng, rushAgainst), dman);
-      const sp = emptyNet ? sampleEmptyNetShot(this.spotRng) : sampleShot(this.spotRng, missDanger, dman);
+      const sp = emptyNet ? sampleEmptyNetShot(this.spotRng) : sampleShot(this.spotRng, missDanger, dman, shooter.style, rush);
       shotAdv("miss", missDanger, sp);
-      this.emit({ clock: this.clock, period: this.period, type: "shot", team: this.team(attacking).id, shooter: shooter.id, goalie: goalie.id, result: "miss", danger: missDanger, x: sp.x, y: sp.y, shotType: sp.type });
-      return this.rng.chance(0.5) ? defending : attacking;
+      this.emit({ clock: this.clock, period: this.period, type: "shot", team: this.team(attacking).id, shooter: shooter.id, goalie: goalie.id, result: "miss", danger: missDanger, x: sp.x, y: sp.y, shotType: sp.type, ...tags });
+      const next = this.rng.chance(0.5) ? defending : attacking;
+      if (next === defending) this.breakout = defending;
+      return next;
     }
 
     // shot on an empty net: almost always in (a defender occasionally gets back to the line)
@@ -713,26 +735,57 @@ class GameSim {
     this.gstatOf(defending, goalie.id).sa++;
     const danger = shooterGrade(this.spotRng, dangerOf(diff, this.rng, rushAgainst), dman);
     // where it came from and what kind of shot: a closer, straighter look (or a tip) beats a long one from a bad angle
-    const sp = sampleShot(this.spotRng, danger, dman);
+    const sp = sampleShot(this.spotRng, danger, dman, shooter.style, rush);
+    const ppTerm = strength === "PP" ? CONFIG.ppGoalBonus * (1 + (this.team(attacking).specialTeams ?? 0) - (this.team(defending).specialTeams ?? 0)) : strength === "PK" ? -CONFIG.pkGoalPenalty : 0;
+    const goalieTerm = (this.goalieRating(defending, goalie) - GOALIE_AVG) * CONFIG.goalieSkill;
     let pGoal = (
       CONFIG.goalBase +
       (shooter.finishing - SHOOTER_AVG) * CONFIG.shooterSkill -
-      (this.goalieRating(defending, goalie) - GOALIE_AVG) * CONFIG.goalieSkill +
+      goalieTerm +
       diff * CONFIG.goalPerDiff +
-      (strength === "PP" ? CONFIG.ppGoalBonus * (1 + (this.team(attacking).specialTeams ?? 0) - (this.team(defending).specialTeams ?? 0)) : strength === "PK" ? -CONFIG.pkGoalPenalty : 0)
-    ) * CONFIG.gradeGoal[danger] * spotFactor(sp, danger);
+      ppTerm
+    ) * CONFIG.gradeGoal[danger] * spotFactor(sp, danger) * (rush ? CONFIG.rushGoal : 1);
     pGoal = clamp(pGoal, 0.01, 0.45);
 
     if (this.rng.chance(pGoal)) {
       shotAdv("goal", danger, sp);
-      this.scoreGoal(attacking, defending, shooter, atk, def, goalie, strength, danger, sp);
+      this.scoreGoal(attacking, defending, shooter, atk, def, goalie, strength, danger, sp, false, { rush });
       return this.faceoffAfterGoal();
     }
     // save
     shotAdv("save", danger, sp);
     this.gstatOf(defending, goalie.id).sv++;
-    this.emit({ clock: this.clock, period: this.period, type: "shot", team: this.team(attacking).id, shooter: shooter.id, goalie: goalie.id, result: "save", danger, x: sp.x, y: sp.y, shotType: sp.type });
-    return this.rng.chance(0.35) ? attacking : defending; // rebound stays sometimes
+    this.emit({ clock: this.clock, period: this.period, type: "shot", team: this.team(attacking).id, shooter: shooter.id, goalie: goalie.id, result: "save", danger, x: sp.x, y: sp.y, shotType: sp.type, ...tags });
+
+    // a rebound: sometimes the save kicks out a second chance in tight (the location stream's dice, so the rest of the game's stay put)
+    const pRebound = clamp(CONFIG.reboundBase * (shotDistance(sp) > 35 ? 1.3 : 1) * (1 - (this.goalieRating(defending, goalie) - GOALIE_AVG) / 60), 0.01, 0.15);
+    if (this.spotRng.chance(pRebound)) {
+      // whoever is around the net: forwards, the net-front kind most of all
+      const pool = atk.some((p) => p.pos !== "D") ? atk.filter((p) => p.pos !== "D") : atk;
+      const weight = (p: Agg) => 0.3 + p.style.inside;
+      let v = this.spotRng.next() * pool.reduce((t, p) => t + weight(p), 0), who = pool[0];
+      for (const p of pool) { v -= weight(p); if (v < 0) { who = p; break; } }
+      const rsp = sampleRebound(this.spotRng, who.style);
+      const rf: ShotFlags = { rebound: true };
+      const ev = { clock: this.clock, period: this.period, type: "shot" as const, team: this.team(attacking).id, shooter: who.id, goalie: goalie.id, danger: "high" as const, x: rsp.x, y: rsp.y, shotType: rsp.type, rebound: true as const };
+      if (this.spotRng.chance(CONFIG.reboundMiss)) {
+        shotAdv("miss", "high", rsp, who, rf);
+        this.emit({ ...ev, result: "miss" });
+      } else {
+        this.statOf(attacking, who.id).sh++;
+        this.gstatOf(defending, goalie.id).sa++;
+        const p2 = clamp((CONFIG.goalBase + (who.finishing - SHOOTER_AVG) * CONFIG.shooterSkill - goalieTerm + ppTerm) * CONFIG.gradeGoal.high * spotFactor(rsp, "high") * CONFIG.reboundGoal, 0.02, 0.6);
+        if (this.spotRng.chance(p2)) {
+          shotAdv("goal", "high", rsp, who, rf);
+          this.scoreGoal(attacking, defending, who, atk, def, goalie, strength, "high", rsp, false, { rebound: true, assistRng: this.spotRng, firstAssist: shooter.id });
+          return this.faceoffAfterGoal();
+        }
+        shotAdv("save", "high", rsp, who, rf);
+        this.gstatOf(defending, goalie.id).sv++;
+        this.emit({ ...ev, result: "save" });
+      }
+    }
+    return this.rng.chance(0.35) ? attacking : defending; // the puck stays in the zone sometimes
   }
 
   private unitBlock(def: Agg[]): number {
@@ -740,7 +793,8 @@ class GameSim {
     return (avg - 60) * 0.002;
   }
 
-  private scoreGoal(attacking: Side, defending: Side, shooter: Agg, atk: Agg[], def: Agg[], goalie: Agg, strength: Strength, danger: "low" | "med" | "high", sp: ShotSpot, emptyNet = false) {
+  private scoreGoal(attacking: Side, defending: Side, shooter: Agg, atk: Agg[], def: Agg[], goalie: Agg, strength: Strength, danger: "low" | "med" | "high", sp: ShotSpot, emptyNet = false,
+    opts: { rebound?: boolean; rush?: boolean; assistRng?: Rng; firstAssist?: PlayerId } = {}) {
     this.score[attacking]++;
     this.statOf(attacking, shooter.id).g++;
     if (!emptyNet) this.gstatOf(defending, goalie.id).ga++; // empty-net goals aren't on the goalie
@@ -751,12 +805,22 @@ class GameSim {
     const helpers = atk.filter((p) => p.id !== shooter.id);
     const assists: PlayerId[] = [];
     const passWeight = (p: Agg) => (p.pos === "D" ? 0.7 : 1) * Math.pow((p.passing + p.offensiveIQ) / 150, CONFIG.passerExp);
-    if (helpers.length && this.rng.chance(CONFIG.assist1)) {
-      const a1 = this.rng.weightedPick(helpers, passWeight);
+    const ar = opts.assistRng ?? this.rng; // a rebound's assists come from the location stream, like the rebound itself
+    const first = opts.firstAssist != null && opts.firstAssist !== shooter.id ? helpers.find((p) => p.id === opts.firstAssist) : undefined;
+    if (first) {
+      // a rebound goal: the first assist is the shot that made it
+      assists.push(first.id); this.statOf(attacking, first.id).a++;
+      const rest = helpers.filter((p) => p.id !== first.id);
+      if (rest.length && ar.chance(CONFIG.assist2)) {
+        const a2 = ar.weightedPick(rest, passWeight);
+        assists.push(a2.id); this.statOf(attacking, a2.id).a++;
+      }
+    } else if (helpers.length && ar.chance(CONFIG.assist1)) {
+      const a1 = ar.weightedPick(helpers, passWeight);
       assists.push(a1.id); this.statOf(attacking, a1.id).a++;
       const rest = helpers.filter((p) => p.id !== a1.id);
-      if (rest.length && this.rng.chance(CONFIG.assist2)) {
-        const a2 = this.rng.weightedPick(rest, passWeight);
+      if (rest.length && ar.chance(CONFIG.assist2)) {
+        const a2 = ar.weightedPick(rest, passWeight);
         assists.push(a2.id); this.statOf(attacking, a2.id).a++;
       }
     }
@@ -767,7 +831,7 @@ class GameSim {
       for (const p of def) this.statOf(defending, p.id).pm--;
     }
 
-    this.emit({ clock: this.clock, period: this.period, type: "goal", team: this.team(attacking).id, scorer: shooter.id, assists, goalie: goalie.id, strength, danger, x: sp.x, y: sp.y, shotType: sp.type, ...(emptyNet ? { emptyNet: true } : {}) });
+    this.emit({ clock: this.clock, period: this.period, type: "goal", team: this.team(attacking).id, scorer: shooter.id, assists, goalie: goalie.id, strength, danger, x: sp.x, y: sp.y, shotType: sp.type, ...(emptyNet ? { emptyNet: true } : {}), ...(opts.rebound ? { rebound: true as const } : {}), ...(opts.rush ? { rush: true as const } : {}) });
   }
 
   private faceoffAfterGoal(): Side {
@@ -968,7 +1032,7 @@ class GameSim {
       const agg = t.players.get(id)!;
       if (agg.isGoalie) continue;
       shots += s.sh; hits += s.hits; blocks += s.blocks; pim += s.pim;
-      skaters.push({ id, name: agg.name, pos: agg.pos, goals: s.g, assists: s.a, points: s.g + s.a, shots: s.sh, hits: s.hits, blocks: s.blocks, pim: s.pim, plusMinus: s.pm, toiSeconds: Math.round(s.toi), adv: { ...roundOn(s.on), icf: s.icf, ixg: r3(s.ixg), ig: s.ig, z: s.z } });
+      skaters.push({ id, name: agg.name, pos: agg.pos, goals: s.g, assists: s.a, points: s.g + s.a, shots: s.sh, hits: s.hits, blocks: s.blocks, pim: s.pim, plusMinus: s.pm, toiSeconds: Math.round(s.toi), adv: { ...roundOn(s.on), icf: s.icf, ixg: r3(s.ixg), ig: s.ig, z: s.z, t: s.t } });
     }
     // the decision goes to the goalie who played the most (a pulled starter gets none)
     const most = [...this.gstat[side].entries()].filter(([, g]) => g.toi > 0).sort((a, b) => b[1].toi - a[1].toi)[0]?.[0];

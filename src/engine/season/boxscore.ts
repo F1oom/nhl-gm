@@ -22,13 +22,14 @@ export interface CompactTeamBox {
 }
 
 /** One shot attempt on a shot map. */
-export interface MapShot { x: number; y: number; type: ShotType; result: "goal" | "save" | "miss" | "block"; emptyNet: boolean; shooter: number; period: number }
+export interface MapShot { x: number; y: number; type: ShotType; result: "goal" | "save" | "miss" | "block"; emptyNet: boolean; shooter: number; period: number; rebound?: boolean; rush?: boolean }
 const RESULTS = ["goal", "save", "miss", "block"] as const;
 const b36 = (n: number, w: number) => Math.max(0, Math.min(36 ** w - 1, Math.round(n))).toString(36).padStart(w, "0");
 /**
  * A club's attempts as a string, 8 characters a shot: x + 100 and y + 43 (two
  * base-36 characters each), the kind of shot, the result (4 = into an empty
- * net), the shooter's place in the skater list and the period.
+ * net; plus 5 for a rebound, 10 off the rush, as one base-36 character), the
+ * shooter's place in the skater list and the period.
  */
 function packShots(res: SimResult, side: "home" | "away", sk: SkTuple[]): string {
   const tri = res[side].teamId, index = new Map(sk.map((t, i) => [t[0], i]));
@@ -37,8 +38,8 @@ function packShots(res: SimResult, side: "home" | "away", sk: SkTuple[]): string
     if ((e.type !== "shot" && e.type !== "goal") || e.team !== tri || e.x == null || !e.shotType || e.period > 9) continue;
     const id = e.type === "goal" ? e.scorer : e.shooter, at = index.get(id);
     if (at == null || at > 35) continue;
-    const r = e.type === "goal" ? (e.emptyNet ? 4 : 0) : RESULTS.indexOf(e.result);
-    out += b36(e.x + 100, 2) + b36((e.y ?? 0) + 43, 2) + SHOT_TYPES.indexOf(e.shotType) + r + at.toString(36) + e.period;
+    const r = (e.type === "goal" ? (e.emptyNet ? 4 : 0) : RESULTS.indexOf(e.result)) + (e.rebound ? 5 : 0) + (e.rush ? 10 : 0);
+    out += b36(e.x + 100, 2) + b36((e.y ?? 0) + 43, 2) + SHOT_TYPES.indexOf(e.shotType) + r.toString(36) + at.toString(36) + e.period;
   }
   return out;
 }
@@ -47,7 +48,7 @@ export function eventShots(res: SimResult, tri: string): MapShot[] {
   const out: MapShot[] = [];
   for (const e of res.events) {
     if ((e.type !== "shot" && e.type !== "goal") || e.team !== tri || e.x == null || !e.shotType) continue;
-    out.push({ x: e.x, y: e.y ?? 0, type: e.shotType, result: e.type === "goal" ? "goal" : e.result, emptyNet: e.type === "goal" && !!e.emptyNet, shooter: e.type === "goal" ? e.scorer : e.shooter, period: e.period });
+    out.push({ x: e.x, y: e.y ?? 0, type: e.shotType, result: e.type === "goal" ? "goal" : e.result, emptyNet: e.type === "goal" && !!e.emptyNet, shooter: e.type === "goal" ? e.scorer : e.shooter, period: e.period, ...(e.rebound ? { rebound: true } : {}), ...(e.rush ? { rush: true } : {}) });
   }
   return out;
 }
@@ -56,10 +57,11 @@ export function eventShots(res: SimResult, tri: string): MapShot[] {
 export function unpackShots(c: CompactTeamBox): MapShot[] {
   const out: MapShot[] = [];
   for (let i = 0; c.sp && i + 8 <= c.sp.length; i += 8) {
-    const s = c.sp.slice(i, i + 8), r = Number(s[5]);
+    const s = c.sp.slice(i, i + 8), v = parseInt(s[5], 36), r = v % 5;
     out.push({
       x: parseInt(s.slice(0, 2), 36) - 100, y: parseInt(s.slice(2, 4), 36) - 43, type: SHOT_TYPES[Number(s[4])] ?? "wrist",
       result: r === 4 ? "goal" : RESULTS[r] ?? "save", emptyNet: r === 4, shooter: c.sk[parseInt(s[6], 36)]?.[0] ?? 0, period: Number(s[7]) || 1,
+      ...(Math.floor(v / 5) % 2 ? { rebound: true } : {}), ...(Math.floor(v / 10) % 2 ? { rush: true } : {}),
     });
   }
   return out;

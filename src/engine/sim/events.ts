@@ -15,7 +15,7 @@ export type Strength = "EV" | "PP" | "PK"; // for the team the event belongs to
 export type ShotResult = "goal" | "save" | "miss" | "block";
 
 /** Where a shot came from (feet, turned to attack the net at x = 89; +y is the shooter's left) and what kind it was. */
-export interface ShotAt { x?: number; y?: number; shotType?: ShotType }
+export interface ShotAt { x?: number; y?: number; shotType?: ShotType; rebound?: true; rush?: true }
 
 export interface BaseEvent {
   /** Game-clock seconds elapsed since the opening faceoff (0 … ~3600+). */
@@ -58,6 +58,7 @@ export function addOnIce(into: OnIce, x: OnIce) {
 export interface SkaterAdv extends OnIce {
   icf: number; ixg: number; ig: number; // his attempts, their expected goals and his goals on them (not into an empty net)
   z?: number[]; // his unblocked attempts (0-7) and goals (8-15) by zone (SHOT_ZONES order), not at an empty net
+  t?: number[]; // his unblocked attempts by kind of shot (SHOT_TYPES order), not at an empty net
 }
 
 export interface SkaterLine {

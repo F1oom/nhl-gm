@@ -17,6 +17,8 @@ const SPEED_KEY = "nhl-gm-playback-speed";
 function savedSpeed(): number {
   try { const v = Number(localStorage.getItem(SPEED_KEY)); return SPEEDS.some((s) => s.v === v) ? v : 45; } catch { return 45; }
 }
+/** How long play stops on a goal, in real milliseconds, so you see who scored. */
+export const GOAL_HOLD_MS = 2600;
 /** How long, in game seconds, a shot stays on the rink: a couple of real seconds at any speed (longer for a goal). */
 export const shotLife = (speed: number, goal: boolean) => Math.min(goal ? 180 : 120, Math.max(goal ? 4.5 : 3.5, speed * (goal ? 4 : 2.2)));
 
@@ -33,6 +35,7 @@ export interface PlaybackState {
   periodElapsed: number; // seconds into the current period
   revealed: GameEvent[]; // events with clock <= current
   recentShots: GameEvent[]; // shot/goal events still on the rink (a couple of real seconds at any speed)
+  goal: Extract<GameEvent, { type: "goal" }> | null; // a goal just scored: play stops on it for a moment
   penalties: { home: ActivePenalty[]; away: ActivePenalty[] };
 }
 
@@ -64,6 +67,11 @@ export function useMatchPlayback(
   const setSpeed = (v: number) => { setSpeedState(v); try { localStorage.setItem(SPEED_KEY, String(v)); } catch { /* not saved: fine */ } };
   const raf = useRef(0);
   const last = useRef(0);
+  const clockRef = useRef(0); // the clock the loop works from (the state follows it)
+  const holdUntil = useRef(0); // play stopped on a goal until this time (performance.now)
+  const lastHeld = useRef(-1); // the game clock of the last goal play stopped on
+  const [goal, setGoal] = useState<PlaybackState["goal"]>(null);
+  const moveTo = (c: number) => { clockRef.current = c; setClock(c); };
 
   const sim = live?.sim;
   const events = sim ? sim.liveEvents : result?.events ?? [];
@@ -74,9 +82,10 @@ export function useMatchPlayback(
 
   // reset whenever a new game is loaded
   useEffect(() => {
-    setClock(0);
+    moveTo(0);
+    lastHeld.current = -1; holdUntil.current = 0; setGoal(null);
     setRunning(!!result || !!sim);
-  }, [result, sim]);
+  }, [result, sim]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!running) return;
@@ -84,29 +93,38 @@ export function useMatchPlayback(
     const loop = (now: number) => {
       const dt = (now - last.current) / 1000;
       last.current = now;
-      setClock((c) => {
-        let nc = c + dt * speed;
-        if (sim) {
-          sim.advance(nc + LIVE_LEAD);
-          const cap = sim.done ? sim.liveEvents.at(-1)?.clock ?? 0 : sim.gameClock;
-          if (nc >= cap) {
-            nc = cap;
-            setRunning(false);
-            if (!sim.done && sim.onBreak) queueMicrotask(() => onBreak.current?.());
-          }
-          return nc;
-        }
-        if (nc >= maxClock) {
-          setRunning(false);
-          return maxClock;
-        }
-        return nc;
-      });
       raf.current = requestAnimationFrame(loop);
+      // stopped on a goal: hold until the moment has passed
+      if (holdUntil.current) {
+        if (now < holdUntil.current) return;
+        holdUntil.current = 0; setGoal(null);
+      }
+      const c = clockRef.current;
+      let nc = c + dt * speed;
+      let stop = false;
+      if (sim) {
+        sim.advance(nc + LIVE_LEAD);
+        const cap = sim.done ? sim.liveEvents.at(-1)?.clock ?? 0 : sim.gameClock;
+        if (nc >= cap) {
+          nc = cap; stop = true;
+          if (!sim.done && sim.onBreak) queueMicrotask(() => onBreak.current?.());
+        }
+      } else if (nc >= maxClock) { nc = maxClock; stop = true; }
+      // a goal in this step: stop the clock on it and show who scored
+      const evs = sim ? sim.liveEvents : result?.events ?? [];
+      const g = evs.find((e): e is Extract<GameEvent, { type: "goal" }> => e.type === "goal" && e.clock > c && e.clock <= nc && e.clock > lastHeld.current);
+      if (g) {
+        nc = g.clock; stop = false;
+        lastHeld.current = g.clock;
+        holdUntil.current = now + GOAL_HOLD_MS;
+        setGoal(g);
+      }
+      moveTo(nc);
+      if (stop) setRunning(false);
     };
     raf.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf.current);
-  }, [running, speed, maxClock]);
+  }, [running, speed, maxClock, result, sim]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const state = useMemo<PlaybackState>(() => {
     const revealed = events.filter((e) => e.clock <= clock);
@@ -141,17 +159,18 @@ export function useMatchPlayback(
       clock, period, running, speed,
       done: sim ? sim.done && clock >= maxClock : clock >= maxClock && maxClock > 0,
       homeGoals, awayGoals, periodElapsed: clock - periodStartClock,
-      revealed, recentShots, penalties: pen,
+      revealed, recentShots, penalties: pen, goal,
     };
-  }, [clock, result, homeTri, awayTri, running, speed, maxClock, events, evLen, sim]);
+  }, [clock, result, homeTri, awayTri, running, speed, maxClock, events, evLen, sim, goal]);
 
   const controls: PlaybackControls = {
     play: () => setRunning(true),
     pause: () => setRunning(false),
-    restart: () => { if (!sim) { setClock(0); setRunning(true); } },
+    restart: () => { if (!sim) { lastHeld.current = -1; holdUntil.current = 0; setGoal(null); moveTo(0); setRunning(true); } },
     skipToEnd: () => {
-      if (sim) { while (!sim.done) { sim.resume(); sim.advance(Infinity); } setClock(sim.liveEvents.at(-1)?.clock ?? 0); setRunning(false); return; }
-      setClock(maxClock); setRunning(false);
+      holdUntil.current = 0; setGoal(null);
+      if (sim) { while (!sim.done) { sim.resume(); sim.advance(Infinity); } const end = sim.liveEvents.at(-1)?.clock ?? 0; lastHeld.current = end; moveTo(end); setRunning(false); return; }
+      lastHeld.current = maxClock; moveTo(maxClock); setRunning(false);
     },
     setSpeed,
   };

@@ -331,6 +331,7 @@ export function accumulate(stats: Record<number, SeasonPlayerStat>, box: TeamBox
       addOnIce(a, sk.adv); roundXg(a);
       a.icf += sk.adv.icf; a.ixg = r3(a.ixg + sk.adv.ixg); a.ig = (a.ig ?? 0) + (sk.adv.ig ?? 0);
       if (sk.adv.z?.some((v) => v)) a.z = addZones(a.z, sk.adv.z);
+      if (sk.adv.t?.some((v) => v)) { const t = (a.t ??= new Array(sk.adv.t.length).fill(0)); sk.adv.t.forEach((v, i) => { t[i] = (t[i] ?? 0) + v; }); }
     }
   }
   for (const g of box.goalies) {

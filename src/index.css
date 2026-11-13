@@ -669,3 +669,24 @@ kbd { font-family: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid
 /* tonight: rest and goaltending */
 .tonight-rest { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-3); }
 .tonight-rest > div { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3); background: var(--sheet-2); border-radius: var(--r-ctl); }
+
+/* a goal: play stops and the rink says who scored */
+.rink-wrap { position: relative; }
+.goal-flash {
+  position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  min-width: min(360px, 86%); padding: var(--sp-3) var(--sp-5) var(--sp-4);
+  background: color-mix(in srgb, var(--bar) 92%, transparent); color: var(--ink);
+  border-top: 4px solid var(--flash, var(--accent)); border-radius: var(--r-sheet);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  animation: goal-in 260ms ease-out;
+}
+.goal-flash-word { font: 800 var(--fs-2xl)/1 var(--display); color: var(--flash, var(--accent)); text-transform: uppercase; letter-spacing: 0.04em; }
+.goal-flash-club { font-weight: 700; display: inline-flex; gap: var(--sp-2); align-items: baseline; flex-wrap: wrap; justify-content: center; }
+.goal-flash-tag { font-size: var(--fs-xs); font-weight: 600; color: var(--warn); }
+.goal-flash-who { font-size: var(--fs-md); font-weight: 600; }
+.goal-flash-how, .goal-flash-assist { color: var(--ink-2); font-size: var(--fs-sm); font-weight: 400; }
+.goal-flash-score { margin-top: var(--sp-1); font: 700 var(--fs-lg)/1.1 var(--display); letter-spacing: 0.02em; }
+@keyframes goal-in { from { opacity: 0; transform: translate(-50%, -50%) scale(0.92); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .goal-flash { animation: none; } }
+@media (max-width: 560px) { .goal-flash { padding: var(--sp-2) var(--sp-3); } .goal-flash-word { font-size: var(--fs-xl); } }

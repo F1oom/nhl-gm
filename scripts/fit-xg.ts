@@ -1,11 +1,12 @@
 /**
  * Fits the expected-goals model (src/engine/sim/xg.ts) to the engine's own
- * shots: plays games between every club, records each unblocked attempt's
+ * shots: plays full regular seasons (back-to-backs, backups and tired goalies
+ * included, as a real league's data would have), records each unblocked attempt's
  * distance, angle, kind and strength and whether it went in, fits a logistic
  * regression and prints the coefficients to paste into XG_COEF, with how well
  * it adds up by situation, distance and kind of shot.
  *
- * Run:  node --import tsx scripts/fit-xg.ts [games]
+ * Run:  node --import tsx scripts/fit-xg.ts [seasons]
  */
 const mem = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -13,19 +14,16 @@ const mem = new Map<string, string>();
   clear: () => mem.clear(), key: () => null, length: 0,
 };
 const { LEAGUE } = await import("../src/ui/league.ts");
-const { buildSimTeam } = await import("../src/engine/roster.ts");
-const { simulateGame } = await import("../src/engine/sim/engine.ts");
+const { createSeason, simRegularSeason } = await import("../src/engine/season/season.ts");
 const { XG_TALLY, xgModel } = await import("../src/engine/sim/xg.ts");
 
-const N = Number(process.argv[2] ?? 4000);
-const teams = LEAGUE.teams.map((t) => buildSimTeam(LEAGUE.players, t));
+const N = Number(process.argv[2] ?? 3);
 XG_TALLY.on = true;
 let goals = 0, games = 0;
 for (let i = 0; i < N; i++) {
-  const h = teams[i % 32], a = teams[(i * 7 + 3) % 32];
-  if (h === a) continue;
-  const r = simulateGame(h, a, 910000 + i); games++;
-  goals += r.final.home + r.final.away;
+  const season = createSeason(LEAGUE.players, LEAGUE.teams, 2027, 910000 + i * 7919);
+  simRegularSeason(season);
+  for (const g of season.schedule) if (g.result) { games++; goals += g.result.homeGoals + g.result.awayGoals; }
 }
 XG_TALLY.on = false;
 const rows = XG_TALLY.rows;
@@ -68,4 +66,8 @@ table("by situation", (r) => r.sit);
 table("by distance", (r) => (r.d < 10 ? "a 0-10" : r.d < 20 ? "b 10-20" : r.d < 30 ? "c 20-30" : r.d < 40 ? "d 30-40" : r.d < 55 ? "e 40-55" : "f 55+"));
 table("by kind", (r) => r.type);
 table("by danger grade", (r) => r.danger);
+table("rebounds and rushes", (r) => (r.rebound ? "rebound" : r.rush ? "rush" : "other"));
+const share = (f: (r: (typeof rows)[number]) => boolean) => (100 * rows.filter(f).length / rows.length).toFixed(1);
+const goalsOf = rows.filter((r) => r.g);
+console.log(`rebounds ${share((r) => !!r.rebound)}% of unblocked attempts, ${(100 * goalsOf.filter((r) => r.rebound).length / goalsOf.length).toFixed(1)}% of goals; rushes ${share((r) => !!r.rush)}% of attempts, ${(100 * goalsOf.filter((r) => r.rush).length / goalsOf.length).toFixed(1)}% of goals`);
 void xgModel;
