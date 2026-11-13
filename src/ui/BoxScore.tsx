@@ -7,7 +7,7 @@ function TeamTable({ box, name, color }: { box: TeamBox; name: string; color: st
     <section className="sheet">
       <div className="sheet-head">
         <h3 className="row" style={{ gap: 0 }}><span className="chip-team" style={{ background: color }} />{name}</h3>
-        <span className="note">{box.shots} shots, power play {box.powerPlayGoals} for {box.powerPlays}, {box.pim} penalty minutes</span>
+        <span className="note">{box.shots} shots{box.xg != null && <span title="Expected goals: the chances, weighed by how often chances like them go in">, {box.xg.toFixed(1)} expected goals</span>}{box.adv && <span title="Shot attempts at 5-on-5 (on goal, missed or blocked), for and against">, 5-on-5 attempts {box.adv.cf}–{box.adv.ca}</span>}, power play {box.powerPlayGoals} for {box.powerPlays}, {box.pim} penalty minutes</span>
       </div>
       <div className="tbl-wrap">
         <table className="tbl compact">

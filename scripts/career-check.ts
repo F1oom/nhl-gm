@@ -48,7 +48,7 @@ check(G().career.deal?.years === 2, "the contract counts down once per season, h
 
 // ---- fired: the job market ----
 nextSeason();
-useGm.setState((s) => ({ owner: { ...s.owner, trust: 2 } }));
+useGm.setState((s) => ({ owner: { ...s.owner, trust: -100 } })); // beyond what any season can win back, however the games go
 playSeason();
 check(!!G().owner.fired, "trust run out: fired");
 const market = G().career.market;

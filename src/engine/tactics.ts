@@ -2,16 +2,20 @@
  * Team tactics: the coaching dials a GM sets on top of the lineup. Each one is
  * a trade-off, not a free upgrade —
  *
- *  - Style:      offensive teams create more but leave more behind; defensive
- *                teams choke games down at the cost of their own chances.
- *  - Forecheck:  an aggressive forecheck forces turnovers but draws more
- *                penalties and tires skaters faster; passive is the reverse.
+ *  - Style:      offensive teams create more but give up odd-man rushes;
+ *                defensive teams choke games down and protect the slot at the
+ *                cost of their own chances.
+ *  - Forecheck:  an aggressive forecheck forces turnovers and pins the other
+ *                side in, but draws more penalties, tires skaters faster and
+ *                gives up rushes when it's beaten; passive is the reverse.
  *  - Deployment: how ice time is spread. Riding the top lines puts your stars
  *                out more, but they fatigue late in games; rolling four lines
  *                keeps legs fresh but gives the 4th line real minutes.
- *  - Goalie workload: how often the starter plays. A heavy workload means more
- *                starts for your best goalie but a tired one (less so for
- *                high-stamina goalies); a split leans on the backup.
+ *  - Goalie workload: how often the starter plays. In a season the coach picks
+ *                each night's goalie by it (season/rest.ts): the backup gets
+ *                second nights of back-to-backs and nights off, and a goalie
+ *                starting both nights plays worse. Outside a season (a single
+ *                game) a heavy workload just means a slightly tired starter.
  *  - Adaptive:   late in the 3rd, chase the game when trailing and shut it
  *                down when leading, regardless of base style.
  */
@@ -64,19 +68,25 @@ export const PULL_SECONDS: Record<GoaliePull, { 1: number; 2: number }> = {
 
 /**
  * Style, applied from each side's point of view: `offense`/`attempt` when it
- * has the puck, `defense`/`oppAttempt` when the other team does.
+ * has the puck, `defense`/`oppAttempt`/`rushAgainst` when the other team does.
+ * `rushAgainst` shifts how dangerous the other side's chances are: pinching
+ * defencemen give up odd-man rushes; a team sitting back protects the slot.
  */
-export const STYLE_EFFECT: Record<Style, { offense: number; defense: number; attempt: number; oppAttempt: number }> = {
-  offensive: { offense: 2, defense: -3, attempt: 0.035, oppAttempt: 0.025 },
-  balanced: { offense: 0, defense: 0, attempt: 0, oppAttempt: 0 },
-  defensive: { offense: -2, defense: 3.5, attempt: -0.03, oppAttempt: -0.04 },
+export const STYLE_EFFECT: Record<Style, { offense: number; defense: number; attempt: number; oppAttempt: number; rushAgainst: number }> = {
+  offensive: { offense: 2, defense: -3, attempt: 0.035, oppAttempt: 0.025, rushAgainst: 0.06 },
+  balanced: { offense: 0, defense: 0, attempt: 0, oppAttempt: 0, rushAgainst: 0 },
+  defensive: { offense: -2, defense: 3.5, attempt: -0.03, oppAttempt: -0.04, rushAgainst: -0.03 },
 };
 
-/** Applied from the DEFENDING team's forecheck to the attacking possession. */
-export const FORECHECK_EFFECT: Record<Forecheck, { oppAttempt: number; penalty: number; fatigue: number; takeaway: number }> = {
-  passive: { oppAttempt: 0.02, penalty: 0.7, fatigue: 0.8, takeaway: 0.18 },
-  normal: { oppAttempt: 0, penalty: 1, fatigue: 1, takeaway: 0.25 },
-  aggressive: { oppAttempt: -0.03, penalty: 1.35, fatigue: 1.2, takeaway: 0.35 },
+/**
+ * Applied from the DEFENDING team's forecheck to the attacking possession. An
+ * aggressive forecheck pins the other side (fewer attempts) but when they get
+ * out, it's often an odd-man rush (`rushAgainst`: more dangerous chances).
+ */
+export const FORECHECK_EFFECT: Record<Forecheck, { oppAttempt: number; penalty: number; fatigue: number; takeaway: number; rushAgainst: number }> = {
+  passive: { oppAttempt: 0.02, penalty: 0.7, fatigue: 0.8, takeaway: 0.18, rushAgainst: -0.01 },
+  normal: { oppAttempt: 0, penalty: 1, fatigue: 1, takeaway: 0.25, rushAgainst: 0 },
+  aggressive: { oppAttempt: -0.03, penalty: 1.35, fatigue: 1.2, takeaway: 0.35, rushAgainst: 0.015 },
 };
 
 /** Shift-length multipliers per forward line / defense pair (each set averages 1). */

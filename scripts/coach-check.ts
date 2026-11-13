@@ -9,7 +9,7 @@ const L = JSON.parse(readFileSync("src/data/generated/league.json", "utf8")) as 
 const N = Number(process.argv[2] ?? 6);
 const minors = minorsSet(L.players, {}, null);
 const tactics = aiTacticsMap(L.players, minors, null);
-const TEST = ["TOR", "SEA", "MIN"];
+const TEST = ["TOR", "SEA", "MIN", "NJD", "VAN", "PHI"]; // six clubs: more seasons of evidence from the same sims
 let fails = 0;
 const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
 const avgPts: Record<string, number> = {};

@@ -14,6 +14,8 @@ import Scoreboard from "./Scoreboard.tsx";
 import Rink from "./Rink.tsx";
 import PlayByPlay from "./PlayByPlay.tsx";
 import BoxScore from "./BoxScore.tsx";
+import { GameShotMap } from "./ShotMap.tsx";
+import { eventShots } from "../engine/season/boxscore.ts";
 
 const SPEEDS = [{ label: "Slow", v: 45 }, { label: "Normal", v: 90 }, { label: "Fast", v: 240 }];
 
@@ -89,7 +91,10 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
           {aside ?? <PlayByPlay revealed={state.revealed} periodStartClocks={periodStartClocks} nameOf={nameOf} homeTri={homeTri} homeColor={hb} awayColor={ab} otLength={otLength} />}
         </div>
       ) : final ? (
-        <BoxScore away={final.away} home={final.home} awayName={awayMeta.name} homeName={homeMeta.name} awayColor={ab} homeColor={hb} />
+        <div className="stack">
+          <GameShotMap homeTri={homeTri} awayTri={awayTri} home={eventShots(final, final.home.teamId)} away={eventShots(final, final.away.teamId)} nameOf={nameOf} />
+          <BoxScore away={final.away} home={final.home} awayName={awayMeta.name} homeName={homeMeta.name} awayColor={ab} homeColor={hb} />
+        </div>
       ) : null}
     </div>
   );

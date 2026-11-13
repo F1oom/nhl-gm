@@ -5,6 +5,7 @@
  * watches: cap space, the owner's trust, your reputation, trade calls,
  * injuries and the prospect pipeline. Every tile opens its full page.
  */
+import { FirstWeek } from "./Onboarding.tsx";
 import { useGm, usePlayerPool, capUsedFor, currentCap } from "./store.ts";
 import { allPlayers, teamByTri, LEAGUE } from "./league.ts";
 import { getSeason, useSeasonTick } from "./season/seasonSession.ts";
@@ -75,6 +76,7 @@ export default function HomePage() {
 
   return (
     <div className="home">
+      <FirstWeek />
       <Tile title={next ? "Next game" : offseason ? "The offseason" : "Last game"} to="schedule" open="Schedule" className="wide">
         {board && !offseason ? (
           <>

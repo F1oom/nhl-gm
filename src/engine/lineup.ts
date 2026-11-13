@@ -77,6 +77,19 @@ export function buildAutoLineup(roster: RosterPlayer[]): Lineup {
   const powerPlay2 = unit(byOff, 5, 2, new Set(powerPlay1)); // 3F + 2D
   const penaltyKill1 = unit(byDef, 4, 2, new Set()); // 2F + 2D
   const penaltyKill2 = unit(byDef, 4, 2, new Set(penaltyKill1));
+  // the odd-man situations
+  const byBoth = [...skaters].sort((a, b) => skaterOffense(b.skater!) + skaterDefense(b.skater!) - (skaterOffense(a.skater!) + skaterDefense(a.skater!)));
+  const penaltyKill3 = unit(byDef, 3, 2, new Set()); // 1F + 2D killing a 5-on-3
+  const fourOnFour = unit(byBoth, 4, 2, new Set()); // 2F + 2D, two-way players
+  const fourOnThree = unit(byOff, 4, 1, new Set()); // 3F + 1D on a 4-on-3 power play
+  // 3-on-3 overtime: skill and speed, two forwards and a defenceman a unit
+  const skate = (p: RosterPlayer) => skaterOffense(p.skater!) + ((p.skater!.speed + p.skater!.acceleration + p.skater!.agility) / 3) * 0.6;
+  const byOT = [...skaters].sort((a, b) => skate(b) - skate(a));
+  const overtime1 = unit(byOT, 3, 1, new Set());
+  const overtime2 = unit(byOT, 3, 1, new Set(overtime1));
+  // the shootout: the best hands first
+  const hands = (p: RosterPlayer) => p.skater!.finishing * 1.2 + p.skater!.puckHandling + p.skater!.shooting * 0.6;
+  const shootout = [...skaters].sort((a, b) => hands(b) - hands(a)).slice(0, 5).map((p) => p.id);
 
   return {
     forwardLines,
@@ -87,5 +100,11 @@ export function buildAutoLineup(roster: RosterPlayer[]): Lineup {
     penaltyKill1,
     powerPlay2,
     penaltyKill2,
+    penaltyKill3,
+    fourOnFour,
+    fourOnThree,
+    overtime1,
+    overtime2,
+    shootout,
   };
 }

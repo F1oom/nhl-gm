@@ -102,7 +102,8 @@ const agg = M.aggravationChance({ since: 0, until: 30, type: "groin strain", tot
 check(agg > 0.02 && agg < 0.25, `rushing a groin strain back early: ${(agg * 100).toFixed(1)}% a game to aggravate it`);
 
 // activation needs cap room: a healed LTIR player on a club pushed over the cap stays out
-const healthy = allPlayers(G()).filter((p) => p.team === "TOR" && (p.contract?.capHit ?? 0) > 5e6 && !season.injuries[p.id])[0];
+// (healthy now: the injury records keep healed injuries too)
+const healthy = allPlayers(G()).filter((p) => p.team === "TOR" && (p.contract?.capHit ?? 0) > 5e6 && !((season.injuries[p.id]?.returnDay ?? 0) > currentDay(season))).sort((a, b) => (b.contract?.capHit ?? 0) - (a.contract?.capHit ?? 0))[0];
 G().setLtir(healthy.id, { team: "TOR", year: season.year, since: currentDay(season), relief: 3_973_228, seasonEnding: false });
 const room = currentCap(G()) - capOf("TOR");
 const filler = allPlayers(G()).filter((p) => p.team === "TOR" && p.id !== healthy.id && p.contract)[0];

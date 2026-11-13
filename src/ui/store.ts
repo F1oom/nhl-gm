@@ -323,6 +323,9 @@ export interface ArcState { log: ArcEvent[]; history: Record<number, number[]>; 
 export const ARC_BASE = 2026;
 /** One AHL season: [year, club, gp, g, a, +/-, pim, w, l, otl, saves, shotsAgainst, shutouts]. */
 export type AhlRow = [number, string, number, number, number, number, number, number, number, number, number, number, number];
+/** The first week's checklist (steps done, hidden once finished or dismissed) and the page tips you've seen. */
+export interface Onboarding { done: string[]; hidden: boolean; tipsSeen: string[]; tipsOff: boolean }
+export const FRESH_ONBOARDING: Onboarding = { done: [], hidden: false, tipsSeen: [], tipsOff: false };
 /** One of your trades: who went where (the season it counts for: an offseason trade counts for the coming one). */
 export interface YourTrade { year: number; day?: number; offseason: boolean; partner: string; sent: string[]; received: string[]; picksSent: number; picksReceived: number }
 /** A Calder Cup: who won, who they beat, and how your affiliate did. */
@@ -539,6 +542,8 @@ interface GmState {
   ltir: Record<number, LtirSpot>; // players on long-term injured reserve this season (yours and AI clubs')
   yourTrades: YourTrade[]; // the trades you've made (season they count for; latest last)
   room: RoomState; // the locker room: moods by week, grievances, promises, ripples
+  onboarding: Onboarding; // first-week checklist and page tips
+  onboard: (patch: Partial<Onboarding> & { step?: string; tip?: string }) => void;
   setRoom: (room: RoomState) => void;
   setLtir: (id: number, spot: LtirSpot | null) => void;
   ahlCups: AhlCupRecord[]; // Calder Cup winners in this league
@@ -718,6 +723,7 @@ export const useGm = create<GmState>()(
       ltir: {},
       yourTrades: [],
       room: FRESH_ROOM,
+      onboarding: FRESH_ONBOARDING,
       ahlCups: [],
 
       // send a scout: a full report in a few days (straight away in the offseason, when due is null)
@@ -1381,6 +1387,11 @@ export const useGm = create<GmState>()(
       },
 
       setRoom: (room) => set({ room }),
+      onboard: ({ step, tip, ...patch }) => set((s) => {
+        const o = s.onboarding ?? FRESH_ONBOARDING;
+        if ((step && o.done.includes(step)) || (tip && o.tipsSeen.includes(tip))) { if (!Object.keys(patch).length) return {}; }
+        return { onboarding: { ...o, ...patch, done: step && !o.done.includes(step) ? [...o.done, step] : patch.done ?? o.done, tipsSeen: tip && !o.tipsSeen.includes(tip) ? [...o.tipsSeen, tip] : patch.tipsSeen ?? o.tipsSeen } };
+      }),
       setLtir: (id, spot) => set((s) => {
         const ltir = { ...(s.ltir ?? {}) };
         if (spot) ltir[id] = spot; else delete ltir[id];
@@ -2210,7 +2221,7 @@ export const useGm = create<GmState>()(
 
       resetFranchise: () => set(() => {
         try { localStorage.removeItem(SEASON_SAVE_KEY); } catch { /* ignore */ }
-        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {} };
+        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING };
       }),
     }),
     {
@@ -2220,6 +2231,7 @@ export const useGm = create<GmState>()(
       merge: (persisted, current) => {
         const p = { ...(persisted as Partial<GmState>) };
         const fill = (tri: string, st: Staff): Staff => (MEDICAL_ROLES.some((r) => !(r in st)) ? { ...Object.fromEntries(MEDICAL_ROLES.map((r) => [r, defaultStaff(tri)[r]])), ...st } : st);
+        if (!p.onboarding && p.teamTri) p.onboarding = { ...FRESH_ONBOARDING, hidden: true };
         if (!p.medicalStaffAdded) {
           if (p.staff && p.teamTri) p.staff = fill(p.teamTri, p.staff);
           if (p.aiStaff) p.aiStaff = Object.fromEntries(Object.entries(p.aiStaff).map(([tri, st]) => [tri, fill(tri, st)]));

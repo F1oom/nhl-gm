@@ -5,6 +5,7 @@
  * propose a trade.
  */
 import { estimateFromToday } from "./medicalOffice.ts";
+import { ClubShotProfile } from "./ShotMap.tsx";
 import { useMemo, useState } from "react";
 import leagueData from "../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
@@ -194,6 +195,7 @@ function Club({ tri }: { tri: string }) {
         </section>
 
         <div className="stack">
+          <ClubShotProfile season={season} tri={tri} />
           <Sheet title="Front office" pad={false}>
             <table className="tbl compact">
               <tbody>

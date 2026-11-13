@@ -16,6 +16,7 @@ const { buildSimTeams, simDay, simRegularSeason } = await import("../src/engine/
 const { simulateGame, startGame, PLAYOFF_OT } = await import("../src/engine/sim/engine.ts");
 const { aiAtBreak, benchRead } = await import("../src/engine/liveCoach.ts");
 const { DEFAULT_TACTICS } = await import("../src/engine/tactics.ts");
+const { xgModel } = await import("../src/engine/sim/xg.ts");
 
 let fails = 0;
 const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
@@ -78,7 +79,7 @@ check(pulledGames > 30 && en / pulledGames > 0.4, "pulling the goalie early give
 
 // a new system in the 3rd: down two after two, go offensive vs stay put
 function thirdPeriod(change: boolean) {
-  let gf = 0, ga = 0, n = 0;
+  let gf = 0, ga = 0, xf = 0, xa = 0, n = 0;
   for (let i = 0; i < 600; i++) {
     const s = startGame(T("BUF"), T("TBL"), 8000 + i);
     s.holdAtBreaks();
@@ -89,12 +90,28 @@ function thirdPeriod(change: boolean) {
     const after = s.scoreNow;
     gf += after.home - before.home; ga += after.away - before.away; n++;
     s.resume(); s.advance(Infinity);
+    // the third period's chances, weighed by where they came from (5-on-5 rates; empty nets left out)
+    for (const e of s.result?.events ?? []) {
+      if (e.period !== 3 || !((e.type === "shot" && e.result !== "block") || (e.type === "goal" && !e.emptyNet)) || e.x == null || !e.shotType) continue;
+      const x = xgModel({ x: e.x, y: e.y ?? 0, type: e.shotType }, "EV");
+      if (e.team === "BUF") xf += x; else xa += x;
+    }
   }
-  return { gf: gf / n, ga: ga / n };
+  return { gf: gf / n, ga: ga / n, xf: xf / n, xa: xa / n };
 }
 const stay = thirdPeriod(false), open = thirdPeriod(true);
-console.log(`  3rd period: ${stay.gf.toFixed(2)}-${stay.ga.toFixed(2)} as you were, ${open.gf.toFixed(2)}-${open.ga.toFixed(2)} opened up`);
-check(open.gf > stay.gf && open.ga > stay.ga, "opening the game up creates more at both ends");
+console.log(`  3rd period: goals ${stay.gf.toFixed(2)}-${stay.ga.toFixed(2)}, xG ${stay.xf.toFixed(2)}-${stay.xa.toFixed(2)} as you were; goals ${open.gf.toFixed(2)}-${open.ga.toFixed(2)}, xG ${open.xf.toFixed(2)}-${open.xa.toFixed(2)} opened up`);
+check(open.gf > stay.gf && open.xf > stay.xf, "opening the game up in the third creates more for you (goals and chances)");
+// ...and costs you at the other end: over whole games, an offensive system gives up more dangerous chances (odd-man rushes)
+function xgAgainst(style: "offensive" | "balanced") {
+  const buf = { ...T("BUF"), tactics: { ...T("BUF").tactics, style, adaptive: false } };
+  let xa = 0, ga = 0;
+  for (let i = 0; i < 1000; i++) { const r = simulateGame(buf, T("TBL"), 31000 + i); xa += r.away.xg ?? 0; ga += r.away.goals; }
+  return { xa: xa / 1000, ga: ga / 1000 };
+}
+const bal = xgAgainst("balanced"), off = xgAgainst("offensive");
+console.log(`  a whole game against Tampa Bay: ${bal.xa.toFixed(2)} xG against (${bal.ga.toFixed(2)} goals) balanced, ${off.xa.toFixed(2)} (${off.ga.toFixed(2)}) offensive`);
+check(off.xa > bal.xa * 1.05 && off.ga > bal.ga, "an offensive system gives up more at the other end: odd-man rushes mean better chances against");
 
 // the AI coach: a shelled goalie comes out at the break
 let swapped = 0, tries = 0;

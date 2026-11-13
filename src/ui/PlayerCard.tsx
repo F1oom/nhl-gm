@@ -21,6 +21,7 @@ import PlayerCareer, { DraftAndAwards } from "./PlayerCareer.tsx";
 import { traitsOf, TRAIT_LABEL, TRAIT_TIP, TRAIT_TONE } from "../engine/personality.ts";
 import { peekSeason, myTeamMorale } from "./season/seasonSession.ts";
 import { currentDay } from "../engine/season/season.ts";
+import UnderlyingNumbers from "./UnderlyingNumbers.tsx";
 import { breakHonours } from "./breakOffice.ts";
 import { wjcHonours } from "./prospectOffice.ts";
 import { agentFor, STYLE_LABEL, STYLE_TIP } from "../engine/agents.ts";
@@ -229,6 +230,7 @@ export default function PlayerCard() {
                 )}
                 {mine && inMinors && age <= 21 && pot > p.overall && <p className="small good-t" style={{ marginTop: 4 }}>Big minutes in the minors add +1 this year.</p>}
               </section>
+              <UnderlyingNumbers id={id} season={season} />
               {trophies.length > 0 && (
                 <section className="sheet sheet-pad">
                   <h3 style={{ marginBottom: "var(--sp-2)" }}>Trophies</h3>

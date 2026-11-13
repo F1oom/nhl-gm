@@ -238,7 +238,18 @@ export interface Lineup {
   penaltyKill1: PlayerId[]; // up to 4 — kills the first minute
   powerPlay2?: PlayerId[]; // up to 5 — the back half (optional: older saved lineups lack it)
   penaltyKill2?: PlayerId[]; // up to 4
+  // Short-handed and odd-man situations (optional: older lineups lack them and get the coach's)
+  penaltyKill3?: PlayerId[]; // 3 — killing a 5-on-3
+  fourOnFour?: PlayerId[]; // 4 — both sides a man down
+  fourOnThree?: PlayerId[]; // 4 — a power play at 4-on-3
+  overtime1?: PlayerId[]; // 3 — 3-on-3 overtime, alternating shifts with overtime2
+  overtime2?: PlayerId[]; // 3
+  shootout?: PlayerId[]; // shooters in order (5)
 }
+
+/** The odd-man units and shootout order, by key, for the editor and the coach. */
+export const EXTRA_UNITS = ["penaltyKill3", "fourOnFour", "fourOnThree", "overtime1", "overtime2", "shootout"] as const;
+export type ExtraUnit = (typeof EXTRA_UNITS)[number];
 
 export type LineF = [PlayerId | null, PlayerId | null, PlayerId | null]; // LW, C, RW
 export type PairD = [PlayerId | null, PlayerId | null]; // LD, RD

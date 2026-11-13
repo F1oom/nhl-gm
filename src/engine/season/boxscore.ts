@@ -4,7 +4,8 @@
  * score needs: per-player lines, goalie lines, team totals and the scoring
  * summary — as small number tuples that save cheaply.
  */
-import type { SimResult, TeamBox, Strength } from "../sim/events.ts";
+import { emptyOnIce, type SimResult, type TeamBox, type Strength } from "../sim/events.ts";
+import { SHOT_TYPES, type ShotType } from "../sim/shotLoc.ts";
 import type { Position } from "../types.ts";
 
 /** [id, goals, assists, shots, +/-, toiSeconds] */
@@ -14,7 +15,55 @@ type GkTuple = [number, number, number, number, number, number];
 /** [period, secondsIntoPeriod, 0=home 1=away, scorer, assist1 (0 = none), assist2, 0=EV 1=PP 2=PK, 1=empty net (optional)] */
 type GoalTuple = [number, number, 0 | 1, number, number, number, 0 | 1 | 2] | [number, number, 0 | 1, number, number, number, 0 | 1 | 2, 1];
 
-export interface CompactTeamBox { t: string; g: number; s: number; pp: number; ppg: number; pim: number; sk: SkTuple[]; gk: GkTuple[] }
+export interface CompactTeamBox {
+  t: string; g: number; s: number; pp: number; ppg: number; pim: number; sk: SkTuple[]; gk: GkTuple[]; xg?: number;
+  c?: [number, number]; // 5-on-5 shot attempts for, against
+  sp?: string; // every shot attempt, 8 characters each (see packShots)
+}
+
+/** One shot attempt on a shot map. */
+export interface MapShot { x: number; y: number; type: ShotType; result: "goal" | "save" | "miss" | "block"; emptyNet: boolean; shooter: number; period: number }
+const RESULTS = ["goal", "save", "miss", "block"] as const;
+const b36 = (n: number, w: number) => Math.max(0, Math.min(36 ** w - 1, Math.round(n))).toString(36).padStart(w, "0");
+/**
+ * A club's attempts as a string, 8 characters a shot: x + 100 and y + 43 (two
+ * base-36 characters each), the kind of shot, the result (4 = into an empty
+ * net), the shooter's place in the skater list and the period.
+ */
+function packShots(res: SimResult, side: "home" | "away", sk: SkTuple[]): string {
+  const tri = res[side].teamId, index = new Map(sk.map((t, i) => [t[0], i]));
+  let out = "";
+  for (const e of res.events) {
+    if ((e.type !== "shot" && e.type !== "goal") || e.team !== tri || e.x == null || !e.shotType || e.period > 9) continue;
+    const id = e.type === "goal" ? e.scorer : e.shooter, at = index.get(id);
+    if (at == null || at > 35) continue;
+    const r = e.type === "goal" ? (e.emptyNet ? 4 : 0) : RESULTS.indexOf(e.result);
+    out += b36(e.x + 100, 2) + b36((e.y ?? 0) + 43, 2) + SHOT_TYPES.indexOf(e.shotType) + r + at.toString(36) + e.period;
+  }
+  return out;
+}
+/** A game's attempts for one club, straight from its events (a game just played or watched). */
+export function eventShots(res: SimResult, tri: string): MapShot[] {
+  const out: MapShot[] = [];
+  for (const e of res.events) {
+    if ((e.type !== "shot" && e.type !== "goal") || e.team !== tri || e.x == null || !e.shotType) continue;
+    out.push({ x: e.x, y: e.y ?? 0, type: e.shotType, result: e.type === "goal" ? "goal" : e.result, emptyNet: e.type === "goal" && !!e.emptyNet, shooter: e.type === "goal" ? e.scorer : e.shooter, period: e.period });
+  }
+  return out;
+}
+
+/** A saved box score's shot map. */
+export function unpackShots(c: CompactTeamBox): MapShot[] {
+  const out: MapShot[] = [];
+  for (let i = 0; c.sp && i + 8 <= c.sp.length; i += 8) {
+    const s = c.sp.slice(i, i + 8), r = Number(s[5]);
+    out.push({
+      x: parseInt(s.slice(0, 2), 36) - 100, y: parseInt(s.slice(2, 4), 36) - 43, type: SHOT_TYPES[Number(s[4])] ?? "wrist",
+      result: r === 4 ? "goal" : RESULTS[r] ?? "save", emptyNet: r === 4, shooter: c.sk[parseInt(s[6], 36)]?.[0] ?? 0, period: Number(s[7]) || 1,
+    });
+  }
+  return out;
+}
 export interface CompactBox { h: CompactTeamBox; a: CompactTeamBox; end: "REG" | "OT" | "SO"; goals: GoalTuple[]; periods: [number, number][] }
 
 const DEC = ["W", "L", "OTL"] as const;
@@ -25,6 +74,8 @@ function compactTeam(b: TeamBox): CompactTeamBox {
     t: b.teamId, g: b.goals, s: b.shots, pp: b.powerPlays, ppg: b.powerPlayGoals, pim: b.pim,
     sk: b.skaters.map((s) => [s.id, s.goals, s.assists, s.shots, s.plusMinus, s.toiSeconds]),
     gk: b.goalies.map((g) => [g.id, g.shotsAgainst, g.saves, g.goalsAgainst, g.toiSeconds, g.decision ? DEC.indexOf(g.decision) : 3]),
+    ...(b.xg != null ? { xg: Math.round(b.xg * 100) / 100 } : {}),
+    ...(b.adv ? { c: [b.adv.cf, b.adv.ca] as [number, number] } : {}),
   };
 }
 
@@ -36,7 +87,11 @@ export function compactBox(res: SimResult): CompactBox {
     const base: [number, number, 0 | 1, number, number, number, 0 | 1 | 2] = [e.period, Math.max(0, Math.round(e.clock - periodStart)), e.team === res.home.teamId ? 0 : 1, e.scorer, e.assists[0] ?? 0, e.assists[1] ?? 0, STR.indexOf(e.strength) as 0 | 1 | 2];
     goals.push(e.emptyNet ? [...base, 1] : base);
   }
-  return { h: compactTeam(res.home), a: compactTeam(res.away), end: res.endedIn, goals, periods: res.periods.map((p) => [p.home, p.away]) };
+  const h = compactTeam(res.home), a = compactTeam(res.away);
+  const hs = packShots(res, "home", h.sk), as = packShots(res, "away", a.sk);
+  if (hs) h.sp = hs;
+  if (as) a.sp = as;
+  return { h, a, end: res.endedIn, goals, periods: res.periods.map((p) => [p.home, p.away]) };
 }
 
 export interface PlayerInfo { name: string; pos: Position }
@@ -47,6 +102,8 @@ export function expandTeam(c: CompactTeamBox, info: (id: number) => PlayerInfo):
     teamId: c.t, goals: c.g, shots: c.s, hits: 0, blocks: 0, pim: c.pim, powerPlays: c.pp, powerPlayGoals: c.ppg, faceoffWins: 0,
     skaters: c.sk.map(([id, g, a, sh, pm, toi]) => ({ id, name: info(id).name, pos: info(id).pos, goals: g, assists: a, points: g + a, shots: sh, hits: 0, blocks: 0, pim: 0, plusMinus: pm, toiSeconds: toi })),
     goalies: c.gk.map(([id, sa, sv, ga, toi, d]) => ({ id, name: info(id).name, shotsAgainst: sa, saves: sv, goalsAgainst: ga, toiSeconds: toi, decision: d < 3 ? DEC[d] : null })),
+    ...(c.xg != null ? { xg: c.xg } : {}),
+    ...(c.c ? { adv: { ...emptyOnIce(), cf: c.c[0], ca: c.c[1] } } : {}),
   };
 }
 

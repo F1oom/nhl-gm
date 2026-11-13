@@ -1,5 +1,6 @@
 import type { GameEvent } from "../engine/sim/events.ts";
 import { periodClock, periodLabel } from "./format.ts";
+import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim/shotLoc.ts";
 
 interface Props {
   revealed: GameEvent[];
@@ -19,7 +20,7 @@ function stamp(e: GameEvent, periodStartClocks: Map<number, number>, otLength = 
 
 export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTri, homeColor, awayColor, otLength }: Props) {
   const rows = revealed
-    .filter((e) => e.type === "goal" || e.type === "penalty" || e.type === "periodStart" || e.type === "gameEnd" || e.type === "coach")
+    .filter((e) => e.type === "goal" || e.type === "penalty" || e.type === "periodStart" || e.type === "gameEnd" || e.type === "coach" || e.type === "shootout")
     .slice(-60)
     .reverse();
 
@@ -36,7 +37,8 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
               kind = "Goal";
               const assists = e.assists.map(nameOf).join(", ");
               const tags = [e.strength === "PP" ? "power play" : e.strength === "PK" ? "short-handed" : "", e.emptyNet ? "empty net" : ""].filter(Boolean).join(", ");
-              text = `${nameOf(e.scorer)}${assists ? `, assisted by ${assists}` : ", unassisted"}${tags ? ` (${tags})` : ""}`;
+              const how = e.x != null && e.shotType && !e.emptyNet ? `, ${SHOT_TYPE_LABEL[e.shotType]} from ${ZONE_LABEL[zoneOf({ x: e.x, y: e.y ?? 0 })]} (${Math.round(shotDistance({ x: e.x, y: e.y ?? 0 }))} ft)` : "";
+              text = `${nameOf(e.scorer)}${how}${assists ? `; assisted by ${assists}` : "; unassisted"}${tags ? ` (${tags})` : ""}`;
             } else if (e.type === "penalty") {
               kind = "Penalty";
               text = `${nameOf(e.offender)}, ${e.infraction.toLowerCase()}, ${e.minutes} minutes`;
@@ -44,6 +46,8 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
               kind = ""; text = `Start of ${e.label.toLowerCase().startsWith("period") ? e.label.toLowerCase() : e.label}`;
             } else if (e.type === "gameEnd") {
               kind = ""; text = "Final horn";
+            } else if (e.type === "shootout") {
+              kind = "Shootout"; text = `${nameOf(e.shooter)} ${e.scored ? "scores" : "is stopped by " + nameOf(e.goalie)}`;
             } else if (e.type === "coach") {
               kind = "Bench"; text = `${e.team} ${e.text}`;
             }

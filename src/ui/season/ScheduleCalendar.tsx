@@ -103,6 +103,7 @@ export default function ScheduleCalendar({ season, you, rows, nextKey, canSim, o
                     : r.key === nextKey ? <span className="cal-res accent-t">Next game</span> : null}
                 </span>
               ) : inSeason && !brk ? <span className="cal-off">Off</span> : null}
+              {r && byDay.has(d - 1) && <span className="cal-note warn-t" title="The second night of a back-to-back: tired legs, and usually the backup in goal">Back-to-back</span>}
               {brk && d === brk.from && <span className="cal-note">{brk.label}</span>}
               {evs.map((e) => <span key={e.label} className="cal-note" title="League event">★ {e.label}</span>)}
             </button>

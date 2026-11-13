@@ -1,7 +1,7 @@
 /** Which page is showing (UI-only state, never saved): lets any component navigate. */
 import { create } from "zustand";
 
-export type View = "home" | "team" | "trades" | "season" | "schedule" | "stats" | "draft" | "freeagency" | "history" | "match" | "club" | "owner" | "inbox" | "staff" | "training" | "rankings" | "press" | "break" | "hall" | "news" | "prospects" | "wjc" | "deadline" | "career" | "players" | "preview" | "gameplan" | "affiliate" | "medical" | "review" | "locker";
+export type View = "home" | "team" | "trades" | "season" | "schedule" | "stats" | "draft" | "freeagency" | "history" | "match" | "club" | "owner" | "inbox" | "staff" | "training" | "rankings" | "press" | "break" | "hall" | "news" | "prospects" | "wjc" | "deadline" | "career" | "players" | "preview" | "gameplan" | "affiliate" | "medical" | "review" | "locker" | "help";
 
 interface NavState {
   view: View;

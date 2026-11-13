@@ -34,6 +34,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const recorded = useRef(false);
 
   const close = () => { finishLiveGame(); onClose(); };
+  useEffect(() => { useGm.getState().onboard({ step: "live" }); }, []); // the first-week checklist
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("keydown", onKey);

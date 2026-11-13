@@ -15,6 +15,7 @@ import type { SimTeam } from "../engine/sim/engine.ts";
 import type { Season } from "../engine/season/season.ts";
 import type { PlanGame } from "../engine/season/matchday.ts";
 import PlayerLink from "./PlayerLink.tsx";
+import TonightPanel from "./TonightPanel.tsx";
 import TeamLink from "./TeamLink.tsx";
 import TeamLogo from "./TeamLogo.tsx";
 import { PageHead, Seg } from "./kit.tsx";
@@ -53,6 +54,7 @@ export default function GamePlanPage() {
   const me = season.simTeams.get(you), them = season.simTeams.get(opp);
   if (!me || !them) return <><PageHead title="Game plan" /><section className="sheet"><div className="empty">No season under way.</div></section></>;
   const meeting = next?.opp === opp ? next : null;
+  const tonight = meeting && season.phase === "regular" ? nextGameOf(season, you) : null;
 
   return (
     <>
@@ -65,6 +67,7 @@ export default function GamePlanPage() {
             </select>
           </label>
         } />
+      {tonight && <div style={{ marginBottom: "var(--sp-4)" }}><TonightPanel season={season} game={tonight} you={you} /></div>}
       <div className="cols cols-main">
         <Scouting season={season} me={me} them={them} you={you} meeting={meeting} />
         <PlanEditor season={season} me={me} them={them} home={meeting?.home ?? null} />

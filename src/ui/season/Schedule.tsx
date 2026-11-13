@@ -12,7 +12,9 @@ import { capForYear, formatCap, DATA_SEASON, OPENING_GRACE } from "../../engine/
 import { simDay, currentDay, type Season } from "../../engine/season/season.ts";
 import { fmtDay } from "../../engine/season/calendar.ts";
 import ScheduleCalendar from "./ScheduleCalendar.tsx";
-import { expandTeam, strengthLabel, type CompactBox, type PlayerInfo } from "../../engine/season/boxscore.ts";
+import { expandTeam, strengthLabel, unpackShots, type CompactBox, type PlayerInfo } from "../../engine/season/boxscore.ts";
+import { SHOT_TYPE_LABEL, shotDistance } from "../../engine/sim/shotLoc.ts";
+import { GameShotMap } from "../ShotMap.tsx";
 import type { GameResult } from "../../engine/season/types.ts";
 import type { Position } from "../../engine/types.ts";
 import { getSeason, simWith, startLiveGame, startLivePlayoff, type LiveGame as LiveHandle } from "./seasonSession.ts";
@@ -38,6 +40,10 @@ const periodStr = (p: number) => (p <= 3 ? `${p}${["", "st", "nd", "rd"][p]}` : 
 
 function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) => PlayerInfo; onClose: () => void }) {
   const home = teamByTri(box.h.t), away = teamByTri(box.a.t);
+  const hs = unpackShots(box.h), as = unpackShots(box.a);
+  // each goal's shot, in order, from the saved shot map
+  const goalShots = [hs.filter((s) => s.result === "goal"), as.filter((s) => s.result === "goal")];
+  const seen = [0, 0];
   return (
     <Modal open onClose={onClose} title={`Box score: ${away?.name ?? box.a.t} at ${home?.name ?? box.h.t}`}>
         <div className="dialog-head">
@@ -58,6 +64,7 @@ function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) 
                 <tbody>
                   {box.goals.map(([p, sec, side, scorer, a1, a2, str, en], i) => {
                     const tri = side === 0 ? box.h.t : box.a.t;
+                    const shot = goalShots[side][seen[side]++];
                     return (
                       <tr key={i}>
                         <td className="l dim" style={{ width: 90 }}>{periodStr(p)} {clockStr(sec)}</td>
@@ -65,6 +72,7 @@ function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) 
                         <td className="l">
                           <PlayerLink id={scorer} name={info(scorer).name} bold />
                           <span className="muted"> {(a1 || a2) ? `(${[a1, a2].filter(Boolean).map((x) => info(x).name).join(", ")})` : "(unassisted)"}</span>
+                          {shot && shot.shooter === scorer && <span className="faint small"> {SHOT_TYPE_LABEL[shot.type]}, {Math.round(shotDistance(shot))} ft</span>}
                         </td>
                         <td>
                           {str !== 0 && <span className="badge warn">{strengthLabel(str) === "PK" ? "SH" : "PP"}</span>}
@@ -77,6 +85,7 @@ function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) 
               </table>
             )}
           </section>
+          {(hs.length > 0 || as.length > 0) && <GameShotMap homeTri={box.h.t} awayTri={box.a.t} home={hs} away={as} nameOf={(id) => info(id).name} />}
           <BoxScore away={expandTeam(box.a, info)} home={expandTeam(box.h, info)} awayName={away?.name ?? box.a.t} homeName={home?.name ?? box.h.t} awayColor={teamColor(box.a.t).primary} homeColor={teamColor(box.h.t).primary} />
         </div>
     </Modal>

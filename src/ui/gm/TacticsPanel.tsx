@@ -1,19 +1,20 @@
 import { useGm } from "../store.ts";
+import { TYPICAL_STARTS } from "../../engine/season/rest.ts";
 import { REGULAR_SEASON_GAMES } from "../../engine/season/schedule.ts";
-import { DEFAULT_TACTICS, BACKUP_SHARE, TACTIC_LABELS, type Tactics } from "../../engine/tactics.ts";
+import { DEFAULT_TACTICS, TACTIC_LABELS, type Tactics } from "../../engine/tactics.ts";
 
 type Key = keyof typeof TACTIC_LABELS;
 
 const HELP: Record<Key, Record<string, string>> = {
   style: {
-    offensive: "Push the pace: more chances for, but more left behind. Higher-event games favour the better team.",
+    offensive: "Push the pace: more chances for, but pinching defencemen give up odd-man rushes. Higher-event games favour the better team.",
     balanced: "No tilt either way.",
-    defensive: "Clog the neutral zone: fewer chances against, fewer for. Low-event games give underdogs a shot.",
+    defensive: "Clog the neutral zone and protect the slot: fewer and weaker chances against, fewer for. Low-event games give underdogs a shot.",
   },
   forecheck: {
-    passive: "Sit back: fewer penalties and fresher legs, but opponents get more looks.",
+    passive: "Sit back: fewer penalties, fresher legs and few rushes against, but opponents get more looks.",
     normal: "Standard pressure.",
-    aggressive: "Hound the puck: more turnovers forced, but more penalties and faster fatigue.",
+    aggressive: "Hound the puck: more turnovers forced and opponents pinned in, but more penalties, faster fatigue and odd-man rushes when they break out.",
   },
   deployment: {
     ride: "Stars play big minutes and wear down late; the 4th line barely plays.",
@@ -21,9 +22,9 @@ const HELP: Record<Key, Record<string, string>> = {
     roll: "Even minutes across all four lines; fresh legs, but your depth plays real time.",
   },
   goalieWorkload: {
-    heavy: "Starter plays nearly every night, but tires (less so with high stamina).",
-    normal: "A typical starter / backup split.",
-    split: "Backup gets close to half the starts; the starter stays fresh.",
+    heavy: "Your No. 1 plays most nights, and both halves of about half the back-to-backs; starting the second night costs him (less with high stamina).",
+    normal: "The backup gets most second nights of back-to-backs and the odd night off.",
+    split: "The backup gets every back-to-back and about a third of the other nights; the No. 1 stays fresh.",
   },
   goaliePull: {
     conservative: "Pull late (~1:15 down one): fewer empty-netters against, less time to tie it.",
@@ -41,7 +42,7 @@ export default function TacticsPanel({ tri }: { tri: string }) {
   const set = (patch: Partial<Tactics>) => setTactics(tri, { ...t, ...patch });
   const isDefault = (Object.keys(DEFAULT_TACTICS) as (keyof Tactics)[]).every((k) => t[k] === DEFAULT_TACTICS[k]);
 
-  const starts = Math.round(REGULAR_SEASON_GAMES * (1 - BACKUP_SHARE[t.goalieWorkload]));
+  const starts = TYPICAL_STARTS[t.goalieWorkload];
 
   const Row = ({ k }: { k: Key }) => {
     const opts = Object.entries(TACTIC_LABELS[k]) as [string, string][];
@@ -58,7 +59,7 @@ export default function TacticsPanel({ tri }: { tri: string }) {
         </div>
         <p className="small muted" style={{ marginTop: 6 }}>
           {HELP[k][value]}
-          {k === "goalieWorkload" && ` The starter gets about ${starts} of ${REGULAR_SEASON_GAMES} starts.`}
+          {k === "goalieWorkload" && ` A healthy No. 1 gets about ${starts} of ${REGULAR_SEASON_GAMES} starts. You can pick the goalie for your next game on the Game plan page.`}
         </p>
       </div>
     );

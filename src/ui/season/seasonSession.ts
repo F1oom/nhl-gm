@@ -17,6 +17,7 @@ import type { SimResult } from "../../engine/sim/events.ts";
 import type { GameResult } from "../../engine/season/types.ts";
 import { useGm, SEASON_SAVE_KEY, staffFor, captaincyFor } from "../store.ts";
 import { chemistryAdj, SHAKE_UP_GAMES } from "../../engine/chemistry.ts";
+import { lineChemistry, lineChemRating, unitKey } from "../../engine/lineChem.ts";
 import { INJURY_RISK } from "../../engine/training.ts";
 import { autoLineupFor } from "../../engine/roster.ts";
 import { staffRatingAdj, specialTeams } from "../../engine/coaches.ts";
@@ -117,12 +118,18 @@ function simContext(players: LeaguePlayer[], season: Season | null): SimContext 
   // your game plans by opponent; every AI club counter-plans against whoever it plays
   const plans = gm.teamTri ? { [gm.teamTri]: gm.gamePlans ?? {} } : {};
   const smart = new Set(LEAGUE.teams.map((t) => t.tri).filter((t) => t !== gm.teamTri));
-  return { lineups: gm.lineups, tactics, minors, ratingAdj, specialTeams: special, injuryRisk, plans, smart };
+  // line chemistry, every club: fit, time together and how each line has played (see lineChem.ts)
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const lineChem = (kind: "F" | "D", ids: number[]) => {
+    const ps = ids.map((id) => byId.get(id)).filter((p): p is LeaguePlayer => !!p);
+    return ps.length === ids.length ? lineChemRating(lineChemistry(kind, ps, season?.unitAdv?.[unitKey(kind, ids)], season?.teamAdv?.[ps[0].team]).value) : 0;
+  };
+  return { lineups: gm.lineups, tactics, minors, ratingAdj, specialTeams: special, injuryRisk, plans, smart, lineChem };
 }
 
-function make(seed: number, year: number): Season {
+function make(seed: number, year: number, legacyNights = false): Season {
   const players = currentPlayers();
-  const season = createSeason(players, LEAGUE.teams, year, seed, simContext(players, null));
+  const season = createSeason(players, LEAGUE.teams, year, seed, simContext(players, null), legacyNights);
   season.track = useGm.getState().teamTri ?? undefined; // keep box scores for your games
   return season;
 }
@@ -134,6 +141,7 @@ type CompactResult = [home: number, away: number, ended: 0 | 1 | 2] | 0;
 
 interface SavedSeason {
   v: 1;
+  nights?: 2; // the schedule's dates share out back-to-backs (older saves keep their original dates)
   epoch: number;
   year: number;
   seed: number;
@@ -152,6 +160,12 @@ interface SavedSeason {
   planLog?: Season["planLog"];
   injuryLog?: Season["injuryLog"];
   rushed?: Season["rushed"];
+  teamAdv?: Season["teamAdv"];
+  unitAdv?: Season["unitAdv"];
+  starts?: Season["starts"];
+  startCount?: Season["startCount"];
+  goalieRun?: Season["goalieRun"];
+  goalieCall?: Season["goalieCall"];
 }
 
 /** Write the season to localStorage. Never throws — saving is best-effort. */
@@ -159,10 +173,12 @@ export function saveSeason() {
   if (!current) return;
   const { epoch, season: s } = current;
   const data: SavedSeason = {
-    v: 1, epoch, year: s.year, seed: s.seed, nextGame: s.nextGame, phase: s.phase,
+    v: 1, ...(s.nights ? { nights: s.nights } : {}), epoch, year: s.year, seed: s.seed, nextGame: s.nextGame, phase: s.phase,
     results: s.schedule.map((g) => (g.result ? [g.result.homeGoals, g.result.awayGoals, ENDED.indexOf(g.result.endedIn) as 0 | 1 | 2] : 0)),
     records: s.records, playerStats: s.playerStats, injuries: s.injuries, playoffs: s.playoffs,
     boxes: s.boxes, track: s.track, playoffStats: s.playoffStats, streaks: s.streaks, familiarity: s.familiarity, planLog: s.planLog, injuryLog: s.injuryLog, rushed: s.rushed,
+    teamAdv: s.teamAdv, unitAdv: s.unitAdv,
+    starts: s.starts, startCount: s.startCount, goalieRun: s.goalieRun, goalieCall: s.goalieCall,
   };
   try { localStorage.setItem(SEASON_SAVE_KEY, JSON.stringify(data)); } catch { /* storage full or blocked — keep playing */ }
 }
@@ -176,7 +192,7 @@ function loadSeason(epoch: number, year: number): Season | null {
   } catch { return null; }
   if (data?.v !== 1 || data.epoch !== epoch || data.year !== year) return null;
 
-  const season = make(data.seed, data.year);
+  const season = make(data.seed, data.year, data.nights !== 2);
   if (data.results.length !== season.schedule.length) return null; // schedule format changed — start fresh
   season.schedule.forEach((g, i) => {
     const r = data.results[i];
@@ -198,6 +214,12 @@ function loadSeason(epoch: number, year: number): Season | null {
   if (data.familiarity) season.familiarity = data.familiarity;
   if (data.planLog) season.planLog = data.planLog;
   if (data.injuryLog) season.injuryLog = data.injuryLog;
+  if (data.teamAdv) season.teamAdv = data.teamAdv;
+  if (data.unitAdv) season.unitAdv = data.unitAdv;
+  if (data.starts) season.starts = data.starts;
+  if (data.startCount) season.startCount = data.startCount;
+  if (data.goalieRun) season.goalieRun = data.goalieRun;
+  if (data.goalieCall) season.goalieCall = data.goalieCall;
   if (data.rushed) season.rushed = data.rushed;
   return season;
 }
@@ -390,4 +412,13 @@ function trackChemistry(season: Season) {
     ptsPct: rec && rec.gp >= 5 ? rec.pts / (2 * rec.gp) : null,
     avgMorale: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null,
   });
+}
+
+/** Your pick in goal for a coming game (null: leave it to the coach). */
+export function setGoalieCall(gameId: number, id: number | null) {
+  if (!current) return;
+  const s = current.season;
+  if (id == null) { if (s.goalieCall?.game === gameId) delete s.goalieCall; }
+  else s.goalieCall = { game: gameId, id };
+  saveSeason();
 }

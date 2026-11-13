@@ -2,6 +2,7 @@
  * Bridges the app's league bundle to the match engine: given the flat player
  * list and a team tri-code, builds an auto-lineup and a sim-ready SimTeam.
  */
+import { EXTRA_UNITS, type ExtraUnit } from "./types.ts";
 import type { Position, Handedness, SkaterAttributes, GoalieAttributes, Lineup, Contract } from "./types.ts";
 import { buildAutoLineup, type RosterPlayer } from "./lineup.ts";
 import { makeSimTeam, type SimTeam, type SimRosterPlayer } from "./sim/engine.ts";
@@ -63,10 +64,14 @@ export function buildSimTeam(
   const auto = buildAutoLineup(forLineup);
   const custom = sanitizeLineup(override, roster);
   // older custom lineups have no second units: borrow the auto lineup's
-  const lineup = custom
-    ? { ...custom, powerPlay2: custom.powerPlay2?.length ? custom.powerPlay2 : auto.powerPlay2, penaltyKill2: custom.penaltyKill2?.length ? custom.penaltyKill2 : auto.penaltyKill2 }
-    : auto;
+  const lineup = custom ? withCoachUnits(custom, auto) : auto;
   return makeSimTeam(team.tri, team.name, all, lineup, tactics, reserveIds, ratingAdj);
+}
+
+/** A saved lineup with the coach's units in any it doesn't have yet (older saves predate the second and odd-man units). */
+export function withCoachUnits(l: Lineup, auto: Lineup): Lineup {
+  const pick = (k: "powerPlay2" | "penaltyKill2" | ExtraUnit) => (l[k]?.length ? l[k] : auto[k]);
+  return { ...l, powerPlay2: pick("powerPlay2"), penaltyKill2: pick("penaltyKill2"), ...Object.fromEntries(EXTRA_UNITS.map((k) => [k, pick(k)])) };
 }
 
 /** Build a team's default auto-lineup (used to seed the lineup editor). */
@@ -98,5 +103,11 @@ function sanitizeLineup(l: Lineup | undefined, roster: SimRosterPlayer[]): Lineu
     penaltyKill1: l.penaltyKill1.filter((id) => on.has(id)),
     powerPlay2: l.powerPlay2?.filter((id) => on.has(id)),
     penaltyKill2: l.penaltyKill2?.filter((id) => on.has(id)),
+    penaltyKill3: l.penaltyKill3?.filter((id) => on.has(id)),
+    fourOnFour: l.fourOnFour?.filter((id) => on.has(id)),
+    fourOnThree: l.fourOnThree?.filter((id) => on.has(id)),
+    overtime1: l.overtime1?.filter((id) => on.has(id)),
+    overtime2: l.overtime2?.filter((id) => on.has(id)),
+    shootout: l.shootout?.filter((id) => on.has(id)),
   };
 }

@@ -1,5 +1,6 @@
 /** Season-level data model: standings, schedule, accumulated player stats. */
 import type { TeamId, Position } from "../types.ts";
+import type { OnIce, SkaterAdv } from "../sim/events.ts";
 
 export interface TeamRecord {
   tri: TeamId;
@@ -48,6 +49,15 @@ export interface SeasonPlayerStat {
   shotsAgainst: number;
   ga: number;
   shutouts: number;
+  adv?: SkaterAdv; // skater: on-ice at 5-on-5, own attempts and xG (current season only; older seasons have none)
+  xga?: number; // goalie: expected goals against (goals saved above expected = xga - ga)
+}
+
+/** A club's season at 5-on-5, plus its expected goals for and against at every strength. */
+export interface TeamAdv extends OnIce {
+  gp: number; xg: number; xgAgainst: number;
+  g?: number; gAgainst?: number; // goals for and against on the attempts the xG counts (no empty nets or shootouts)
+  zf?: number[]; za?: number[]; // unblocked attempts (0-7) and goals (8-15) by zone, for and against (every strength, no empty nets)
 }
 
 export type Phase = "regular" | "playoffs" | "complete";

@@ -13,7 +13,10 @@
  * the real calendar (engine/season/calendar.ts): each round's games over two
  * or three nights, around the Christmas and February breaks, so clubs play
  * about every other night (some back-to-backs, some rest) and the league has
- * games most nights. The order of games never changes, only their dates.
+ * games most nights. Within a round's nights each club's games are placed so
+ * every club gets its share of back-to-backs (about 12 to 16, as in the NHL)
+ * and nobody plays three nights running. Seasons saved before that keep their
+ * original dates (`legacyNights`), so a season already under way lines up.
  */
 import { seasonCalendar, gameNights } from "./calendar.ts";
 import type { LeagueTeam } from "../roster.ts";
@@ -22,7 +25,7 @@ import { Rng } from "../sim/rng.ts";
 
 export const REGULAR_SEASON_GAMES = 84;
 
-export function generateSchedule(teams: LeagueTeam[], seed = 7, year?: number): ScheduledGame[] {
+export function generateSchedule(teams: LeagueTeam[], seed = 7, year?: number, legacyNights = false): ScheduledGame[] {
   const rng = new Rng(seed);
   // Index of each team within its division (alphabetical), used to hand out the
   // extra home game in 3-game series so every team gets an even home/away split.
@@ -79,7 +82,7 @@ export function generateSchedule(teams: LeagueTeam[], seed = 7, year?: number): 
   shuffle(games, rng);
   // From 2027-28 on: balanced rounds and a full final night (every club plays). The 2026-27
   // season keeps its original packing so a season already under way keeps its games in order.
-  if (year != null && year >= 2027) return onCalendar(packBalanced(games as ScheduledGame[]), year);
+  if (year != null && year >= 2027) return onCalendar(packBalanced(games as ScheduledGame[]), year, legacyNights);
 
   // Greedily assign to days so no team plays twice per day.
   const dayTeams: Set<string>[] = [];
@@ -98,7 +101,7 @@ export function generateSchedule(teams: LeagueTeam[], seed = 7, year?: number): 
     }
   }
   scheduled.sort((x, y) => x.day - y.day || x.id - y.id);
-  return year == null ? scheduled : onCalendar(scheduled, year);
+  return year == null ? scheduled : onCalendar(scheduled, year, legacyNights);
 }
 
 /**
@@ -142,7 +145,7 @@ function packBalanced(games: ScheduledGame[]): ScheduledGame[] {
  * rounds at the end of the schedule first merge with each other where no club
  * overlaps, so the season runs to the last night without long gaps.
  */
-function onCalendar(games: ScheduledGame[], year: number): ScheduledGame[] {
+function onCalendar(games: ScheduledGame[], year: number, legacyNights = false): ScheduledGame[] {
   const nights = gameNights(seasonCalendar(year));
   const rounds: ScheduledGame[][] = [];
   for (const g of games) (rounds[g.day] ??= []).push(g);
@@ -172,12 +175,98 @@ function onCalendar(games: ScheduledGame[], year: number): ScheduledGame[] {
   }
   let at = 0;
   const out: ScheduledGame[] = [];
+  const fair = new BackToBacks(games.length * 2 / Math.max(1, new Set(games.flatMap((g) => [g.homeTri, g.awayTri])).size), nights[nights.length - 1]);
   blocks.forEach((block, b) => {
     const mine = nights.slice(at, at + spans[b]);
     at += spans[b];
-    block.forEach((g, i) => out.push({ ...g, day: mine[Math.min(mine.length - 1, Math.floor((i * mine.length) / block.length))] }));
+    if (legacyNights) block.forEach((g, i) => out.push({ ...g, day: mine[Math.min(mine.length - 1, Math.floor((i * mine.length) / block.length))] }));
+    else out.push(...fair.place(block, mine));
   });
-  return out;
+  if (legacyNights) return out;
+  noThreeInARow(out, nights);
+  return out.map((g, i) => ({ g, i })).sort((x, y) => x.g.day - y.g.day || x.i - y.i).map((x) => x.g);
+}
+
+/**
+ * Where the end of a season crams rounds into single nights, a club can end up
+ * playing three nights running; move one of those games to a nearby night when
+ * both clubs are free and it makes no new run of three (never onto the final
+ * night, which belongs to the last round).
+ */
+function noThreeInARow(games: ScheduledGame[], nights: number[]) {
+  const finalNight = nights[nights.length - 1];
+  const days = () => {
+    const m = new Map<string, Set<number>>();
+    for (const g of games) for (const t of [g.homeTri, g.awayTri]) (m.get(t) ?? m.set(t, new Set()).get(t)!).add(g.day);
+    return m;
+  };
+  const runOf3 = (d: Set<number>, n: number) => [n - 2, n - 1, n].some((s) => d.has(s) && d.has(s + 1) && d.has(s + 2));
+  for (let pass = 0; pass < 200; pass++) {
+    const m = days();
+    const bads = games.filter((g) => [g.homeTri, g.awayTri].some((t) => runOf3(m.get(t)!, g.day)) && g.day !== finalNight);
+    if (!bads.length) return;
+    let moved = false;
+    for (const bad of bads) {
+    if (moved) break;
+    for (const delta of [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, -7, -8, -9, -10]) {
+      const n = bad.day + delta;
+      if (n === finalNight || !nights.includes(n)) continue;
+      const ok = [bad.homeTri, bad.awayTri].every((t) => {
+        const d = new Set(m.get(t)!); d.delete(bad.day);
+        if (d.has(n)) return false;
+        d.add(n);
+        return !runOf3(d, n) && !runOf3(d, n + 1) && !runOf3(d, n + 2);
+      });
+      if (ok) { bad.day = n; moved = true; break; }
+    }
+    }
+    if (!moved) return; // nothing nearby works: leave it
+  }
+}
+
+/** About how many back-to-backs an NHL club plays in a season of this many games. */
+export const BACK_TO_BACKS_PER_SEASON = 14;
+
+/**
+ * Places a round's games on its nights so back-to-backs are shared out: a
+ * club that has had fewer than its share so far is the one that gets the next,
+ * and no club plays three nights in a row.
+ */
+class BackToBacks {
+  private last = new Map<string, number>();
+  private before = new Map<string, number>();
+  private played = new Map<string, number>();
+  private b2b = new Map<string, number>();
+  constructor(private gamesPerClub: number, private finalNight: number) {}
+  private owed(t: string) { return ((this.played.get(t) ?? 0) * BACK_TO_BACKS_PER_SEASON) / this.gamesPerClub - (this.b2b.get(t) ?? 0); }
+  place(block: ScheduledGame[], nights: number[]): ScheduledGame[] {
+    const cap = Math.ceil(block.length / nights.length);
+    const load = nights.map(() => 0);
+    const order = block.map((g, i) => ({ g, i, w: Math.max(Math.abs(this.owed(g.homeTri)), Math.abs(this.owed(g.awayTri))) })).sort((a, b) => b.w - a.w || a.i - b.i);
+    const placed: ScheduledGame[] = [];
+    for (const { g } of order) {
+      let best = -1, bestCost = Infinity;
+      nights.forEach((n, k) => {
+        let cost = 0.4 * load[k] / cap + (load[k] >= cap + 1 ? 50 : 0); // a crowded night only to avoid three in a row
+        for (const t of [g.homeTri, g.awayTri]) {
+          if (n === this.finalNight - 1 && this.last.get(t) === n - 1) cost += 1000; // every club plays the final night: that would be three running
+          if (this.last.get(t) !== n - 1) continue;
+          if (this.before.get(t) === n - 2) cost += 1000; // three nights running: never
+          cost += 0.5 - this.owed(t);
+        }
+        if (cost < bestCost) { bestCost = cost; best = k; }
+      });
+      load[best]++;
+      placed.push({ ...g, day: nights[best] });
+    }
+    for (const g of placed) for (const t of [g.homeTri, g.awayTri]) {
+      if (this.last.get(t) === g.day - 1) this.b2b.set(t, (this.b2b.get(t) ?? 0) + 1);
+      this.before.set(t, this.last.get(t) ?? -9);
+      this.last.set(t, g.day);
+      this.played.set(t, (this.played.get(t) ?? 0) + 1);
+    }
+    return placed;
+  }
 }
 
 function hash(s: string): number {

@@ -124,6 +124,7 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
         )}
         <div className="topbar-tools">
           {!fired && <button className="top-search" onClick={onSearch} aria-keyshortcuts="Control+K"><span aria-hidden>⌕</span><span className="label">Search</span><kbd>Ctrl K</kbd></button>}
+          {!fired && <button className="top-help" onClick={() => useNav.getState().go("help")} aria-label="Help" title="Help: every page and every term">?</button>}
           {team && !fired && <Scoreboard you={team.tri} />}
           {team && !fired && <SimControl you={team.tri} open={open === "sim"} setOpen={(o) => setOpen(o ? "sim" : null)} />}
         </div>

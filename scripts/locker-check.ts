@@ -53,28 +53,41 @@ const season = getSeason(G().seasonEpoch, G().seasonYear);
 const tor = () => allPlayers(G()).filter((p) => p.team === "TOR");
 // bury a top-six forward in the minors (no professionals: they take it in stride)
 const fwd = tor().filter((p) => p.pos !== "D" && p.pos !== "G" && !traitsOf(p).includes("professional")).sort((a, b) => b.overall - a.overall);
-const buried = fwd[1], promised = fwd[2], broken = fwd[3];
-for (const p of [buried, promised, broken]) G().assignPlayer(p.id, "AHL");
+const three = [fwd[1], fwd[2], fwd[3]];
+for (const p of three) G().assignPlayer(p.id, "AHL");
 const week = () => simWith((s) => { const stop = currentDay(s) + 7; while (s.phase === "regular" && currentDay(s) < stop) simDay(s); });
 week();
+// the unhappiest is the one left alone (how far he falls depends on how the team is doing); the others get meetings
+const byMood = [...three].sort((a, b) => (myTeamMorale(season)?.get(a.id)?.score ?? 50) - (myTeamMorale(season)?.get(b.id)?.score ?? 50));
+const buried = byMood[0], promised = byMood[1], broken = byMood[2];
 console.log(`  buried ${buried.name}, ${promised.name} and ${broken.name} in the minors; morale ${[buried, promised, broken].map((p) => myTeamMorale(season)?.get(p.id)?.score).join(", ")}`);
 const stages: string[] = [];
 let wordLost = false, roleMet = false, distracted = false;
 for (let w = 0; w < 13; w++) {
   week();
   const r = roomFor(G(), season.year);
-  if (w < 8) stages.push(r.grievances[buried.id]?.stage ?? "-");
-  // meet the other two once their requests come in; deliver the role straight away
-  if (r.grievances[promised.id]?.stage === "requested" && !roleMet) {
+  stages.push(r.grievances[buried.id]?.stage ?? "-");
+  // meet the other two once they're frustrated (or have asked); deliver the role straight away
+  const open = (id: number) => ["simmering", "requested"].includes(r.grievances[id]?.stage ?? "");
+  if (open(promised.id) && !roleMet) {
     roleMet = !meetPlayer(season, promised.id, "role");
     G().assignPlayer(promised.id, "NHL");
     useGm.setState((st) => ({ lineups: { ...st.lineups, TOR: undefined as never } })); // the coach puts him back in his role
   }
-  if (r.grievances[broken.id]?.stage === "requested") meetPlayer(season, broken.id, "trade");
+  if (open(broken.id)) meetPlayer(season, broken.id, "trade");
   if (!distracted && tor().filter((p) => p.id !== buried.id).some((p) => (myTeamMorale(season)?.get(p.id)?.factors ?? []).some((f) => f.label.startsWith("Distracted by")))) distracted = true;
   if (!wordLost && tor().some((p) => (myTeamMorale(season)?.get(p.id)?.factors ?? []).some((f) => f.label === "The GM's word isn't worth much"))) wordLost = true;
 }
 console.log(`  ${buried.name}, week by week: ${stages.join(" > ")}`);
+// the trade promise may have been made late: play on until it comes due (it isn't kept: no trade is made)
+for (let w = 0; w < 8 && season.phase === "regular"; w++) {
+  const g = roomFor(G(), season.year).grievances[broken.id];
+  if (g?.stage === "public" || !g) break;
+  if (g.stage === "requested" || g.stage === "simmering") meetPlayer(season, broken.id, "trade");
+  week();
+}
+week(); // a week for the room to hear about it
+if (!wordLost && tor().some((p) => (myTeamMorale(season)?.get(p.id)?.factors ?? []).some((f) => f.label === "The GM's word isn't worth much"))) wordLost = true;
 check(stages.includes("simmering") && stages.includes("requested") && stages.at(-1) === "public", "left alone, a buried star goes from frustrated to a private request to public");
 check(G().inbox.some((m) => m.id.startsWith(`room-request-${buried.id}`)) && G().news.some((n) => n.id.startsWith(`n-room-public-${buried.id}`)), "his agent calls you first; then it's in the news");
 check(distracted, "the room is distracted by it");

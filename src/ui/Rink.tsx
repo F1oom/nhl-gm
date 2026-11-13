@@ -15,9 +15,10 @@ function hash(n: number): number {
 }
 
 /**
- * A top-down 2D rink. The engine gives zone-level events (not x/y tracking),
- * so shots are placed in the shooting team's attacking zone with stable jitter;
- * home attacks right, away attacks left. Goals flash; other shots fade out.
+ * A top-down 2D rink in feet (200 by 85). Each shot is drawn where it was
+ * taken (older saved games without a spot fall back to a stable spot in the
+ * attacking zone by danger); home attacks right, away attacks left. Goals
+ * flash; other shots fade out.
  */
 export default function Rink({ recentShots, clock, homeTri, homeColor, awayColor }: RinkProps) {
   return (
@@ -60,11 +61,17 @@ export default function Rink({ recentShots, clock, homeTri, homeColor, awayColor
         const life = e.type === "goal" ? 4.5 : 3.5;
         const opacity = Math.max(0, 1 - age / life);
         if (opacity <= 0) return null;
-        const danger = "danger" in e ? e.danger : "med";
-        const depth = danger === "high" ? 0.78 : danger === "med" ? 0.6 : 0.42; // how deep toward net
-        const span = isHome ? [100, 185] : [100, 15];
-        const x = span[0] + (span[1] - span[0]) * (depth + hash(seed) * 0.18);
-        const y = 16 + hash(seed + 7) * 53;
+        let x: number, y: number;
+        if (e.x != null) {
+          x = isHome ? 100 + e.x : 100 - e.x;
+          y = isHome ? 42.5 - (e.y ?? 0) : 42.5 + (e.y ?? 0);
+        } else {
+          const danger = "danger" in e ? e.danger : "med";
+          const depth = danger === "high" ? 0.78 : danger === "med" ? 0.6 : 0.42; // how deep toward net
+          const span = isHome ? [100, 185] : [100, 15];
+          x = span[0] + (span[1] - span[0]) * (depth + hash(seed) * 0.18);
+          y = 16 + hash(seed + 7) * 53;
+        }
         if (e.type === "goal") {
           return (
             <g key={i} opacity={opacity}>
