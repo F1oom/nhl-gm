@@ -5,6 +5,21 @@ import type { GameSim } from "../engine/sim/engine.ts";
 /** How far a live game is simmed ahead of what you see, in game seconds: your calls land about a shift later. */
 const LIVE_LEAD = 20;
 
+/** Playback speeds, in game seconds per real second. */
+export const SPEEDS = [
+  { label: "Watch", v: 6, title: "A period takes about three and a half minutes" },
+  { label: "Slow", v: 15, title: "A period takes about a minute and a half" },
+  { label: "Normal", v: 45, title: "A period takes about half a minute" },
+  { label: "Fast", v: 120, title: "A period takes about ten seconds" },
+];
+const SPEED_KEY = "nhl-gm-playback-speed";
+/** The speed you last picked (remembered in this browser), else Normal. */
+function savedSpeed(): number {
+  try { const v = Number(localStorage.getItem(SPEED_KEY)); return SPEEDS.some((s) => s.v === v) ? v : 45; } catch { return 45; }
+}
+/** How long, in game seconds, a shot stays on the rink: a couple of real seconds at any speed (longer for a goal). */
+export const shotLife = (speed: number, goal: boolean) => Math.min(goal ? 180 : 120, Math.max(goal ? 4.5 : 3.5, speed * (goal ? 4 : 2.2)));
+
 export interface ActivePenalty { team: string; offender: number; endsAt: number }
 
 export interface PlaybackState {
@@ -17,7 +32,7 @@ export interface PlaybackState {
   awayGoals: number;
   periodElapsed: number; // seconds into the current period
   revealed: GameEvent[]; // events with clock <= current
-  recentShots: GameEvent[]; // shot/goal events within the last few game-seconds
+  recentShots: GameEvent[]; // shot/goal events still on the rink (a couple of real seconds at any speed)
   penalties: { home: ActivePenalty[]; away: ActivePenalty[] };
 }
 
@@ -45,7 +60,8 @@ export function useMatchPlayback(
 ): [PlaybackState, PlaybackControls] {
   const [clock, setClock] = useState(0);
   const [running, setRunning] = useState(false);
-  const [speed, setSpeed] = useState(90);
+  const [speed, setSpeedState] = useState(savedSpeed);
+  const setSpeed = (v: number) => { setSpeedState(v); try { localStorage.setItem(SPEED_KEY, String(v)); } catch { /* not saved: fine */ } };
   const raf = useRef(0);
   const last = useRef(0);
 
@@ -104,7 +120,7 @@ export function useMatchPlayback(
       }
     }
     const recentShots = revealed.filter(
-      (e) => (e.type === "shot" || e.type === "goal") && clock - e.clock <= 4.5,
+      (e) => (e.type === "shot" || e.type === "goal") && clock - e.clock <= shotLife(speed, e.type === "goal"),
     );
 
     // active penalties: within 120s, not negated by an opponent PP goal

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { GameSim } from "../engine/sim/engine.ts";
 import type { SimResult } from "../engine/sim/events.ts";
-import { useMatchPlayback } from "./useMatchPlayback.ts";
+import { useMatchPlayback, SPEEDS } from "./useMatchPlayback.ts";
 import { teamColor, barColor } from "./teamColors.ts";
 import { teamByTri } from "./league.ts";
 import { nationName } from "../engine/intl.ts";
@@ -17,7 +17,6 @@ import BoxScore from "./BoxScore.tsx";
 import { GameShotMap } from "./ShotMap.tsx";
 import { eventShots } from "../engine/season/boxscore.ts";
 
-const SPEEDS = [{ label: "Slow", v: 45 }, { label: "Normal", v: 90 }, { label: "Fast", v: 240 }];
 
 export default function GamePlayback({ result, live, onBreak, aside, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false }: {
   result?: SimResult;
@@ -66,7 +65,7 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
           : live && live.onBreak ? null // the intermission card starts the next period
           : <button className="btn btn-primary" onClick={state.done ? controls.restart : controls.play}>{state.done ? "Replay" : "Play"}</button>}
         <div className="seg" role="radiogroup" aria-label="Playback speed">
-          {SPEEDS.map((s) => <button key={s.v} type="button" role="radio" aria-checked={state.speed === s.v} onClick={() => controls.setSpeed(s.v)}>{s.label}</button>)}
+          {SPEEDS.map((s) => <button key={s.v} type="button" role="radio" aria-checked={state.speed === s.v} title={s.title} onClick={() => controls.setSpeed(s.v)}>{s.label}</button>)}
         </div>
         <button className="btn btn-quiet" onClick={controls.skipToEnd} disabled={state.done} title={live ? "Plays out the rest of the game with things as they are" : undefined}>{live ? "Sim to the end" : "Skip to the end"}</button>
         <span className="spacer" />
@@ -80,7 +79,7 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
         <div className="cols cols-main">
           <div className="stack">
             <section className="sheet sheet-pad">
-              <Rink recentShots={state.recentShots} clock={state.clock} homeTri={homeTri} homeColor={hc} awayColor={ac} />
+              <Rink recentShots={state.recentShots} events={events} clock={state.clock} speed={state.speed} homeTri={homeTri} homeColor={hc} awayColor={ac} />
               <div className="row small muted" style={{ justifyContent: "space-between", marginTop: "var(--sp-2)" }}>
                 <span>{awayMeta.short} attack left</span>
                 <span>{homeMeta.short} attack right</span>
