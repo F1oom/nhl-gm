@@ -12,6 +12,7 @@ import type { MapShot } from "../engine/season/boxscore.ts";
 import { SHOT_ZONES, ZONE_NAME, SHOT_TYPE_LABEL, shotDistance, zoneOf, type ShotZone } from "../engine/sim/shotLoc.ts";
 import { accentOnDark } from "./teamColors.ts";
 import type { Season } from "../engine/season/season.ts";
+import { NET_SPOTS, NET_LABEL, type NetSpot } from "../engine/sim/net.ts";
 import { periodLabel } from "./format.ts";
 
 /** NHL coordinates (attacking right) to the rink's: home shoots right, away left. */
@@ -189,5 +190,47 @@ export function ClubShotProfile({ season, tri }: { season: Season; tri: string }
         <ZoneMap z={t.za} league={league} color="var(--bad)" label="Where they give up shots" id={`za-${tri}`} against />
       </div>
     </section>
+  );
+}
+
+/**
+ * Where a goalie gets beaten: the net from the shooter's view (6 feet by 4),
+ * his save percentage on shots to each spot against the league's, green or red
+ * only when the gap is more than chance. A goalie who catches left has his
+ * glove on the shooter's right.
+ */
+export function NetMap({ net, league, catches = "L", label }: { net: number[]; league?: number[]; catches?: "L" | "R"; label: string }) {
+  const shots = net.slice(0, 5).reduce((a, b) => a + b, 0);
+  if (!shots) return null;
+  const gloveRight = catches !== "R";
+  // spot boxes in the net's frame (x across from the shooter's left, y down from the crossbar), in feet
+  const box: Record<NetSpot, [number, number, number, number]> = {
+    hg: gloveRight ? [3, 0, 3, 2] : [0, 0, 3, 2], hb: gloveRight ? [0, 0, 3, 2] : [3, 0, 3, 2],
+    lg: gloveRight ? [3.9, 2, 2.1, 2] : [0, 2, 2.1, 2], lb: gloveRight ? [0, 2, 2.1, 2] : [3.9, 2, 2.1, 2], fh: [2.1, 2, 1.8, 2],
+  };
+  const sv = (n: number[], i: number) => (n[i] ? 1 - n[5 + i] / n[i] : NaN);
+  const fmt = (v: number) => (Number.isFinite(v) ? v.toFixed(3).replace(/^0/, "") : "—");
+  const why = (s: NetSpot, i: number) => `${NET_LABEL[s]}: ${net[5 + i]} goals on ${net[i]} shots, ${fmt(sv(net, i))}${league ? ` (league ${fmt(sv(league, i))})` : ""}`;
+  return (
+    <figure className="net-map" style={{ margin: 0 }}>
+      <svg viewBox="-0.3 -0.3 6.6 4.6" className="net-svg" role="img" aria-label={`${label}: ${NET_SPOTS.map((s, i) => why(s, i)).join("; ")}`}>
+        <rect x="-0.15" y="-0.15" width="6.3" height="4.3" className="net-frame" />
+        {NET_SPOTS.map((s, i) => {
+          const [x, y, w, h] = box[s];
+          const mine = sv(net, i), lg = league ? sv(league, i) : NaN;
+          const p = Number.isFinite(lg) ? lg : 0.9;
+          const sig = net[i] >= 20 && Number.isFinite(mine) && Number.isFinite(lg) && Math.abs(mine - lg) > 2 * Math.sqrt((p * (1 - p)) / net[i]);
+          const cls = sig ? (mine > lg ? "net-good" : "net-bad") : "";
+          return (
+            <g key={s}>
+              <rect x={x + 0.04} y={y + 0.04} width={w - 0.08} height={h - 0.08} className={`net-cell ${cls}`}><title>{why(s, i)}</title></rect>
+              <text x={x + w / 2} y={y + h / 2 - 0.05} className="net-sv" textAnchor="middle">{fmt(mine)}</text>
+              <text x={x + w / 2} y={y + h / 2 + 0.42} className="net-n" textAnchor="middle">{net[5 + i]}/{net[i]}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption className="small muted">{label}</figcaption>
+    </figure>
   );
 }

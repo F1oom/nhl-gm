@@ -11,6 +11,7 @@ import { restBefore, legsPenalty, goalieFatigue, type Rest, type GoalieCall } fr
 import { setGoalieCall, useSeasonTick } from "./season/seasonSession.ts";
 import { teamByTri } from "./league.ts";
 import PlayerLink from "./PlayerLink.tsx";
+import { goalieStyle, weakness, NET_LABEL } from "../engine/sim/net.ts";
 import { Seg } from "./kit.tsx";
 
 /** About how much a goalie's rating penalty costs his save percentage. */
@@ -86,6 +87,7 @@ export default function TonightPanel({ season, game, you }: { season: Season; ga
         <div>
           <h3 className="gp-h">Their goalie</h3>
           {theirs ? <p className="small"><PlayerLink id={theirs.id} name={them.players.get(theirs.id)?.name ?? `#${theirs.id}`} /> <span className="faint">rated {Math.round(them.players.get(theirs.id)?.goalie ?? 0)}</span> starts ({theirs.reason}){theirs.penalty > 0 ? <span className="good-t">: {theirs.why}, about {svCost(theirs.penalty)} off his save percentage</span> : ""}.</p> : <p className="small muted">Not known yet.</p>}
+          {theirs && (() => { const k = them.players.get(theirs.id)?.gk; if (!k) return null; const st = goalieStyle(k); return <p className="small" style={{ marginTop: 4 }}><strong>{st.name}.</strong> <span className="muted">{st.blurb}</span> {weakness(k) >= 1.5 && <span className="faint">(Your snipers aim for his {NET_LABEL[st.weak]} more often.)</span>}</p>; })()}
         </div>
       </div>
     </section>

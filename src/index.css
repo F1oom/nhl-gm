@@ -690,3 +690,14 @@ kbd { font-family: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid
 @keyframes goal-in { from { opacity: 0; transform: translate(-50%, -50%) scale(0.92); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .goal-flash { animation: none; } }
 @media (max-width: 560px) { .goal-flash { padding: var(--sp-2) var(--sp-3); } .goal-flash-word { font-size: var(--fs-xl); } }
+
+/* the net from the shooter's view: where a goalie gets beaten */
+.net-map { max-width: 300px; }
+.net-svg { width: 100%; display: block; }
+.net-frame { fill: none; stroke: var(--bad); stroke-width: 0.12; }
+.net-cell { fill: var(--sheet-2); stroke: var(--rule-strong); stroke-width: 0.03; }
+.net-cell.net-good { fill: var(--good-wash); stroke: var(--good); }
+.net-cell.net-bad { fill: var(--bad-wash); stroke: var(--bad); }
+.net-sv { font: 700 0.42px var(--sans); fill: var(--ink); }
+.net-n { font: 500 0.3px var(--sans); fill: var(--ink-2); }
+.net-map figcaption { margin-top: 2px; text-align: center; }

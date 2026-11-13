@@ -338,6 +338,7 @@ export function accumulate(stats: Record<number, SeasonPlayerStat>, box: TeamBox
     const s = statFor(stats, g.id, g.name, team, "G");
     s.gp++; s.saves += g.saves; s.shotsAgainst += g.shotsAgainst; s.ga += g.goalsAgainst;
     if (g.xga != null) s.xga = r3((s.xga ?? 0) + g.xga);
+    if (g.net?.some((v) => v)) { const n = (s.net ??= new Array(10).fill(0)); g.net.forEach((v, i) => { n[i] = (n[i] ?? 0) + v; }); }
     if (g.decision === "W") s.gWins++; else if (g.decision === "OTL") s.gOtl++; else if (g.decision === "L") s.gLosses++;
     if (g.goalsAgainst === 0 && g.decision === "W") s.shutouts++;
   }

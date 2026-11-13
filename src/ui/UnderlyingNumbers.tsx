@@ -7,12 +7,15 @@
 import type { Season } from "../engine/season/season.ts";
 import type { SeasonPlayerStat } from "../engine/season/types.ts";
 import { cfPct, xgfPct, gfPct, rel, goalsAboveExpected, gsax, percentile, toiPerGame, ADV_MIN_TOI } from "../engine/advstats.ts";
-import { ZoneMap, sumZones } from "./ShotMap.tsx";
+import { ZoneMap, NetMap, sumZones } from "./ShotMap.tsx";
+import { goalieStyle } from "../engine/sim/net.ts";
+import { goalieQuality } from "../engine/playerPower.ts";
+import type { GoalieAttributes } from "../engine/types.ts";
 import { SHOT_ZONES, ZONE_LABEL, SHOT_TYPES, SHOT_TYPE_LABEL, shooterStyle, styleName, type StyleInput } from "../engine/sim/shotLoc.ts";
 import type { SkaterAttributes } from "../engine/types.ts";
 
 /** What the card knows about the player, to describe how he shoots. */
-interface ShooterInfo { pos: string; shoots?: "L" | "R"; skater?: SkaterAttributes | null }
+interface ShooterInfo { pos: string; shoots?: "L" | "R"; skater?: SkaterAttributes | null; goalie?: GoalieAttributes | null }
 function styleInput(p: ShooterInfo): StyleInput | null {
   const s = p.skater;
   return s ? { pos: p.pos, shoots: p.shoots, shooting: s.shooting, finishing: s.finishing, passing: s.passing, puckHandling: s.puckHandling, skating: (s.speed + s.acceleration + s.agility) / 3, strength: s.strength, checking: s.checking } : null;
@@ -41,6 +44,7 @@ export default function UnderlyingNumbers({ id, season, player }: { id: number; 
           <dd className={v >= 3 ? "good-t" : v <= -3 ? "bad-t" : ""}><strong>{signed(v)}</strong>{s.shotsAgainst >= 300 && <span className="faint small"> {ord(rank)} of {goalies.length}</span>}</dd>
           <dt>Expected goals against</dt><dd>{s.xga!.toFixed(1)} <span className="faint small">(allowed {s.ga})</span></dd>
         </dl>
+        <GoalieNet s={s} season={season} player={player} />
       </section>
     );
   }
@@ -110,5 +114,26 @@ function StyleLine({ style }: { style: { name: string; blurb: string } }) {
     <p className="small" style={{ margin: "var(--sp-3) 0 var(--sp-2)" }}>
       <strong>{style.name}.</strong> <span className="muted">{style.blurb}</span>
     </p>
+  );
+}
+
+/** A goalie's style (from his ratings) and where he's been beaten this season. */
+function GoalieNet({ s, season, player }: { s: SeasonPlayerStat; season: Season; player?: ShooterInfo }) {
+  const g = player?.goalie;
+  const style = g ? goalieStyle({ q: goalieQuality(g), ...g }) : null;
+  const league = sumZones(Object.values(season.playerStats).filter((x) => x.pos === "G").map((x) => x.net)).slice(0, 10);
+  const shots = s.net ? s.net.slice(0, 5).reduce((a, b) => a + b, 0) : 0;
+  if (!style && shots < 30) return null;
+  return (
+    <div style={{ marginTop: "var(--sp-3)" }}>
+      {style && <StyleLine style={style} />}
+      {s.net && shots >= 30 && (
+        <>
+          <h4 className="small strong" style={{ margin: "0 0 2px" }}>Where he's beaten</h4>
+          <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>His save percentage on shots to each part of the net, from the shooter's view; green or red where it's better or worse than the league's by more than chance.</p>
+          <NetMap net={s.net} league={league} catches={player?.shoots} label={`${s.name}: saves by spot on the net`} />
+        </>
+      )}
+    </div>
   );
 }

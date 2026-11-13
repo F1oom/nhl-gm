@@ -9,13 +9,14 @@
  */
 import type { PlayerId, TeamId, Position } from "../types.ts";
 import type { ShotType } from "./shotLoc.ts";
+import type { NetSpot } from "./net.ts";
 
 export type Zone = "DZ" | "NZ" | "OZ"; // defensive / neutral / offensive (attacker's view)
 export type Strength = "EV" | "PP" | "PK"; // for the team the event belongs to
 export type ShotResult = "goal" | "save" | "miss" | "block";
 
 /** Where a shot came from (feet, turned to attack the net at x = 89; +y is the shooter's left) and what kind it was. */
-export interface ShotAt { x?: number; y?: number; shotType?: ShotType; rebound?: true; rush?: true }
+export interface ShotAt { x?: number; y?: number; shotType?: ShotType; rebound?: true; rush?: true; net?: NetSpot /* where on the net a shot on goal was aimed */ }
 
 export interface BaseEvent {
   /** Game-clock seconds elapsed since the opening faceoff (0 … ~3600+). */
@@ -86,6 +87,7 @@ export interface GoalieLine {
   toiSeconds: number;
   decision: "W" | "L" | "OTL" | null;
   xga?: number; // expected goals of the unblocked attempts he faced (goals saved above expected = xga - goalsAgainst)
+  net?: number[]; // shots on goal he faced (0-4) and goals (5-9) by spot on the net (net.ts NET_SPOTS order)
 }
 
 export interface TeamBox {

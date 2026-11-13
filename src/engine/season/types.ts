@@ -51,6 +51,7 @@ export interface SeasonPlayerStat {
   shutouts: number;
   adv?: SkaterAdv; // skater: on-ice at 5-on-5, own attempts and xG (current season only; older seasons have none)
   xga?: number; // goalie: expected goals against (goals saved above expected = xga - ga)
+  net?: number[]; // goalie: shots on goal faced (0-4) and goals (5-9) by spot on the net
 }
 
 /** A club's season at 5-on-5, plus its expected goals for and against at every strength. */

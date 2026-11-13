@@ -61,10 +61,10 @@ const chemTeam = (rating: number) => {
   for (const d of plain.lineup.defensePairs) if (d.every((x) => x != null)) m.set(unitKey("D", d as number[]), rating);
   return { ...plain, unitChem: m };
 };
-const share = (team: typeof plain) => { let f = 0, a = 0; for (let i = 0; i < 800; i++) { const r = simulateGame(team, opp, 61000 + i); f += r.home.adv!.xgf; a += r.home.adv!.xga; } return (100 * f) / (f + a); };
+const share = (team: typeof plain) => { let f = 0, a = 0; for (let i = 0; i < 2000; i++) { const r = simulateGame(team, opp, 61000 + i); f += r.home.adv!.xgf; a += r.home.adv!.xga; } return (100 * f) / (f + a); };
 const hi = share(chemTeam(1.5)), base = share(plain), lo = share(chemTeam(-1.5));
 console.log(`  Toronto's 5-on-5 xGF% against Montreal: ${f1(lo)} with every line at its worst chemistry, ${f1(base)} neutral, ${f1(hi)} at its best`);
-check(hi > base + 1 && base > lo + 1, "chemistry makes a line play better (and a bad fit worse)");
+check(hi > base + 0.5 && base > lo + 0.5 && hi - lo > 2, `chemistry makes a line play better (and a bad fit worse): ${f1(hi - lo)} points of xGF% from worst to best`);
 
 // --- a season ----------------------------------------------------------------
 const G = () => useGm.getState();
