@@ -1,0 +1,94 @@
+/**
+ * The trade market, headlessly: clubs value players by their plans
+ * (contenders pay for help now, rebuilders for youth and picks), demand builds
+ * over the month before the deadline, a third club will broker a deal by
+ * keeping a quarter of a contract for a pick, your trades can have the other
+ * club retain salary or bring in a broker, and deadline day's three-way deals
+ * keep every club within the retention rules and the cap.
+ *
+ * Run:  node --import tsx scripts/trades-check.ts
+ */
+const mem = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
+  clear: () => mem.clear(), key: () => null, length: 0,
+};
+const { useGm, capUsedFor, currentCap, retainedCount } = await import("../src/ui/store.ts");
+const { getSeason, simWith } = await import("../src/ui/season/seasonSession.ts");
+const { simDay, currentDay } = await import("../src/engine/season/season.ts");
+const { deadlineStop, deadlineDay, deskFor, advanceDeadlineHour } = await import("../src/ui/deskOffice.ts");
+const { dealLine, CLOSE_HOUR, makeDeadlineDeal } = await import("../src/engine/season/deadlineDesk.ts");
+const { Rng } = await import("../src/engine/sim/rng.ts");
+const { generatePicks } = await import("../src/engine/trades.ts");
+const { deadlineDemand, marketValue, pickMarket, findBroker, retentionCost } = await import("../src/engine/tradeMarket.ts");
+const { marketNow } = await import("../src/ui/tradeOffice.ts");
+const { allPlayers, teamByTri, LEAGUE } = await import("../src/ui/league.ts");
+
+const G = () => useGm.getState();
+let fails = 0;
+const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
+const f1 = (x: number) => x.toFixed(1);
+const pool = () => allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir });
+
+// --- how clubs value things --------------------------------------------------------------------
+check(deadlineDemand(100, 140) === 0 && deadlineDemand(125, 140) === 0.5 && deadlineDemand(140, 140) === 1 && deadlineDemand(141, 140) === 0, "the deadline market heats up over the last month and cools off after it");
+const vet = pool().find((p) => p.overall >= 82 && (p.age ?? 0) >= 30 && (p.contract?.yearsRemaining ?? 9) <= 1)!;
+const kid = pool().find((p) => (p.age ?? 30) <= 21 && (p.potential ?? 0) >= p.overall + 8)!;
+console.log(`  ${vet.name} (${vet.age}, ${vet.overall}, a rental): a contender pays ${f1(marketValue("contender", vet, 0, "in"))} a month out, ${f1(marketValue("contender", vet, 1, "in"))} on deadline day; a rebuilder ${f1(marketValue("rebuilding", vet, 1, "in"))}`);
+check(marketValue("contender", vet, 1, "in") > 1.35 * marketValue("contender", vet, 0, "in") && marketValue("rebuilding", vet, 1, "in") < marketValue("contender", vet, 0, "in"), "contenders pay a growing premium for a rental as the deadline nears; rebuilders don't want him");
+check(marketValue("rebuilding", kid, 0, "in") > marketValue("contender", kid, 0, "in"), `rebuilders pay more for a young player like ${kid.name}`);
+check(pickMarket("rebuilding", 1, 0) > pickMarket("contender", 1, 0) && pickMarket("contender", 1, 1) < pickMarket("contender", 1, 0), "rebuilders prize picks; contenders spend theirs more freely at the deadline");
+const br = findBroker([{ tri: "AAA", room: 9e6, slots: 1, plan: "contender" }, { tri: "BBB", room: 4e6, slots: 2, plan: "rebuilding" }, { tri: "CCC", room: 1e5, slots: 3, plan: "rebuilding" }, { tri: "DDD", room: 9e6, slots: 0, plan: "rebuilding" }], 8_000_000, 1, []);
+check(br?.tri === "BBB" && br.kept === 2_000_000 && Math.abs(br.price - retentionCost(2_000_000, 1)) < 1e-9, "a broker: a rebuilder with the room and a free retention slot takes a quarter of the contract, for a pick worth it");
+
+// --- your trade: they retain, and a third club takes a quarter ------------------------------------
+G().setTeam("BOS");
+const season = getSeason(G().seasonEpoch, G().seasonYear);
+const m0 = marketNow(G(), season);
+const partner = LEAGUE.teams.find((t) => t.tri !== "BOS" && m0.plans.get(t.tri) === "rebuilding")!.tri;
+const target = pool().filter((p) => p.team === partner && (p.contract?.capHit ?? 0) >= 4_000_000 && p.pos !== "G").sort((a, b) => b.contract!.capHit - a.contract!.capHit)[0];
+const hit = target.contract!.capHit;
+const brk = findBroker(m0.brokers, hit, target.contract!.yearsRemaining, ["BOS", partner])!;
+const pick = `BOS-${G().seasonYear + 1}-R4`;
+G().executeTrade({ you: "BOS", partner, sendPlayers: [], recvPlayers: [target.id], sendPicks: [`BOS-${G().seasonYear + 1}-R2`], recvPicks: [], theirRetain: { id: target.id, pct: 0.5 }, broker: { tri: brk.tri, id: target.id, kept: brk.kept, pickId: pick } });
+const after = G().contracts[target.id]?.capHit ?? 0;
+console.log(`  ${target.name} (${formatM(hit)}) to Boston: ${partner} keep half, ${brk.tri} a quarter; Boston pays ${formatM(after)}`);
+check(Math.abs(after - hit * 0.25) <= 5_000, "the other club keeps half and the broker a quarter: you carry a quarter of his cap hit");
+check((G().deadCap[partner] ?? []).some((c) => c.retained && c.id === target.id) && (G().deadCap[brk.tri] ?? []).some((c) => c.retained && c.id === target.id), "both carry their share as retained salary for the rest of his deal");
+check(G().pickOwners[pick] === brk.tri && G().rosters[target.id] === "BOS", "the broker gets your pick, and the player is yours");
+
+// --- deadline day: three-way deals keep everyone legal ---------------------------------------------
+while (season.phase === "regular" && currentDay(season) < deadlineStop(season)) simWith((s) => { const stop = Math.min(deadlineStop(s), currentDay(s) + 7); while (s.phase === "regular" && currentDay(s) < stop) simDay(s); });
+check(currentDay(season) === deadlineDay(season.year), "the sim stops on deadline day");
+const m1 = marketNow(G(), season);
+check(m1.demand === 1 && m1.daysLeft === 0, "and the market's at its hottest");
+while (deskFor(G(), season.year).hour < CLOSE_HOUR) advanceDeadlineHour(season);
+const desk = deskFor(G(), season.year);
+const threeWay = desk.deals.filter((d) => d.broker);
+for (const d of threeWay) console.log(`    ${dealLine(d, (t) => teamByTri(t)?.name ?? t)}`);
+check(desk.deals.every((d) => d.retained + (d.broker?.share ?? 0) <= 0.75 + 1e-9), "no more than three quarters of a contract is ever kept (half by the seller, a quarter by a broker)");
+check(LEAGUE.teams.every((t) => retainedCount(G().deadCap[t.tri]) <= 3), "no club retains on more than three contracts");
+const cap = currentCap(G());
+const players = pool();
+const over = [...new Set(desk.deals.flatMap((d) => [d.buyer, ...(d.broker ? [d.broker.tri] : [])]))].filter((t) => t !== "BOS" && capUsedFor(t, players, G().assignments, "BOS", G().deadCap) > cap + 1);
+check(over.length === 0, `buyers and brokers stay under the cap${over.length ? ` (over: ${over.join(", ")})` : ""}`);
+check(threeWay.every((d) => (G().deadCap[d.broker!.tri] ?? []).some((c) => c.id === d.player.id && c.retained)), `every three-way deal's broker carries its share (${threeWay.length} three-way deals)`);
+// a staged one: a buyer with room for only a third of a big contract; the seller keeps half, a broker a quarter
+{
+  const star = { ...vet, id: 991, team: "SEL", overall: 80, potential: 80, age: 31, contract: { ...vet.contract!, capHit: 8_000_000, yearsRemaining: 1, expiryStatus: "UFA" as const, clause: "none" as const } };
+  const st = (tri: string, stance: "buyer" | "bubble" | "seller", room: number) => ({ tri, conf: "E", stance, rank: 1, back: 0, room, need: "D" as const });
+  const d = makeDeadlineDeal({
+    players: [star], prospects: [], minors: new Set(), picks: generatePicks(["BUY", "SEL", "MID"], 2027), pickOwner: (_id, orig) => orig,
+    capUsed: (tri) => (tri === "BUY" ? 95_000_000 - 2_500_000 : 60_000_000), cap: 95_000_000,
+    stances: [st("BUY", "buyer", 2_500_000), st("SEL", "seller", 30_000_000), st("MID", "seller", 30_000_000)],
+    retainedCount: () => 0, moved: new Set(), done: [], you: null, year: 2026, day: 140,
+  }, new Rng(7), 14, { chip: star, buyers: ["BUY"] });
+  console.log(`    staged: ${d ? dealLine(d, (t) => t) : "no deal"}`);
+  check(!!d && d.retained === 0.5 && d.broker?.tri === "MID" && d.broker.share === 0.25 && !!d.broker.pick, "when the seller's half isn't enough, a third club keeps another quarter for one of the buyer's picks");
+}
+const day = desk.deals.filter((d) => d.hour > 0), early = desk.deals.filter((d) => d.hour === 0);
+const ratio = (ds: typeof day) => ds.reduce((s, d) => s + d.value.got, 0) / Math.max(1, ds.reduce((s, d) => s + d.value.sent, 0));
+console.log(`  return for value: deadline day ${ratio(day).toFixed(2)}, the weeks before ${ratio(early).toFixed(2)}`);
+check(ratio(day) > ratio(early) || early.length < 3, "sellers get more on deadline day than in the weeks before");
+console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
+function formatM(x: number) { return `$${(x / 1e6).toFixed(2)}M`; }

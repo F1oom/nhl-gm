@@ -14,6 +14,9 @@ import { useNav } from "../nav.ts";
 import TeamLink from "../TeamLink.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import { knower, rangeText } from "../scoutingOffice.ts";
+import { marketNow, PLAN_WORDS } from "../tradeOffice.ts";
+import { marketValue, pickMarket, retentionCost, findBroker, BROKER_SHARE } from "../../engine/tradeMarket.ts";
+import { peekSeason } from "../season/seasonSession.ts";
 
 
 export default function TradeCenter() {
@@ -39,6 +42,9 @@ export default function TradeCenter() {
   const [recvPk, setRecvPk] = useState<Set<string>>(new Set());
   const [response, setResponse] = useState<{ ok: boolean; text: string } | null>(null);
   const [retain, setRetain] = useState<{ id: number; pct: number } | null>(null); // salary you keep on a player you send
+  const [theirRetain, setTheirRetain] = useState<{ id: number; pct: number } | null>(null); // salary they keep on a player you get
+  const [brokerOn, setBrokerOn] = useState<number | null>(null); // a third club takes a quarter of this player's salary
+  const market = useMemo(() => marketNow(useGm.getState(), peekSeason()), [pool, deadCap, pickOwners]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!teamTri) {
     return <><PageHead title="Trades" /><section className="sheet"><div className="empty">Pick your franchise under Roster & lines to start making trades.</div></section></>;
@@ -58,7 +64,7 @@ export default function TradeCenter() {
   const sel = <T,>(set: Set<T>, v: T, setter: (s: Set<T>) => void) => {
     const n = new Set(set); n.has(v) ? n.delete(v) : n.add(v); setter(n); setResponse(null);
   };
-  const resetSel = () => { setSendP(new Set()); setRecvP(new Set()); setSendPk(new Set()); setRecvPk(new Set()); setResponse(null); setRetain(null); };
+  const resetSel = () => { setSendP(new Set()); setRecvP(new Set()); setSendPk(new Set()); setRecvPk(new Set()); setResponse(null); setRetain(null); setTheirRetain(null); setBrokerOn(null); };
   const retainSlots = 3 - retainedCount(deadCap[you]);
 
   const sentPlayers = yourPlayers.filter((p) => sendP.has(p.id));
@@ -70,17 +76,35 @@ export default function TradeCenter() {
   const retained = retain && sendP.has(retain.id) ? retain : null;
   const retainedHit = retained ? Math.round(((sentPlayers.find((p) => p.id === retained.id)?.contract?.capHit ?? 0) * retained.pct) / 2_500) * 2_500 : 0;
   const sentForCap = sentPlayers.map((p) => (retained && p.id === retained.id && p.contract ? { ...p, contract: { ...p.contract, capHit: p.contract.capHit - retainedHit } } : p));
-  const see = knower(useGm.getState(), [...yourPlayers, ...partnerPlayers]);
   const publicReq = publicRequests(useGm.getState()); // everyone knows you have to move them
+  // salary they keep on a player you get, and a third club taking a quarter of it for a pick
+  const partnerSlots = 3 - retainedCount(deadCap[partner]);
+  const theirs = theirRetain && recvP.has(theirRetain.id) ? theirRetain : null;
+  const hitOf = (id: number) => recvdPlayers.find((p) => p.id === id)?.contract?.capHit ?? 0;
+  const yearsOf = (id: number) => recvdPlayers.find((p) => p.id === id)?.contract?.yearsRemaining ?? 1;
+  const theirKept = theirs ? Math.round((hitOf(theirs.id) * theirs.pct) / 2_500) * 2_500 : 0;
+  const brokerId = brokerOn != null && recvP.has(brokerOn) ? brokerOn : null;
+  const broker = brokerId != null ? findBroker(market.brokers, hitOf(brokerId), yearsOf(brokerId), [you, partner]) : null;
+  const brokerPick = broker ? [...yourPicks].filter((pk) => !sendPk.has(pk.id) && pickValue(pk.round) >= broker.price).sort((a, b) => pickValue(a.round) - pickValue(b.round))[0] ?? null : null;
+  const brokerKept = broker && brokerPick ? broker.kept : 0;
+  const recvForCap = recvdPlayers.map((p) => {
+    const off = (theirs && p.id === theirs.id ? theirKept : 0) + (brokerId === p.id ? brokerKept : 0);
+    return off && p.contract ? { ...p, contract: { ...p.contract, capHit: p.contract.capHit - off } } : p;
+  });
+  // the other club's view: its plan, and the deadline market (contenders pay for help now, more as the deadline nears)
+  const plan = market.plans.get(partner) ?? "bubble";
+  const yearsSent = (id: number) => sentPlayers.find((p) => p.id === id)?.contract?.yearsRemaining ?? 1;
+  const theyGet = sentPlayers.reduce((s, p) => s + marketValue(plan, p, market.demand, "in") * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1), 0) + sentPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand), 0) + (retained ? retentionCost(retainedHit, yearsSent(retained.id)) : 0);
+  const theyGive = recvdPlayers.reduce((s, p) => s + marketValue(plan, p, market.demand, "out"), 0) + recvdPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand), 0) + (theirs ? retentionCost(theirKept, yearsOf(theirs.id)) : 0);
+  const see = knower(useGm.getState(), [...yourPlayers, ...partnerPlayers]);
   const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p) * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1), 0) + sentPicks.reduce((s, p) => s + pickValue(p.round), 0) + (retainedHit / 1_000_000) * 1.5;
-  const recvValue = recvdPlayers.reduce((s, p) => s + valueOfPlayer(p), 0) + recvdPicks.reduce((s, p) => s + pickValue(p.round), 0);
   // what you think you're getting: your scouts' estimate for players you haven't fully scouted (the other GM decides on the true values)
   const recvShown = recvdPlayers.reduce((s, p) => { const k = see(p); return s + (k.known.level >= 3 ? valueOfPlayer(p) : playerTradeValue(k.report.ovr, p.age ?? 27, k.report.pot)); }, 0) + recvdPicks.reduce((s, p) => s + pickValue(p.round), 0);
   const estimated = recvdPlayers.some((p) => see(p).known.level < 3);
 
   const verdict = evaluateTrade({
-    youReceive: recvdPlayers, youSend: sentForCap,
-    youReceiveValue: recvValue, youSendValue: sendValue,
+    youReceive: recvForCap, youSend: sentForCap,
+    youReceiveValue: theyGive, youSendValue: theyGet,
     yourCapBefore: capUsedFor(you, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
     partnerCapBefore: capUsedFor(partner, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
     cap: SALARY_CAP,
@@ -92,8 +116,9 @@ export default function TradeCenter() {
     if (tradingLocked) { setResponse({ ok: false, text: "The trade deadline has passed. The window reopens in the offseason." }); return; }
     if (!verdict.yourCapLegal) { setResponse({ ok: false, text: "This would put your team over the salary cap." }); return; }
     if (verdict.accept) {
-      executeTrade({ you, partner, sendPlayers: [...sendP], recvPlayers: [...recvP], sendPicks: [...sendPk], recvPicks: [...recvPk], ...(retained ? { retain: retained } : {}) });
-      setResponse({ ok: true, text: `Trade done. The ${teamByTri(partner)!.short} accepted.` });
+      executeTrade({ you, partner, sendPlayers: [...sendP], recvPlayers: [...recvP], sendPicks: [...sendPk], recvPicks: [...recvPk], ...(retained ? { retain: retained } : {}),
+        ...(theirs ? { theirRetain: theirs } : {}), ...(broker && brokerPick && brokerId != null ? { broker: { tri: broker.tri, id: brokerId, kept: broker.kept, pickId: brokerPick.id } } : {}) });
+      setResponse({ ok: true, text: `Trade done. The ${teamByTri(partner)!.short} accepted${broker && brokerPick ? `, and the ${teamByTri(broker.tri)!.short} took a quarter of the salary for your pick (a three-way deal)` : ""}.` });
       resetSel();
     } else {
       setResponse({ ok: false, text: `The ${teamByTri(partner)!.short} GM declined: “${verdict.reason}”` });
@@ -142,7 +167,7 @@ export default function TradeCenter() {
 
   const balance = sendValue - recvShown; // >0 you overpay (as far as you know)
   const sendCap = sentForCap.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
-  const recvCap = recvdPlayers.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
+  const recvCap = recvForCap.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
 
   return (
     <>
@@ -187,6 +212,38 @@ export default function TradeCenter() {
             <span className="faint">{retained ? `You'd carry ${formatCap(retainedHit)} a season for the rest of his deal.` : retainSlots <= 0 ? "You're already retaining on three contracts, the most allowed." : `Up to 50% of his cap hit, for the rest of his contract; ${retainSlots} of 3 retention slots open.`}</span>
           </div>
         )}
+        {recvdPlayers.some((p) => (p.contract?.capHit ?? 0) > 1_000_000) && (
+          <div className="row-wrap small" style={{ marginBottom: "var(--sp-3)" }}>
+            <span className="muted">Ask them to retain:</span>
+            <select className="field" aria-label="Player they retain salary on" value={theirs?.id ?? ""} disabled={partnerSlots <= 0 && !theirs}
+              onChange={(e) => { const id = Number(e.target.value); setTheirRetain(id ? { id, pct: theirs?.pct ?? 0.5 } : null); setResponse(null); }}>
+              <option value="">None</option>
+              {recvdPlayers.filter((p) => (p.contract?.capHit ?? 0) > 1_000_000).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            {theirs && <select className="field" aria-label="Share they retain" value={theirs.pct} onChange={(e) => { setTheirRetain({ ...theirs, pct: Number(e.target.value) }); setResponse(null); }}>
+              <option value={0.25}>25%</option><option value={0.5}>50%</option>
+            </select>}
+            <span className="faint">{theirs ? `They'd carry ${formatCap(theirKept)} a season, and want more back for it.` : partnerSlots <= 0 ? `The ${teamByTri(partner)!.short} are already retaining on three contracts.` : "They keep up to half his cap hit for the rest of his deal, for a better return."}</span>
+          </div>
+        )}
+        {recvdPlayers.some((p) => (p.contract?.capHit ?? 0) > 1_000_000) && (
+          <div className="row-wrap small" style={{ marginBottom: "var(--sp-3)" }}>
+            <span className="muted">A third club retains:</span>
+            <select className="field" aria-label="Player a third club retains on" value={brokerId ?? ""} onChange={(e) => { const id = Number(e.target.value); setBrokerOn(id || null); setResponse(null); }}>
+              <option value="">None</option>
+              {recvdPlayers.filter((p) => (p.contract?.capHit ?? 0) > 1_000_000).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <span className="faint">{brokerId == null ? `Make it a three-way deal: a club with cap room takes ${Math.round(BROKER_SHARE * 100)}% of his salary, for a pick from you.`
+              : !broker ? "No club has the cap room and a free retention slot for it."
+                : !brokerPick ? `The ${teamByTri(broker.tri)!.short} would do it, but you've no pick left that covers it.`
+                  : `The ${teamByTri(broker.tri)!.short} take ${formatCap(broker.kept)} a season for the rest of his deal, for your ${brokerPick.year} round-${brokerPick.round} pick.`}</span>
+          </div>
+        )}
+        <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>
+          The {teamByTri(partner)!.short} are {PLAN_WORDS[plan]}{plan === "contender" ? ": they pay for players who help now and spend picks freely" : plan === "rebuilding" ? ": they want youth and picks, and don't pay for veterans" : ""}.
+          {market.daysLeft != null && market.demand > 0 ? ` The deadline is ${market.daysLeft === 0 ? "today" : `${market.daysLeft} day${market.daysLeft === 1 ? "" : "s"} away`}, and the market's ${market.demand >= 0.7 ? "red hot" : market.demand >= 0.35 ? "heating up" : "warming"}: contenders pay a premium for help now.` : ""}
+          {" "}In their eyes you give {theyGet.toFixed(0)} and they give {theyGive.toFixed(0)}.
+        </p>
         <div className="row-wrap">
           <button className="btn btn-primary" disabled={nothingSelected || tradingLocked} onClick={propose}>Propose trade</button>
           {!nothingSelected && <button className="btn btn-quiet" onClick={resetSel}>Clear</button>}

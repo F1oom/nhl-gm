@@ -19,7 +19,7 @@ import { lineOn, leagueName, prospectToPlayer, ageIn, type Prospect, type Prospe
 import { wjcFor, scheduleWjc, pickWjcRosters, advanceWjc, nextSeeds, wjcBornFrom, wjcNation, WJC_SEEDS_2027, WJC_DAYS, type WjcRecord, type WjcCandidate } from "../engine/wjc.ts";
 import { Rng } from "../engine/sim/rng.ts";
 import { skaterAttrs, goalieAttrs } from "../engine/offseason/prospects.ts";
-import { useGm, type NewsItem } from "./store.ts";
+import { useGm, type NewsItem, type FarmNote } from "./store.ts";
 import { allPlayers, teamByTri, TEAMS } from "./league.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 
@@ -38,7 +38,7 @@ interface RawProspect { id: number; name: string; pos: Position; shoots: "L" | "
 /** Seed the real pipeline the first time (only for the 2026-27 season the data describes). */
 export function ensurePipeline() {
   const gm = useGm.getState();
-  if (gm.pipeline?.year) return;
+  if (gm.pipeline?.year) { fixPositions(); return; }
   const players: Record<number, Prospect> = {};
   const pros: LeaguePlayer[] = [];
   if (gm.seasonYear === 2026) {
@@ -53,6 +53,23 @@ export function ensurePipeline() {
     }
   }
   gm.seedPipeline(players, pros, gm.seasonYear);
+}
+
+/**
+ * A save made before the prospect data took positions from the NHL keeps a few defencemen as forwards (David
+ * Reinbacher among them): put them back on the blue line, in the pipeline and in the minors. Only a forward/defence
+ * mix-up is fixed; a centre the data calls a winger is a lineup choice.
+ */
+function fixPositions() {
+  const gm = useGm.getState();
+  const real = new Map((prospectsData as unknown as { players: RawProspect[] }).players.map((r) => [r.id, r.pos]));
+  const group = (x: string) => (x === "D" ? "D" : x === "G" ? "G" : "F");
+  const wrong = (id: number, pos: string) => { const r = real.get(id); return r && group(r) !== group(pos) ? r : null; };
+  let changed = false;
+  const players = { ...(gm.pipeline?.players ?? {}) };
+  for (const [id, p] of Object.entries(players)) { const r = wrong(Number(id), p.pos); if (r) { players[Number(id)] = { ...p, pos: r }; changed = true; } }
+  const pros = gm.prospects.map((p) => { const r = wrong(p.id, p.pos); if (!r) return p; changed = true; return { ...p, pos: r }; });
+  if (changed) useGm.setState({ pipeline: { ...gm.pipeline!, players }, prospects: pros });
 }
 
 /** Today's date for the prospect leagues: the sim's date in season, opening night before it starts, the end of the season after it. */
@@ -152,6 +169,9 @@ export function afterProspects(season: Season) {
     rec = startWjc(gm, season);
     gm.setWjc(rec);
     const yours = rec.teams.flatMap((t) => t.players.filter((id) => mine(rec!, id)).map((id) => `${rec!.who[id].name} (${wjcNation(t.code)})`));
+    const named: Record<number, FarmNote[]> = {};
+    for (const t of rec.teams) for (const id of t.players) if (mine(rec, id)) named[id] = [{ year: season.year, when: "World Juniors", text: `Named to ${wjcNation(t.code)}'s team for ${rec.title} in ${rec.place}, December 26 to January 5.`, tone: "good" }];
+    gm.addFarmNotes(named);
     msgs.push({ id: `wjc-rosters-${season.year}`, kind: "league", year: season.year, when: `Day ${Math.min(day, days.named)}`, tone: yours.length ? "good" : undefined,
       title: `${rec.title}: rosters named`,
       body: `Ten nations have named their under-20 teams for ${rec.place}, December 26 to January 5. ${yours.length ? `From your system: ${list(yours)}.` : "None of your prospects made a team."}`,
@@ -182,6 +202,16 @@ export function afterProspects(season: Season) {
       news.push({ id: `n-wjc-${season.year}`, year: season.year, when: "World Juniors", cat: "honour", weight: 3, teams: [...new Set(gold.players.map((id) => rec!.who?.[id]?.org).filter((x): x is string => !!x))],
         title: `${wjcNation(g)} win World Junior gold`,
         body: `${wjcNation(g)} beat ${wjcNation(s)} in the gold medal game at ${rec.place}. ${rec.mvp ? `${rec.mvp.name} was the tournament's MVP (${rec.mvp.detail}).` : ""} ${rec.relegated ? `${wjcNation(rec.relegated)} drop to Division I A after losing the relegation game.` : ""}`.trim() });
+      // how your prospects did, on their cards
+      const wjcNotes: Record<number, FarmNote[]> = {};
+      for (const t of rec.teams) for (const id of t.players) {
+        const l = rec.stats[id];
+        if (!mine(rec, id) || !l) continue;
+        const place = rec.final.indexOf(t.code);
+        const line = rec.who[id].pos === "G" ? (l[3] ? `a ${(l[4] / l[3]).toFixed(3).replace(/^0/, "")} save percentage in ${l[0]} games` : `no games played`) : `${l[1]}-${l[2]}-${l[1] + l[2]} in ${l[0]} games`;
+        wjcNotes[id] = [{ year: season.year, when: "World Juniors", text: `World Juniors with ${wjcNation(t.code)}: ${line}${place >= 0 && place <= 2 ? `, and a ${["gold", "silver", "bronze"][place]} medal` : ""}${rec.mvp?.id === id ? ". Named the tournament's MVP" : ""}.`, ...(place >= 0 && place <= 2 || rec.mvp?.id === id ? { tone: "good" as const } : {}) }];
+      }
+      useGm.getState().addFarmNotes(wjcNotes);
       // a big tournament helps a prospect along
       const pipe = { ...(useGm.getState().pipeline?.players ?? {}) };
       for (const t of rec.teams) for (const id of t.players) {

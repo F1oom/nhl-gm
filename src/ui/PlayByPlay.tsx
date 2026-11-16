@@ -3,6 +3,8 @@ import type { GameEvent } from "../engine/sim/events.ts";
 import { periodClock, periodLabel } from "./format.ts";
 import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim/shotLoc.ts";
 import { NET_LABEL } from "../engine/sim/net.ts";
+import { penaltyText } from "./penaltyText.ts";
+import { REVIEW_LABEL } from "../engine/sim/review.ts";
 
 interface Props {
   revealed: GameEvent[];
@@ -28,7 +30,8 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
   const [shots, setShotsState] = useState(savedShots);
   const setShots = (v: boolean) => { setShotsState(v); try { localStorage.setItem(SHOTS_KEY, v ? "1" : "0"); } catch { /* not saved: fine */ } };
   const rows = revealed
-    .filter((e) => e.type === "goal" || e.type === "penalty" || e.type === "periodStart" || e.type === "gameEnd" || e.type === "coach" || e.type === "shootout" || (shots && e.type === "shot"))
+    .filter((e) => !(e.type === "penalty" && e.kind === "fight" && !e.won)) // a fight is one line (the winner's)
+    .filter((e) => e.type === "goal" || e.type === "penalty" || (e.type === "hit" && e.big) || e.type === "review" || e.type === "periodStart" || e.type === "gameEnd" || e.type === "coach" || e.type === "shootout" || e.type === "note" || (shots && (e.type === "shot" || e.type === "whistle")))
     .slice(-80)
     .reverse();
 
@@ -47,16 +50,22 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
             if (e.type === "goal") {
               kind = "Goal";
               const assists = e.assists.map(nameOf).join(", ");
-              const tags = [e.rebound ? "rebound" : e.rush ? "off the rush" : "", e.strength === "PP" ? "power play" : e.strength === "PK" ? "short-handed" : "", e.emptyNet ? "empty net" : ""].filter(Boolean).join(", ");
+              const tags = [e.penaltyShot ? "penalty shot" : e.rebound ? "rebound" : e.rush ? "off the rush" : "", e.strength === "PP" ? "power play" : e.strength === "PK" ? "short-handed" : "", e.emptyNet ? "empty net" : ""].filter(Boolean).join(", ");
               const how = e.x != null && e.shotType && !e.emptyNet ? `, ${SHOT_TYPE_LABEL[e.shotType]} from ${ZONE_LABEL[zoneOf({ x: e.x, y: e.y ?? 0 })]} (${Math.round(shotDistance({ x: e.x, y: e.y ?? 0 }))} ft)${e.net ? `, ${NET_LABEL[e.net]}` : ""}` : "";
               text = `${nameOf(e.scorer)}${how}${assists ? `; assisted by ${assists}` : "; unassisted"}${tags ? ` (${tags})` : ""}`;
             } else if (e.type === "shot") {
               kind = "Shot";
               const where = e.x != null && e.shotType ? `${SHOT_TYPE_LABEL[e.shotType]} from ${ZONE_LABEL[zoneOf({ x: e.x, y: e.y ?? 0 })]} (${Math.round(shotDistance({ x: e.x, y: e.y ?? 0 }))} ft)` : "shot";
-              text = `${nameOf(e.shooter)}, ${e.rebound ? "rebound, " : e.rush ? "off the rush, " : ""}${where}: ${e.result === "save" ? `saved by ${nameOf(e.goalie)}${e.net ? `, ${NET_LABEL[e.net]}` : ""}` : e.result === "miss" ? "wide of the net" : "blocked"}`;
+              text = `${nameOf(e.shooter)}, ${e.penaltyShot ? "penalty shot, " : e.rebound ? "rebound, " : e.rush ? "off the rush, " : ""}${where}: ${e.result === "save" ? `saved by ${nameOf(e.goalie)}${e.net ? `, ${NET_LABEL[e.net]}` : ""}` : e.result === "miss" ? "wide of the net" : "blocked"}`;
             } else if (e.type === "penalty") {
-              kind = "Penalty";
-              text = `${nameOf(e.offender)}, ${e.infraction.toLowerCase()}, ${e.minutes} minutes`;
+              ({ kind, text } = penaltyText(e, nameOf));
+            } else if (e.type === "review") {
+              kind = "Review";
+              text = e.by === "league"
+                ? `The league reviews ${nameOf(e.scorer)}'s goal for ${REVIEW_LABEL[e.kind]}: no goal`
+                : `${e.team} challenges ${nameOf(e.scorer)}'s goal for ${REVIEW_LABEL[e.kind]}: ${e.overturned ? "overturned, no goal" : "the goal stands"}`;
+            } else if (e.type === "hit") {
+              kind = "Hit"; text = `${nameOf(e.byPlayer)} lays a big hit on ${nameOf(e.onPlayer)}`;
             } else if (e.type === "periodStart") {
               kind = ""; text = `Start of ${e.label.toLowerCase().startsWith("period") ? e.label.toLowerCase() : e.label}`;
             } else if (e.type === "gameEnd") {
@@ -65,13 +74,18 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
               kind = "Shootout"; text = `${nameOf(e.shooter)} ${e.scored ? "scores" : "is stopped by " + nameOf(e.goalie)}`;
             } else if (e.type === "coach") {
               kind = "Bench"; text = `${e.team} ${e.text}`;
+            } else if (e.type === "whistle") {
+              kind = "Whistle";
+              text = e.reason === "frozen" ? `${e.team}'s goalie covers the puck` : e.reason === "icing" ? `icing, ${e.team}` : e.reason === "offside" ? `offside, ${e.team}` : e.reason === "out" ? "the puck is out of play" : `play stops for the penalty on ${e.team}`;
+            } else if (e.type === "note") {
+              kind = ""; text = e.text;
             }
             return (
               <div key={i} className="row" style={{ alignItems: "baseline", gap: "var(--sp-3)" }}>
                 <span className="faint small num" style={{ minWidth: 60 }}>{stamp(e, periodStartClocks, otLength)}</span>
                 {teamColor && <span className="chip-team" style={{ background: teamColor, marginRight: 0 }} />}
                 <span className="small">
-                  {kind && <strong className={kind === "Goal" ? "" : kind === "Bench" ? "accent-t" : kind === "Shot" ? "muted" : "warn-t"} style={{ marginRight: 6, fontWeight: kind === "Shot" ? 500 : undefined }}>{kind}</strong>}
+                  {kind && <strong className={kind === "Goal" ? "" : kind === "Bench" ? "accent-t" : kind === "Shot" || kind === "Whistle" ? "muted" : "warn-t"} style={{ marginRight: 6, fontWeight: kind === "Shot" || kind === "Whistle" ? 500 : undefined }}>{kind}</strong>}
                   <span className={kind ? "" : "muted"}>{text}</span>
                 </span>
               </div>

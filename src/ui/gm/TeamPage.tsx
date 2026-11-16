@@ -24,6 +24,7 @@ import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "..
 import TeamLogo from "../TeamLogo.tsx";
 import { autoLineupFor } from "../../engine/roster.ts";
 import { activeInjuries } from "../../engine/season/season.ts";
+import { suspendedIds } from "../../engine/season/safety.ts";
 import type { Lineup } from "../../engine/types.ts";
 import type { SeasonPlayerStat } from "../../engine/season/types.ts";
 
@@ -144,6 +145,7 @@ export default function TeamPage() {
   }
   const hurt = seasonNow && seasonNow.year === seasonYear ? activeInjuries(seasonNow).filter((i) => i.team === teamTri) : [];
   const hurtIds = new Set(hurt.map((i) => i.playerId));
+  const banned = seasonNow && seasonNow.year === seasonYear ? suspendedIds(seasonNow.suspensions) : new Set<number>();
   const expiring = roster.filter((p) => p.contract && p.contract.yearsRemaining <= 1 && !p.contract.unsigned);
   const coach = staffFor(useGm.getState(), teamTri).head;
 
@@ -174,7 +176,7 @@ export default function TeamPage() {
     const moodTip = mo ? `${mo.mood} (${mo.score})\n` + (mo.factors.length ? mo.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta}  ${f.label}`).join("\n") : "No complaints") : "";
     return (
       <tr key={p.id}>
-        <td className="l role-cell">{(() => { const r = roles.get(p.id); if (hurtIds.has(p.id)) return <span className="bad-t">Injured</span>; if (inMinors) return <span className="faint">Minors</span>; if (!r) return <span className="warn-t" title="Healthy scratch: not in your lineup">Scratch</span>; return <>{r.label}{r.special.length > 0 && <span className="faint"> {r.special.join(" ")}</span>}</>; })()}</td>
+        <td className="l role-cell">{(() => { const r = roles.get(p.id); if (hurtIds.has(p.id)) return <span className="bad-t">Injured</span>; if (banned.has(p.id)) { const left = seasonNow?.suspensions?.find((x) => x.playerId === p.id && x.left > 0)?.left ?? 0; return <span className="bad-t" title={`Suspended by the Department of Player Safety: ${left} more game${left === 1 ? "" : "s"}`}>Suspended ({left})</span>; } if (inMinors) return <span className="faint">Minors</span>; if (!r) return <span className="warn-t" title="Healthy scratch: not in your lineup">Scratch</span>; return <>{r.label}{r.special.length > 0 && <span className="faint"> {r.special.join(" ")}</span>}</>; })()}</td>
         <td className="l">
           <span className="row" style={{ gap: 6 }}>
             <PlayerLink id={p.id} name={p.name} />

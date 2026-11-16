@@ -22,12 +22,14 @@ import { traitsOf, TRAIT_LABEL, TRAIT_TIP, TRAIT_TONE } from "../engine/personal
 import { peekSeason, myTeamMorale } from "./season/seasonSession.ts";
 import { currentDay } from "../engine/season/season.ts";
 import UnderlyingNumbers from "./UnderlyingNumbers.tsx";
+import DisciplineCard from "./DisciplineCard.tsx";
+import ProspectReport from "./ProspectReport.tsx";
+import { pipelinePlayer } from "./farmOffice.ts";
 import { breakHonours } from "./breakOffice.ts";
 import { wjcHonours } from "./prospectOffice.ts";
 import { agentFor, STYLE_LABEL, STYLE_TIP } from "../engine/agents.ts";
-import { knower, sendScout, rangeText } from "./scoutingOffice.ts";
+import { knower, proRegionName, rangeText } from "./scoutingOffice.ts";
 import { KNOWLEDGE_LABEL } from "../engine/proScouting.ts";
-import { useState } from "react";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import type { SkaterAttributes, GoalieAttributes } from "../engine/types.ts";
 
@@ -72,11 +74,10 @@ export default function PlayerCard() {
   const gmAll = useGm();
   const arcsRaw = useGm((s) => s.arcs);
   const ahlRaw = useGm((s) => (id != null ? s.ahlCareers?.[id] : undefined));
-  const [scoutMsg, setScoutMsg] = useState<string | null>(null);
 
   if (id == null) return null;
   const everyone = allPlayers(pool);
-  const p: LeaguePlayer | undefined = everyone.find((x) => x.id === id) ?? pool.prospects.find((x) => x.id === id) ?? playerById(id);
+  const p: LeaguePlayer | undefined = everyone.find((x) => x.id === id) ?? pool.prospects.find((x) => x.id === id) ?? pipelinePlayer(gmAll, id) ?? playerById(id);
   if (!p) return null;
   const isRetired = retired.includes(id);
   const team = isRetired ? null : p.team && p.team !== "FA" ? p.team : null;
@@ -86,7 +87,7 @@ export default function PlayerCard() {
   // what your club knows about him (everything, if he's yours or you've scouted him)
   const seen = knower(gmAll, everyone)(p);
   const full = seen.known.level >= 3;
-  const queued = (gmAll.proScout?.queue ?? []).some((q) => q.id === p.id);
+  const watched = (gmAll.scoutDesk?.watch ?? []).includes(p.id);
   const listed = (gmAll.proScout?.shortlist ?? []).includes(p.id);
 
   // status
@@ -155,7 +156,7 @@ export default function PlayerCard() {
           </div>
           {!mine && !isRetired && <div style={{ display: "grid", gap: 4, alignSelf: "center" }}>
             <button className="btn btn-sm" aria-pressed={listed} onClick={() => gmAll.toggleShortlist(p.id)}>{listed ? "★ Shortlisted" : "☆ Shortlist"}</button>
-            {!full && <button className="btn btn-sm" disabled={queued} onClick={() => setScoutMsg(sendScout(p.id) ?? "Scout sent: his report is on the way.")}>{queued ? "Scout on him" : "Scout him"}</button>}
+            {!full && <button className="btn btn-sm" aria-pressed={watched} onClick={() => gmAll.toggleWatch(p.id)} title="Your pro scouts watch the players on your scouting list first whenever they're in his region">{watched ? "✓ On scouting list" : "+ Scouting list"}</button>}
           </div>}
           <button className="btn btn-quiet" onClick={close} aria-label="Close profile" style={{ alignSelf: "center" }}>Close</button>
         </div>
@@ -163,7 +164,7 @@ export default function PlayerCard() {
         <div className="dialog-body">
           <div className="cols cols-wide" style={{ marginBottom: "var(--sp-4)" }}>
             <div>
-              {!full && <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>{KNOWLEDGE_LABEL[seen.known.level]}: you don't have a full scouting report on him, so his detailed ratings and true ceiling are unknown.{scoutMsg ? ` ${scoutMsg}` : queued ? " A scout is on him now." : " Send a scout to find out."}</p>}
+              {!full && <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>{KNOWLEDGE_LABEL[seen.known.level]}: you don't have a full scouting report on him, so his detailed ratings and true ceiling are unknown.{watched ? ` He's on your scouting list: your pro scouts watch him first whenever they're in ${proRegionName(gmAll, p)}.` : ` Put him on your scouting list, and send a pro scout to ${proRegionName(gmAll, p)}, to find out.`}</p>}
               {full && sk && SKATER_GROUPS.map(([g, attrs]) => (
                 <div key={g} style={{ marginBottom: "var(--sp-3)" }}>
                   <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>{g}</h3>
@@ -230,7 +231,9 @@ export default function PlayerCard() {
                 )}
                 {mine && inMinors && age <= 21 && pot > p.overall && <p className="small good-t" style={{ marginTop: 4 }}>Big minutes in the minors add +1 this year.</p>}
               </section>
+              {mine && <ProspectReport id={id} />}
               <UnderlyingNumbers id={id} season={season} player={full || mine ? p : undefined} />
+              {p.skater && !isRetired && <DisciplineCard id={id} pos={p.pos} skater={p.skater} season={season} salary={c?.capHit} />}
               {trophies.length > 0 && (
                 <section className="sheet sheet-pad">
                   <h3 style={{ marginBottom: "var(--sp-2)" }}>Trophies</h3>

@@ -40,9 +40,24 @@ interface Anchor { t: number; x: number; y: number }
  */
 function puckPath(events: readonly GameEvent[], homeTri: string): Anchor[] {
   const out: Anchor[] = [];
-  let lastT = 0;
+  let lastT = 0, shotAt = -1;
+  let whistle: Extract<GameEvent, { type: "whistle" }> | null = null;
   for (const e of events) {
-    if (e.type === "faceoff" || e.type === "periodStart") { out.push({ t: e.clock, x: 100, y: 42.5 }); lastT = e.clock; continue; }
+    if (e.type === "whistle") { whistle = e; continue; }
+    if (e.type === "periodStart") { out.push({ t: e.clock, x: 100, y: 42.5 }); lastT = e.clock; continue; }
+    if (e.type === "faceoff") {
+      // at the dot: an end zone's (the zone is the winner's view; the home club attacks right), centre ice, or after
+      // offside the neutral-zone dot outside the blue line the attackers crossed. Once a shot at the same moment has
+      // reached the net.
+      const homeWon = e.winner === homeTri;
+      const side = hash(Math.round(e.clock * 7) + 3) < 0.5 ? -1 : 1;
+      let x = 100, y = 42.5;
+      if (e.zone !== "NZ") { x = (e.zone === "OZ") === homeWon ? 169 : 31; y = 42.5 + 22 * side; }
+      else if (whistle && whistle.clock === e.clock && whistle.reason === "offside") { x = whistle.team === homeTri ? 120 : 80; y = 42.5 + 22 * side; }
+      out.push({ t: e.clock + (shotAt === e.clock ? 0.9 : 0), x, y });
+      lastT = e.clock; continue;
+    }
+    if (e.type === "shot" || e.type === "goal") shotAt = e.clock;
     if (e.type === "takeaway") {
       const home = e.team === homeTri, j = hash(e.clock + e.byPlayer);
       out.push({ t: e.clock, x: home ? 38 + 20 * j : 162 - 20 * j, y: 18 + 49 * hash(e.clock * 3 + 1) });

@@ -17,15 +17,28 @@
  * every club gets its share of back-to-backs (about 12 to 16, as in the NHL)
  * and nobody plays three nights running. Seasons saved before that keep their
  * original dates (`legacyNights`), so a season already under way lines up.
+ *
+ * The marquee events (engine/marquee.ts) then take their dates: each one's
+ * game between its two clubs moves to the event's night, the clubs in an
+ * outdoor game get the night before off (they practise at the stadium), the
+ * Global Series clubs get their days flying over and back, and any game in
+ * the way moves to the nearest night both its clubs are free.
  */
 import { seasonCalendar, gameNights } from "./calendar.ts";
 import type { LeagueTeam } from "../roster.ts";
 import type { ScheduledGame } from "./types.ts";
 import { Rng } from "../sim/rng.ts";
+import { travelBlock, type MarqueeGame } from "../marquee.ts";
 
 export const REGULAR_SEASON_GAMES = 84;
 
-export function generateSchedule(teams: LeagueTeam[], seed = 7, year?: number, legacyNights = false): ScheduledGame[] {
+export function generateSchedule(teams: LeagueTeam[], seed = 7, year?: number, legacyNights = false, marquee?: MarqueeGame[], from?: number): ScheduledGame[] {
+  const out = buildSchedule(teams, seed, year, legacyNights);
+  // a season already under way when the events came in (`from`) gets them from that night on, older dates included
+  return marquee?.length && year != null && (!legacyNights || from != null) ? placeMarquee(out, marquee, year, from ?? 0) : out;
+}
+
+function buildSchedule(teams: LeagueTeam[], seed: number, year: number | undefined, legacyNights: boolean): ScheduledGame[] {
   const rng = new Rng(seed);
   // Index of each team within its division (alphabetical), used to hand out the
   // extra home game in 3-game series so every team gets an even home/away split.
@@ -222,6 +235,66 @@ function noThreeInARow(games: ScheduledGame[], nights: number[]) {
     }
     if (!moved) return; // nothing nearby works: leave it
   }
+}
+
+/**
+ * Put each marquee game on its night and clear the days around it (see the top
+ * of the file). Only games on or after night `from` move (a season already
+ * under way keeps every game before it where it is, played or not), so the
+ * games before it keep their places in the schedule.
+ */
+export function placeMarquee(games: ScheduledGame[], events: MarqueeGame[], year: number, from = 0): ScheduledGame[] {
+  const cal = seasonCalendar(year);
+  const nights = new Set(gameNights(cal));
+  const fixed = new Set<ScheduledGame>();
+  for (const e of [...events].sort((a, b) => a.day - b.day)) {
+    const g = games.filter((x) => !fixed.has(x) && x.day >= from && x.homeTri === e.home && x.awayTri === e.away).sort((a, b) => Math.abs(a.day - e.day) - Math.abs(b.day - e.day) || a.id - b.id)[0];
+    if (!g) continue;
+    g.day = e.day;
+    fixed.add(g);
+  }
+  // the days each club can't play anything else
+  const blocks = new Map<string, [number, number][]>();
+  const block = (t: string, from: number, to: number) => (blocks.get(t) ?? blocks.set(t, []).get(t)!).push([from, to]);
+  for (const e of events) if (e.kind !== "global") for (const t of [e.home, e.away]) block(t, e.day - 1, e.day);
+  for (const [t, [from, to]] of travelBlock(events)) block(t, from, to);
+  const blocked = (t: string, d: number) => (blocks.get(t) ?? []).some(([a, b]) => d >= a && d <= b);
+  const runOf3 = (d: Set<number>, n: number) => [n - 2, n - 1, n].some((s) => d.has(s) && d.has(s + 1) && d.has(s + 2));
+  // a club with two games on one night (the event's game moved onto one of its nights) counts as blocked there too
+  const clash = (g: ScheduledGame) => [g.homeTri, g.awayTri].some((t) => blocked(t, g.day) || games.some((x) => x !== g && fixed.has(x) && x.day === g.day && (x.homeTri === t || x.awayTri === t)));
+  // can club t play on night n instead (without game `skip`, and without `drop`'s night)?
+  const fits = (t: string, n: number, skip: ScheduledGame[], drop?: number) => {
+    if (blocked(t, n)) return false;
+    const d = new Set(games.filter((x) => !skip.includes(x) && (x.homeTri === t || x.awayTri === t)).map((x) => x.day));
+    if (drop != null) d.delete(drop);
+    if (d.has(n)) return false;
+    d.add(n);
+    return !runOf3(d, n); // every run of three that includes the new night
+  };
+  const near = (from: number, k: number) => from + (k % 2 ? (k + 1) / 2 : -k / 2);
+  for (const g of games) {
+    if (fixed.has(g) || g.day < from || !clash(g)) continue;
+    let moved = false;
+    // a free night nearby for both clubs
+    for (let k = 1; k <= 2 * cal.lastDay && !moved; k++) {
+      const n = near(g.day, k);
+      if (n < from || !nights.has(n) || n === cal.lastDay) continue;
+      if ([g.homeTri, g.awayTri].every((t) => fits(t, n, [g]))) { g.day = n; moved = true; }
+    }
+    // or trade nights with a game between two other clubs (the league keeps the same games each night)
+    for (let k = 1; k <= 2 * cal.lastDay && !moved; k++) {
+      const n = near(g.day, k);
+      if (n < from || !nights.has(n) || n === cal.lastDay) continue;
+      for (const h of games) {
+        if (h.day !== n || fixed.has(h) || [h.homeTri, h.awayTri].some((t) => t === g.homeTri || t === g.awayTri)) continue;
+        const was = g.day;
+        if ([g.homeTri, g.awayTri].every((t) => fits(t, n, [g, h])) && [h.homeTri, h.awayTri].every((t) => fits(t, was, [g, h]))) {
+          g.day = n; h.day = was; moved = true; break;
+        }
+      }
+    }
+  }
+  return games.map((g, i) => ({ g, i })).sort((x, y) => x.g.day - y.g.day || x.i - y.i).map((x) => x.g);
 }
 
 /** About how many back-to-backs an NHL club plays in a season of this many games. */

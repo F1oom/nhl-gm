@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGm, draftClassYear, type DraftState } from "../store.ts";
 import { teamByTri } from "../league.ts";
 import { generateProspectClass } from "../../engine/offseason/prospects.ts";
 import {
-  scoutReport, perceivedValue, consensusValue, SCOUT_BUDGET, MAX_SCOUT_LEVEL, SCOUT_LEVEL_LABEL,
+  scoutReport, perceivedValue, consensusValue, MAX_SCOUT_LEVEL, SCOUT_LEVEL_LABEL,
 } from "../../engine/offseason/scouting.ts";
+import { REGION } from "../../engine/scoutTrips.ts";
+import { prospectRegionOf, runScouting } from "../scoutingOffice.ts";
+import { useNav } from "../nav.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { View } from "../../App.tsx";
 import { PageHead, Seg, TeamTag } from "../kit.tsx";
@@ -12,19 +15,24 @@ import { PageHead, Seg, TeamTag } from "../kit.tsx";
 type SortKey = "consensus" | "mine";
 const POS_FILTERS = ["All", "F", "D", "G"] as const;
 
-/** The scouting board: prospects with your reports, a budget, and a scout button. */
+/** The scouting board: prospects with your reports (built up by your amateur scouts' trips) and your scouting list. */
 function ProspectBoard({ prospects, canDraft, onDraft, title }: {
   prospects: LeaguePlayer[]; canDraft: boolean; onDraft?: (id: number) => void; title: string;
 }) {
-  const scoutProspect = useGm((s) => s.scoutProspect);
+  const toggleWatch = useGm((s) => s.toggleWatch);
+  const watch = useGm((s) => s.scoutDesk?.watch ?? []);
+  const scouts = useGm((s) => s.scoutDesk?.scouts ?? []);
   const scouting = useGm((s) => s.scouting);
   const classYear = useGm((s) => draftClassYear(s));
-  const levelOf = (id: number) => (scouting.year === classYear ? (scouting.levels[id] ?? 0) : 0);
+  const go = useNav((s) => s.go);
+  useEffect(() => { runScouting(); }, []);
+  const progress = (id: number) => (scouting.year === classYear ? (scouting.levels[id] ?? 0) : 0);
+  const levelOf = (id: number) => Math.floor(progress(id) + 1e-9);
   const [sortBy, setSortBy] = useState<SortKey>("consensus");
   const [pos, setPos] = useState<(typeof POS_FILTERS)[number]>("All");
 
-  const spent = scouting.year === classYear ? Object.values(scouting.levels).reduce((a, b) => a + b, 0) : 0;
-  const left = SCOUT_BUDGET - spent;
+  const full = prospects.filter((p) => levelOf(p.id) >= MAX_SCOUT_LEVEL).length, started = prospects.filter((p) => progress(p.id) > 0).length;
+  const out = scouts.filter((s) => s.kind === "amateur" && s.trip).map((s) => REGION[s.trip!.region].name);
 
   const consensusRank = useMemo(() => {
     const m = new Map<number, number>();
@@ -51,14 +59,15 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
         <Seg label="Order" value={sortBy} onChange={setSortBy} options={[{ v: "consensus", label: "Consensus rank" }, { v: "mine", label: "My board" }]} />
         <Seg label="Position" value={pos} onChange={setPos} options={POS_FILTERS.map((f) => ({ v: f, label: f }))} />
         <span className="tools small">
-          <strong className={left > 0 ? "accent-t" : "bad-t"}>{left}</strong> <span className="muted">of {SCOUT_BUDGET} scouting assignments left</span>
+          <strong className="accent-t">{full}</strong> <span className="muted">full reports, {started} seen by your scouts{out.length ? `; scouts in ${out.join(", ")}` : "; no amateur scouts out"}</span>
+          <button className="btn btn-sm btn-quiet" onClick={() => go("scouting")}>Scouting</button>
         </span>
       </div>
       <div className="tbl-wrap" style={{ maxHeight: 560, overflowY: "auto" }}>
         <table className="tbl compact">
           <thead>
             <tr>
-              <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th><th className="l">Pos</th><th>Age</th>
+              <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th><th className="l">Pos</th><th>Age</th><th className="l" title="Where he plays: send an amateur scout there to see him">Region</th>
               <th title="Estimated current rating">OVR</th><th title="Estimated ceiling">POT</th><th className="l">Report</th><th />
             </tr>
           </thead>
@@ -69,19 +78,21 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
                 <td className="l">{p.name}</td>
                 <td className="l dim">{p.pos}</td>
                 <td>{p.age}</td>
+                <td className="l small muted">{REGION[prospectRegionOf(p)].name}</td>
                 <td>{rating(r.ovr, (r.ovrHi - r.ovrLo) / 2, r.exact)}</td>
                 <td>{rating(r.pot, Math.round((r.potHi - r.potLo) / 2), r.exact)}</td>
                 <td className="l">
                   <span className="row" style={{ gap: 3 }} title={SCOUT_LEVEL_LABEL[r.level]} aria-label={SCOUT_LEVEL_LABEL[r.level]}>
-                    {Array.from({ length: MAX_SCOUT_LEVEL }, (_, i) => (
-                      <span key={i} style={{ width: 14, height: 5, borderRadius: 2, background: i < r.level ? (r.exact ? "var(--good)" : "var(--accent)") : "var(--rule)" }} />
-                    ))}
+                    {Array.from({ length: MAX_SCOUT_LEVEL }, (_, i) => {
+                      const fill = Math.max(0, Math.min(1, progress(p.id) - i)); // part-way to the next level, from the games your scouts have seen him in
+                      return <span key={i} style={{ width: 14, height: 5, borderRadius: 2, background: `linear-gradient(90deg, ${r.exact ? "var(--good)" : "var(--accent)"} ${fill * 100}%, var(--rule) ${fill * 100}%)` }} />;
+                    })}
                     <span className="xs faint" style={{ marginLeft: 4 }}>{SCOUT_LEVEL_LABEL[r.level]}</span>
                   </span>
                 </td>
                 <td>
                   <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
-                    {!r.exact && <button className="btn btn-sm btn-quiet" onClick={() => scoutProspect(p.id)} disabled={left <= 0} title="Spend one assignment to sharpen this report">Scout</button>}
+                    {!r.exact && <button className="btn btn-sm btn-quiet" aria-pressed={watch.includes(p.id)} onClick={() => toggleWatch(p.id)} title="Your scouting list: your amateur scouts watch him first whenever they're in his region">{watch.includes(p.id) ? "Watching" : "Watch"}</button>}
                     {canDraft && onDraft && <button className="btn btn-sm btn-primary" onClick={() => onDraft(p.id)}>Draft</button>}
                   </span>
                 </td>
@@ -91,7 +102,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
         </table>
       </div>
       <div className="sheet-foot">
-        Ratings are your scouts' estimates; the true value is inside the ± range. Each assignment narrows it, and a full report ({MAX_SCOUT_LEVEL} assignments) shows the truth.
+        Ratings are your scouts' estimates; the true value is inside the ± range. Every game your amateur scouts see a prospect in narrows it, and a full report shows the truth: send them to the regions where the players you want play, and put the ones you care about on your scouting list.
         The consensus rank is the public board and is sometimes wrong. Other teams draft from their own imperfect boards.
       </div>
     </section>

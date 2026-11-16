@@ -6,6 +6,7 @@ import type { Lineup, PlayerId, LineF, PairD, SkaterAttributes, ExtraUnit } from
 import { peekSeason } from "../season/seasonSession.ts";
 import { splitRoster } from "../../engine/minors.ts";
 import { injuredSet, currentDay } from "../../engine/season/season.ts";
+import { suspendedIds } from "../../engine/season/safety.ts";
 import { cfPct, xgfPct } from "../../engine/advstats.ts";
 import type { OnIce } from "../../engine/sim/events.ts";
 import { unitKey, lineChemistry, lineChemLabel, lineChemRating, type ChemPart } from "../../engine/lineChem.ts";
@@ -30,6 +31,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
   // Injured players (from the season in progress) are flagged; the coach dresses depth in their place.
   const season = peekSeason();
   const hurt = season && season.phase !== "complete" ? injuredSet(season, currentDay(season)) : new Set<number>();
+  const banned = season && season.phase !== "complete" ? suspendedIds(season.suspensions) : new Set<number>();
   // what a line or pair has done together at 5-on-5 this season
   const together = (kind: "F" | "D", ids: (PlayerId | null)[]): OnIce | undefined =>
     season && ids.every((x) => x != null) ? season.unitAdv?.[unitKey(kind, ids as PlayerId[])] : undefined;
@@ -102,7 +104,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
   const Slot = ({ value, onChange, pool, label }: { value: PlayerId | null; onChange: (id: PlayerId) => void; pool: typeof skaters; label: string }) => (
     <select className="field compact" aria-label={label} value={value ?? ""} onChange={(e) => onChange(Number(e.target.value))}>
       {value == null && <option value="">Empty</option>}
-      {pool.map((p) => <option key={p.id} value={p.id}>{p.name.split(" ").slice(1).join(" ") || p.name} ({p.overall} {p.pos}){hurt.has(p.id) ? ", injured" : ""}</option>)}
+      {pool.map((p) => <option key={p.id} value={p.id}>{p.name.split(" ").slice(1).join(" ") || p.name} ({p.overall} {p.pos}){banned.has(p.id) ? ", suspended" : hurt.has(p.id) ? ", out" : ""}</option>)}
     </select>
   );
 
@@ -170,7 +172,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
       </div>
       {hurtInLineup.length > 0 && (
         <div className="callout warn" style={{ margin: "var(--sp-3) var(--sp-4) 0" }}>
-          <span>{hurtInLineup.map((p) => p.name).join(", ")} {hurtInLineup.length === 1 ? "is" : "are"} injured. Depth players dress in {hurtInLineup.length === 1 ? "that spot" : "those spots"} until you change it.</span>
+          <span>{hurtInLineup.map((p) => `${p.name}${banned.has(p.id) ? " (suspended)" : ""}`).join(", ")} {hurtInLineup.length === 1 ? "is" : "are"} out. Depth players dress in {hurtInLineup.length === 1 ? "that spot" : "those spots"} until you change it.</span>
         </div>
       )}
       <div className="tbl-wrap" style={{ padding: "0 var(--sp-2) var(--sp-2)" }}>

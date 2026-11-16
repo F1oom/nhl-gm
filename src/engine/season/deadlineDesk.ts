@@ -14,12 +14,16 @@
  *  - No-move and no-trade clauses: a player with a no-move clause has to
  *    agree to go (most don't, unless it's to a contender); one with a no-trade
  *    clause sometimes blocks a move.
- *  - Every deal is cap-legal for the buyer: the seller retains salary, or
- *    salary comes back the other way.
+ *  - Every deal is cap-legal for the buyer: the seller retains salary, a
+ *    third club takes a further quarter for a pick (a three-way "double
+ *    retention" trade), or salary comes back the other way.
+ *  - Contenders pay a premium on deadline day (more in the last two hours),
+ *    bubble clubs a little.
  */
 import type { LeaguePlayer } from "../roster.ts";
 import type { TeamRecord } from "./types.ts";
 import { valueOfPlayer, playerTradeValue, pickValue, type DraftPickAsset } from "../trades.ts";
+import { retentionCost, BROKER_SHARE } from "../tradeMarket.ts";
 import { Rng } from "../sim/rng.ts";
 
 export type Stance = "buyer" | "bubble" | "seller";
@@ -116,6 +120,7 @@ export interface DeskDeal {
   back: { id: number; name: string; pos: string; ovr: number; kind: "player" | "prospect"; capHit?: number }[];
   picks: { id: string; label: string }[];
   retained: number; // share of his cap hit the seller keeps (0-0.5)
+  broker?: { tri: string; share: number; pick: { id: string; label: string } | null }; // a third club keeps this share of his original cap hit, for the buyer's pick
   value: { sent: number; got: number }; // the seller's view: player value out, return in
 }
 
@@ -196,6 +201,19 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
         retained = retainShare(need / hit);
         need -= hit * retained;
       }
+      // still too much: a third club keeps another quarter, for one of the buyer's picks
+      let broker: DeskDeal["broker"] | undefined;
+      if (need > 0) {
+        const kept = Math.round((hit * BROKER_SHARE) / 2_500) * 2_500;
+        const mid = ctx.stances.filter((s) => s.tri !== seller && s.tri !== b.tri && s.tri !== ctx.you && s.stance !== "buyer" && s.room >= kept && ctx.retainedCount(s.tri) < RETAIN_SLOTS
+          && !ctx.done.some((d) => d.broker?.tri === s.tri)).sort((x, y) => y.room - x.room)[0];
+        const cost = retentionCost(kept, p.contract!.yearsRemaining);
+        const fee = mid ? ctx.picks.filter((pk) => pk.round >= 2 && pk.round <= 6 && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri && pickValue(pk.round) >= cost).sort((x, y) => pickValue(x.round) - pickValue(y.round))[0] : undefined;
+        if (mid && fee && kept >= need) {
+          broker = { tri: mid.tri, share: BROKER_SHARE, pick: { id: fee.id, label: `${fee.year} ${ROUND[fee.round - 1]}${fee.originalTeam !== b.tri ? ` (from ${fee.originalTeam})` : ""}` } };
+          need -= kept;
+        }
+      }
       if (need > 0) {
         // salary going back: the buyer's cheapest-value player who clears the gap (off the NHL roster:
         // a minor-leaguer's salary doesn't count against the cap, so sending him clears nothing)
@@ -204,10 +222,13 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
         if (!dump) continue;
         back.push({ kind: "player", p: dump, v: valueOfPlayer(dump) * 0.5 });
       }
-      if (ctx.capAfter && ctx.capAfter(b.tri, { p, hit: hit * (1 - retained) }, back.flatMap((a) => (a.kind === "player" ? [a.p.id] : []))) > ctx.cap + 1) continue;
-      const price = (forced ? valueOfPlayer(p) * 0.8 : deadlinePrice(chip)) * (opts?.discount ?? 1) * (1 + retained * 0.4) - back.reduce((s, a) => s + a.v, 0); // retained salary costs extra
+      const keptShare = retained + (broker ? broker.share : 0);
+      if (ctx.capAfter && ctx.capAfter(b.tri, { p, hit: hit * (1 - keptShare) }, back.flatMap((a) => (a.kind === "player" ? [a.p.id] : []))) > ctx.cap + 1) continue;
+      // contenders pay a premium on deadline day (more in its last two hours); bubble clubs a little
+      const premium = 1 + (hour > 0 ? (b.stance === "buyer" ? 0.12 : 0.05) + (hour >= CLOSE_HOUR - 2 ? 0.06 : 0) : 0);
+      const price = (forced ? valueOfPlayer(p) * 0.8 : deadlinePrice(chip) * premium) * (opts?.discount ?? 1) * (1 + retained * 0.4) - back.reduce((s, a) => s + a.v, 0); // retained salary costs extra
       const pool: Asset[] = [];
-      for (const pk of ctx.picks) if (pk.round <= 5 && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri) pool.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
+      for (const pk of ctx.picks) if (pk.round <= 5 && pk.id !== broker?.pick?.id && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri) pool.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
       const theirPros = ctx.prospects.filter((q) => q.team === b.tri).sort((x, y) => y.pot - x.pot);
       for (const q of theirPros.slice(1, 8)) pool.push({ kind: "prospect", q, v: prospectPrice(q.ovr, q.age, q.pot) }); // never their best prospect
       for (const x of ctx.players) if (x.team === b.tri && ctx.minors.has(x.id) && (x.age ?? 30) <= 24 && !ctx.moved.has(x.id) && !back.some((a) => a.kind === "player" && a.p.id === x.id)) pool.push({ kind: "player", p: x, v: prospectPrice(x.overall, x.age ?? 22, x.potential ?? x.overall) });
@@ -221,7 +242,7 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
         back: all.flatMap((a): DeskDeal["back"] => a.kind === "player" ? [{ id: a.p.id, name: a.p.name, pos: a.p.pos, ovr: a.p.overall, kind: "player" as const, capHit: a.p.contract?.capHit }]
           : a.kind === "prospect" ? [{ id: a.q.id, name: a.q.name, pos: a.q.pos, ovr: a.q.ovr, kind: "prospect" as const }] : []),
         picks: all.flatMap((a) => (a.kind === "pick" ? [{ id: a.pick.id, label: `${a.pick.year} ${ROUND[a.pick.round - 1]}${a.pick.originalTeam !== b.tri ? ` (from ${a.pick.originalTeam})` : ""}` }] : [])),
-        retained, value: { sent: valueOfPlayer(p), got: all.reduce((s, a) => s + a.v, 0) },
+        retained, ...(broker ? { broker } : {}), value: { sent: valueOfPlayer(p), got: all.reduce((s, a) => s + a.v, 0) },
       };
     }
     void st;
@@ -232,7 +253,8 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
 /** "Edmonton acquire Name (C) from Chicago for a 2027 2nd and prospect X; Chicago retain 50%." */
 export function dealLine(d: DeskDeal, name: (tri: string) => string): string {
   const parts = [...d.picks.map((p) => `a ${p.label}-round pick`), ...d.back.map((b) => (b.kind === "prospect" ? `the rights to prospect ${b.name}` : `${b.name} (${b.pos})`))];
-  const ret = d.retained ? `; the ${name(d.seller)} retain ${Math.round(d.retained * 100)}% of his salary` : "";
+  const ret = (d.retained ? `; the ${name(d.seller)} retain ${Math.round(d.retained * 100)}% of his salary` : "")
+    + (d.broker ? `; in a three-way deal the ${name(d.broker.tri)} keep another ${Math.round(d.broker.share * 100)}%${d.broker.pick ? ` for a ${d.broker.pick.label}-round pick` : ""}` : "");
   return `The ${name(d.buyer)} acquire ${d.player.name} (${d.player.pos}, ${d.player.ovr}) from the ${name(d.seller)} for ${parts.length ? list(parts) : "future considerations"}${ret}.`;
 }
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);

@@ -53,6 +53,8 @@ const SKATER_COLS: Col[] = [
   { key: "p", label: "P", get: (s) => s.p },
   { key: "pm", label: "+/-", get: (s) => s.pm, fmt: (v) => (v > 0 ? `+${v}` : String(v)) },
   { key: "pim", label: "PIM", get: (s) => s.pim },
+  { key: "hits", label: "HIT", get: (s) => s.hits ?? NaN, fmt: (v) => (Number.isFinite(v) ? String(v) : "—"), title: "Hits (counted this season)" },
+  { key: "blocks", label: "BLK", get: (s) => s.blocks ?? NaN, fmt: (v) => (Number.isFinite(v) ? String(v) : "—"), title: "Blocked shots (counted this season)" },
   { key: "sh", label: "S", get: (s) => s.sh, title: "Shots on goal" },
   { key: "shp", label: "S%", get: (s) => (s.sh ? (s.g / s.sh) * 100 : NaN), fmt: pct, title: "Shooting percentage" },
   { key: "ppg", label: "P/GP", get: (s) => (s.gp ? s.p / s.gp : NaN), fmt: two, title: "Points per game" },

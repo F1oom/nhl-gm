@@ -12,7 +12,8 @@ import { capForYear, formatCap, DATA_SEASON, OPENING_GRACE } from "../../engine/
 import { simDay, currentDay, type Season } from "../../engine/season/season.ts";
 import { fmtDay } from "../../engine/season/calendar.ts";
 import ScheduleCalendar from "./ScheduleCalendar.tsx";
-import { expandTeam, strengthLabel, unpackShots, type CompactBox, type PlayerInfo } from "../../engine/season/boxscore.ts";
+import { expandTeam, strengthLabel, unpackShots, unpackPens, type CompactBox, type PlayerInfo } from "../../engine/season/boxscore.ts";
+import { penaltyText } from "../penaltyText.ts";
 import { SHOT_TYPE_LABEL, shotDistance } from "../../engine/sim/shotLoc.ts";
 import { GameShotMap } from "../ShotMap.tsx";
 import type { GameResult } from "../../engine/season/types.ts";
@@ -24,6 +25,8 @@ import BoxScore from "../BoxScore.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import TeamLink from "../TeamLink.tsx";
 import { PageHead, TeamTag, Seg, seasonLabel } from "../kit.tsx";
+import MarqueePanel from "./MarqueePanel.tsx";
+import { marqueeInfo } from "../marqueeOffice.ts";
 
 interface Row {
   key: string; // box-score key
@@ -38,7 +41,7 @@ interface Row {
 const clockStr = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const periodStr = (p: number) => (p <= 3 ? `${p}${["", "st", "nd", "rd"][p]}` : p === 4 ? "OT" : `${p - 3}OT`);
 
-function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) => PlayerInfo; onClose: () => void }) {
+function BoxModal({ box, info, onClose, scene }: { box: CompactBox; info: (id: number) => PlayerInfo; onClose: () => void; scene?: string }) {
   const home = teamByTri(box.h.t), away = teamByTri(box.a.t);
   const hs = unpackShots(box.h), as = unpackShots(box.a);
   // each goal's shot, in order, from the saved shot map
@@ -53,7 +56,7 @@ function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) 
             <span className="num">{box.h.g}</span> <TeamTag tri={box.h.t} label={home?.short ?? box.h.t} />
             {box.end !== "REG" && <span className="badge">{box.end}</span>}
           </h2>
-          <span className="small muted">By period: {box.periods.map(([h, a]) => `${a}–${h}`).join(", ")}</span>
+          <span className="small muted">By period: {box.periods.map(([h, a]) => `${a}–${h}`).join(", ")}{scene ? <><br />{scene}</> : null}</span>
           <button className="btn btn-quiet" style={{ marginLeft: "auto" }} onClick={onClose} aria-label="Close box score">Close</button>
         </div>
         <div className="dialog-body stack">
@@ -85,8 +88,24 @@ function BoxModal({ box, info, onClose }: { box: CompactBox; info: (id: number) 
               </table>
             )}
           </section>
+          {box.pens && box.pens.length > 0 && (
+            <section className="sheet">
+              <div className="sheet-head"><h3>Penalties</h3><span className="note">{box.a.t} {box.a.pim} PIM, {box.h.t} {box.h.pim} PIM</span></div>
+              <table className="tbl compact">
+                <tbody>
+                  {unpackPens(box).filter((p) => p.kind !== "fight" || p.won).map((p, i) => (
+                    <tr key={i}>
+                      <td className="l dim" style={{ width: 90 }}>{periodStr(p.period)} {clockStr(p.sec)}</td>
+                      <td className="l" style={{ width: 60 }}><TeamLink tri={p.team} /></td>
+                      <td className="l">{penaltyText(p, (id) => info(id).name).text}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
           {(hs.length > 0 || as.length > 0) && <GameShotMap homeTri={box.h.t} awayTri={box.a.t} home={hs} away={as} nameOf={(id) => info(id).name} />}
-          <BoxScore away={expandTeam(box.a, info)} home={expandTeam(box.h, info)} awayName={away?.name ?? box.a.t} homeName={home?.name ?? box.h.t} awayColor={teamColor(box.a.t).primary} homeColor={teamColor(box.h.t).primary} />
+          <BoxScore away={expandTeam(box.a, info, box.pens?.filter((p) => p[2] === 1))} home={expandTeam(box.h, info, box.pens?.filter((p) => p[2] === 0))} awayName={away?.name ?? box.a.t} homeName={home?.name ?? box.h.t} awayColor={teamColor(box.a.t).primary} homeColor={teamColor(box.h.t).primary} />
         </div>
     </Modal>
   );
@@ -195,7 +214,7 @@ export default function Schedule() {
       <tr key={r.key} className={isNext ? "mine" : undefined}>
         <td className="l dim" style={{ width: 36 }}>{r.label}</td>
         {r.day !== undefined && <td className="l dim" style={{ width: 90 }}>{fmtDay(season.year, r.day, true)}</td>}
-        <td className="l"><span className="faint" style={{ display: "inline-block", width: 22 }}>{homeGame ? "vs" : "at"}</span><TeamLink tri={opp} label={teamByTri(opp)?.name ?? opp} /></td>
+        <td className="l"><span className="faint" style={{ display: "inline-block", width: 22 }}>{homeGame ? "vs" : "at"}</span><TeamLink tri={opp} label={teamByTri(opp)?.name ?? opp} />{mqOf(r) && <span className="badge accent" style={{ marginLeft: 6 }} title={`${mqOf(r)!.event.venue}, ${mqOf(r)!.event.city}`}>{mqOf(r)!.event.name}</span>}</td>
         <td className="l">{result(r)}</td>
         {r.day !== undefined && <td className="dim">{r.rec ?? ""}</td>}
         <td>
@@ -209,6 +228,14 @@ export default function Schedule() {
         </td>
       </tr>
     );
+  };
+
+  // an outdoor game or Global Series game, with its weather and crowd
+  const mqOf = (r: Row) => { const g = r.gameId != null ? season.schedule.find((x) => x.id === r.gameId) : undefined; return g ? marqueeInfo(season, g) : null; };
+  const sceneOf = (key: string) => {
+    const g = key.startsWith("R") ? season.schedule.find((x) => x.id === Number(key.slice(1))) : undefined;
+    const m = g ? marqueeInfo(season, g) : null;
+    return m ? `${m.event.name}, ${m.event.venue}, ${m.event.city}. Attendance ${m.crowd.toLocaleString("en-US")}. ${m.line}.` : undefined;
   };
 
   const pts = w * 2 + otl;
@@ -255,6 +282,8 @@ export default function Schedule() {
           </section>
         )}
 
+        <MarqueePanel season={season} you={you} onBox={(k) => setOpenBox(k)} />
+
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h2 style={{ fontSize: "var(--fs-md)" }}>Regular season</h2>
           <Seg label="Schedule view" value={view} onChange={setView} options={[{ v: "calendar", label: "Calendar" }, { v: "list", label: "List" }]} />
@@ -276,7 +305,7 @@ export default function Schedule() {
         )}
       </div>
 
-      {openBox && season.boxes[openBox] && <BoxModal box={season.boxes[openBox]} info={info} onClose={() => setOpenBox(null)} />}
+      {openBox && season.boxes[openBox] && <BoxModal box={season.boxes[openBox]} info={info} scene={sceneOf(openBox)} onClose={() => setOpenBox(null)} />}
       {live && <LiveGame game={live} onClose={() => { setLive(null); force(); }} />}
     </>
   );

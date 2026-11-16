@@ -272,6 +272,8 @@ export interface SimSnapshot {
   streak: number;
   seriesWinners: string[];
   boxes: Set<string>; // your games' box scores so far
+  rulings: number; // the Department of Player Safety's rulings so far
+  suspended: Set<number>; // your players serving a suspension
 }
 
 export function snapshot(season: Season): SimSnapshot | null {
@@ -286,6 +288,8 @@ export function snapshot(season: Season): SimSnapshot | null {
     streak: season.records[you]?.streak ?? 0,
     seriesWinners: seriesOf(season, you).map((x) => x.winner ?? ""),
     boxes: new Set(Object.keys(season.boxes)),
+    rulings: season.suspensions?.length ?? 0,
+    suspended: new Set((season.suspensions ?? []).filter((s) => s.left > 0 && s.team === you).map((s) => s.playerId)),
   };
 }
 
@@ -324,6 +328,25 @@ export function afterSim(before: SimSnapshot | null, season: Season) {
     if (!inj || inj.returnDay - inj.day < MIN_INJURY_DAYS) continue;
     out.push({ id: `fit-${y}-${id}-${inj.day}`, kind: "injury", year: y, when: at, tone: "good", title: `${inj.name} is back`,
       body: `${inj.name} has recovered from his ${inj.type} injury and is available again.`, links: [{ label: "Adjust the lines", view: "team" }] });
+  }
+
+  // the Department of Player Safety: your players suspended or fined, and back
+  for (const r of (season.suspensions ?? []).slice(before.rulings ?? 0)) {
+    if (r.team !== you) continue;
+    const id = `dops-${y}-${r.playerId}-${r.day}-${r.infraction}`;
+    if (r.auto) out.push({ id, kind: "player", year: y, when: `Day ${r.day}`, tone: "warn", title: `${r.name} suspended one game`,
+      body: `${r.name} picked up an instigator penalty in the last five minutes of a game, which brings an automatic one-game suspension (and a fine for the coach). The coach will dress someone else in his spot.`, links: [{ label: "Adjust the lines", view: "team" }, { label: "Player profile", playerId: r.playerId }] });
+    else if (r.games) out.push({ id, kind: "player", year: y, when: `Day ${r.day}`, tone: "bad", title: `${r.name} suspended ${r.games} game${r.games === 1 ? "" : "s"}`,
+      body: `The Department of Player Safety has suspended ${r.name} for ${r.games} game${r.games === 1 ? "" : "s"} for ${r.infraction.toLowerCase()}${r.repeat ? ". He's a repeat offender under the CBA, which made it longer and costs him more of his salary" : ""}. He sits his club's next ${r.games === 1 ? "game" : `${r.games} games`}, playoffs included; the coach will dress someone in his spot.`,
+      links: [{ label: "Adjust the lines", view: "team" }, { label: "Player profile", playerId: r.playerId }] });
+    else out.push({ id, kind: "player", year: y, when: `Day ${r.day}`, tone: "warn", title: `${r.name} fined, not suspended`,
+      body: `The Department of Player Safety looked at ${r.name}'s ${r.infraction.toLowerCase()} major and fined him $5,000, the most the CBA allows, rather than suspending him.`, links: [{ label: "Player profile", playerId: r.playerId }] });
+  }
+  for (const pid of before.suspended ?? []) {
+    if ((season.suspensions ?? []).some((s) => s.playerId === pid && s.left > 0)) continue;
+    const r = (season.suspensions ?? []).filter((s) => s.playerId === pid).pop();
+    if (r) out.push({ id: `dops-back-${y}-${pid}-${r.day}`, kind: "player", year: y, when: at, tone: "good", title: `${r.name} has served his suspension`,
+      body: `${r.name} is eligible to play again.`, links: [{ label: "Adjust the lines", view: "team" }] });
   }
 
   // milestones (regular season)

@@ -88,7 +88,7 @@ const { useGm } = await import("../src/ui/store.ts");
 const { getSeason, simWith } = await import("../src/ui/season/seasonSession.ts");
 const { simDay, currentDay } = await import("../src/engine/season/season.ts");
 const G = () => useGm.getState();
-G().setTeam("TOR");
+G().setTeam("COL"); // a contender all season (a middling club can slide out of it, and then rebuilders don't call)
 const season = getSeason(G().seasonEpoch, G().seasonYear);
 const seen = new Map<string, string>();
 let accepted: string | null = null;

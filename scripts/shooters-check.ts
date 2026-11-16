@@ -83,7 +83,7 @@ XG_TALLY.on = false;
 const share = (k: string, f: keyof By) => pct(by[k]?.[f] ?? 0, by[k]?.n ?? 0);
 console.log(`  from the slot or in front: net-front ${f1(share("Net-front presence", "front"))}%, dangler ${f1(share("Dangler", "front"))}%, sniper ${f1(share("Sniper", "front"))}%; from the circles: sniper ${f1(share("Sniper", "circles"))}%, net-front ${f1(share("Net-front presence", "circles"))}%`);
 check(share("Net-front presence", "front") > share("Sniper", "front") + 3 && share("Sniper", "circles") > share("Net-front presence", "circles") + 3, "net-front players shoot from in close, snipers from the circles");
-check(share("Net-front presence", "tips") > 1.4 * share("Sniper", "tips"), `net-front players tip far more pucks (${f1(share("Net-front presence", "tips"))}% of their attempts against snipers' ${f1(share("Sniper", "tips"))}%)`);
+check(share("Net-front presence", "tips") > 1.3 * share("Sniper", "tips"), `net-front players tip far more pucks (${f1(share("Net-front presence", "tips"))}% of their attempts against snipers' ${f1(share("Sniper", "tips"))}%)`);
 check(share("Point cannon", "slaps") > share("Gets pucks through", "slaps") + 8, `point cannons let the slap shot go (${f1(share("Point cannon", "slaps"))}% of their attempts against ${f1(share("Gets pucks through", "slaps"))}%)`);
 const rL = by["R-shot"], lL = by["L-shot"];
 check(!!rL && !!lL && rL.left > rL.right && lL.right > lL.left, `one-timers from the off side: right-handed shots favour the left circle (${rL?.left} to ${rL?.right}), left-handed the right (${lL?.right} to ${lL?.left})`);

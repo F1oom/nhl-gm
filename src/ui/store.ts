@@ -3,6 +3,8 @@
  * the offseason (player development + the draft). Everything composes into the
  * live player pool via league.ts `allPlayers`.
  */
+import type { Suspension } from "../engine/season/safety.ts";
+import type { Scout, RegionId } from "../engine/scoutTrips.ts";
 import { create } from "zustand";
 import { START_TRUST, FIRED_BELOW, type OwnerGoals, type OwnerReview } from "../engine/owner.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
@@ -394,7 +396,7 @@ export interface PressState {
 }
 export interface Headline { id: string; year: number; when: string; text: string; tone?: "good" | "bad"; source: "press" | "game" | "intl" | "story" }
 /** A story in the league news (Around the League). */
-export type NewsCat = "streak" | "night" | "column" | "injury" | "move" | "honour" | "rivalry" | "milestone" | "office";
+export type NewsCat = "streak" | "night" | "column" | "injury" | "move" | "honour" | "rivalry" | "milestone" | "office" | "safety" | "event";
 export interface NewsItem {
   id: string;
   year: number;
@@ -419,6 +421,20 @@ export interface Demand { id: number; name: string; team: string; year: number; 
 /** Pro scouting: full reports you hold (player -> level 3), assignments under way, and your shortlist. */
 export interface ProScoutState { known: Record<number, number>; queue: { id: number; due: number; year: number }[]; shortlist: number[] }
 export const FRESH_PRO_SCOUT: ProScoutState = { known: {}, queue: [], shortlist: [] };
+/**
+ * Your scouting staff and their trips (engine/scoutTrips): the scouts, whether your scouting director sends them out
+ * for you, the players and prospects they watch first (your scouting list), their recent reports, and the offseason
+ * trips each has made (scout id -> the offseason stretch it was made in: one trip each).
+ */
+export interface ScoutLog { year: number; when: string; scout: string; region: RegionId; title: string; body: string }
+export interface ScoutDesk { team: string | null; scouts: Scout[]; auto: boolean; watch: number[]; log: ScoutLog[]; windows: Record<string, string> }
+export const FRESH_SCOUT_DESK: ScoutDesk = { team: null, scouts: [], auto: false, watch: [], log: [], windows: {} };
+/** A dated update on a player in your system, from your development staff (newest last). */
+export interface FarmNote { year: number; when: string; text: string; tone?: "good" | "bad" }
+/** Where a player in your system stood when the staff last wrote about him: his season so far, his rating and where he played. */
+export interface FarmMark { year: number; month: number; gp: number; g: number; a: number; sa: number; sv: number; ovr: number; where: string }
+export interface FarmState { notes: Record<number, FarmNote[]>; marks: Record<number, FarmMark> }
+export const FRESH_FARM: FarmState = { notes: {}, marks: {} };
 /** Your GM career: your contract, the job market when you're on it, and how each job ended. */
 export interface JobMarket {
   year: number;
@@ -472,7 +488,12 @@ export interface OwnerState {
 const freshOwner = (team: string | null, year: number, reviews: OwnerReview[] = [], jobs: OwnerState["jobs"] = []): OwnerState =>
   ({ trust: START_TRUST, goals: null, reviews, fired: null, jobs: team ? [...jobs, { team, year }] : jobs });
 
-interface TradePayload { you: string; partner: string; sendPlayers: number[]; recvPlayers: number[]; sendPicks: string[]; recvPicks: string[]; retain?: { id: number; pct: number } }
+interface TradePayload {
+  you: string; partner: string; sendPlayers: number[]; recvPlayers: number[]; sendPicks: string[]; recvPicks: string[];
+  retain?: { id: number; pct: number }; // salary you keep on a player you send
+  theirRetain?: { id: number; pct: number }; // salary they keep on a player you get
+  broker?: { tri: string; id: number; kept: number; pickId: string }; // a third club keeps this much of a player's salary, for your pick
+}
 
 interface GmState {
   teamTri: string | null;
@@ -536,6 +557,10 @@ interface GmState {
   newsState: NewsState; // what the news has covered this season
   newsSeen: string | null; // newest story you've seen
   proScout: ProScoutState; // pro scouting: reports, assignments, shortlist
+  scoutDesk: ScoutDesk; // your scouts, their trips and your scouting list
+  farm: FarmState; // your development staff's updates on the players in your system
+  suspensionCarry?: { year: number; list: Suspension[] }; // the latest season's suspension rulings, for the next season to inherit
+  outdoorBid?: number | null; // the season you've bid to host an outdoor game in
   arcs: ArcState; // development arcs: breakouts, stalls, late blooms, declines
   ahlCareers: Record<number, AhlRow[]>; // AHL seasons, by player
   medicalStaffAdded?: boolean; // an older save's staff has been given the medical roles (once)
@@ -573,6 +598,7 @@ interface GmState {
   pushHeadlines: (hs: Headline[]) => void;
   setBreak: (rec: BreakRecord) => void;
   setRivalry: (r: RivalryState) => void;
+  setOutdoorBid: (year: number | null) => void;
   changeCoach: (tri: string, coach: Coach, move: FrontOfficeMove) => void;
   setFrontOffice: (fo: { year: number; week: number; firings: number }) => void;
   addStoryFlags: (flags: string[]) => void;
@@ -583,6 +609,12 @@ interface GmState {
   scoutPro: (id: number, due: number | null, year: number) => string | null;
   completeScouting: (day: number, year: number, all?: boolean) => number[];
   toggleShortlist: (id: number) => void;
+  setScoutDesk: (f: (d: ScoutDesk) => ScoutDesk) => void;
+  /** New updates on players in your system (and where each now stands). */
+  addFarmNotes: (notes: Record<number, FarmNote[]>, marks?: Record<number, FarmMark>) => void;
+  toggleWatch: (id: number) => void;
+  /** What a stretch of scouting learned: report levels gained on draft prospects (for a class) and on pros. */
+  addScouting: (classYear: number, prospects: Record<number, number>, pros: Record<number, number>) => void;
   setDemand: (d: Demand | null, id?: number) => void;
   recordInterview: (tri: string, it: JobMarket["interviews"][string]) => void;
   acceptJob: (offer: Offer) => void;
@@ -717,6 +749,8 @@ export const useGm = create<GmState>()(
       holdouts: {},
       demands: {},
       proScout: FRESH_PRO_SCOUT,
+      scoutDesk: FRESH_SCOUT_DESK,
+      farm: FRESH_FARM,
       arcs: FRESH_ARCS,
       ahlCareers: {},
       medicalStaffAdded: true,
@@ -746,6 +780,25 @@ export const useGm = create<GmState>()(
         set({ proScout: { ...ps, known, queue: ps.queue.filter((q) => !done.includes(q)) } });
         return done.map((q) => q.id);
       },
+      setScoutDesk: (f) => set((s) => ({ scoutDesk: f(s.scoutDesk ?? FRESH_SCOUT_DESK) })),
+      addFarmNotes: (add, marks) => set((s) => {
+        const f = s.farm ?? FRESH_FARM;
+        const notes = { ...f.notes };
+        for (const [id, ns] of Object.entries(add)) if (ns.length) notes[Number(id)] = [...(notes[Number(id)] ?? []), ...ns].slice(-30);
+        return { farm: { notes, marks: marks ? { ...f.marks, ...marks } : f.marks } };
+      }),
+      toggleWatch: (id) => set((s) => {
+        const d = s.scoutDesk ?? FRESH_SCOUT_DESK;
+        return { scoutDesk: { ...d, watch: d.watch.includes(id) ? d.watch.filter((x) => x !== id) : [...d.watch, id] } };
+      }),
+      addScouting: (classYear, prospects, pros) => set((s) => {
+        const levels = { ...(s.scouting.year === classYear ? s.scouting.levels : {}) };
+        for (const [id, g] of Object.entries(prospects)) levels[Number(id)] = Math.min(MAX_SCOUT_LEVEL, (levels[Number(id)] ?? 0) + g);
+        const ps = s.proScout ?? FRESH_PRO_SCOUT;
+        const known = { ...ps.known };
+        for (const [id, g] of Object.entries(pros)) known[Number(id)] = Math.min(3, (known[Number(id)] ?? 0) + g);
+        return { scouting: { year: classYear, levels }, proScout: { ...ps, known } };
+      }),
       toggleShortlist: (id) => set((s) => {
         const ps = s.proScout ?? FRESH_PRO_SCOUT;
         return { proScout: { ...ps, shortlist: ps.shortlist.includes(id) ? ps.shortlist.filter((x) => x !== id) : [...ps.shortlist, id] } };
@@ -805,6 +858,7 @@ export const useGm = create<GmState>()(
           if (d.back.some((b) => (b.kind === "player" ? byId.get(b.id)?.team !== d.buyer : s.pipeline?.players[b.id]?.team !== d.buyer))) return {};
           if (d.picks.some((pk) => owner(pk.id) !== d.buyer)) return {};
           if (d.retained && retainedCount(s.deadCap[d.seller]) >= 3) return {};
+          if (d.broker && (retainedCount(s.deadCap[d.broker.tri]) >= 3 || (d.broker.pick && owner(d.broker.pick.id) !== d.buyer))) return {};
           const rosters = { ...s.rosters, [p.id]: d.buyer };
           const pickOwners = { ...s.pickOwners };
           const contracts = { ...s.contracts };
@@ -813,6 +867,13 @@ export const useGm = create<GmState>()(
           for (const b of d.back) { if (b.kind === "player") rosters[b.id] = d.seller; else pipe[b.id] = { ...pipe[b.id], team: d.seller }; }
           for (const pk of d.picks) pickOwners[pk.id] = d.seller;
           if (d.retained) retain(contracts, deadCap, p, d.retained, d.seller);
+          if (d.broker) {
+            // the broker's share is of his original cap hit: what's left of it after the seller kept its part
+            const now = contracts[p.id]?.capHit ?? p.contract?.capHit ?? 0;
+            const orig = d.player.capHit;
+            if (now > 0) retain(contracts, deadCap, { ...p, contract: contracts[p.id] ?? p.contract }, Math.min(0.5, (orig * d.broker.share) / now), d.broker.tri);
+            if (d.broker.pick) pickOwners[d.broker.pick.id] = d.broker.tri;
+          }
           const lineups = { ...s.lineups };
           delete lineups[d.seller]; delete lineups[d.buyer];
           const assignments = { ...s.assignments };
@@ -1012,6 +1073,7 @@ export const useGm = create<GmState>()(
         return { press: { ...FRESH_PRESS, year, done: pr.done, promise: pr.promise?.year === year ? pr.promise : null }, fans: { year, value: f.year ? 55 + (f.value - 55) * 0.6 : f.value, day: 0 } };
       }),
       setRivalry: (r) => set({ rivalry: r }),
+      setOutdoorBid: (year) => set({ outdoorBid: year }),
       changeCoach: (tri, coach, move) => set((s) => {
         const cur = staffFor(s, tri);
         const out = cur.head;
@@ -1651,12 +1713,28 @@ export const useGm = create<GmState>()(
           const p = allPlayers(poolOf(s)).find((x) => x.id === t.retain!.id);
           if (p) { contracts = { ...contracts }; deadCap = { ...deadCap }; retain(contracts, deadCap, p, t.retain.pct, t.you); }
         }
+        if (t.theirRetain) {
+          const p = allPlayers(poolOf(s)).find((x) => x.id === t.theirRetain!.id);
+          if (p) { contracts = { ...contracts }; deadCap = { ...deadCap }; retain(contracts, deadCap, p, t.theirRetain.pct, t.partner); }
+        }
+        // a three-way deal: the broker keeps its share of what's left of his cap hit, and takes your pick
+        let brokerPick: string | null = null;
+        if (t.broker) {
+          const p = allPlayers(poolOf(s)).find((x) => x.id === t.broker!.id);
+          const now = (contracts[t.broker.id] ?? p?.contract)?.capHit ?? 0;
+          if (p && now > 0 && retainedCount(deadCap[t.broker.tri]) < 3) {
+            contracts = { ...contracts }; deadCap = { ...deadCap };
+            retain(contracts, deadCap, p, Math.min(0.5, t.broker.kept / now), t.broker.tri);
+            brokerPick = t.broker.pickId;
+          }
+        }
         const rosters = { ...s.rosters };
         t.sendPlayers.forEach((id) => { rosters[id] = t.partner; });
         t.recvPlayers.forEach((id) => { rosters[id] = t.you; });
         const pickOwners = { ...s.pickOwners };
         t.sendPicks.forEach((id) => { pickOwners[id] = t.partner; });
         t.recvPicks.forEach((id) => { pickOwners[id] = t.you; });
+        if (brokerPick && t.broker) pickOwners[brokerPick] = t.broker.tri;
         const lineups = { ...s.lineups };
         delete lineups[t.you];
         delete lineups[t.partner];
@@ -2221,7 +2299,7 @@ export const useGm = create<GmState>()(
 
       resetFranchise: () => set(() => {
         try { localStorage.removeItem(SEASON_SAVE_KEY); } catch { /* ignore */ }
-        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING };
+        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING };
       }),
     }),
     {
@@ -2250,7 +2328,7 @@ export function draftClassYear(s: Pick<GmState, "draft" | "seasonYear">): number
 
 /** Your scouting level on a prospect for the current class. */
 export function scoutLevel(s: Pick<GmState, "scouting" | "draft" | "seasonYear">, playerId: number): number {
-  return s.scouting.year === draftClassYear(s) ? (s.scouting.levels[playerId] ?? 0) : 0;
+  return s.scouting.year === draftClassYear(s) ? Math.floor((s.scouting.levels[playerId] ?? 0) + 1e-9) : 0; // (levels build up a little at a time on scouting trips)
 }
 
 /** How a team ranks prospects: you go by your scouting reports, AI teams by their own scouts. */

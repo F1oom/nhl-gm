@@ -13,12 +13,12 @@ import TeamLink from "./TeamLink.tsx";
 
 type Filter = "all" | "mine" | NewsCat;
 const CAT_LABEL: Record<NewsCat, string> = {
-  streak: "Streaks", night: "Big night", column: "Column", injury: "Injury", move: "Trade", honour: "Honours", rivalry: "Rivalry", milestone: "Milestone", office: "Front office",
+  streak: "Streaks", night: "Big night", column: "Column", injury: "Injury", move: "Trade", honour: "Honours", rivalry: "Rivalry", milestone: "Milestone", office: "Front office", safety: "Player Safety", event: "Marquee event",
 };
 const FILTERS: { v: Filter; label: string }[] = [
   { v: "all", label: "All" }, { v: "mine", label: "Your club" }, { v: "night", label: "Big nights" }, { v: "streak", label: "Streaks" },
   { v: "column", label: "Columns" }, { v: "injury", label: "Injuries" }, { v: "move", label: "Trades" }, { v: "office", label: "Front office" }, { v: "milestone", label: "Milestones" },
-  { v: "honour", label: "Honours" }, { v: "rivalry", label: "Rivalries" },
+  { v: "honour", label: "Honours" }, { v: "rivalry", label: "Rivalries" }, { v: "safety", label: "Player Safety" }, { v: "event", label: "Outdoor & Global" },
 ];
 
 export default function NewsPage() {
@@ -65,7 +65,7 @@ function Story({ n, lead, you, isNew, seasonYear }: { n: NewsItem; lead?: boolea
   return (
     <article className={`sheet sheet-pad news-story${lead ? " lead" : ""}`} style={mine ? { borderColor: "var(--accent-line)" } : undefined}>
       <div className="news-kicker">
-        <span className={`badge ${n.cat === "injury" ? "warn" : n.cat === "honour" || n.cat === "milestone" ? "good" : ""}`}>{CAT_LABEL[n.cat]}</span>
+        <span className={`badge ${n.cat === "injury" || n.cat === "safety" ? "warn" : n.cat === "honour" || n.cat === "milestone" ? "good" : ""}`}>{CAT_LABEL[n.cat]}</span>
         <span className="faint">{n.year !== seasonYear ? `${seasonLabel(n.year)}, ` : ""}{whenLabel(n.when, n.year)}</span>
         {isNew && <span className="badge accent">New</span>}
       </div>

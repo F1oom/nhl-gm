@@ -91,7 +91,7 @@ export default function DeadlinePage() {
                       <td className="l small dim" style={{ whiteSpace: "nowrap", verticalAlign: "top" }}>{when(d)}</td>
                       <td className="l small">
                         <span className="row" style={{ gap: 6, marginBottom: 2 }}><TeamLink tri={d.buyer} /> <span className="faint">from</span> <TeamLink tri={d.seller} />
-                          {d.player.expiring && <span className="badge">rental</span>}{d.retained > 0 && <span className="badge accent">{Math.round(d.retained * 100)}% retained</span>}</span>
+                          {d.player.expiring && <span className="badge">rental</span>}{d.retained > 0 && <span className="badge accent">{Math.round(d.retained * 100)}% retained</span>}{d.broker && <span className="badge" title={`The ${d.broker.tri} keep another ${Math.round(d.broker.share * 100)}% of his salary${d.broker.pick ? ` for a ${d.broker.pick.label}-round pick` : ""}`}>three-way</span>}</span>
                         {dealLine(d, full)}
                       </td>
                     </tr>

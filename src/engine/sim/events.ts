@@ -14,9 +14,26 @@ import type { NetSpot } from "./net.ts";
 export type Zone = "DZ" | "NZ" | "OZ"; // defensive / neutral / offensive (attacker's view)
 export type Strength = "EV" | "PP" | "PK"; // for the team the event belongs to
 export type ShotResult = "goal" | "save" | "miss" | "block";
+/**
+ * Why the referee blew the whistle: the goalie froze the puck, icing, offside, the puck out of play (over the glass,
+ * off the netting, deflected into the bench), or a penalty called. The faceoff follows in the end of the club
+ * responsible (`team`: the goalie's, the icing or penalized club's, the shooter's victim for a puck out of play), or
+ * for offside, at the neutral-zone dot outside the blue line the attackers crossed.
+ */
+export type Whistle = "frozen" | "icing" | "offside" | "out" | "penalty";
 
 /** Where a shot came from (feet, turned to attack the net at x = 89; +y is the shooter's left) and what kind it was. */
-export interface ShotAt { x?: number; y?: number; shotType?: ShotType; rebound?: true; rush?: true; net?: NetSpot /* where on the net a shot on goal was aimed */ }
+/**
+ * What kind of call it was (a plain minor has none): a double minor, a major (and a game misconduct: ejected), a fight
+ * (with whom, and whether he won it), an instigator minor (late: in the last five minutes, which brings a suspension),
+ * a ten-minute misconduct, a bench minor, or a penalty shot (no minutes). offsetting: matching minors that leave no one
+ * a man short (or both, 4-on-4). drawnBy: the player fouled.
+ */
+export interface PenaltyAt {
+  kind?: "double" | "major" | "fight" | "instigator" | "misconduct" | "bench" | "ps";
+  ejected?: true; offsetting?: true; fourOnFour?: true; drawnBy?: PlayerId; with?: PlayerId; won?: true; late?: true;
+}
+export interface ShotAt { x?: number; y?: number; shotType?: ShotType; rebound?: true; rush?: true; net?: NetSpot /* where on the net a shot on goal was aimed */; penaltyShot?: true; blocker?: PlayerId /* who blocked it */ }
 
 export interface BaseEvent {
   /** Game-clock seconds elapsed since the opening faceoff (0 … ~3600+). */
@@ -27,18 +44,23 @@ export interface BaseEvent {
 export type GameEvent = BaseEvent &
   (
     | { type: "faceoff"; zone: Zone; winner: TeamId; loser: TeamId; byPlayer: PlayerId }
+    | { type: "whistle"; team: TeamId; reason: Whistle } // play stopped (a faceoff follows at the same clock)
     | { type: "zoneEntry"; team: TeamId; carrier: PlayerId }
     | ({ type: "shot"; team: TeamId; shooter: PlayerId; goalie: PlayerId; result: ShotResult; danger: "low" | "med" | "high" } & ShotAt)
     | ({ type: "goal"; team: TeamId; scorer: PlayerId; assists: PlayerId[]; goalie: PlayerId; strength: Strength; emptyNet?: boolean; danger?: "low" | "med" | "high" } & ShotAt)
-    | { type: "penalty"; team: TeamId; offender: PlayerId; minutes: number; infraction: string }
-    | { type: "hit"; team: TeamId; byPlayer: PlayerId; onPlayer: PlayerId }
+    | { type: "penalty"; team: TeamId; offender: PlayerId; minutes: number; infraction: string } & PenaltyAt
+    | { type: "hit"; team: TeamId; byPlayer: PlayerId; onPlayer: PlayerId; big?: true } // a hit (big: one that rocks him, the kind the play-by-play mentions)
     | { type: "takeaway"; team: TeamId; byPlayer: PlayerId }
-    | { type: "lineChange"; team: TeamId; unit: string }
+    | { type: "lineChange"; team: TeamId; unit: string; ids?: PlayerId[]; goalie?: PlayerId | null } // who's on the ice now (forwards, then defence; the goalie, or null when he's pulled)
+    | { type: "possession"; team: TeamId; rush?: true } // a possession starts (rush: won in open play, off the transition)
     | { type: "periodStart"; label: string }
     | { type: "periodEnd"; label: string }
     | { type: "gameEnd"; winner: TeamId }
     | { type: "coach"; team: TeamId; text: string } // a coaching decision: timeout, goalie change, pulled goalie, new system
     | { type: "shootout"; team: TeamId; shooter: PlayerId; goalie: PlayerId; scored: boolean } // one shootout attempt
+    // video review of a goal (team: the side that challenged, or was scored on when the league reviewed): overturned, it never counted
+    | ({ type: "review"; team: TeamId; scorer: PlayerId; kind: "offside" | "interference" | "stoppage"; overturned: boolean; by: "coach" | "league" } & ShotAt)
+    | { type: "note"; text: string } // the scene: an outdoor game's weather, the teams switching ends, the crew clearing snow
   );
 
 // ---------------------------------------------------------------------------
@@ -75,6 +97,10 @@ export interface SkaterLine {
   pim: number;
   plusMinus: number;
   toiSeconds: number;
+  pd?: number; // penalties he drew
+  fights?: number;
+  taken?: number; // hits he took
+  bigTaken?: number; // big hits he took
   adv?: SkaterAdv;
 }
 

@@ -113,6 +113,7 @@ for (const p of list) {
     p.nhlId = Number(h.playerId);
     p.born ??= dob ?? null;
     p.shoots = d.shootsCatches ?? p.shoots;
+    if (d.position) p.pos = posOf(d.position === "L" ? "LW" : d.position === "R" ? "RW" : d.position); // the NHL's own position (CapWages gets a few wrong)
     p.country = d.birthCountry ?? null;
     if (!p.draft && d.draftDetails) p.draft = { year: d.draftDetails.year, round: d.draftDetails.round, overall: d.draftDetails.overallPick, by: d.draftDetails.teamAbbrev };
     const lines: ProspectLine[] = [];

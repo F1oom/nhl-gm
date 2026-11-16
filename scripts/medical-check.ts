@@ -54,7 +54,7 @@ const G = () => useGm.getState();
 G().setTeam("TOR");
 const season = getSeason(G().seasonEpoch, G().seasonYear);
 const capOf = (tri: string) => capUsedFor(tri, allPlayers(G()), G().assignments, G().teamTri, G().deadCap);
-let placed: { id: number; before: number; after: number; relief: number; seasonEnding: boolean } | null = null, rushedId: number | null = null;
+let placed: { id: number; before: number; after: number; relief: number; seasonEnding: boolean } | null = null, rushedId: number | null = null, rushedDay = 0;
 while (season.phase === "regular" && currentDay(season) < 120) {
   simWith((s) => { const stop = currentDay(s) + 5; while (s.phase === "regular" && currentDay(s) < stop) simDay(s); });
   const today = currentDay(season);
@@ -65,7 +65,7 @@ while (season.phase === "regular" && currentDay(season) < 120) {
       syncSeason(season);
       const before = season.simTeams.get("TOR")!.players.get(i.playerId)?.offense ?? 0;
       if (!med.rushBack(season, i.playerId)) {
-        rushedId = i.playerId;
+        rushedId = i.playerId; rushedDay = currentDay(season);
         syncSeason(season);
         const after = season.simTeams.get("TOR")!.players.get(i.playerId)?.offense ?? 0;
         console.log(`  rushing ${i.name} back from a ${i.type}: dresses tonight, offence ${before.toFixed(1)} -> ${after.toFixed(1)}`);
@@ -95,7 +95,7 @@ if (rushedId !== null) {
   const r = season.rushed?.[rushedId];
   const inj = !injuredSet(season, currentDay(season)).has(rushedId);
   console.log(`  rushed back: ${allPlayers(G()).find((p) => p.id === rushedId)?.name}${r ? ` (${r.type}), plays at -${M.hurtPenalty(r, currentDay(season)).toFixed(1)}` : ", already healed or re-injured"}`);
-  check(inj || !!season.injuries[rushedId]?.aggravated, "a rushed player dresses (unless he's re-injured)");
+  check(inj || !!season.injuries[rushedId]?.aggravated || (season.injuries[rushedId]?.day ?? -1) >= rushedDay, "a rushed player dresses (unless he's hurt again since)");
 } else console.log("  (no Toronto injury could be rushed in this run)");
 // aggravation does happen to rushed players
 const agg = M.aggravationChance({ since: 0, until: 30, type: "groin strain", total: 30 }, 5, 1);

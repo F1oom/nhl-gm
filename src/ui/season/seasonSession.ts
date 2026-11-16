@@ -8,10 +8,15 @@
  * game results are stored, alongside standings, player stats, injuries and the
  * playoff bracket.
  */
+import { carryOver } from "../../engine/season/safety.ts";
+import { afterFarm } from "../farmOffice.ts";
+import { afterMarquee, eventsFor } from "../marqueeOffice.ts";
+import { weatherFor, weatherLine, GLOBAL_TRAVEL, type MarqueeGame } from "../../engine/marquee.ts";
+import { placeMarquee } from "../../engine/season/schedule.ts";
 import leagueData from "../../data/generated/league.json";
 import { create } from "zustand";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
-import { createSeason, refreshSimTeams, currentDay, simDay, simScheduledGame, prepareGame, recordGame, type Season } from "../../engine/season/season.ts";
+import { createSeason, refreshSimTeams, currentDay, simDay, simScheduledGame, prepareGame, recordGame, marqueeOf, type Season } from "../../engine/season/season.ts";
 import { startGame, PLAYOFF_OT, type GameSim, type CoachSide } from "../../engine/sim/engine.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
 import type { GameResult } from "../../engine/season/types.ts";
@@ -127,9 +132,9 @@ function simContext(players: LeaguePlayer[], season: Season | null): SimContext 
   return { lineups: gm.lineups, tactics, minors, ratingAdj, specialTeams: special, injuryRisk, plans, smart, lineChem };
 }
 
-function make(seed: number, year: number, legacyNights = false): Season {
+function make(seed: number, year: number, legacyNights = false, marquee?: MarqueeGame[], marqueeFrom?: number): Season {
   const players = currentPlayers();
-  const season = createSeason(players, LEAGUE.teams, year, seed, simContext(players, null), legacyNights);
+  const season = createSeason(players, LEAGUE.teams, year, seed, simContext(players, null), legacyNights, marquee, marqueeFrom);
   season.track = useGm.getState().teamTri ?? undefined; // keep box scores for your games
   return season;
 }
@@ -142,6 +147,8 @@ type CompactResult = [home: number, away: number, ended: 0 | 1 | 2] | 0;
 interface SavedSeason {
   v: 1;
   nights?: 2; // the schedule's dates share out back-to-backs (older saves keep their original dates)
+  marquee?: MarqueeGame[]; // the outdoor games and Global Series the schedule was built around (older saves have none)
+  marqueeFrom?: number; // they came in mid-season: games moved for them only from this night on
   epoch: number;
   year: number;
   seed: number;
@@ -159,6 +166,7 @@ interface SavedSeason {
   familiarity?: Season["familiarity"];
   planLog?: Season["planLog"];
   injuryLog?: Season["injuryLog"];
+  suspensions?: Season["suspensions"];
   rushed?: Season["rushed"];
   teamAdv?: Season["teamAdv"];
   unitAdv?: Season["unitAdv"];
@@ -172,11 +180,13 @@ interface SavedSeason {
 export function saveSeason() {
   if (!current) return;
   const { epoch, season: s } = current;
+  // the season's rulings, kept apart from the season itself so the next one can inherit them
+  if (s.suspensions?.length && s.year === useGm.getState().seasonYear) useGm.setState({ suspensionCarry: { year: s.year, list: s.suspensions } });
   const data: SavedSeason = {
-    v: 1, ...(s.nights ? { nights: s.nights } : {}), epoch, year: s.year, seed: s.seed, nextGame: s.nextGame, phase: s.phase,
+    v: 1, ...(s.nights ? { nights: s.nights } : {}), ...(s.marquee ? { marquee: s.marquee } : {}), ...(s.marqueeFrom != null ? { marqueeFrom: s.marqueeFrom } : {}), epoch, year: s.year, seed: s.seed, nextGame: s.nextGame, phase: s.phase,
     results: s.schedule.map((g) => (g.result ? [g.result.homeGoals, g.result.awayGoals, ENDED.indexOf(g.result.endedIn) as 0 | 1 | 2] : 0)),
     records: s.records, playerStats: s.playerStats, injuries: s.injuries, playoffs: s.playoffs,
-    boxes: s.boxes, track: s.track, playoffStats: s.playoffStats, streaks: s.streaks, familiarity: s.familiarity, planLog: s.planLog, injuryLog: s.injuryLog, rushed: s.rushed,
+    boxes: s.boxes, track: s.track, playoffStats: s.playoffStats, streaks: s.streaks, familiarity: s.familiarity, planLog: s.planLog, injuryLog: s.injuryLog, suspensions: s.suspensions, rushed: s.rushed,
     teamAdv: s.teamAdv, unitAdv: s.unitAdv,
     starts: s.starts, startCount: s.startCount, goalieRun: s.goalieRun, goalieCall: s.goalieCall,
   };
@@ -192,7 +202,7 @@ function loadSeason(epoch: number, year: number): Season | null {
   } catch { return null; }
   if (data?.v !== 1 || data.epoch !== epoch || data.year !== year) return null;
 
-  const season = make(data.seed, data.year, data.nights !== 2);
+  const season = make(data.seed, data.year, data.nights !== 2, data.marquee, data.marqueeFrom);
   if (data.results.length !== season.schedule.length) return null; // schedule format changed — start fresh
   season.schedule.forEach((g, i) => {
     const r = data.results[i];
@@ -214,6 +224,7 @@ function loadSeason(epoch: number, year: number): Season | null {
   if (data.familiarity) season.familiarity = data.familiarity;
   if (data.planLog) season.planLog = data.planLog;
   if (data.injuryLog) season.injuryLog = data.injuryLog;
+  if (data.suspensions) season.suspensions = data.suspensions;
   if (data.teamAdv) season.teamAdv = data.teamAdv;
   if (data.unitAdv) season.unitAdv = data.unitAdv;
   if (data.starts) season.starts = data.starts;
@@ -221,7 +232,32 @@ function loadSeason(epoch: number, year: number): Season | null {
   if (data.goalieRun) season.goalieRun = data.goalieRun;
   if (data.goalieCall) season.goalieCall = data.goalieCall;
   if (data.rushed) season.rushed = data.rushed;
+  if (!data.marquee) addMarqueeMidSeason(season);
   return season;
+}
+
+/**
+ * A season saved before the outdoor games and Global Series: they join it from
+ * the next night with no games played yet, for the events still far enough
+ * off (the night before an outdoor game free, a Global Series club's travel
+ * days still ahead). Games already played, and the rest of tonight's, stay
+ * where they are, so the saved results keep lining up; the save remembers
+ * the night, and every reload rebuilds the schedule the same way.
+ */
+export function addMarqueeMidSeason(season: Season) {
+  if (season.marquee || season.phase !== "regular") return;
+  const next = season.schedule[season.nextGame];
+  if (!next) return;
+  const firstTonight = season.schedule.findIndex((g) => g.day === next.day);
+  const from = firstTonight === season.nextGame ? next.day : next.day + 1;
+  const all = eventsFor(season.year);
+  const groups = new Map<string, MarqueeGame[]>();
+  for (const e of all) { const k = e.kind === "global" ? `global-${e.city}` : e.id; (groups.get(k) ?? groups.set(k, []).get(k)!).push(e); }
+  const events = [...groups.values()].filter((g) => g.every((e) => e.day - (e.kind === "global" ? GLOBAL_TRAVEL : 1) >= from)).flat();
+  if (!events.length) return;
+  season.schedule = placeMarquee(season.schedule, events, season.year, from);
+  season.marquee = events;
+  season.marqueeFrom = from;
 }
 
 // --- access ------------------------------------------------------------------
@@ -230,14 +266,20 @@ function loadSeason(epoch: number, year: number): Season | null {
 export function getSeason(epoch: number, year: number): Season {
   if (!current || current.epoch !== epoch) {
     const saved = loadSeason(epoch, year);
-    current = { epoch, season: saved ?? make(year * 1000 + 1, year) };
+    const last = current?.season;
+    current = { epoch, season: saved ?? make(year * 1000 + 1, year, false, eventsFor(year)) };
+    if (!saved) {
+      // a new season: suspensions still to serve come with it, and last season's make repeat offenders
+      const carry = last && last.year === year - 1 ? { year: last.year, list: last.suspensions } : useGm.getState().suspensionCarry;
+      if (carry && carry.year === year - 1) { const s = carryOver(carry.list, carry.year, year); if (s.length) current.season.suspensions = s; }
+    }
   }
   return current.season;
 }
 
 /** Throw away the current season and start a fresh one with a random seed. */
 export function newSeason(epoch: number, year: number): Season {
-  current = { epoch, season: make(Math.floor(Math.random() * 1e6), year) };
+  current = { epoch, season: make(Math.floor(Math.random() * 1e6), year, false, eventsFor(year)) };
   // a replayed season starts before the deadline again: reopen the trade window
   useGm.setState({ tradeDeadline: { year, passed: false, report: [] }, tradeOffers: [], offerClock: { year, phase: "season", day: 0 }, aiTradeClock: { year, phase: "season", day: 0 } });
   saveSeason();
@@ -319,9 +361,12 @@ export function startLiveGame(gameId: number, label: string): LiveGame | null {
     if (s.phase !== "regular") return;
     for (let i = s.nextGame; i < s.schedule.length && s.schedule[i].day === game.day; i++) if (s.schedule[i] !== game) simScheduledGame(s, s.schedule[i]);
     const setup = prepareGame(s, game);
-    const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity);
+    const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, undefined, setup.cond);
     sim.holdAtBreaks();
-    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label, playoff: false,
+    sim.coachChallenges(game.homeTri === you ? "home" : "away"); // challenges against you are your call
+    const mq = marqueeOf(s, game);
+    const scene = mq ? `. ${mq.name} at ${mq.venue}, ${mq.city}: ${weatherLine(mq, weatherFor(mq, s.seed))}` : "";
+    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label: label + scene, playoff: false,
       record: (s2) => { recordGame(s2, game, setup, sim.result!); simDay(s2); } };
   });
   return live;
@@ -336,6 +381,7 @@ export function startLivePlayoff(): LiveGame | null {
     if (!setup) { finishPlayoffNight(s); return; }
     const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, PLAYOFF_OT);
     sim.holdAtBreaks();
+    sim.coachChallenges(setup.homeTri === you ? "home" : "away");
     live = { sim, home: setup.homeTri, away: setup.awayTri, you: setup.homeTri === you ? "home" : "away", label: `${s.playoffs!.roundNames[setup.roundIdx]}, game ${setup.g + 1}`, playoff: true,
       record: (s2) => { recordSeriesGame(s2, setup, sim.result!); finishPlayoffNight(s2); } };
   });
@@ -387,6 +433,8 @@ export function simWith(fn: (s: Season) => void) {
   afterSim(before, season); // injuries, milestones, results and the like go to your inbox
   afterBreak(season); // the midseason break: rosters three weeks out, then the event itself
   afterProspects(season); // the prospect pipeline: the World Juniors, monthly reports, rights deadlines
+  afterFarm(season); // the development staff's notes on each player in your system
+  afterMarquee(season); // the outdoor games and Global Series: the slate, previews, results, a lift for your players
   afterStory(before, season); // rivalries heat up from the games and series played
   afterFrontOffice(season); // AI clubs on the hot seat may fire their coaches
   afterNews(before, season); // Around the League: big nights, streaks, injuries, milestones, weekly columns

@@ -15,5 +15,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: false,
+    // the Unity project (unity/) isn't part of the app, and its editor locks files while it builds;
+    // public/unity is the built 3D view, loaded at run time, so a rebuild needn't reload the page
+    watch: { ignored: ["**/unity/**", "**/public/unity/**"] },
   },
 });

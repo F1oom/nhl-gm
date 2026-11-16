@@ -3,7 +3,7 @@
  * play-by-play, and the box score. Used by Watch a Game and by watching your
  * own scheduled games live.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GameSim } from "../engine/sim/engine.ts";
 import type { SimResult } from "../engine/sim/events.ts";
 import { useMatchPlayback, SPEEDS } from "./useMatchPlayback.ts";
@@ -12,6 +12,7 @@ import { teamByTri } from "./league.ts";
 import { nationName } from "../engine/intl.ts";
 import Scoreboard from "./Scoreboard.tsx";
 import Rink from "./Rink.tsx";
+import Match3D from "./Match3D.tsx";
 import PlayByPlay from "./PlayByPlay.tsx";
 import BoxScore from "./BoxScore.tsx";
 import { GameShotMap } from "./ShotMap.tsx";
@@ -33,8 +34,17 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
   hideBoxUntilDone?: boolean; // no peeking at the final while a live game plays
 }) {
   const [tab, setTab] = useState<"watch" | "box">("watch");
+  // the 2D rink or the 3D view (remembered in this browser); national teams have no arena, so 2D only
+  const [dim, setDimState] = useState<"2d" | "3d">(() => { try { return localStorage.getItem("nhl-gm-rink-dim") === "3d" ? "3d" : "2d"; } catch { return "2d"; } });
+  const setDim = (d: "2d" | "3d") => { setDimState(d); try { localStorage.setItem("nhl-gm-rink-dim", d); } catch { /* not saved: fine */ } };
+  const live3d = useRef(false);
   const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}) } : undefined);
   useEffect(() => { if (autoplay) controls.play(); }, [result, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the 3D view plays in real time (players skating at their real speed); you can still pick a faster speed
+  useEffect(() => {
+    if (dim === "3d" && clubs && !live3d.current) { live3d.current = true; if (state.speed > 1) controls.setSpeed(1); }
+    if (dim !== "3d") live3d.current = false;
+  }, [dim]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onControls?.({ play: controls.play, pause: controls.pause, running: state.running, clock: state.clock, period: state.period, periodElapsed: state.periodElapsed }); }); // eslint-disable-line react-hooks/exhaustive-deps
   const events = live ? live.liveEvents : result?.events ?? [];
   const final = live ? live.result : result ?? null;
@@ -43,6 +53,7 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
   // national teams (the break's tournaments) aren't clubs
   const homeMeta = teamByTri(homeTri) ?? { name: nationName(homeTri), short: nationName(homeTri) };
   const awayMeta = teamByTri(awayTri) ?? { name: nationName(awayTri), short: nationName(awayTri) };
+  const clubs = !!teamByTri(homeTri) && !!teamByTri(awayTri);
   const hc = teamColor(homeTri).primary;
   const ac = teamColor(awayTri).primary;
   const hb = barColor(homeTri), ab = barColor(awayTri); // read on the dark panels
@@ -54,6 +65,16 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
   }, [events, events.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const boxLocked = (hideBoxUntilDone && !state.done) || !final;
+  // the 3D view's scorebug: the period's clock, shots on goal, and a power play's time left
+  const bug = (() => {
+    let home = 0, away = 0;
+    for (const e of state.revealed) if ((e.type === "shot" && (e.result === "save" || e.result === "goal")) || e.type === "goal") { if (e.team === homeTri) home++; else away++; }
+    const len = state.period >= 4 ? otLength ?? 300 : 1200;
+    const left = (ps: { endsAt: number }[]) => Math.min(...ps.map((p) => p.endsAt)) - state.clock;
+    const h = state.penalties.home.length, a = state.penalties.away.length;
+    const pp = h > a ? { tri: awayTri, left: left(state.penalties.home) } : a > h ? { tri: homeTri, left: left(state.penalties.away) } : null;
+    return { period: state.period, remaining: Math.max(0, len - state.periodElapsed), shots: { home, away }, pp };
+  })();
   const view = tab === "watch" || boxLocked ? "watch" : "box";
 
   return (
@@ -72,7 +93,8 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
         <button className="btn btn-quiet" onClick={controls.skipToEnd} disabled={state.done} title={live ? "Plays out the rest of the game with things as they are" : undefined}>{live ? "Sim to the end" : "Skip to the end"}</button>
         <span className="spacer" />
         <div className="seg" role="radiogroup" aria-label="Show">
-          <button type="button" role="radio" aria-checked={view === "watch"} onClick={() => setTab("watch")}>Rink</button>
+          <button type="button" role="radio" aria-checked={view === "watch" && dim === "2d"} onClick={() => { setTab("watch"); setDim("2d"); }}>Rink 2D</button>
+          {clubs && <button type="button" role="radio" aria-checked={view === "watch" && dim === "3d"} onClick={() => { setTab("watch"); setDim("3d"); }}>3D</button>}
           <button type="button" role="radio" aria-checked={view === "box"} disabled={boxLocked} title={boxLocked ? "Available at the final horn" : undefined} onClick={() => setTab("box")}>Box score</button>
         </div>
       </div>
@@ -82,7 +104,9 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
           <div className="stack">
             <section className="sheet sheet-pad">
               <div className="rink-wrap">
-                <Rink recentShots={state.recentShots} events={events} clock={state.clock} speed={state.speed} homeTri={homeTri} homeColor={hc} awayColor={ac} />
+                {dim === "3d" && clubs
+                  ? <Match3D events={events} homeTri={homeTri} awayTri={awayTri} show={state.show} speed={state.speed} running={state.running} held={!!state.goal && !state.stoppage} stoppage={state.stoppage} homeGoals={state.homeGoals} awayGoals={state.awayGoals} bug={bug} />
+                  : <Rink recentShots={state.recentShots} events={events} clock={state.clock} speed={state.speed} homeTri={homeTri} homeColor={hc} awayColor={ac} />}
                 {state.goal && (() => {
                   const g = state.goal;
                   const home = g.team === homeTri;

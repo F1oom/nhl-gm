@@ -9,8 +9,8 @@
  *    and ceiling are both ranges.
  *  - Players 27 and older have reached their ceiling; free agents' ability is
  *    on the record.
- *  - A scouting assignment brings back a full report: three days in season,
- *    straight away in the offseason. Four can run at once.
+ *  - Your pro scouts' trips to a region (engine/scoutTrips) build your
+ *    report on each player they watch, a little every game.
  *
  * The misreads are deterministic per player (the same report every time) and
  * the truth always lies inside the range (scoutReport's rules).
@@ -28,7 +28,14 @@ export interface Known { ovrExact: boolean; level: Knowledge }
 /** How much you know about a player before (or after) scouting him. */
 export function knowledgeOf(p: LeaguePlayer, o: { you: string | null; scouted: Record<number, number>; inMinors: boolean; divisionRival: boolean }): Known {
   if (p.team === o.you) return { ovrExact: true, level: 3 };
-  if (o.scouted[p.id] >= 3) return { ovrExact: true, level: 3 };
+  const sc = o.scouted[p.id] ?? 0; // what your scouts have built up on him (0-3, a little at a time on their trips)
+  if (sc >= 3 - 1e-9) return { ovrExact: true, level: 3 };
+  const base = publicKnowledge(p, o);
+  return { ovrExact: base.ovrExact, level: Math.max(base.level, Math.floor(sc + 1e-9)) as Knowledge };
+}
+/** What anyone knows about him without scouting: an NHL regular's ability is on TV every night; a minor-leaguer is a rumour. */
+export function publicKnowledge(p: LeaguePlayer, o: { you: string | null; inMinors: boolean; divisionRival: boolean }): Known {
+  if (p.team === o.you) return { ovrExact: true, level: 3 };
   const age = p.age ?? 27;
   if (!o.inMinors || !p.team || p.team === "FA") {
     // public ability; the ceiling is the question (and there's none left at 27+)

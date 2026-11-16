@@ -31,7 +31,7 @@ export default function Scoreboard({ home, away, homeColor, awayColor, state, ot
   const awaySk = 5 - state.penalties.away.length;
   const strength =
     homeAdv ? `${home.tri} power play, ${homeSk} on ${awaySk}` :
-    awayAdv ? `${away.tri} power play, ${awaySk} on ${homeSk}` : "Even strength";
+    awayAdv ? `${away.tri} power play, ${awaySk} on ${homeSk}` : homeSk < 5 ? `${homeSk} on ${awaySk}` : "Even strength";
 
   return (
     <section className="sheet sheet-pad" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: "var(--sp-4)" }}>

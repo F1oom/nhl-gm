@@ -26,7 +26,7 @@ export interface Injury {
 /** Chance each team suffers an injury in a given game: about 25 a club a season, as in the NHL. */
 const INJURY_CHANCE_PER_TEAM = 0.3;
 
-export interface InjuryCandidate { id: number; name: string; team: string; pos: string; toi?: number }
+export interface InjuryCandidate { id: number; name: string; team: string; pos: string; toi?: number; hits?: number /* hits he took (big ones twice) */ }
 export interface InjuryOptions {
   risk?: (team: string) => number; // training load: injury-rate multiplier
   weight?: (c: InjuryCandidate) => number; // who's likeliest to be hurt (minutes, age, durability)

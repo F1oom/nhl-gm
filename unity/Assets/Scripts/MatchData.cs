@@ -1,0 +1,101 @@
+// What the app sends: the match setup (arena, clubs, who's who) and chunks of the
+// position timeline (src/engine/choreo/choreo.ts). Field names match the JSON.
+using System;
+
+namespace Nhl3D
+{
+    [Serializable]
+    public class ArenaData
+    {
+        public string name = "Arena";
+        public string city = "";
+        public int capacity = 18000;
+        public string[] tiers = { "lower", "club", "upper" };
+        public int suiteRings = 1;
+        public string scoreboard = "center";
+        public string scoreboardSize = "large";
+        public string roof = "flat";
+        public string press = "press-level";
+        public float camHeight = 48;
+        public float camBack = 88;
+        public float intimacy = 0.6f;
+        public bool outdoor = false;
+        public string sky = "clear"; // outdoors: clear, overcast, snow, rain, wind, sun
+        public float temp = -2;
+        public BannerData[] banners = new BannerData[0]; // the home club's banners in the rafters
+    }
+
+    [Serializable]
+    public class BannerData
+    {
+        public string kind = "cup"; // cup (a championship) or number (a retired number)
+        public string top = "";
+        public string big = "";
+    }
+
+    [Serializable]
+    public class ClubData
+    {
+        public string tri = "";
+        public string name = "";
+        public string shortName = "";
+        public string primary = "#333333";
+        public string secondary = "#cccccc";
+        public string logo = ""; // URL of the club's logo PNG
+    }
+
+    [Serializable]
+    public class RoleData
+    {
+        public int id;
+        public string team = "home"; // home, away or ref
+        public string kind = "F"; // F, D, G, ref, lines
+        public int number = -1;
+        public string name = "";
+    }
+
+    [Serializable]
+    public class MatchSetup
+    {
+        public ArenaData arena = new ArenaData();
+        public ClubData home = new ClubData();
+        public ClubData away = new ClubData();
+        public RoleData[] roles = new RoleData[0];
+    }
+
+    [Serializable]
+    public class FrameData
+    {
+        public float t;
+        public float[] puck = new float[3];
+        public float[] p = new float[0]; // [role, x, y, heading, act] for each entity on the ice
+        public bool cut;
+        public int c = -1; // the role carrying the puck, -1 when nobody has it
+    }
+
+    /// A replay: frames from the timeline around a moment, played in slow motion while the show's clock is
+    /// between `from` and `to` (clip time = start + (clock - from) * speed), from a replay camera at the
+    /// end of the ice `side` (+1 or -1) points to.
+    [Serializable]
+    public class ReplayClip
+    {
+        public float from, to, speed = 0.5f, start, side = 1;
+        public string cam = "net"; // net (low behind the net) or ice (along the boards at ice level)
+        public FrameData[] frames = new FrameData[0];
+    }
+
+    [Serializable]
+    public class ReplaySet { public ReplayClip[] clips = new ReplayClip[0]; }
+
+    [Serializable]
+    public class FrameChunk
+    {
+        public FrameData[] frames = new FrameData[0];
+        public RoleData[] roles = new RoleData[0]; // roles added since the setup (new players dressing)
+    }
+
+    public static class Act
+    {
+        public const int Glide = 0, Skate = 1, Shoot = 2, Pass = 3, Check = 4, Save = 5, Faceoff = 6, Bench = 7, Celebrate = 8, Box = 9;
+    }
+}

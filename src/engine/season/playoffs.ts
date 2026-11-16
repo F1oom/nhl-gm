@@ -9,7 +9,7 @@ import { simulateGame, PLAYOFF_OT, type SimTeam } from "../sim/engine.ts";
 import { compactBox } from "./boxscore.ts";
 import type { GameResult } from "./types.ts";
 import { conferenceField, compareRecords } from "./standings.ts";
-import { accumulate, gameIntensity, type Season } from "./season.ts";
+import { accumulate, gameIntensity, playerSafety, type Season } from "./season.ts";
 import { noteGame } from "./gameNotes.ts";
 import type { SimResult } from "../sim/events.ts";
 
@@ -108,6 +108,7 @@ export function prepareSeriesGame(season: Season, s: Series, roundIdx: number, s
   const hurt = new Set<number>();
   for (const id in season.injuries) if (season.injuries[id].returnDay > season.totalDays) hurt.add(Number(id));
   for (const id of season.out ?? []) hurt.add(id); // holdouts don't play in the playoffs either
+  for (const s of season.suspensions ?? []) if (s.left > 0) hurt.add(s.playerId); // nor the suspended, until they've sat
   const g = s.games.length;
   const homeTri = homeOrder[g];
   const awayTri = homeTri === s.high ? s.low : s.high;
@@ -135,6 +136,7 @@ export function recordSeriesGame(season: Season, setup: SeriesGameSetup, res: Si
   noteGame(season, res, season.totalDays, true);
   accumulate(season.playoffStats, res.home, homeTri);
   accumulate(season.playoffStats, res.away, awayTri);
+  playerSafety(season, homeTri, awayTri, res, season.totalDays, setup.seed);
   s.games.push({ homeGoals: res.final.home, awayGoals: res.final.away, winner: res.winner, endedIn: res.endedIn });
   if (res.winner === s.high) s.highWins++; else s.lowWins++;
   if (s.highWins === 4 || s.lowWins === 4) s.winner = s.highWins === 4 ? s.high : s.low;

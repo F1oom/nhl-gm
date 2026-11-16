@@ -701,3 +701,42 @@ kbd { font-family: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid
 .net-sv { font: 700 0.42px var(--sans); fill: var(--ink); }
 .net-n { font: 500 0.3px var(--sans); fill: var(--ink-2); }
 .net-map figcaption { margin-top: 2px; text-align: center; }
+
+/* the 3D match view */
+.match3d { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #08090b; border-radius: var(--r-2, 6px); overflow: hidden; }
+.match3d-canvas { display: block; width: 100%; height: 100%; }
+.match3d-cover { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--sp-4); color: #c9ced6; text-align: center; font-size: var(--fs-sm); background: #08090b; }
+.match3d-cams { position: absolute; left: var(--sp-3); bottom: var(--sp-3); background: rgba(8, 9, 11, 0.72); }
+/* the scorebug: each club's colour on its edge, goals big, shots on goal small; the period and its clock; a power play in the club's colour */
+.match3d-bug {
+  position: absolute; top: var(--sp-3); left: var(--sp-3); display: flex; align-items: stretch;
+  background: rgba(8, 9, 11, 0.86); color: #f3f4f6; font-size: var(--fs-sm); line-height: 1.2;
+  border-radius: 4px; overflow: hidden; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.bug-team { display: flex; align-items: baseline; gap: 7px; padding: 5px 10px 5px 8px; border-left: 4px solid var(--club); }
+.bug-team + .bug-team { border-left-width: 4px; box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.06); }
+.bug-tri { font-weight: 700; }
+.bug-goals { font-weight: 800; font-size: 1.2em; min-width: 1ch; text-align: right; }
+.bug-sog { font-size: 0.78em; color: #9aa3ae; }
+.bug-clock { display: flex; align-items: baseline; gap: 8px; padding: 5px 10px; background: rgba(255, 255, 255, 0.07); font-weight: 600; }
+.bug-pp { display: flex; align-items: baseline; gap: 7px; padding: 5px 10px; background: color-mix(in srgb, var(--club) 78%, #000); color: #fff; font-weight: 700; }
+/* a replay: the word and what happened, on the club's colour, sliding in from the edge */
+.match3d-replay {
+  position: absolute; top: var(--sp-3); right: var(--sp-3); display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+  padding: 6px var(--sp-3) 7px; max-width: 60%; color: #fff; text-align: right;
+  background: linear-gradient(90deg, rgba(8, 9, 11, 0.55), rgba(8, 9, 11, 0.9) 40%); border-right: 5px solid var(--club); border-radius: 4px;
+  animation: replay-in 0.35s ease-out;
+}
+.replay-title { font-weight: 800; font-size: var(--fs-md, 1rem); }
+.replay-line { font-size: var(--fs-sm); color: #d4d8de; }
+@keyframes replay-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .match3d-replay { animation: none; } }
+@media (max-width: 560px) { .bug-sog { display: none; } .match3d-whistle, .match3d-replay { top: auto; bottom: calc(var(--sp-3) + 40px); } }
+/* play is dead: why, like a broadcast's caption (the referee's whistle colour: the stripes' black and white) */
+.match3d-whistle {
+  position: absolute; top: var(--sp-3); right: var(--sp-3);
+  padding: 6px var(--sp-3) 6px calc(var(--sp-3) + 10px); max-width: 60%;
+  background: rgba(8, 9, 11, 0.82); color: #f3f4f6; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap;
+  border-radius: var(--r-2, 6px); border-left: 4px solid #f3f4f6;
+  background-image: repeating-linear-gradient(90deg, #f3f4f6 0 3px, #111317 3px 6px); background-size: 6px 100%; background-repeat: no-repeat; background-position: 4px 0;
+}

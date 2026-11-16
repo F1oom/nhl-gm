@@ -13,3 +13,19 @@ src-tauri/target
 # Generated/cached NHL data snapshots are large; keep the small committed ones only
 src/data/generated/*.raw.json
 .cache/
+
+# Unity project: generated folders (the project itself is unity/Assets, Packages, ProjectSettings)
+unity/Library/
+unity/Temp/
+unity/Logs/
+unity/UserSettings/
+unity/obj/
+unity/Builds/
+unity/*.csproj
+unity/*.sln
+# the Unity WebGL build the app loads (rebuilt by scripts/build-unity.ps1)
+public/unity/
+# the players' models and textures, made by scripts/blender/make_players.py
+unity/Assets/Resources/Players/
+unity/Assets/Resources/Crowd/
+scripts/blender/__pycache__/

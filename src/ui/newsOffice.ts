@@ -163,6 +163,17 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
       `The ${t.name} have lost ${len} in a row and fallen to ${rec.w}-${rec.l}-${rec.otl}.${coach && len >= 8 ? ` Questions are mounting about head coach ${coach}.` : ""}`, [t.tri]);
   }
 
+  // ---- the Department of Player Safety: every suspension in the league ----
+  for (const r of season.suspensions ?? []) {
+    if (!r.games || !flag(`dops-${r.playerId}-${r.day}-${r.infraction}`)) continue;
+    const p = byId.get(r.playerId);
+    add(`dops-${r.playerId}-${r.day}`, dayWhen(r.day, season.phase !== "regular" && r.day >= season.totalDays), "safety", r.team === you ? 3 : r.games >= 4 || (p?.overall ?? 0) >= 88 ? 2 : 1,
+      r.auto ? `${r.name} suspended one game for instigating late` : `${r.name} suspended ${r.games} game${r.games === 1 ? "" : "s"} for ${r.infraction.toLowerCase()}`,
+      r.auto ? `${r.name} of the ${full(r.team)} sits a game automatically after an instigator penalty in the last five minutes, and his coach is fined.`
+        : `The Department of Player Safety has suspended ${r.name} of the ${full(r.team)} for ${r.games} game${r.games === 1 ? "" : "s"} for ${r.infraction.toLowerCase()}${r.repeat ? `; as a repeat offender he forfeits his pay by the game, not the day` : ""}.`,
+      [r.team], [r.playerId]);
+  }
+
   // ---- stars hurt anywhere ----
   const ns = gm.newsState?.year === y ? gm.newsState : { year: y, injDay: -1, week: 0 };
   let injDay = ns.injDay;

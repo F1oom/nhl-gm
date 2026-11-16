@@ -9,11 +9,10 @@ import { useMemo, useState } from "react";
 import { useGm, usePlayerPool, FRESH_PRO_SCOUT, capUsedFor, currentCap } from "./store.ts";
 import { allPlayers, TEAMS, teamByTri } from "./league.ts";
 import { peekSeason } from "./season/seasonSession.ts";
-import { knower, sendScout, availabilityOf, cornerstones, rangeText } from "./scoutingOffice.ts";
-import { KNOWLEDGE_LABEL, SCOUT_SLOTS } from "../engine/proScouting.ts";
+import { knower, availabilityOf, cornerstones, rangeText } from "./scoutingOffice.ts";
+import { KNOWLEDGE_LABEL } from "../engine/proScouting.ts";
 import { tradeBait, teamStances } from "../engine/season/deadlineDesk.ts";
 import { formatCap } from "../engine/contracts.ts";
-import { fmtDay } from "../engine/season/calendar.ts";
 import { NATIONS } from "./prospectOffice.ts";
 import { nationOf } from "../engine/intl.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
@@ -81,7 +80,9 @@ export default function PlayerDatabase() {
     : k === "ovr" ? see(p).report.ovr : k === "pot" ? see(p).report.pot : k === "p" ? stat(p.id)?.p ?? -1 : p.contract?.capHit ?? 0;
   const sorted = sortRows(rows, sort, value);
   const yourSpace = you ? currentCap(gm) - capUsedFor(you, players, gm.assignments, you, gm.deadCap) : 0;
-  const scout = (id: number) => { const err = sendScout(id); setNote({ id, text: err ?? "Scout sent." }); };
+  const watch = gm.scoutDesk?.watch ?? [];
+  const scout = (id: number) => { gm.toggleWatch(id); setNote({ id, text: watch.includes(id) ? "Off your scouting list." : "On your scouting list: your pro scouts watch him first in his region." }); };
+  const goNav = useNav((s) => s.go);
 
   return (
     <>
@@ -127,7 +128,7 @@ export default function PlayerDatabase() {
                 const { known, report: r } = see(p);
                 const a = availabilityOf(p, { you, holdout: !!gm.holdouts?.[p.id], bait, core });
                 const st = stat(p.id);
-                const queued = ps.queue.find((x) => x.id === p.id);
+                const queued = watch.includes(p.id);
                 const listed = ps.shortlist.includes(p.id);
                 return (
                   <tr key={p.id} className={p.team === you ? "mine" : undefined}>
@@ -142,10 +143,10 @@ export default function PlayerDatabase() {
                     <td title={st ? `${st.gp} games` : undefined}>{st && st.gp ? (p.pos === "G" ? <span className="dim">{st.shotsAgainst ? (st.saves / st.shotsAgainst).toFixed(3).replace(/^0/, "") : "—"}</span> : st.p) : <span className="faint">—</span>}</td>
                     <td className="small">{p.contract && !p.contract.unsigned ? <>{formatCap(p.contract.capHit)} <span className="faint">× {p.contract.yearsRemaining}</span></> : <span className="faint">—</span>}</td>
                     <td className="l">{a && <span className={`badge ${a.tone}`} title={a.tip}>{a.label}</span>}</td>
-                    <td className="l small">{queued ? <span className="accent-t">Report {season && queued.year === season.year ? fmtDay(season.year, queued.due) : "soon"}</span> : <span className={(ps.known[p.id] ?? 0) >= 3 ? "good-t" : known.level === 0 ? "faint" : "muted"} title={(ps.known[p.id] ?? 0) >= 3 ? "Your scouts filed a full report" : known.level >= 3 ? "A veteran: his ability is on the record and he's reached his ceiling" : "Send a scout for a full report"}>{(ps.known[p.id] ?? 0) >= 3 ? "Full report" : known.level >= 3 ? "Well known" : KNOWLEDGE_LABEL[known.level]}</span>}</td>
+                    <td className="l small">{queued && known.level < 3 ? <span className="accent-t" title="On your scouting list">{KNOWLEDGE_LABEL[known.level]}, watching</span> : <span className={(ps.known[p.id] ?? 0) >= 3 ? "good-t" : known.level === 0 ? "faint" : "muted"} title={(ps.known[p.id] ?? 0) >= 3 ? "Your scouts filed a full report" : known.level >= 3 ? "A veteran: his ability is on the record and he's reached his ceiling" : "Your pro scouts build this up as they watch him; put him on your scouting list to have them watch him first"}>{(ps.known[p.id] ?? 0) >= 3 ? "Full report" : known.level >= 3 ? "Well known" : KNOWLEDGE_LABEL[known.level]}</span>}</td>
                     <td>
                       <span className="row row-actions" style={{ justifyContent: "flex-end", gap: 2 }}>
-                        {known.level < 3 && !queued && <button className="btn btn-sm btn-quiet" onClick={() => scout(p.id)}>Scout</button>}
+                        {known.level < 3 && <button className="btn btn-sm btn-quiet" aria-pressed={queued} onClick={() => scout(p.id)}>{queued ? "Unwatch" : "Watch"}</button>}
                         {p.team && p.team !== "FA" && p.team !== you && <button className="btn btn-sm btn-quiet" onClick={() => tradeWith(p.team)}>Trade talks</button>}
                       </span>
                       {note?.id === p.id && <div className="xs muted">{note.text}</div>}
@@ -161,7 +162,7 @@ export default function PlayerDatabase() {
       </section>
 
       <div className="figures db-figures">
-        <div className="figure static"><span className="k">Scouts out</span><span className="v">{ps.queue.length}<span className="faint" style={{ fontSize: 18 }}>/{SCOUT_SLOTS}</span></span><span className="s">{ps.queue.length ? `next report ${season ? fmtDay(season.year, Math.min(...ps.queue.map((x) => x.due))) : "soon"}` : "all available"}</span></div>
+        <button className="figure" onClick={() => goNav("scouting")}><span className="k">Scouts out</span><span className="v">{(gm.scoutDesk?.scouts ?? []).filter((x) => x.trip).length}<span className="faint" style={{ fontSize: 18 }}>/{(gm.scoutDesk?.scouts ?? []).length || 5}</span></span><span className="s">{watch.length} on your scouting list</span></button>
         <div className="figure static"><span className="k">Full reports</span><span className="v">{Object.keys(ps.known).length}</span><span className="s">players scouted</span></div>
         <button className="figure" onClick={() => { setStatus("shortlist"); setShown(PAGE); }}><span className="k">Shortlist</span><span className="v">{ps.shortlist.length}</span><span className="s">{ps.shortlist.length ? "show them" : "star players to track them"}</span></button>
         <button className="figure" onClick={() => { setStatus("available"); setShown(PAGE); }}><span className="k">Available now</span><span className="v">{players.filter((p) => { const a = availabilityOf(p, { you, holdout: !!gm.holdouts?.[p.id], bait, core }); return a && ["Free agent", "Wants out", "Trade bait"].includes(a.label); }).length}</span><span className="s">free agents, trade bait, holdouts</span></button>

@@ -64,7 +64,7 @@ for (const o of market!.openings) {
   const fit = o.mandate === "win" ? 0 : o.mandate === "retool" ? 1 : 2;
   const answers = qs.map((q) => (q.id === "coach" ? (o.coachRating >= 70 ? 0 : o.coachRating >= 58 ? 1 : 2) : fit));
   const v = interviewVerdict(o, qs, answers, rep2, 99);
-  const bad = interviewVerdict(o, qs, answers.map((a) => 2 - a), rep2, 99);
+  const bad = interviewVerdict(o, qs, answers.map((a) => (a === 1 ? 0 : 2 - a)), rep2, 99); // a different answer every time (the middle one mirrors onto itself)
   check(v.score > bad.score, `${short(o.tri)}: good answers score better than bad ones (${v.score.toFixed(0)} vs ${bad.score.toFixed(0)})`);
   G().recordInterview(o.tri, { answers, offer: v.offer, feedback: v.feedback });
   console.log(`    ${qs.map((q) => q.q).join(" | ")}`);

@@ -6,6 +6,7 @@
  * your one 19-year-old CHL exception to put him in the AHL), or let his
  * rights go. Plus the league's top prospects, club by club.
  */
+import { noteFarm } from "./farmOffice.ts";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useGm, usePlayerPool } from "./store.ts";
 import { allPlayers } from "./league.ts";
@@ -58,7 +59,7 @@ export default function ProspectsPage() {
   const youngPros = players.filter((p) => p.team === you && minors.has(p.id) && (p.age ?? 30) <= 23).sort((a, b) => (b.potential ?? b.overall) - (a.potential ?? a.overall));
   const exceptionUsed = gm.pipeline?.exception?.[you];
 
-  const act = (id: number, f: () => string | null, ok: string) => { const err = f(); setNote({ id, text: err ?? ok, bad: !!err }); };
+  const act = (id: number, f: () => string | null, ok: string) => { const err = f(); setNote({ id, text: err ?? ok, bad: !!err }); if (!err) noteFarm(id, ok, "good"); };
 
   const unsigned = mine.filter((p) => p.status === "unsigned").length;
   const due = mine.filter((p) => p.status === "unsigned" && p.mustSignBy && p.mustSignBy < `${startYear + (offseason ? 0 : 1)}-09-01`).length;
@@ -107,7 +108,7 @@ export default function ProspectsPage() {
                             <tr><td colSpan={11} className="l" style={{ background: "var(--sheet-2)" }}>
                               <div className="sheet-pad" style={{ display: "grid", gap: "var(--sp-2)" }}>
                                 <div className="small">
-                                  <span className="muted">Drafted:</span> {drafted(p)}{p.draft && p.draft.by !== p.team ? ` by ${p.draft.by}` : ""} · <span className="muted">Born</span> {fmtDate(p.born)}, {nationName(p.nation)} · <span className="muted">Shoots</span> {p.shoots}
+                                  <PlayerLink id={p.id} name="Profile and prospect report" bold /> · <span className="muted">Drafted:</span> {drafted(p)}{p.draft && p.draft.by !== p.team ? ` by ${p.draft.by}` : ""} · <span className="muted">Born</span> {fmtDate(p.born)}, {nationName(p.nation)} · <span className="muted">Shoots</span> {p.shoots}
                                   {p.ncaaYear ? <> · <span className="muted">College year</span> {p.ncaaYear} of 4</> : null}
                                   {p.wjc?.length ? <> · <span className="muted">World Juniors:</span> {p.wjc.join(", ")}</> : null}
                                 </div>
@@ -196,7 +197,7 @@ function LeagueBoard({ all, lines, you, year }: { all: Prospect[]; lines: Map<nu
           <tbody>
             {rows.map((p, i) => (
               <tr key={p.id} className={p.team === you ? "mine" : undefined}>
-                <td className="dim">{i + 1}</td><td className="l strong">{p.name}</td><td className="l"><TeamLink tri={p.team} /></td><td className="l dim">{p.pos}</td><td>{ageIn(p.born, year)}</td>
+                <td className="dim">{i + 1}</td><td className="l strong"><PlayerLink id={p.id} name={p.name} /></td><td className="l"><TeamLink tri={p.team} /></td><td className="l dim">{p.pos}</td><td>{ageIn(p.born, year)}</td>
                 <td className="l"><span className="dim">{leagueName(p.league)}</span> {p.club}</td>{lineCells(lines.get(p.id), p.pos)}<td className="strong">{p.ovr}</td><td>{p.pot}</td>
                 <td className="l small dim">{p.draft ? `${p.draft.year} #${p.draft.overall}` : "-"}</td>
               </tr>

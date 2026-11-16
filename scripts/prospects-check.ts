@@ -129,4 +129,16 @@ for (let i = 0; i < 3; i++) {
     void s2;
   }
 }
+// positions from the NHL's records: defencemen the contract data listed as forwards are defencemen
+{
+  const g = useGm.getState();
+  const find = () => { const gg = useGm.getState(); return Object.values(gg.pipeline?.players ?? {}).find((x) => x.name === "David Reinbacher") ?? gg.prospects.find((x) => x.name === "David Reinbacher"); };
+  const r = find();
+  check(!!r && r.pos === "D", `David Reinbacher is a defenceman (${r?.pos})`);
+  // an older save that still has him at left wing gets him back on the blue line
+  if (r && "ovr" in r) useGm.setState({ pipeline: { ...g.pipeline!, players: { ...g.pipeline!.players, [r.id]: { ...r, pos: "LW" } } } });
+  else if (r) useGm.setState({ prospects: g.prospects.map((x) => (x.id === r.id ? { ...x, pos: "LW" as const } : x)) });
+  ensurePipeline();
+  check(find()?.pos === "D", "and a save made before the fix is corrected when it loads");
+}
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

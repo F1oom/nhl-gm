@@ -45,7 +45,14 @@ export default function ScheduleCalendar({ season, you, rows, nextKey, canSim, o
   while (cells.length % 7) cells.push(null);
 
   const breakOf = (d: number) => cal.breaks.find((b) => d >= b.from && d <= b.to);
-  const eventsOf = (d: number) => cal.events.filter((e) => e.day === d);
+  // the season's outdoor games and Global Series, with their clubs (seasons saved before them keep the calendar's plain labels)
+  const mq = season.marquee ?? [];
+  const tag = (tri: string) => teamByTri(tri)?.short ?? tri;
+  const eventsOf = (d: number) => [
+    // (a season they joined mid-way keeps the calendar's label for an event already past)
+    ...cal.events.filter((e) => e.day === d && !(mq.length && /Classic|Series/.test(e.label) && (season.marqueeFrom == null || mq.some((m) => m.day === d)))),
+    ...mq.filter((e) => e.day === d).map((e) => ({ day: e.day, label: `${e.name}${e.kind === "global" ? ` (${e.city})` : ""}: ${tag(e.away)} ${e.kind === "global" ? "vs" : "at"} ${tag(e.home)}` })),
+  ];
   const monthRec = (() => {
     let w = 0, l = 0, o = 0;
     for (const r of rows) {

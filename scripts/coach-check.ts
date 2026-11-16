@@ -6,7 +6,7 @@ import { aiTacticsMap } from "../src/engine/aiCoach.ts";
 import { createSeason, simRegularSeason } from "../src/engine/season/season.ts";
 import { defaultStaff, staffRatingAdj, specialTeams, ROLES, type Staff } from "../src/engine/coaches.ts";
 const L = JSON.parse(readFileSync("src/data/generated/league.json", "utf8")) as { teams: LeagueTeam[]; players: LeaguePlayer[] };
-const N = Number(process.argv[2] ?? 6);
+const N = Number(process.argv[2] ?? 12);
 const minors = minorsSet(L.players, {}, null);
 const tactics = aiTacticsMap(L.players, minors, null);
 const TEST = ["TOR", "SEA", "MIN", "NJD", "VAN", "PHI"]; // six clubs: more seasons of evidence from the same sims

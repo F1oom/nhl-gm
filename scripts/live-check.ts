@@ -80,7 +80,7 @@ check(pulledGames > 30 && en / pulledGames > 0.4, "pulling the goalie early give
 // a new system in the 3rd: down two after two, go offensive vs stay put
 function thirdPeriod(change: boolean) {
   let gf = 0, ga = 0, xf = 0, xa = 0, n = 0;
-  for (let i = 0; i < 1500; i++) { // enough third periods to see the difference through the noise
+  for (let i = 0; i < 3000; i++) { // enough third periods to see the difference through the noise (it is small)
     const s = startGame(T("BUF"), T("TBL"), 8000 + i);
     s.holdAtBreaks();
     s.advance(Infinity); s.resume(); s.advance(Infinity);

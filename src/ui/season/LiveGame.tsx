@@ -11,6 +11,7 @@ import { aiAtBreak, benchRead } from "../../engine/liveCoach.ts";
 import { TACTIC_LABELS, type Style, type Forecheck, type Deployment } from "../../engine/tactics.ts";
 import GamePlayback from "../GamePlayback.tsx";
 import { Seg } from "../kit.tsx";
+import { REVIEW_LABEL } from "../../engine/sim/review.ts";
 
 type Ctl = { play: () => void; pause: () => void; running: boolean; clock: number; period: number; periodElapsed: number };
 const ordinal = (n: number) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
@@ -31,6 +32,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const ctl = useRef<Ctl | null>(null);
   const [breakCard, setBreakCard] = useState<{ period: number; read: string[] } | null>(null);
   const [late, setLate] = useState<"unseen" | "open" | "seen">("unseen");
+  const [review, setReview] = useState<NonNullable<typeof sim.pendingReview> | null>(null);
   const recorded = useRef(false);
 
   const close = () => { finishLiveGame(); onClose(); };
@@ -48,10 +50,12 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   });
 
   const onBreak = () => {
+    if (sim.pendingReview) { setReview(sim.pendingReview); return; } // a goal against you, and your video coach saw something
     aiAtBreak(sim, opp); // the other bench makes its adjustments
     setBreakCard({ period: sim.currentPeriod, read: benchRead(sim, you) });
   };
   const startNext = () => { sim.resume(); setBreakCard(null); ctl.current?.play(); };
+  const callIt = (challenge: boolean) => { sim.decideChallenge(challenge); setReview(null); redraw(); ctl.current?.play(); };
 
   // late in a close 3rd: stop once for a decision
   const onControls = (c: Ctl) => {
@@ -91,6 +95,19 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
               {sim.liveEvents.filter((e) => e.type === "coach" && e.team === oppTri && e.clock === sim.gameClock).map((e, i) => <p key={i} className="small gp-warn">{teamByTri(oppTri)?.short} {e.type === "coach" ? e.text : ""}.</p>)}
               <p className="small muted">Make your changes in the bench panel, then start the period.</p>
               <button className="btn btn-primary" style={{ marginTop: "var(--sp-3)" }} onClick={startNext}>{nextName(breakCard.period)}</button>
+            </div>
+          </section>
+        )}
+        {review && !sim.done && (
+          <section className="sheet live-break" aria-live="assertive">
+            <div className="sheet-head"><h2>Goal against: challenge it?</h2><span className="note">{teamByTri(review.team)?.short}, {nameOf(review.scorer)}</span></div>
+            <div className="sheet-body">
+              <p>Your video coach thinks it may be <strong>{REVIEW_LABEL[review.kind]}</strong>. He's {review.sure >= 0.85 ? "all but certain" : review.sure >= 0.6 ? "fairly sure" : review.sure >= 0.35 ? "not sure" : "doubtful, but it's worth a look"}: about {Math.round(review.sure * 100)}% it comes back.</p>
+              <p className="small muted">If the goal stands, you take a delay-of-game {review.failed ? "double minor (you've already lost one challenge tonight)" : "minor"} and they go on the power play.</p>
+              <div className="row" style={{ gap: "var(--sp-2)", marginTop: "var(--sp-3)" }}>
+                <button className="btn btn-primary" onClick={() => callIt(true)}>Challenge</button>
+                <button className="btn" onClick={() => callIt(false)}>Let it stand</button>
+              </div>
             </div>
           </section>
         )}
