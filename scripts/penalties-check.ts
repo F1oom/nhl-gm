@@ -100,7 +100,7 @@ for (const e of results.flatMap((r) => r.events)) if (e.type === "goal" && e.pen
 let psAll = 0, psIn = 0;
 for (const r of results) for (const e of r.events) { if (e.type === "penalty" && e.kind === "ps") psAll++; }
 void psAll; void psIn;
-check(ps / g >= 0.015 && ps / g <= 0.07, `penalty shots are rare: ${ps} in ${g} games (the NHL sees about 50 a season)`);
+check(ps / g >= 0.015 && ps / g <= 0.07, `penalty shots are rare: ${ps} in ${g} games (the NHL sees 30 to 50 a season)`);
 const tot = Object.values(inf).reduce((a, b) => a + b, 0), share = (k: string) => (100 * (inf[k] ?? 0)) / tot;
 console.log(`  calls: ${Object.entries(inf).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${f1((100 * v) / tot)}%`).join(", ")}; by period ${per.map((x) => `${Math.round((100 * x) / tot)}%`).join(" / ")}`);
 check(share("Tripping") >= 10 && share("Hooking") >= 9 && share("Tripping") > share("Cross-checking") && share("Illegal check to the head") < 1.5, "the NHL's mix: tripping and hooking lead, head shots are rare");

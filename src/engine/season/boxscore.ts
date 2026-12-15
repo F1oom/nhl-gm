@@ -13,7 +13,8 @@ type SkTuple = [number, number, number, number, number, number] | [number, numbe
 /** [id, shotsAgainst, saves, goalsAgainst, toiSeconds, decision 0=W 1=L 2=OTL 3=none] */
 type GkTuple = [number, number, number, number, number, number];
 /** [period, secondsIntoPeriod, 0=home 1=away, scorer, assist1 (0 = none), assist2, 0=EV 1=PP 2=PK, 1=empty net (optional)] */
-type GoalTuple = [number, number, 0 | 1, number, number, number, 0 | 1 | 2] | [number, number, 0 | 1, number, number, number, 0 | 1 | 2, 1];
+/** A goal on the scoresheet: [period, secondsIntoPeriod, 0=home 1=away, scorer, assist, assist, strength (STR index), 1 = empty net / 2 = penalty shot / 3 = awarded]. */
+type GoalTuple = [number, number, 0 | 1, number, number, number, 0 | 1 | 2] | [number, number, 0 | 1, number, number, number, 0 | 1 | 2, 1 | 2 | 3];
 
 export interface CompactTeamBox {
   t: string; g: number; s: number; pp: number; ppg: number; pim: number; sk: SkTuple[]; gk: GkTuple[]; xg?: number;
@@ -75,7 +76,7 @@ export type PenTuple = [number, number, 0 | 1, number, number, number, number, n
 /** Infractions by index in saved box scores (append only: saved games keep their numbers). */
 export const PEN_NAMES = ["Tripping", "Hooking", "Slashing", "Holding", "Interference", "High-sticking", "Roughing", "Cross-checking", "Delay of game", "Holding the stick",
   "Too many men on the ice", "Boarding", "Unsportsmanlike conduct", "Elbowing", "Charging", "Illegal check to the head", "Goaltender interference", "Fighting", "Misconduct", "Instigating"];
-export const PEN_KINDS = ["", "double", "major", "fight", "instigator", "misconduct", "bench", "ps"] as const;
+export const PEN_KINDS = ["", "double", "major", "fight", "instigator", "misconduct", "bench", "ps", "awarded"] as const;
 export interface CompactBox { h: CompactTeamBox; a: CompactTeamBox; end: "REG" | "OT" | "SO"; goals: GoalTuple[]; periods: [number, number][]; pens?: PenTuple[] }
 
 /** A saved box score's penalties as events (what the play-by-play and the scoresheet read). */
@@ -109,7 +110,7 @@ export function compactBox(res: SimResult): CompactBox {
     if (e.type !== "goal") continue;
     const periodStart = (e.period - 1) * 1200; // (overtime periods: 5 or 10 minutes in the regular season and tournaments, 20 in the playoffs)
     const base: [number, number, 0 | 1, number, number, number, 0 | 1 | 2] = [e.period, Math.max(0, Math.round(e.clock - periodStart)), e.team === res.home.teamId ? 0 : 1, e.scorer, e.assists[0] ?? 0, e.assists[1] ?? 0, STR.indexOf(e.strength) as 0 | 1 | 2];
-    goals.push(e.emptyNet ? [...base, 1] : base);
+    goals.push(e.awarded ? [...base, 3] : e.penaltyShot ? [...base, 2] : e.emptyNet ? [...base, 1] : base);
   }
   const pens: PenTuple[] = [];
   for (const e of res.events) {
@@ -132,7 +133,7 @@ export interface PlayerInfo { name: string; pos: Position }
 export function expandTeam(c: CompactTeamBox, info: (id: number) => PlayerInfo, pens?: PenTuple[]): TeamBox {
   // each skater's penalty minutes, from the penalties (a major and a game misconduct is 15; bench minors and penalty shots are on no one)
   const pim = new Map<number, number>();
-  for (const [, , , off, min, , kind] of pens ?? []) { const k = PEN_KINDS[kind]; if (k === "bench" || k === "ps") continue; pim.set(off, (pim.get(off) ?? 0) + (k === "major" ? 15 : min)); }
+  for (const [, , , off, min, , kind] of pens ?? []) { const k = PEN_KINDS[kind]; if (k === "bench" || k === "ps" || k === "awarded") continue; pim.set(off, (pim.get(off) ?? 0) + (k === "major" ? 15 : min)); }
   return {
     teamId: c.t, goals: c.g, shots: c.s, hits: c.ht ?? 0, blocks: c.bk ?? 0, pim: c.pim, powerPlays: c.pp, powerPlayGoals: c.ppg, faceoffWins: 0,
     skaters: c.sk.map(([id, g, a, sh, pm, toi, ht, bk]) => ({ id, name: info(id).name, pos: info(id).pos, goals: g, assists: a, points: g + a, shots: sh, hits: ht ?? 0, blocks: bk ?? 0, pim: pim.get(id) ?? 0, plusMinus: pm, toiSeconds: toi })),

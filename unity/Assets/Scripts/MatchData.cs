@@ -96,6 +96,6 @@ namespace Nhl3D
 
     public static class Act
     {
-        public const int Glide = 0, Skate = 1, Shoot = 2, Pass = 3, Check = 4, Save = 5, Faceoff = 6, Bench = 7, Celebrate = 8, Box = 9;
+        public const int Glide = 0, Skate = 1, Shoot = 2, Pass = 3, Check = 4, Save = 5, Faceoff = 6, Bench = 7, Celebrate = 8, Box = 9, Fight = 10, Down = 11, Slap = 12, Tip = 13, Poke = 14;
     }
 }

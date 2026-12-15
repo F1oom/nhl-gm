@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { boxAt } from "../engine/sim/penaltyBox.ts";
 import type { SimResult, GameEvent } from "../engine/sim/events.ts";
 import type { GameSim } from "../engine/sim/engine.ts";
-import { deadBefore, totalDead } from "../engine/choreo/choreo.ts";
+import { PS, SHOOTOUT, brawlAt, deadBefore, penaltyShotAt, penaltyShotTimes, shootoutDecided, shootoutOver, shootoutPlan, totalDead } from "../engine/choreo/choreo.ts";
 
 /** How far a live game is simmed ahead of what you see, in game seconds: your calls land about a shift later. */
 const LIVE_LEAD = 20;
@@ -25,9 +25,25 @@ export const GOAL_HOLD_MS = 2600;
 /** How long, in game seconds, a shot stays on the rink: a couple of real seconds at any speed (longer for a goal). */
 export const shotLife = (speed: number, goal: boolean) => Math.min(goal ? 180 : 120, Math.max(goal ? 4.5 : 3.5, speed * (goal ? 4 : 2.2)));
 
+/** Show seconds from a goal (the shot leaving the stick) to the puck in the net and the goal counting on screen. */
+const GOAL_LAG = 0.6;
+
 export interface ActivePenalty { team: string; offender: number; endsAt: number }
-/** Play is dead: why (a whistle's reason, a goal, a period about to start, or a fight or scrum) and the club responsible for a whistle. */
-export interface Stoppage { cause: "frozen" | "icing" | "offside" | "out" | "penalty" | "goal" | "period" | "other"; team?: string }
+/** Play is dead: why (a whistle's reason, a goal, a period about to start, a fight or scrum, a penalty shot) and the club responsible for a whistle. */
+export interface Stoppage {
+  cause: "frozen" | "icing" | "offside" | "out" | "penalty" | "goal" | "period" | "shootout" | "fight" | "scrum" | "penaltyShot" | "other";
+  team?: string; who?: number[] /* a fight's or a scrum's two */;
+  /** A penalty shot: when the stoppage began on the show's clock (the attempt runs on PS), who takes it, on whom, the foul, and whether it went in. */
+  ps?: { start: number; shooter: number; goalie: number; fouler: number; infraction: string; scored: boolean };
+}
+
+/** A shootout as it's shown: each club's attempts so far (scored or not), the one under way, and the winner once it's over. */
+export interface ShootoutView {
+  phase: "intro" | "attempt" | "outro";
+  home: boolean[]; away: boolean[];
+  current: { round: number; team: string; shooter: number; goalie: number; scored?: boolean } | null; // scored: once it's decided
+  winner?: string;
+}
 
 export interface PlaybackState {
   clock: number;
@@ -45,6 +61,8 @@ export interface PlaybackState {
   show: number;
   stoppage: Stoppage | null; // play is dead (the game clock is stopped) until the faceoff
   penalties: { home: ActivePenalty[]; away: ActivePenalty[] };
+  shootout: ShootoutView | null; // under way or over (null before it, and in games without one)
+  skaters: { home: number; away: number }; // on the ice now (each club's last change): 3-on-3 in overtime, an extra attacker for a pulled goalie
 }
 
 export interface PlaybackControls {
@@ -66,6 +84,10 @@ export interface PlaybackControls {
  * Live and a blink at Fast), the way a broadcast shows the whistle, the change
  * and the line-up before the puck drops.
  *
+ * A shootout runs on the show's clock after overtime's horn (engine/choreo
+ * SHOOTOUT): its attempts are revealed one at a time, as each is decided, and the
+ * final score counts the winner's extra goal once it's over.
+ *
  * A live game (`live`) is simmed as it's watched, a little ahead of the clock,
  * and the clock stops at each intermission (`onBreak`) until the game resumes.
  */
@@ -86,14 +108,17 @@ export function useMatchPlayback(
   const lastHeld = useRef(-1); // the game clock of the last goal play stopped on
   const [goal, setGoal] = useState<PlaybackState["goal"]>(null);
   const goalUntil = useRef(0); // the goal banner shows until this time (performance.now)
+  const goalShow = useRef(-1); // the show's clock when the last goal was scored: the shot leaves the stick then, and is in a moment later
   // stoppages: the last faceoff whose dead time has started, the dead time played out so far, and the one under way
   const stopIdx = useRef(-1);
   const deadDone = useRef(0);
   const stopRef = useRef<{ dead: number; elapsed: number } | null>(null);
+  const soPlayed = useRef(false); // the shootout's dead time has begun
+  const psGoal = useRef<{ g: Extract<GameEvent, { type: "goal" }>; at: number } | null>(null); // a penalty shot that goes in: the show time it's shot at
   const [show, setShow] = useState(0);
   const [stoppage, setStoppage] = useState<Stoppage | null>(null);
   const moveTo = (c: number) => { clockRef.current = c; setClock(c); };
-  const resetStops = (dead = 0, idx = -1) => { stopIdx.current = idx; deadDone.current = dead; stopRef.current = null; setStoppage(null); goalUntil.current = 0; };
+  const resetStops = (dead = 0, idx = -1) => { stopIdx.current = idx; deadDone.current = dead; stopRef.current = null; setStoppage(null); goalUntil.current = 0; soPlayed.current = false; psGoal.current = null; };
 
   const sim = live?.sim;
   const events = sim ? sim.liveEvents : result?.events ?? [];
@@ -122,7 +147,15 @@ export function useMatchPlayback(
       if (stopRef.current) {
         const st = stopRef.current;
         st.elapsed = Math.min(st.dead, st.elapsed + dt * speed);
-        setShow(clockRef.current + deadDone.current + st.elapsed);
+        const at = clockRef.current + deadDone.current + st.elapsed;
+        setShow(at);
+        // a penalty shot that goes in: the goal's on once he shoots
+        const pg = psGoal.current;
+        if (pg && at >= pg.at) {
+          psGoal.current = null; lastHeld.current = pg.g.clock;
+          goalUntil.current = now + GOAL_HOLD_MS + GOAL_LAG * 1000; goalShow.current = pg.at;
+          setGoal(pg.g);
+        }
         if (st.elapsed < st.dead || goalUntil.current) return;
         deadDone.current += st.dead; stopRef.current = null; setStoppage(null);
       }
@@ -142,17 +175,23 @@ export function useMatchPlayback(
           if (!sim.done && sim.onBreak) queueMicrotask(() => onBreak.current?.());
         }
       } else if (nc >= maxClock) { nc = maxClock; stop = true; }
-      // a goal in this step: stop the clock on it and show who scored
       const evs = sim ? sim.liveEvents : result?.events ?? [];
-      const g = evs.find((e): e is Extract<GameEvent, { type: "goal" }> => e.type === "goal" && e.clock >= c && e.clock <= nc && e.clock > lastHeld.current); // (>= c: a goal let stand after a challenge lands at the clock we stopped on)
+      // the game's over: if it went to a shootout, the show plays that out first
+      if (stop && (!sim || sim.done) && !soPlayed.current) {
+        const plan = shootoutPlan(evs);
+        if (plan) { soPlayed.current = true; stop = false; stopRef.current = { dead: plan.length, elapsed: 0 }; setStoppage({ cause: "shootout" }); moveTo(nc); return; }
+      }
+      // a goal in this step: stop the clock on it and show who scored
+      const g = evs.find((e): e is Extract<GameEvent, { type: "goal" }> => e.type === "goal" && !e.penaltyShot && e.clock >= c && e.clock <= nc && e.clock > lastHeld.current); // (>= c: a goal let stand after a challenge lands at the clock we stopped on; a penalty shot's waits for the attempt)
       // a faceoff in this step: play is dead before it
       let fi = -1;
-      for (let i = stopIdx.current + 1; i < evs.length && evs[i].clock <= nc; i++) if (evs[i].type === "faceoff" && evs[i].period <= 4) { fi = i; break; }
+      for (let i = stopIdx.current + 1; i < evs.length && evs[i].clock <= nc; i++) if (evs[i].type === "faceoff") { fi = i; break; }
       const fc = fi >= 0 ? evs[fi].clock : Infinity, gc = g ? g.clock : Infinity;
       if (g && gc <= fc) {
         nc = gc; stop = false;
         lastHeld.current = gc;
-        goalUntil.current = now + GOAL_HOLD_MS;
+        goalUntil.current = now + GOAL_HOLD_MS + GOAL_LAG * 1000;
+        goalShow.current = nc + deadDone.current;
         setGoal(g);
         if (fc !== gc) holdUntil.current = now + GOAL_HOLD_MS; // no faceoff after it (the game's over): just stop on it
       }
@@ -162,7 +201,15 @@ export function useMatchPlayback(
         stopRef.current = { dead: deadBefore(evs, fi), elapsed: 0 };
         // what stopped play
         let why: Stoppage = { cause: "other" };
-        for (let j = fi - 1; j >= 0 && evs[j].clock === fc; j--) {
+        const br = brawlAt(evs, fi);
+        const ps = br ? null : penaltyShotAt(evs, fi);
+        if (br) why = { cause: br.kind, who: br.pens.map((p) => p.offender) };
+        else if (ps) {
+          const start = nc + deadDone.current, s = ps.shot;
+          why = { cause: "penaltyShot", team: s.team, ps: { start, shooter: s.type === "goal" ? s.scorer : s.shooter, goalie: s.goalie, fouler: ps.pen.offender, infraction: ps.pen.infraction, scored: s.type === "goal" } };
+          if (s.type === "goal") psGoal.current = { g: s, at: start + PS.release };
+        }
+        else for (let j = fi - 1; j >= 0 && evs[j].clock === fc; j--) {
           const e = evs[j];
           if (e.type === "goal") { why = { cause: "goal", team: e.team }; break; }
           if (e.type === "periodStart") { why = { cause: "period" }; break; }
@@ -178,10 +225,30 @@ export function useMatchPlayback(
     return () => cancelAnimationFrame(raf.current);
   }, [running, speed, maxClock, result, sim]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the shootout, if there was one: its attempts, and when it starts on the show's clock
+  const so = useMemo(() => {
+    const plan = shootoutPlan(events);
+    return plan ? { plan, start: (events.at(-1)?.clock ?? 0) + totalDead(events), first: plan.attempts[0] } : null;
+  }, [events, evLen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // penalty shots: each shows once it's taken (on the show's clock)
+  const psTimes = useMemo(() => penaltyShotTimes(events), [events, evLen]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const state = useMemo<PlaybackState>(() => {
-    const revealed = events.filter((e) => e.clock <= clock);
+    // the shootout's attempts show as each is decided, the final horn once it's over
+    const soT = so ? show - so.start : -1;
+    const revealed = events.filter((e, i) => {
+      if (e.clock > clock) return false;
+      const pt = psTimes.get(i);
+      if (pt != null && show < pt) return false;
+      if (!so || i < so.first) return true;
+      const k = so.plan.attempts.indexOf(i);
+      return k >= 0 ? soT >= shootoutDecided(k) + 0.3 : soT >= shootoutOver(so.plan.attempts.length);
+    });
     let homeGoals = 0, awayGoals = 0, period = 1, periodStartClock = 0;
+    const skaters = { home: 5, away: 5 };
     for (const e of revealed) {
+      if (e.type === "lineChange" && e.ids) skaters[e.team === homeTri ? "home" : "away"] = e.ids.length;
       period = Math.max(period, e.period);
       if (e.type === "periodStart") periodStartClock = e.clock;
       if (e.type === "goal") {
@@ -189,6 +256,9 @@ export function useMatchPlayback(
         else awayGoals++;
       }
     }
+    // the puck is on its way: the goal counts (and the banner shows) once it's crossed the line
+    const flying = !!goal && show < goalShow.current + GOAL_LAG;
+    if (flying && goal) { if (goal.team === homeTri) homeGoals--; else awayGoals--; }
     const recentShots = revealed.filter(
       (e) => (e.type === "shot" || e.type === "goal") && clock - e.clock <= shotLife(speed, e.type === "goal"),
     );
@@ -200,13 +270,31 @@ export function useMatchPlayback(
       (p.team === homeTri ? pen.home : pen.away).push({ team: p.team, offender: p.offender, endsAt: p.endsAt });
     }
 
+    let shootout: ShootoutView | null = null;
+    if (so && soT >= 0 && clock >= maxClock) {
+      const n = so.plan.attempts.length;
+      const sv: ShootoutView = { phase: soT < SHOOTOUT.intro ? "intro" : soT < shootoutOver(n) ? "attempt" : "outro", home: [], away: [], current: null };
+      so.plan.attempts.forEach((i, k) => {
+        const e = events[i] as Extract<GameEvent, { type: "shootout" }>;
+        const shown = soT >= shootoutDecided(k) + 0.3;
+        if (shown) (e.team === homeTri ? sv.home : sv.away).push(e.scored);
+        if (sv.phase === "attempt" && Math.floor((soT - SHOOTOUT.intro) / SHOOTOUT.attempt) === k) sv.current = { round: Math.floor(k / 2) + 1, team: e.team, shooter: e.shooter, goalie: e.goalie, ...(shown ? { scored: e.scored } : {}) };
+      });
+      if (sv.phase === "outro") {
+        const h = sv.home.filter(Boolean).length, a = sv.away.filter(Boolean).length;
+        sv.winner = h > a ? homeTri : awayTri;
+        if (h > a) homeGoals++; else awayGoals++; // the shootout's winner gets the deciding goal
+      }
+      shootout = sv;
+    }
+
     return {
       clock, period, running, speed,
-      done: sim ? sim.done && clock >= maxClock : clock >= maxClock && maxClock > 0,
+      done: (sim ? sim.done && clock >= maxClock : clock >= maxClock && maxClock > 0) && (!so || soT >= so.plan.length - 1e-6),
       homeGoals, awayGoals, periodElapsed: clock - periodStartClock,
-      revealed, recentShots, penalties: pen, goal, show, stoppage,
+      revealed, recentShots, penalties: pen, goal: flying ? null : goal, show, stoppage, shootout, skaters,
     };
-  }, [clock, result, homeTri, awayTri, running, speed, maxClock, events, evLen, sim, goal, show, stoppage]);
+  }, [clock, result, homeTri, awayTri, running, speed, maxClock, events, evLen, sim, goal, show, stoppage, so, psTimes]);
 
   const controls: PlaybackControls = {
     play: () => setRunning(true),
@@ -217,8 +305,8 @@ export function useMatchPlayback(
       if (sim) { while (!sim.done) { sim.resume(); sim.advance(Infinity); } }
       const evs = sim ? sim.liveEvents : result?.events ?? [];
       const end = sim ? evs.at(-1)?.clock ?? 0 : maxClock;
-      const dead = totalDead(evs);
-      resetStops(dead, evs.length - 1); setShow(end + dead);
+      const dead = totalDead(evs) + (shootoutPlan(evs)?.length ?? 0);
+      resetStops(dead, evs.length - 1); soPlayed.current = true; setShow(end + dead);
       lastHeld.current = end; moveTo(end); setRunning(false);
     },
     setSpeed,

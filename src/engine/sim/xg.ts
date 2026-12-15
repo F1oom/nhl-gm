@@ -29,7 +29,7 @@ export function xgFeatures(sp: { x: number; y: number; type: ShotType }, sit: Xg
 }
 
 /** Fitted coefficients, in xgFeatures order (scripts/fit-xg.ts prints them). */
-export const XG_COEF: number[] = [-1.0021, -0.8905, -0.1668, -1.0242, -0.5015, 0.101, -0.5471, 0.0837, 0.1344, -0.179, 0.3759, 0.3324, -0.1302, 0.3058, 0.1932];
+export const XG_COEF: number[] = [-1.0167, -0.7936, -0.1599, -0.9552, -0.4911, 0.0709, -0.5365, 0.0918, 0.1356, -0.1625, 0.4107, 0.3507, -0.3686, 0.2728, 0.19];
 
 /** When on, every unblocked attempt is recorded (features and whether it went in): how the fit and the check measure the model. */
 export const XG_TALLY: { on: boolean; rows: { f: number[]; g: 0 | 1; sit: XgSituation; d: number; type: ShotType; danger: Danger; rebound?: boolean; rush?: boolean }[] } = { on: false, rows: [] };

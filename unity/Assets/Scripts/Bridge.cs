@@ -40,6 +40,7 @@ namespace Nhl3D
         Color homeC, homeC2, awayC, awayC2;
         int homeGoals, awayGoals;
         float homeCheerUntil, awayCheerUntil; // real time: the building after a goal
+        float fightUntil; // real time: the whole building on its feet for a fight
         readonly HashSet<int> seen = new HashSet<int>(); // roles that have been on the ice (dressed tonight)
         readonly List<(ReplayClip c, Timeline tl)> replays = new List<(ReplayClip, Timeline)>();
         bool wasReplay;
@@ -339,15 +340,16 @@ namespace Nhl3D
                 s.velocity = p.vel;
                 s.Pose(p.pos, p.heading, p.act, hasPuck, puck.position, Mathf.Max(gameDt, 1e-4f));
                 if (p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
-                if (p.act == Act.Shoot && rig.mode == "director" && !inReplay) rig.Cue("shot", new Vector3(p.pos.x, 0, p.pos.y), p.pos.x >= 0 ? 1f : -1f); // behind the net he's shooting at
+                if (p.act == Act.Fight && !inReplay) fightUntil = Time.time + 2.5f;
+                if ((p.act == Act.Shoot || p.act == Act.Slap) && rig.mode == "director" && !inReplay) rig.Cue("shot", new Vector3(p.pos.x, 0, p.pos.y), p.pos.x >= 0 ? 1f : -1f); // behind the net he's shooting at
                 if (p.act == Act.Celebrate && !inReplay) rig.Cue("goal", new Vector3(p.pos.x, 0, p.pos.y), Mathf.Sign(p.pos.x) >= 0 ? 1f : -1f);
             }
             CarrierTag(carrier, dt);
             // the building: the home fans up for a home goal, the visitors' fans for theirs; clapping when play is near a net
             if (homeCheer) homeCheerUntil = Time.time + 4.5f;
             if (awayCheer) awayCheerUntil = Time.time + 4.5f;
-            crowd.exciteHome = Time.time < homeCheerUntil ? 1f : 0f;
-            crowd.exciteAway = Time.time < awayCheerUntil ? 1f : 0f;
+            crowd.exciteHome = Time.time < homeCheerUntil || Time.time < fightUntil ? 1f : 0f;
+            crowd.exciteAway = Time.time < awayCheerUntil || Time.time < fightUntil ? 1f : 0f;
             crowd.clap = Mathf.Abs(pk.x) > 62f ? 0.7f : 0f;
             // the ribbon boards scroll, and flash GOAL for a home goal
             if (arena.ribbonMat)
@@ -372,7 +374,17 @@ namespace Nhl3D
                 else if (d < d3) { d3 = d; q3 = w; }
             }
             if (d3 < 1e8f) play = (q1 * 2f + q2 + q3 + new Vector3(pk.x, 0, pk.z) * 2f) / 6f;
-            rig.Follow(puck.position, play, dt);
+            // a fight, or a celebration (a goal, a shootout won): the camera goes to them, not the puck
+            int nCel = 0, nFight = 0; Vector3 cel = Vector3.zero, fc = Vector3.zero;
+            for (int i = 0; i < players.Length; i++)
+            {
+                var pp = poses[i]; if (!pp.present) continue;
+                if (pp.act == Act.Celebrate) { nCel++; cel += new Vector3(pp.pos.x, 0, pp.pos.y); }
+                if (pp.act == Act.Fight || pp.act == Act.Down) { nFight++; fc += new Vector3(pp.pos.x, 0, pp.pos.y); }
+            }
+            if (nFight >= 2 && !inReplay) { fc /= nFight; rig.Follow(fc, fc, dt); }
+            else if (nCel >= 4 && !inReplay) { cel /= nCel; rig.Follow(cel, cel, dt); }
+            else rig.Follow(puck.position, play, dt);
             timeline.Trim(clock - 120f);
         }
     }

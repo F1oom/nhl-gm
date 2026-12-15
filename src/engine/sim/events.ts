@@ -26,14 +26,15 @@ export type Whistle = "frozen" | "icing" | "offside" | "out" | "penalty";
 /**
  * What kind of call it was (a plain minor has none): a double minor, a major (and a game misconduct: ejected), a fight
  * (with whom, and whether he won it), an instigator minor (late: in the last five minutes, which brings a suspension),
- * a ten-minute misconduct, a bench minor, or a penalty shot (no minutes). offsetting: matching minors that leave no one
+ * a ten-minute misconduct, a bench minor, a penalty shot (no minutes), or the foul a penalty shot would follow with the
+ * goalie pulled, which gets the goal awarded instead (no minutes). offsetting: matching minors that leave no one
  * a man short (or both, 4-on-4). drawnBy: the player fouled.
  */
 export interface PenaltyAt {
-  kind?: "double" | "major" | "fight" | "instigator" | "misconduct" | "bench" | "ps";
+  kind?: "double" | "major" | "fight" | "instigator" | "misconduct" | "bench" | "ps" | "awarded";
   ejected?: true; offsetting?: true; fourOnFour?: true; drawnBy?: PlayerId; with?: PlayerId; won?: true; late?: true;
 }
-export interface ShotAt { x?: number; y?: number; shotType?: ShotType; rebound?: true; rush?: true; net?: NetSpot /* where on the net a shot on goal was aimed */; penaltyShot?: true; blocker?: PlayerId /* who blocked it */ }
+export interface ShotAt { x?: number; y?: number; shotType?: ShotType; rebound?: true; rush?: true; net?: NetSpot /* where on the net a shot on goal was aimed */; penaltyShot?: true; awarded?: true /* a goal awarded for a foul on a breakaway with the goalie pulled (no shot) */; blocker?: PlayerId /* who blocked it */ }
 
 export interface BaseEvent {
   /** Game-clock seconds elapsed since the opening faceoff (0 … ~3600+). */

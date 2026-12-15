@@ -720,6 +720,15 @@ kbd { font-family: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid
 .bug-sog { font-size: 0.78em; color: #9aa3ae; }
 .bug-clock { display: flex; align-items: baseline; gap: 8px; padding: 5px 10px; background: rgba(255, 255, 255, 0.07); font-weight: 600; }
 .bug-pp { display: flex; align-items: baseline; gap: 7px; padding: 5px 10px; background: color-mix(in srgb, var(--club) 78%, #000); color: #fff; font-weight: 700; }
+/* a shootout: each club's attempts as marks (a goal filled in its colour, a stop crossed out, the rounds still to come as rings) */
+.bug-so { display: flex; align-items: center; gap: 12px; padding: 5px 10px; background: rgba(255, 255, 255, 0.04); }
+.bug-so-team { display: flex; align-items: center; gap: 4px; }
+.bug-so-team .bug-tri { margin-right: 3px; }
+.bug-so-team i { display: block; width: 9px; height: 9px; border-radius: 50%; }
+.bug-so-team .so-goal { background: var(--club); box-shadow: 0 0 0 1.5px #f3f4f6; }
+.bug-so-team .so-miss { position: relative; background: transparent; box-shadow: inset 0 0 0 1.5px #6b7480; }
+.bug-so-team .so-miss::after { content: ""; position: absolute; left: 50%; top: -1px; width: 1.5px; height: 11px; background: #c9ced6; transform: translateX(-50%) rotate(45deg); }
+.bug-so-team .so-left { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22); }
 /* a replay: the word and what happened, on the club's colour, sliding in from the edge */
 .match3d-replay {
   position: absolute; top: var(--sp-3); right: var(--sp-3); display: flex; flex-direction: column; align-items: flex-end; gap: 2px;

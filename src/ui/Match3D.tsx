@@ -17,8 +17,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
-import type { Stoppage } from "./useMatchPlayback.ts";
-import { Choreographer, REPLAY, deadBefore, highlightsBefore, replayLength, stopCause, type Frame, type Role } from "../engine/choreo/choreo.ts";
+import type { ShootoutView, Stoppage } from "./useMatchPlayback.ts";
+import { Choreographer, PS, REPLAY, deadBefore, highlightsBefore, replayLength, stopCause, type Frame, type Role } from "../engine/choreo/choreo.ts";
 import { arenaFor } from "../engine/arenas.ts";
 import { teamColor } from "./teamColors.ts";
 import { playerById, teamByTri } from "./league.ts";
@@ -72,9 +72,11 @@ const info = (id: number) => {
 };
 
 /** What the caption says while play is dead. */
-function whistleText(s: Stoppage, short: (tri: string) => string): string | null {
+function whistleText(s: Stoppage, short: (tri: string) => string, name: (id: number) => string): string | null {
   const who = s.team ? short(s.team) : "";
   switch (s.cause) {
+    case "fight": return s.who?.length === 2 ? `Fight: ${name(s.who[0])} and ${name(s.who[1])}` : "Fight";
+    case "scrum": return s.who?.length === 2 ? `Scrum at the net: ${name(s.who[0])} and ${name(s.who[1])}` : "Scrum at the net";
     case "frozen": return "Whistle: the goalie covers the puck";
     case "icing": return `Icing, ${who}`;
     case "offside": return `Offside, ${who}`;
@@ -82,17 +84,19 @@ function whistleText(s: Stoppage, short: (tri: string) => string): string | null
     case "penalty": return `Whistle: penalty on ${who}`;
     case "period": return "Faceoff to start the period";
     case "goal": return null; // the goal banner says it
+    case "shootout": return null; // the shootout graphic says it
+    case "penaltyShot": return null; // the penalty shot graphic says it
     default: return "Whistle";
   }
 }
 
 /** What the scorebug shows. */
-export interface ScoreBug { period: number; remaining: number; shots: { home: number; away: number }; pp: { tri: string; left: number } | null }
+export interface ScoreBug { period: number; remaining: number; shots: { home: number; away: number }; pp: { tri: string; left: number } | null; so?: ShootoutView | null }
 
 /** A replay sent to Unity: when it runs on the show's clock, and what the graphic says. */
 interface Sent { from: number; to: number; title: string; line: string; tri?: string }
 
-const periodName = (p: number) => (p === 1 ? "1st" : p === 2 ? "2nd" : p === 3 ? "3rd" : "OT");
+const periodName = (p: number) => (p === 1 ? "1st" : p === 2 ? "2nd" : p === 3 ? "3rd" : p === 4 ? "OT" : `${p - 3}OT`);
 const mmss = (s: number) => { const v = Math.max(0, Math.ceil(s)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`; };
 
 export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug }: {
@@ -192,7 +196,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     const events = startedOn.current;
     for (; scanned.current < events.length; scanned.current++) {
       const e = events[scanned.current];
-      if (e.period > 4 || !(e.type === "goal" || (e.type === "shot" && e.result === "save" && e.danger === "high"))) continue;
+      if (!(e.type === "goal" || (e.type === "shot" && e.result === "save" && e.danger === "high"))) continue;
       const at = c.showTime(e);
       if (at == null) break; // not worked out yet: look again next time
       clips.current.set(e, { at, frames: [], done: false });
@@ -212,7 +216,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     const sideOf = (clip: { at: number; frames: Frame[] }) => { const f = clip.frames.find((x) => x.t >= clip.at) ?? clip.frames[clip.frames.length - 1]; return f && f.puck[0] < 0 ? -1 : 1; };
     const events = startedOn.current;
     events.forEach((f, i) => {
-      if (f.type !== "faceoff" || f.period > 4 || sentKeys.current.has(f)) return;
+      if (f.type !== "faceoff" || sentKeys.current.has(f)) return;
       const drop = c.showTime(f);
       if (drop == null) return;
       const cause = stopCause(events, i);
@@ -234,7 +238,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
           const clip = list[k]!;
           const len = replayLength(REPLAY.reelSpeed);
           out.push({ from, to: from + len, speed: REPLAY.reelSpeed, start: clip.at - REPLAY.before, cam: k % 2 ? "net" : "ice", side: sideOf(clip), frames: clip.frames });
-          add.push({ from, to: from + len, title: `${periodName(m.period)} period highlights`, line: m.type === "goal" ? `Goal: ${name(m.scorer)}` : `Save: ${name(m.goalie)} on ${name(m.shooter)}`, tri: m.type === "goal" ? m.team : (m.team === homeTri ? awayTri : homeTri) });
+          add.push({ from, to: from + len, title: `${periodName(m.period)}${m.period >= 4 ? "" : " period"} highlights`, line: m.type === "goal" ? `Goal: ${name(m.scorer)}` : `Save: ${name(m.goalie)} on ${name(m.shooter)}`, tri: m.type === "goal" ? m.team : (m.team === homeTri ? awayTri : homeTri) });
           from += len + REPLAY.gap;
         });
         sentKeys.current.add(f);
@@ -275,15 +279,43 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
           </div>
         );
         return (
-          <div className="match3d-bug" aria-label={`${ab(awayTri)} ${awayGoals}, ${ab(homeTri)} ${homeGoals}, ${periodName(bug.period)} period, ${mmss(bug.remaining)} left`}>
+          <div className="match3d-bug" aria-label={`${ab(awayTri)} ${awayGoals}, ${ab(homeTri)} ${homeGoals}, ${bug.so ? "shootout" : `${periodName(bug.period)} period, ${mmss(bug.remaining)} left`}`}>
             {row(awayTri, awayGoals, bug.shots.away)}
             {row(homeTri, homeGoals, bug.shots.home)}
-            <div className="bug-clock"><span>{periodName(bug.period)}</span><span className="num">{mmss(bug.remaining)}</span></div>
-            {bug.pp && <div className="bug-pp" style={{ ["--club" as string]: teamColor(bug.pp.tri).primary }}><span>PP {bug.pp.tri}</span><span className="num">{mmss(bug.pp.left)}</span></div>}
+            {bug.so ? <div className="bug-clock"><span>SO</span></div> : <div className="bug-clock"><span>{periodName(bug.period)}</span><span className="num">{mmss(bug.remaining)}</span></div>}
+            {bug.so && (
+              <div className="bug-so" aria-label={`Shootout: ${ab(awayTri)} ${bug.so.away.filter(Boolean).length}, ${ab(homeTri)} ${bug.so.home.filter(Boolean).length}`}>
+                {([[awayTri, bug.so.away], [homeTri, bug.so.home]] as const).map(([tri, shots]) => (
+                  <span key={tri} className="bug-so-team" style={{ ["--club" as string]: teamColor(tri).primary }}>
+                    <span className="bug-tri">{tri}</span>
+                    {shots.map((g, i) => <i key={i} className={g ? "so-goal" : "so-miss"} />)}
+                    {Array.from({ length: Math.max(0, 3 - shots.length) }, (_, i) => <i key={`r${i}`} className="so-left" />)}
+                  </span>
+                ))}
+              </div>
+            )}
+            {!bug.so && bug.pp && <div className="bug-pp" style={{ ["--club" as string]: teamColor(bug.pp.tri).primary }}><span>PP {bug.pp.tri}</span><span className="num">{mmss(bug.pp.left)}</span></div>}
           </div>
         );
       })()}
-      {status === "ready" && (() => {
+      {status === "ready" && bug?.so && (() => {
+        // the shootout graphic: who's shooting, then how it went; the winners at the end
+        const so = bug.so, name = (id: number) => playerById(id)?.name ?? "";
+        const short = (tri: string) => teamByTri(tri)?.short ?? tri;
+        const c = so.current;
+        const [key, tri, title, line] = so.phase === "intro" ? ["intro", undefined, "Shootout", `${short(awayTri)} and ${short(homeTri)}`]
+          : so.phase === "outro" ? ["outro", so.winner, "Shootout", `${short(so.winner ?? homeTri)} win it`]
+          : c ? [`${c.round}-${c.team}-${c.scored ?? "n"}`, c.team, `Shootout, round ${c.round}`, c.scored == null ? name(c.shooter) : c.scored ? `${name(c.shooter)} scores` : `${name(c.shooter)} is stopped by ${name(c.goalie)}`]
+          : ["none", undefined, "", ""];
+        if (!title) return null;
+        return (
+          <div key={key} className="match3d-replay" style={{ ["--club" as string]: tri ? teamColor(tri).primary : "#f3f4f6" }} role="status">
+            <span className="replay-title">{title}</span>
+            <span className="replay-line">{line}</span>
+          </div>
+        );
+      })()}
+      {status === "ready" && !bug?.so && (() => {
         const r = sent.find((x) => clock >= x.from && clock < x.to);
         if (!r) return null;
         return (
@@ -293,8 +325,24 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
           </div>
         );
       })()}
+      {status === "ready" && stoppage?.ps && !sent.some((x) => clock >= x.from && clock < x.to) && (() => {
+        // a penalty shot: the foul, then who's going in on whom, then how it went
+        const ps = stoppage.ps, t = clock - ps.start, name = (id: number) => playerById(id)?.name ?? "";
+        const goalie = (stoppage.team === homeTri ? awayTri : homeTri);
+        const [key, tri, line] = t < PS.go - 1 ? ["foul", stoppage.team, `${name(ps.shooter)} is hauled down by ${name(ps.fouler)} (${ps.infraction.toLowerCase()})`]
+          : t < PS.release ? ["on", stoppage.team, `${name(ps.shooter)} against ${name(ps.goalie)}`]
+          : t < PS.release + (ps.scored ? 0.6 : 5) ? ["done", ps.scored ? stoppage.team : goalie, ps.scored ? `${name(ps.shooter)} scores` : `${name(ps.goalie)} stops ${name(ps.shooter)}`]
+          : [null, undefined, ""];
+        if (!key) return null;
+        return (
+          <div key={key} className="match3d-replay" style={{ ["--club" as string]: tri ? teamColor(tri).primary : "#f3f4f6" }} role="status">
+            <span className="replay-title">Penalty shot</span>
+            <span className="replay-line">{line}</span>
+          </div>
+        );
+      })()}
       {status === "ready" && stoppage && !sent.some((x) => clock >= x.from && clock < x.to) && (() => {
-        const text = whistleText(stoppage, (tri) => teamByTri(tri)?.short ?? tri);
+        const text = whistleText(stoppage, (tri) => teamByTri(tri)?.short ?? tri, (id) => playerById(id)?.name ?? "");
         return text ? <div className="match3d-whistle" role="status">{text}</div> : null;
       })()}
       <div className="match3d-cams seg" role="radiogroup" aria-label="Camera">

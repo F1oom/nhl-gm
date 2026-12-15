@@ -18,6 +18,7 @@ interface Props {
 
 /** Clock label for an event using its period's start time. */
 function stamp(e: GameEvent, periodStartClocks: Map<number, number>, otLength = 300): string {
+  if (e.type === "shootout") return "SO"; // after overtime, off the clock
   const start = periodStartClocks.get(e.period) ?? (e.period >= 4 ? 3600 + (e.period - 4) * otLength : (e.period - 1) * 1200);
   return `${periodLabel(e.period)} ${periodClock(e.clock - start, e.period, otLength)}`;
 }
@@ -50,7 +51,7 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
             if (e.type === "goal") {
               kind = "Goal";
               const assists = e.assists.map(nameOf).join(", ");
-              const tags = [e.penaltyShot ? "penalty shot" : e.rebound ? "rebound" : e.rush ? "off the rush" : "", e.strength === "PP" ? "power play" : e.strength === "PK" ? "short-handed" : "", e.emptyNet ? "empty net" : ""].filter(Boolean).join(", ");
+              const tags = [e.awarded ? "awarded" : e.penaltyShot ? "penalty shot" : e.rebound ? "rebound" : e.rush ? "off the rush" : "", e.strength === "PP" ? "power play" : e.strength === "PK" ? "short-handed" : "", e.emptyNet && !e.awarded ? "empty net" : ""].filter(Boolean).join(", ");
               const how = e.x != null && e.shotType && !e.emptyNet ? `, ${SHOT_TYPE_LABEL[e.shotType]} from ${ZONE_LABEL[zoneOf({ x: e.x, y: e.y ?? 0 })]} (${Math.round(shotDistance({ x: e.x, y: e.y ?? 0 }))} ft)${e.net ? `, ${NET_LABEL[e.net]}` : ""}` : "";
               text = `${nameOf(e.scorer)}${how}${assists ? `; assisted by ${assists}` : "; unassisted"}${tags ? ` (${tags})` : ""}`;
             } else if (e.type === "shot") {

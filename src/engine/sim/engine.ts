@@ -195,10 +195,13 @@ const CONFIG = {
   penaltyBase: 0.0245, // how often the defending side takes a penalty in a possession (times the on-ice skaters' habits)
   attackerPenalty: 0.0038, // how often the side with the puck takes one (goaltender interference, offensive-zone stick work)
   scrum: 0.0016, // an after-the-whistle scrum: a minor each (4-on-4 at full strength)
+  // regular-season overtime, 3-on-3: open ice, so quicker trips up and down, more shots and better looks (about 70% of
+  // overtimes end before the shootout, as in the NHL); the referees call about a third as much in overtime
+  ot3Poss: 0.7, ot3Attempt: 0.1, ot3Goal: 1.4, otPenalty: 0.35,
   fightBase: 0.0006, // two willing fighters on the ice at 5-on-5: how often they go in a possession
   instigator: 0.06, // share of fights with an instigator (two more minutes and a misconduct to the one who started it)
   fightLift: 0.6, // the winner's bench, for a few minutes: a small lift, as the research finds
-  penaltyShot: 0.022, // a foul on the puck carrier off the rush: how often it's a penalty shot instead of a minor
+  penaltyShot: 0.017, // a foul on the puck carrier off the rush: how often it's a penalty shot instead of a minor (the NHL sees 30 to 50 a season)
   psGoal: 0.32, // penalty shots go in about a third of the time
   hitToll: 0.15, // rating points a skater loses for each hit he's taken (they add up over a game)...
   hitTollMax: 2, // ...to at most this
@@ -271,7 +274,7 @@ export type SpecialSituation = "ot" | "4v3" | "pk3" | "4v4" | "pp1" | "pp2" | "p
  * kill: PK1 for a minute, then PK2.
  */
 export function specialUnit(l: Lineup, x: { ot3: boolean; otElapsed: number; myBase: number; oppBase: number; myCount: number; oppCount: number; ppElapsed: number; pkElapsed: number }): { ids: (PlayerId | null)[]; situation: SpecialSituation } | null {
-  if (x.ot3) {
+  if (x.ot3 && x.myBase === x.oppBase) {
     const units = [l.overtime1, l.overtime2].filter((u): u is PlayerId[] => !!u?.length);
     return { ids: units.length ? units[Math.floor(Math.max(0, x.otElapsed) / 45) % units.length].slice(0, x.myCount) : l.powerPlay1.slice(0, 3), situation: "ot" };
   }
@@ -445,10 +448,13 @@ class GameSim {
     const start = Math.min(...active.map((p) => p.expiresAt - p.minutes * 60));
     return this.clock - start;
   }
-  /** Skaters a side is allowed by penalties alone. */
+  /** Skaters a side is allowed by penalties alone. In 3-on-3 overtime a penalty gives the other side a fourth skater (and a fifth for a second one). */
   private baseCount(side: Side): number {
+    if (this.ot3) return Math.min(5, 3 + Math.max(0, this.activePenalties(this.other(side)).length - this.activePenalties(side).length));
     return Math.max(3, 5 - this.activePenalties(side).length);
   }
+  /** Regular-season overtime: 3-on-3. */
+  private get ot3() { return this.period >= 4 && this.ot.skaters === 3; }
   /** Skaters on the ice, counting an extra attacker when the goalie is pulled. */
   private skaterCount(side: Side): number {
     return this.baseCount(side) + (this.pulled[side] ? 1 : 0);
@@ -495,7 +501,7 @@ class GameSim {
     let ids: (PlayerId | null)[];
 
     const special = specialUnit(t.lineup, {
-      ot3: this.period >= 4 && this.ot.skaters === 3,
+      ot3: this.ot3,
       otElapsed: this.clock - 3 * CONFIG.periodLength - (this.period - 4) * this.ot.length,
       myBase: this.baseCount(side), oppBase: this.baseCount(this.other(side)), myCount, oppCount,
       ppElapsed: this.specialTeamsElapsed(this.other(side)), pkElapsed: this.specialTeamsElapsed(side),
@@ -707,7 +713,10 @@ class GameSim {
     if (drawer) this.statOf(drawing, drawer.id).pd++;
     const by = drawer ? { drawnBy: drawer.id } : {};
     // hauled down from behind on a breakaway: a penalty shot instead of a minor
-    if (transition && inf.carrier && drawer && !this.pulled[offendingSide] && this.penRng.chance(CONFIG.penaltyShot)) return this.penaltyShot(drawing, offendingSide, drawer, offender, inf.name);
+    // (with their goalie pulled there's no one to shoot on: the goal is awarded)
+    if (transition && inf.carrier && drawer && this.penRng.chance(CONFIG.penaltyShot)) {
+      return this.pulled[offendingSide] ? this.awardedGoal(drawing, offendingSide, drawer, offender, inf.name) : this.penaltyShot(drawing, offendingSide, drawer, offender, inf.name);
+    }
     const roll = this.penRng.next();
     if (inf.major && roll < inf.major) {
       // a major and a game misconduct: five minutes short, whatever happens, and he's gone
@@ -831,7 +840,16 @@ class GameSim {
     }
     this.gstatOf(defending, goalie.id).sv++;
     this.emit({ clock: this.clock, period: this.period, type: "shot", team: this.team(shooting).id, shooter: shooter.id, goalie: goalie.id, result: "save", danger: "high", x: sp.x, y: sp.y, shotType: sp.type, net: target, penaltyShot: true });
-    return this.faceoff("NZ");
+    return this.faceoff("NZ", defending); // stopped: the faceoff is at a dot in the end it was taken at
+  }
+
+  /** The foul a penalty shot would follow, with the goalie pulled: the goal is awarded to the man fouled (no shot, not on the goalie). */
+  private awardedGoal(shooting: Side, defending: Side, shooter: Agg, fouler: Agg, infraction: string): Side {
+    this.penaltyEvent(defending, fouler.id, 0, infraction, { kind: "awarded", drawnBy: shooter.id });
+    const bA = this.baseCount(shooting), bD = this.baseCount(defending);
+    const strength: Strength = bA > bD ? "PP" : bA < bD ? "PK" : "EV";
+    this.scoreGoal(shooting, defending, shooter, [shooter], [], this.goalieOf(defending), strength, "high", { x: 84, y: 0, type: "wrist" }, true, { awarded: true });
+    return this.faceoffAfterGoal();
   }
 
   /**
@@ -892,10 +910,12 @@ class GameSim {
     return sk.reduce((best, p) => (p.faceoffs > best.faceoffs ? p : best), sk[0]);
   }
 
-  private faceoff(zone: Zone): Side {
+  /** A faceoff: in `zone` of the winner's (or, given `end`, at a dot in that side's defensive zone). */
+  private faceoff(zone: Zone, end?: Side): Side {
     const h = this.faceoffTaker("home"), a = this.faceoffTaker("away");
     const homeWins = this.rng.chance(h.faceoffs / (h.faceoffs + a.faceoffs || 1));
     const winner: Side = homeWins ? "home" : "away";
+    if (end) zone = winner === end ? "DZ" : "OZ";
     const taker = homeWins ? h : a;
     this.emit({ clock: this.clock, period: this.period, type: "faceoff", zone, winner: this.team(winner).id, loser: this.team(this.other(winner)).id, byPlayer: taker.id });
     return winner;
@@ -923,6 +943,7 @@ class GameSim {
     const periodEnd = this.period >= 4 ? this.ot.length : CONFIG.periodLength;
     const localClock = this.clock - (this.period - 1) * CONFIG.periodLength - (this.period >= 4 ? 0 : 0);
     let dur = this.rng.int(CONFIG.possMin, CONFIG.possMax);
+    if (this.ot3) dur = Math.max(CONFIG.possMin - 2, Math.round(dur * CONFIG.ot3Poss));
     const periodClockUsed = this.period >= 4 ? this.clock - 3 * CONFIG.periodLength - (this.period - 4) * this.ot.length : this.clock - (this.period - 1) * CONFIG.periodLength;
     dur = Math.min(dur, periodEnd - periodClockUsed);
     if (dur <= 0) return attacking;
@@ -955,12 +976,12 @@ class GameSim {
     // odd-man rushes: the defending side's pinching and forechecking make the attacker's chances more dangerous
     const rushAgainst = defStyle.rushAgainst + forecheck.rushAgainst;
 
-    // penalties (not in overtime): the defending side hooks and holds, more so an aggressive forecheck and an undisciplined
-    // group, against quick puck carriers; the referees call fewer late in a close game and even things up; and now and
+    // penalties: the defending side hooks and holds, more so an aggressive forecheck and an undisciplined group, against
+    // quick puck carriers; the referees call fewer late in a close game (and in overtime) and even things up; and now and
     // then the side with the puck takes one
-    if (this.period < 4) {
+    {
       const avg = (ps: Agg[], f: (p: Agg) => number) => (ps.length ? ps.reduce((t, p) => t + f(p), 0) / ps.length : 1);
-      const refs = this.refs();
+      const refs = this.refs() * (this.period >= 4 ? CONFIG.otPenalty : 1);
       if (this.rng.chance((CONFIG.penaltyBase + Math.max(0, diff) * 0.0004) * forecheck.penalty * this.intensity * refs * this.evenUp(defending) * avg(def, (p) => p.disc.pen) * Math.sqrt(avg(atk, (p) => p.disc.draw)))) {
         return this.drawPenalty(defending, def, atk, transition);
       }
@@ -974,7 +995,7 @@ class GameSim {
     const pAttempt = clamp01(
       CONFIG.shotAttemptBase + diff * CONFIG.shotAttemptPerDiff + (strength === "PP" ? 0.12 : strength === "PK" ? -0.12 : 0)
       + (strength === "EV" ? atkStyle.attempt + defStyle.oppAttempt + forecheck.oppAttempt - MATCHUP.forecheckAttempt * fcEdge - MATCHUP.trapAttempt * trapEdge : 0)
-      + (extraAttacker ? CONFIG.extraAttackerAttempt : 0) + (emptyNet ? CONFIG.emptyNetAttempt : 0),
+      + (extraAttacker ? CONFIG.extraAttackerAttempt : 0) + (emptyNet ? CONFIG.emptyNetAttempt : 0) + (this.ot3 ? CONFIG.ot3Attempt : 0),
     ) * (1 - ICE.attempt * bad); // bad ice: the puck bounces over sticks and plays die
     if (!this.rng.chance(pAttempt)) {
       if (this.rng.chance(forecheck.takeaway * (1 + 0.4 * fcEdge))) {
@@ -1059,7 +1080,7 @@ class GameSim {
       goalieTerm +
       diff * CONFIG.goalPerDiff +
       ppTerm
-    ) * CONFIG.gradeGoal[danger] * spotFactor(sp, danger) * (rush ? CONFIG.rushGoal : 1) * spotGoal(target, sp, flags) * (1 + ICE.goal * bad);
+    ) * CONFIG.gradeGoal[danger] * spotFactor(sp, danger) * (rush ? CONFIG.rushGoal : 1) * spotGoal(target, sp, flags) * (1 + ICE.goal * bad) * (this.ot3 ? CONFIG.ot3Goal : 1);
     pGoal = clamp(pGoal, 0.01, 0.45);
 
     if (this.rng.chance(pGoal)) {
@@ -1117,7 +1138,7 @@ class GameSim {
   }
 
   private scoreGoal(attacking: Side, defending: Side, shooter: Agg, atk: Agg[], def: Agg[], goalie: Agg, strength: Strength, danger: "low" | "med" | "high", sp: ShotSpot, emptyNet = false,
-    opts: { rebound?: boolean; rush?: boolean; assistRng?: Rng; firstAssist?: PlayerId; net?: NetSpot; penaltyShot?: boolean } = {}) {
+    opts: { rebound?: boolean; rush?: boolean; assistRng?: Rng; firstAssist?: PlayerId; net?: NetSpot; penaltyShot?: boolean; awarded?: boolean } = {}) {
     this.score[attacking]++;
     this.statOf(attacking, shooter.id).g++;
     if (!emptyNet) this.gstatOf(defending, goalie.id).ga++; // empty-net goals aren't on the goalie
@@ -1149,12 +1170,12 @@ class GameSim {
     }
 
     // plus/minus at even strength (not on a penalty shot)
-    if (strength === "EV" && !opts.penaltyShot) {
+    if (strength === "EV" && !opts.penaltyShot && !opts.awarded) {
       for (const p of atk) this.statOf(attacking, p.id).pm++;
       for (const p of def) this.statOf(defending, p.id).pm--;
     }
 
-    this.emit({ clock: this.clock, period: this.period, type: "goal", team: this.team(attacking).id, scorer: shooter.id, assists, goalie: goalie.id, strength, danger, x: sp.x, y: sp.y, shotType: sp.type, ...(emptyNet ? { emptyNet: true } : {}), ...(opts.rebound ? { rebound: true as const } : {}), ...(opts.rush ? { rush: true as const } : {}), ...(opts.net ? { net: opts.net } : {}), ...(opts.penaltyShot ? { penaltyShot: true as const } : {}) });
+    this.emit({ clock: this.clock, period: this.period, type: "goal", team: this.team(attacking).id, scorer: shooter.id, assists, goalie: goalie.id, strength, danger, x: sp.x, y: sp.y, shotType: sp.type, ...(emptyNet ? { emptyNet: true } : {}), ...(opts.rebound ? { rebound: true as const } : {}), ...(opts.rush ? { rush: true as const } : {}), ...(opts.net ? { net: opts.net } : {}), ...(opts.penaltyShot ? { penaltyShot: true as const } : {}), ...(opts.awarded ? { awarded: true as const } : {}) });
   }
 
   private faceoffAfterGoal(): Side {
@@ -1399,13 +1420,21 @@ class GameSim {
     let hGoals = 0, aGoals = 0, round = 0;
     const attempt = (sh: Agg, g: number) => this.rng.chance(clamp(0.33 + (sh.finishing - g) / 300, 0.1, 0.6));
     const hQ = this.goalieRating("home", hG), aQ = this.goalieRating("away", aG);
+    // the home side shoots first; the regulation rounds stop as soon as one side can't be caught (sudden death
+    // rounds are always shot in full). Both attempts are drawn every round all the same, so the dice fall as before.
+    let hTaken = 0, aTaken = 0;
+    const settled = () => round < rounds && (hGoals > aGoals + (rounds - aTaken) || aGoals > hGoals + (rounds - hTaken));
     while (round < rounds || hGoals === aGoals) {
       const hs = hShoot[round % hShoot.length], as = aShoot[round % aShoot.length];
       const hIn = attempt(hs, aQ), aIn = attempt(as, hQ);
-      if (hIn) hGoals++;
-      if (aIn) aGoals++;
-      this.emit({ clock: this.clock, period: this.period + 1, type: "shootout", team: this.home.id, shooter: hs.id, goalie: aG.id, scored: hIn });
-      this.emit({ clock: this.clock, period: this.period + 1, type: "shootout", team: this.away.id, shooter: as.id, goalie: hG.id, scored: aIn });
+      if (!settled()) {
+        hTaken++; if (hIn) hGoals++;
+        this.emit({ clock: this.clock, period: this.period + 1, type: "shootout", team: this.home.id, shooter: hs.id, goalie: aG.id, scored: hIn });
+      }
+      if (!settled()) {
+        aTaken++; if (aIn) aGoals++;
+        this.emit({ clock: this.clock, period: this.period + 1, type: "shootout", team: this.away.id, shooter: as.id, goalie: hG.id, scored: aIn });
+      }
       round++;
       if (round >= rounds && hGoals !== aGoals) break;
     }

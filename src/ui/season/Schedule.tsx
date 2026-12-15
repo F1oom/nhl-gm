@@ -47,6 +47,12 @@ function BoxModal({ box, info, onClose, scene }: { box: CompactBox; info: (id: n
   // each goal's shot, in order, from the saved shot map
   const goalShots = [hs.filter((s) => s.result === "goal"), as.filter((s) => s.result === "goal")];
   const seen = [0, 0];
+  // penalty shots (and goals awarded in their place): who took it, the foul, and how it went
+  const pens = unpackPens(box);
+  const shots = pens.filter((p) => p.kind === "ps" || p.kind === "awarded").map((p) => {
+    const g = box.goals.find(([gp, gs, side, scorer, , , , flag]) => gp === p.period && gs === p.sec && (side === 0 ? box.h.t : box.a.t) !== p.team && scorer === p.drawnBy && (flag === 2 || flag === 3));
+    return { ...p, scored: !!g };
+  });
   return (
     <Modal open onClose={onClose} title={`Box score: ${away?.name ?? box.a.t} at ${home?.name ?? box.h.t}`}>
         <div className="dialog-head">
@@ -80,6 +86,8 @@ function BoxModal({ box, info, onClose, scene }: { box: CompactBox; info: (id: n
                         <td>
                           {str !== 0 && <span className="badge warn">{strengthLabel(str) === "PK" ? "SH" : "PP"}</span>}
                           {en === 1 && <span className="badge accent" style={{ marginLeft: 4 }}>EN</span>}
+                          {en === 2 && <span className="badge accent" style={{ marginLeft: 4 }} title="Penalty shot">PS</span>}
+                          {en === 3 && <span className="badge accent" style={{ marginLeft: 4 }} title="Awarded for a foul on a breakaway with the goalie pulled">Awarded</span>}
                         </td>
                       </tr>
                     );
@@ -88,12 +96,35 @@ function BoxModal({ box, info, onClose, scene }: { box: CompactBox; info: (id: n
               </table>
             )}
           </section>
-          {box.pens && box.pens.length > 0 && (
+          {shots.length > 0 && (
+            <section className="sheet">
+              <div className="sheet-head"><h3>Penalty shots</h3><span className="note">{shots.filter((s) => s.kind === "ps").length} taken, {shots.filter((s) => s.kind === "ps" && s.scored).length} scored</span></div>
+              <table className="tbl compact">
+                <tbody>
+                  {shots.map((p, i) => {
+                    const tri = p.team === box.h.t ? box.a.t : box.h.t; // the shooter's club
+                    return (
+                      <tr key={i}>
+                        <td className="l dim" style={{ width: 90 }}>{periodStr(p.period)} {clockStr(p.sec)}</td>
+                        <td className="l" style={{ width: 60 }}><TeamLink tri={tri} /></td>
+                        <td className="l">
+                          {p.drawnBy ? <PlayerLink id={p.drawnBy} name={info(p.drawnBy).name} bold /> : "The puck carrier"}
+                          <span className="muted">, hauled down by {info(p.offender).name} ({p.infraction.toLowerCase()})</span>
+                        </td>
+                        <td>{p.kind === "awarded" ? <span className="badge accent">Goal awarded</span> : p.scored ? <span className="badge accent">Scored</span> : <span className="badge">Stopped</span>}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </section>
+          )}
+          {pens.some((p) => p.kind !== "ps" && p.kind !== "awarded") && (
             <section className="sheet">
               <div className="sheet-head"><h3>Penalties</h3><span className="note">{box.a.t} {box.a.pim} PIM, {box.h.t} {box.h.pim} PIM</span></div>
               <table className="tbl compact">
                 <tbody>
-                  {unpackPens(box).filter((p) => p.kind !== "fight" || p.won).map((p, i) => (
+                  {pens.filter((p) => (p.kind !== "fight" || p.won) && p.kind !== "ps" && p.kind !== "awarded").map((p, i) => (
                     <tr key={i}>
                       <td className="l dim" style={{ width: 90 }}>{periodStr(p.period)} {clockStr(p.sec)}</td>
                       <td className="l" style={{ width: 60 }}><TeamLink tri={p.team} /></td>

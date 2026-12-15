@@ -14,6 +14,7 @@ export function penaltyText(e: Pen, nameOf: (id: number) => string): { kind: str
       return { kind: "Fight", text: `${who} and ${other} drop the gloves, five minutes each${better ? `; ${better} gets the better of it` : ""}` };
     }
     case "ps": return { kind: "Penalty shot", text: `${e.drawnBy ? nameOf(e.drawnBy) : "The puck carrier"} is hauled down from behind by ${who} (${inf}) on a breakaway: a penalty shot` };
+    case "awarded": return { kind: "Awarded goal", text: `${e.drawnBy ? nameOf(e.drawnBy) : "The puck carrier"} is hauled down from behind by ${who} (${inf}) on a breakaway with the goalie pulled: the goal is awarded` };
     case "major": return { kind: "Penalty", text: `${who}, ${inf}, a five-minute major and a game misconduct${drawn}` };
     case "double": return { kind: "Penalty", text: `${who}, ${inf}, a double minor (4 minutes)${drawn}` };
     case "bench": return { kind: "Penalty", text: `Too many men on the ice, a bench minor, served by ${who}` };
@@ -25,4 +26,4 @@ export function penaltyText(e: Pen, nameOf: (id: number) => string): { kind: str
 }
 
 /** Penalty minutes as the scoresheet counts them (a major and a game misconduct is 15; a bench minor is on no one). */
-export const pimOf = (e: Pen) => (e.kind === "ps" || e.kind === "bench" ? 0 : e.kind === "major" ? 15 : e.minutes);
+export const pimOf = (e: Pen) => (e.kind === "ps" || e.kind === "awarded" || e.kind === "bench" ? 0 : e.kind === "major" ? 15 : e.minutes);

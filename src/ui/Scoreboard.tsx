@@ -25,23 +25,30 @@ function Side({ tri, name, color, goals, align }: { tri: string; name: string; c
 }
 
 export default function Scoreboard({ home, away, homeColor, awayColor, state, otLength }: Props) {
+  // who's on the ice (each club's last change): a power play, an extra attacker for a pulled goalie, 3-on-3 in overtime
   const homeAdv = state.penalties.away.length > state.penalties.home.length;
   const awayAdv = state.penalties.home.length > state.penalties.away.length;
-  const homeSk = 5 - state.penalties.home.length;
-  const awaySk = 5 - state.penalties.away.length;
+  const homeSk = state.skaters.home, awaySk = state.skaters.away;
   const strength =
-    homeAdv ? `${home.tri} power play, ${homeSk} on ${awaySk}` :
-    awayAdv ? `${away.tri} power play, ${awaySk} on ${homeSk}` : homeSk < 5 ? `${homeSk} on ${awaySk}` : "Even strength";
+    homeSk > awaySk ? `${home.tri} ${homeAdv ? "power play" : "extra attacker"}, ${homeSk} on ${awaySk}` :
+    awaySk > homeSk ? `${away.tri} ${awayAdv ? "power play" : "extra attacker"}, ${awaySk} on ${homeSk}` :
+    homeSk === 5 ? "Even strength" : `${homeSk} on ${awaySk}`;
+
+  // a shootout: its goals so far (away first, as the clubs sit), and the round under way
+  const so = state.shootout;
+  const soGoals = so ? `${away.tri} ${so.away.filter(Boolean).length}, ${home.tri} ${so.home.filter(Boolean).length}` : "";
+  const big = state.done ? "Final" : so ? "Shootout" : periodClock(state.periodElapsed, state.period, otLength);
+  const sub = state.done ? (so ? "Shootout" : "") : so ? (so.current ? `Round ${so.current.round}` : so.phase === "intro" ? "About to begin" : "") : `${periodLabel(state.period)} period`;
 
   return (
     <section className="sheet sheet-pad" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: "var(--sp-4)" }}>
       <Side tri={away.tri} name={away.name} color={awayColor} goals={state.awayGoals} align="left" />
       <div style={{ textAlign: "center", minWidth: 140 }}>
         <div className="num" style={{ fontFamily: "var(--cond)", fontWeight: 600, fontSize: "var(--fs-2xl)", lineHeight: 1 }}>
-          {state.done ? "Final" : periodClock(state.periodElapsed, state.period, otLength)}
+          {big}
         </div>
-        <div className="muted small" style={{ marginTop: 4 }}>{state.done ? "" : `${periodLabel(state.period)} period`}</div>
-        <div className={`small ${homeAdv || awayAdv ? "warn-t" : "faint"}`} style={{ marginTop: 4, fontWeight: 500 }}>{strength}</div>
+        <div className="muted small" style={{ marginTop: 4 }}>{sub}</div>
+        <div className={`small ${!so && homeSk !== awaySk ? "warn-t" : "faint"}`} style={{ marginTop: 4, fontWeight: 500 }}>{so ? `Shootout goals: ${soGoals}` : strength}</div>
       </div>
       <Side tri={home.tri} name={home.name} color={homeColor} goals={state.homeGoals} align="right" />
     </section>

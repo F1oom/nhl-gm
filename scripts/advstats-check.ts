@@ -135,7 +135,10 @@ const l1 = u[`F:${[...auto.forwardLines[0]].filter((x): x is number => x != null
 const torF = Object.entries(u).filter(([k]) => k.startsWith("F:") && k.slice(2).split(",").every((id) => byId.get(Number(id))?.team === "TOR"));
 const unitToi = torF.reduce((t, [, o]) => t + o.toi, 0);
 check(torF.length > 3 && unitToi <= ta.TOR.toi + 60, `your lines' time together is kept (${torF.length} forward lines) and adds up to no more than the club's`);
-check(!!l1 && l1.toi > 250 * 60, `your top line played ${l1 ? Math.round(l1.toi / 60) : 0} minutes together at 5-on-5`);
+// (a line can only play together in the games all three dress: an injury to one of them costs it the rest)
+const l1Ids = [...auto.forwardLines[0]].filter((x): x is number => x != null);
+const l1Gp = Math.min(...l1Ids.map((id) => season.playerStats[id]?.gp ?? 0));
+check(!!l1 && l1.toi > 250 * 60 * (l1Gp / 84), `your top line played ${l1 ? Math.round(l1.toi / 60) : 0} minutes together at 5-on-5 (all three dressed for at most ${l1Gp} games: over ${Math.round((250 * l1Gp) / 84)} expected)`);
 
 // the save
 saveSeason();

@@ -73,7 +73,7 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
     const left = (ps: { endsAt: number }[]) => Math.min(...ps.map((p) => p.endsAt)) - state.clock;
     const h = state.penalties.home.length, a = state.penalties.away.length;
     const pp = h > a ? { tri: awayTri, left: left(state.penalties.home) } : a > h ? { tri: homeTri, left: left(state.penalties.away) } : null;
-    return { period: state.period, remaining: Math.max(0, len - state.periodElapsed), shots: { home, away }, pp };
+    return { period: state.period, remaining: Math.max(0, len - state.periodElapsed), shots: { home, away }, pp, so: state.shootout };
   })();
   const view = tab === "watch" || boxLocked ? "watch" : "box";
 
@@ -112,21 +112,23 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
                   const home = g.team === homeTri;
                   const club = home ? homeMeta : awayMeta;
                   const how = g.x != null && g.shotType && !g.emptyNet ? `${SHOT_TYPE_LABEL[g.shotType]} from ${ZONE_LABEL[zoneOf({ x: g.x, y: g.y ?? 0 })]}, ${Math.round(shotDistance({ x: g.x, y: g.y ?? 0 }))} ft${g.net ? `, ${NET_LABEL[g.net]}` : ""}` : g.emptyNet ? "into the empty net" : "";
-                  const tags = [g.rebound ? "Rebound" : g.rush ? "Off the rush" : "", g.strength === "PP" ? "Power play" : g.strength === "PK" ? "Short-handed" : "", g.emptyNet ? "Empty net" : ""].filter(Boolean).join(", ");
+                  const tags = [g.awarded ? "Awarded goal" : g.penaltyShot ? "Penalty shot" : g.rebound ? "Rebound" : g.rush ? "Off the rush" : "", g.strength === "PP" ? "Power play" : g.strength === "PK" ? "Short-handed" : "", g.emptyNet && !g.awarded ? "Empty net" : ""].filter(Boolean).join(", ");
                   return (
                     <div className="goal-flash" role="status" aria-live="assertive" style={{ ["--flash" as string]: home ? hb : ab }}>
                       <span className="goal-flash-word">Goal</span>
                       <span className="goal-flash-club">{club.name}{tags ? <span className="goal-flash-tag">{tags}</span> : null}</span>
                       <span className="goal-flash-who">{nameOf(g.scorer)}{how ? <span className="goal-flash-how">, {how}</span> : null}</span>
-                      <span className="goal-flash-assist">{g.assists.length ? `Assists: ${g.assists.map(nameOf).join(", ")}` : "Unassisted"}</span>
+                      <span className="goal-flash-assist">{g.awarded ? "Hauled down on a breakaway with the goalie pulled" : g.assists.length ? `Assists: ${g.assists.map(nameOf).join(", ")}` : "Unassisted"}</span>
                       <span className="goal-flash-score">{awayMeta.short} {state.awayGoals}, {homeMeta.short} {state.homeGoals}</span>
                     </div>
                   );
                 })()}
               </div>
               <div className="row small muted" style={{ justifyContent: "space-between", marginTop: "var(--sp-2)" }}>
-                <span>{awayMeta.short} attack left</span>
-                <span>{homeMeta.short} attack right</span>
+                {/* the 2D rink always has the home side going right; in 3D the clubs switch ends each period (a shootout is shot at the third period's ends) */}
+                {dim !== "3d" || state.shootout || state.period % 2 === 1
+                  ? <><span>{awayMeta.short} attack left</span><span>{homeMeta.short} attack right</span></>
+                  : <><span>{homeMeta.short} attack left</span><span>{awayMeta.short} attack right</span></>}
               </div>
             </section>
             {aside && <PlayByPlay revealed={state.revealed} periodStartClocks={periodStartClocks} nameOf={nameOf} homeTri={homeTri} homeColor={hb} awayColor={ab} otLength={otLength} />}
