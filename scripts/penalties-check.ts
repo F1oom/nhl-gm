@@ -19,7 +19,7 @@ const { buildSimTeam } = await import("../src/engine/roster.ts");
 const { simulateGame } = await import("../src/engine/sim/engine.ts");
 const { disciplineOf, disciplineLabel, pimPerGame } = await import("../src/engine/sim/discipline.ts");
 const { boxAt } = await import("../src/engine/sim/penaltyBox.ts");
-const { compactBox, expandTeam } = await import("../src/engine/season/boxscore.ts");
+const { compactBox, expandTeam, unpackPens } = await import("../src/engine/season/boxscore.ts");
 const { useGm, SEASON_SAVE_KEY } = await import("../src/ui/store.ts");
 const { getSeason, simWith, saveSeason } = await import("../src/ui/season/seasonSession.ts");
 const { simDay } = await import("../src/engine/season/season.ts");
@@ -52,11 +52,12 @@ let games = 0, pp = 0, ppg = 0, pim = 0, goals = 0, fights = 0, majors = 0, ps =
 let inBoxPlays = 0, ejectedPlays = 0, pimBooks = true, nextToFewer = 0, nextChances = 0;
 const inf: Record<string, number> = {}, fighter: Record<number, number> = {}, simPim: Record<number, [number, number]> = {};
 const per = [0, 0, 0];
-const results: Res[] = [];
+const results: Res[] = [], psRes: Res[] = [];
 for (let i = 0; i < N; i++) {
   const h = teams[i % 32], a = teams[(i * 7 + 5) % 32];
   if (h === a) continue;
   const r = simulateGame(h, a, 90000 + i); games++;
+  if (r.events.some((e) => e.type === "penalty" && e.kind === "ps")) psRes.push(r);
   if (i < 60) results.push(r);
   pp += r.home.powerPlays + r.away.powerPlays; ppg += r.home.powerPlayGoals + r.away.powerPlayGoals; pim += r.home.pim + r.away.pim; goals += r.final.home + r.final.away;
   for (const b of [r.home, r.away]) for (const s of b.skaters) { const x = (simPim[s.id] ??= [0, 0]); x[0] += s.pim; x[1]++; }
@@ -96,11 +97,9 @@ check(pp / g / 2 >= 2.8 && pp / g / 2 <= 3.3 && (100 * ppg) / pp >= 18 && (100 *
 check(pim / g / 2 >= 7 && pim / g / 2 <= 9.5 && goals / g / 2 >= 2.9 && goals / g / 2 <= 3.4, "penalty minutes NHL-like (7 to 9.5 a club game), scoring where it was");
 check(fights / g >= 0.12 && fights / g <= 0.27, "fights about one game in five, as in today's NHL");
 check(majors / g >= 0.02 && majors / g <= 0.08 && dbl / g >= 0.04 && dbl / g <= 0.16 && fourOnFour / g >= 0.1 && misc / g >= 0.03 && bench / g >= 0.02 && att / g >= 0.05, "the rest of the scoresheet: majors, double minors, 4-on-4 matching minors, misconducts, too many men, goaltender interference");
-for (const e of results.flatMap((r) => r.events)) if (e.type === "goal" && e.penaltyShot) psg++;
-let psAll = 0, psIn = 0;
-for (const r of results) for (const e of r.events) { if (e.type === "penalty" && e.kind === "ps") psAll++; }
-void psAll; void psIn;
+for (const e of psRes.flatMap((r) => r.events)) if (e.type === "goal" && e.penaltyShot) psg++;
 check(ps / g >= 0.015 && ps / g <= 0.07, `penalty shots are rare: ${ps} in ${g} games (the NHL sees 30 to 50 a season)`);
+check(psg >= 0.15 * ps && psg <= 0.55 * ps, `about a third of penalty shots go in: ${psg} of ${ps}`);
 const tot = Object.values(inf).reduce((a, b) => a + b, 0), share = (k: string) => (100 * (inf[k] ?? 0)) / tot;
 console.log(`  calls: ${Object.entries(inf).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${f1((100 * v) / tot)}%`).join(", ")}; by period ${per.map((x) => `${Math.round((100 * x) / tot)}%`).join(" / ")}`);
 check(share("Tripping") >= 10 && share("Hooking") >= 9 && share("Tripping") > share("Cross-checking") && share("Illegal check to the head") < 1.5, "the NHL's mix: tripping and hooking lead, head shots are rare");
@@ -139,6 +138,63 @@ const info = (id: number) => ({ name: nameOf(id), pos: "C" as const });
 const exp = expandTeam(cb.h, info, cb.pens.filter((p: number[]) => p[2] === 0));
 const live = withPens.home.skaters.reduce((t, s) => t + s.pim, 0);
 check(exp.skaters.reduce((t, s) => t + s.pim, 0) === live && cb.pens.length === withPens.events.filter((e) => e.type === "penalty").length, "a saved box score keeps every penalty and each player's minutes");
+
+// --- penalty shots and awarded goals ---------------------------------------------------------
+// every penalty shot is taken by the man fouled, on the fouling club's goalie, at the moment of the foul, and it goes in the box score as such
+type Ev = Res["events"][number];
+const attemptOf = (r: Res, p: Extract<Ev, { type: "penalty" }>) => r.events.find((e): e is Extract<Ev, { type: "shot" | "goal" }> =>
+  (e.type === "shot" || e.type === "goal") && !!e.penaltyShot && e.clock === p.clock);
+let psPaired = 0, psSaved = 0, psBoxed = 0, psTotal = 0;
+for (const r of psRes) {
+  const box = compactBox(r);
+  const back = unpackPens(JSON.parse(JSON.stringify(box)));
+  for (const p of r.events) {
+    if (p.type !== "penalty" || p.kind !== "ps") continue;
+    psTotal++;
+    const a = attemptOf(r, p);
+    const goalies = (p.team === r.home.teamId ? r.home : r.away).goalies.map((x) => x.id);
+    const shooter = a ? (a.type === "goal" ? a.scorer : a.shooter) : -1;
+    if (a && shooter === p.drawnBy && a.team !== p.team && goalies.includes(a.goalie) && p.minutes === 0) psPaired++;
+    if (a?.type === "shot" && a.result === "save") psSaved++;
+    const sec = Math.round(p.clock - (p.period - 1) * 1200);
+    const saved = back.find((x) => x.kind === "ps" && x.sec === sec && x.offender === p.offender && x.drawnBy === p.drawnBy);
+    const flagged = a?.type !== "goal" || box.goals.some((g) => g[1] === sec && g[3] === a.scorer && g[7] === 2);
+    if (saved && flagged) psBoxed++;
+  }
+}
+check(psTotal > 0 && psPaired === psTotal, `each penalty shot is taken by the player fouled, on the other club's goalie, when the foul is called (${psPaired} of ${psTotal})`);
+check(psSaved + psg === psTotal, `a penalty shot is either scored or saved, never missed or blocked (${psSaved} saved, ${psg} scored)`);
+check(psBoxed === psTotal, `the saved box score keeps each penalty shot, who was fouled, and the goals marked PS (${psBoxed} of ${psTotal})`);
+
+// the same foul with the goalie pulled: the goal is awarded. Rare (about one game in several thousand), so search from a game known to have one.
+let awardRes: Res | null = null;
+for (let k = 0; k < 20000 && !awardRes; k++) {
+  const i = (3388 + k) % 20000, h = teams[i % 32], a = teams[(i * 7 + 5) % 32];
+  if (h === a) continue;
+  const r = simulateGame(h, a, 300000 + i);
+  if (r.events.some((e) => e.type === "penalty" && e.kind === "awarded")) awardRes = r;
+}
+if (!awardRes) check(false, "found a game with an awarded goal (searched 20,000)");
+else {
+  const r = awardRes;
+  const p = r.events.find((e): e is Extract<Ev, { type: "penalty" }> => e.type === "penalty" && e.kind === "awarded")!;
+  const goal = r.events.find((e): e is Extract<Ev, { type: "goal" }> => e.type === "goal" && !!e.awarded)!;
+  const att = p.team === r.home.teamId ? r.away : r.home, def = p.team === r.home.teamId ? r.home : r.away;
+  const scorerBox = att.skaters.find((s) => s.id === goal?.scorer);
+  const onGoal = r.events.filter((e) => (e.type === "shot" && e.team === att.teamId && e.result === "save") || (e.type === "goal" && e.team === att.teamId && !e.awarded)).length;
+  const gaDef = def.goalies.reduce((t, x) => t + x.goalsAgainst, 0);
+  const goalsAgainst = r.events.filter((e) => e.type === "goal" && e.team === att.teamId && !e.emptyNet).length;
+  console.log(`  awarded goal: ${nameOf(goal.scorer)} for ${att.teamId}, hauled down by ${nameOf(p.offender)} (${p.infraction.toLowerCase()}), ${Math.floor((goal.clock % 1200) / 60)}:${String(Math.round(goal.clock % 60)).padStart(2, "0")} of period ${goal.period}`);
+  check(!!goal && goal.clock === p.clock && goal.scorer === p.drawnBy && goal.assists.length === 0 && !!goal.emptyNet && p.minutes === 0,
+    "with the goalie pulled, the player fouled is awarded the goal (unassisted, into the empty net) and no one goes to the box");
+  check(att.shots === onGoal && gaDef === goalsAgainst && (scorerBox?.goals ?? 0) >= 1, `an awarded goal counts for the scorer but isn't a shot, and isn't on the goalie (${att.shots} shots, ${gaDef} goals against)`);
+  const box = compactBox(r), back = unpackPens(JSON.parse(JSON.stringify(box)));
+  const sec = Math.round(p.clock - (p.period - 1) * 1200);
+  const exp2 = expandTeam(p.team === r.home.teamId ? box.h : box.a, info, (box.pens ?? []).filter((x) => x[2] === (p.team === r.home.teamId ? 0 : 1)));
+  check(box.goals.some((g) => g[1] === sec && g[3] === goal.scorer && g[7] === 3) && back.some((x) => x.kind === "awarded" && x.drawnBy === p.drawnBy)
+    && (exp2.skaters.find((s) => s.id === p.offender)?.pim ?? 0) === def.skaters.find((s) => s.id === p.offender)!.pim && pimOf(p) === 0,
+    "the saved box score marks it an awarded goal, and the foul adds no penalty minutes");
+}
 
 // --- the Department of Player Safety ---------------------------------------------------------
 const G = () => useGm.getState();
