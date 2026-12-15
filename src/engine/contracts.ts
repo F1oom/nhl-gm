@@ -15,6 +15,15 @@ export const LEAGUE_MIN = 775_000;
  */
 const CAP_BY_YEAR: Record<number, number> = { 2025: 95_500_000, 2026: 104_000_000, 2027: 113_500_000 };
 const LAST_KNOWN = 2027;
+/** The lower limit (the salary floor) every club must spend at least: the NHL's announced figures, about 74% of the cap. */
+const FLOOR_BY_YEAR: Record<number, number> = { 2025: 70_600_000, 2026: 76_900_000, 2027: 83_900_000 };
+
+/** Salary cap lower limit for a season: announced through 2027-28, then the same share of the cap. */
+export function capFloorForYear(year: number): number {
+  if (FLOOR_BY_YEAR[year]) return FLOOR_BY_YEAR[year];
+  if (year < 2025) return FLOOR_BY_YEAR[2025];
+  return Math.round((capForYear(year) * (FLOOR_BY_YEAR[LAST_KNOWN] / CAP_BY_YEAR[LAST_KNOWN])) / 100_000) * 100_000;
+}
 
 export function capForYear(year: number): number {
   if (CAP_BY_YEAR[year]) return CAP_BY_YEAR[year];

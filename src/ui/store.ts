@@ -56,7 +56,7 @@ import { LEAGUE } from "./league.ts";
 import { generateDeadlineTrades, type DeadlineDeal } from "../engine/season/deadline.ts";
 import { awardPremium, type SeasonAwards } from "../engine/season/awards.ts";
 import type { TeamRecord, SeasonPlayerStat } from "../engine/season/types.ts";
-import { capForYear, salaryScale, buyoutTerms, LEAGUE_MIN, formatCap, DATA_SEASON } from "../engine/contracts.ts";
+import { capForYear, capFloorForYear, salaryScale, buyoutTerms, LEAGUE_MIN, formatCap, DATA_SEASON } from "../engine/contracts.ts";
 import { minorsSet, splitRoster, aiAssignments, dressedSet, playingTimeDev, teamCapCharge, CONTRACT_LIMIT, NHL_ROSTER_MAX, type Assignment } from "../engine/minors.ts";
 
 /** The season whose cap currently applies: next season's once the offseason (draft / free agency) is under way. */
@@ -2246,6 +2246,40 @@ export const useGm = create<GmState>()(
                 capUsed += deal.capHit;
                 have++; held++;
               }
+            }
+          }
+
+          // The salary floor (the CBA's lower limit): an AI club under it (the furthest under first) signs the best free
+          // agents who'd make its NHL roster (as good as its 21st skater, better than its backup goalie), measured on
+          // its real cap charge (a man sent down barely counts), and pays a short deal over the odds (up to 1.75 times
+          // the going rate) if it must. So a club whose stars have aged out spends its room instead of icing kids.
+          const floor = capFloorForYear(year);
+          const payroll0 = allPlayers({ rosters, playerMods: s.playerMods, prospects: s.prospects, contracts, retired: s.retired, ltir: s.ltir });
+          const byShort = teamTris.filter((tri) => tri !== s.teamTri).map((tri) => ({ tri, used: capUsedFor(tri, payroll0, {}, null, s.deadCap) })).sort((a, b) => a.used - b.used);
+          for (const { tri } of byShort) {
+            for (let n = 0; n < 12; n++) {
+              const now = allPlayers({ rosters, playerMods: s.playerMods, prospects: s.prospects, contracts, retired: s.retired, ltir: s.ltir });
+              const used = capUsedFor(tri, now, {}, null, s.deadCap);
+              const short = floor - used;
+              if (short <= 0) break;
+              const roster = now.filter((p) => p.team === tri);
+              const nhl = splitRoster(roster, aiAssignments(roster)).nhl;
+              const sk = nhl.filter((p) => p.pos !== "G").map((p) => p.overall).sort((a, b) => b - a);
+              const gs = nhl.filter((p) => p.pos === "G").map((p) => p.overall).sort((a, b) => b - a);
+              const cand = now.filter((p) => p.team === FA_TEAM && (p.pos === "G" ? p.overall > (gs[1] ?? 0) : p.overall >= (sk[20] ?? 0))).sort((a, b) => b.overall - a.overall)[0];
+              if (!cand) break;
+              const ask = faAsk(cand, year, MAX_TERM_NEW);
+              const capHit = Math.round(Math.min(ask.capHit * 1.75, Math.max(ask.capHit, short), capNow - used) / 25_000) * 25_000;
+              if (capHit < ask.capHit) break; // no room for him after all
+              // a swap, as on the market: the one worth least goes (a goalie for a goalie), so the organisation stays the same size
+              const out = roster.filter((p) => (p.pos === "G") === (cand.pos === "G") && p.overall < cand.overall).sort((a, b) => valueOfPlayer(a) - valueOfPlayer(b))[0];
+              if (!out) break;
+              rosters[out.id] = FA_TEAM;
+              if (out.contract) contracts[out.id] = lapsedContract(out.contract);
+              const over = capHit > ask.capHit; // paid over the odds: a short deal
+              const years = over ? Math.min(ask.yearsTotal, 2) : ask.yearsTotal;
+              rosters[cand.id] = tri;
+              contracts[cand.id] = { ...ask, capHit, yearsTotal: years, yearsRemaining: years, expiryStatus: expiryFor(cand.age ?? 27, years) };
             }
           }
 
