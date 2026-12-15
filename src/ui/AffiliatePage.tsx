@@ -16,7 +16,7 @@ import TeamLogo from "./TeamLogo.tsx";
 import type { LeaguePlayer } from "../engine/roster.ts";
 
 type Tab = "club" | "standings" | "leaders" | "cup";
-const pct = (sv: number, sa: number) => (sa ? (sv / sa).toFixed(3).replace(/^0/, "") : "–");
+const pct = (sv: number, sa: number) => (sa ? (sv / sa).toFixed(3).replace(/^0/, "") : "-");
 const ord = (n: number) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
 
 export default function AffiliatePage() {
@@ -94,7 +94,7 @@ function Club({ ahl, clubId, setClubId, mineId }: { ahl: AhlSeason; clubId: stri
             <tr key={p.id}>
               <td className="l">{isDepthPlayer(p.id) ? p.name : <PlayerLink id={p.id} name={p.name} />} <span className="faint small">{p.pos}</span></td>
               <td>{p.age}</td><td className="strong">{p.overall}</td><td className="l small dim">{status(p)}</td>
-              <Line s={s} /><td className={(form(p.id) ?? 0) >= 8 ? "good-t strong" : "dim"}>{form(p.id) ?? "–"}</td>
+              <Line s={s} /><td className={(form(p.id) ?? 0) >= 8 ? "good-t strong" : "dim"}>{form(p.id) ?? "-"}</td>
               {yours && <td>{callUp(p) && <button className="btn btn-sm" onClick={() => gm.assignPlayer(p.id, "NHL")}>Call up</button>}</td>}
             </tr>
           ); })}</tbody>
@@ -103,7 +103,7 @@ function Club({ ahl, clubId, setClubId, mineId }: { ahl: AhlSeason; clubId: stri
             <tr key={p.id}>
               <td className="l">{isDepthPlayer(p.id) ? p.name : <PlayerLink id={p.id} name={p.name} />}</td>
               <td>{p.age}</td><td className="strong">{p.overall}</td><td className="l small dim">{status(p)}</td>
-              <td>{s?.gp ?? 0}</td><td>{s?.w ?? 0}</td><td>{s?.l ?? 0}</td><td>{s?.otl ?? 0}</td><td>{pct(s?.sv ?? 0, s?.sa ?? 0)}</td><td>{s?.gp ? (s.ga / s.gp).toFixed(2) : "–"}</td><td className="dim">{form(p.id) ?? "–"}</td>
+              <td>{s?.gp ?? 0}</td><td>{s?.w ?? 0}</td><td>{s?.l ?? 0}</td><td>{s?.otl ?? 0}</td><td>{pct(s?.sv ?? 0, s?.sa ?? 0)}</td><td>{s?.gp ? (s.ga / s.gp).toFixed(2) : "-"}</td><td className="dim">{form(p.id) ?? "-"}</td>
               {yours && <td>{callUp(p) && <button className="btn btn-sm" onClick={() => gm.assignPlayer(p.id, "NHL")}>Call up</button>}</td>}
             </tr>
           ); })}</tbody>
@@ -132,7 +132,7 @@ function Standings({ ahl, mineId, onPick }: { ahl: AhlSeason; mineId?: string; o
               <tbody>{rankAhl(ids, ahl.records).map((id, i) => { const r = ahl.records[id] ?? freshRecord(id); const c = ahlClub(id)!; return (
                 <tr key={id} className={`${id === mineId ? "mine" : ""} ${i === spots - 1 ? "cut" : ""}`}>
                   <td className="l"><button className="linkish" onClick={() => onPick(id)}>{c.short}</button> <span className="faint small">{c.nhl}</span>{i < byes && r.gp ? <span className="faint small"> bye</span> : null}</td>
-                  <td>{r.gp}</td><td>{r.w}</td><td>{r.l}</td><td>{r.otl}</td><td>{r.sol}</td><td className="strong">{r.pts}</td><td className="dim">{r.gp ? (r.pts / (2 * r.gp)).toFixed(3).replace(/^0/, "") : "–"}</td><td className="dim">{r.rw}</td><td>{r.gf}</td><td>{r.ga}</td>
+                  <td>{r.gp}</td><td>{r.w}</td><td>{r.l}</td><td>{r.otl}</td><td>{r.sol}</td><td className="strong">{r.pts}</td><td className="dim">{r.gp ? (r.pts / (2 * r.gp)).toFixed(3).replace(/^0/, "") : "-"}</td><td className="dim">{r.rw}</td><td>{r.gf}</td><td>{r.ga}</td>
                   <td className="small dim">{r.last10.filter((x) => x === "W").length}-{r.last10.filter((x) => x === "L").length}-{r.last10.filter((x) => x === "O").length}</td>
                 </tr>
               ); })}</tbody>

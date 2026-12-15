@@ -67,7 +67,7 @@ export default function StaffPage() {
                     {c ? <><strong>{c.name}</strong> <span className="faint small">{c.system ? `${STYLE_LABEL[c.system]} system, ` : ""}age {c.age}</span></> : <strong className="bad-t">Vacant</strong>}
                     <div className="small">{describeEffect(staff, r, style)}</div>
                   </td>
-                  <td>{c ? <RatingCell r={c.rating} /> : "—"}</td>
+                  <td>{c ? <RatingCell r={c.rating} /> : "-"}</td>
                   <td className="dim">{c ? money(c.salary) : ""}</td>
                   <td className="dim">{c?.years ?? ""}</td>
                   <td>

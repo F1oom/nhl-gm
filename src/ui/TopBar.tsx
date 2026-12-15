@@ -155,7 +155,7 @@ function Scoreboard({ you }: { you: string }) {
     <button className="scoreboard" onClick={() => go("schedule")} title={r ? "Your last result: open the schedule" : "Your next game: open the schedule"}>
       <span className="sb-team"><span className="bar" style={{ background: barColor(g.awayTri) }} /><TeamLogo tri={g.awayTri} size={26} /><span><span className="sb-tri">{g.awayTri}</span> <span className="sb-rec">{rec(g.awayTri)}</span></span></span>
       <span className="sb-mid">
-        {r ? <span className="score">{r.awayGoals}–{r.homeGoals}</span> : <span className="vs">at</span>}
+        {r ? <span className="score">{r.awayGoals}-{r.homeGoals}</span> : <span className="vs">at</span>}
         <span className="when">{r ? `Final${r.endedIn !== "REG" ? ` (${r.endedIn})` : ""}` : fmtDay(season.year, g.day, true)}</span>
       </span>
       <span className="sb-team away"><span className="bar" style={{ background: barColor(g.homeTri) }} /><TeamLogo tri={g.homeTri} size={26} /><span><span className="sb-rec">{rec(g.homeTri)}</span> <span className="sb-tri">{g.homeTri}</span></span></span>

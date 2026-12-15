@@ -86,9 +86,9 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
 
   const playerCells = (p: LeaguePlayer) => <>
     <td className="l dim">{p.pos}</td>
-    <td>{p.age ?? "—"}</td>
+    <td>{p.age ?? "-"}</td>
     <td className="strong">{p.overall}</td>
-    <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "—"}</td>
+    <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "-"}</td>
   </>;
 
   return (

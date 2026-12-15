@@ -10,7 +10,7 @@
 import { useState } from "react";
 import type { MapShot } from "../engine/season/boxscore.ts";
 import { SHOT_ZONES, ZONE_NAME, SHOT_TYPE_LABEL, shotDistance, zoneOf, type ShotZone } from "../engine/sim/shotLoc.ts";
-import { accentOnDark } from "./teamColors.ts";
+import { barColor } from "./teamColors.ts";
 import type { Season } from "../engine/season/season.ts";
 import { NET_SPOTS, NET_LABEL, type NetSpot } from "../engine/sim/net.ts";
 import { periodLabel } from "./format.ts";
@@ -63,7 +63,7 @@ export function GameShotMap({ homeTri, awayTri, home, away, nameOf }: { homeTri:
   const [blocked, setBlocked] = useState(false);
   const periods = [...new Set([...home, ...away].map((s) => s.period))].sort((a, b) => a - b);
   const keep = (s: MapShot) => (!period || s.period === period) && (blocked || s.result !== "block");
-  const hc = accentOnDark(homeTri).accent, ac = accentOnDark(awayTri).accent;
+  const hc = barColor(homeTri), ac = barColor(awayTri);
   const title = (tri: string, s: MapShot) => `${periodLabel(s.period)}: ${tri} ${nameOf(s.shooter)}, ${s.rebound ? "rebound, " : s.rush ? "off the rush, " : ""}${SHOT_TYPE_LABEL[s.type]} from ${Math.round(shotDistance(s))} ft, ${s.emptyNet ? "into an empty net" : RESULT_LABEL[s.result]}`;
   const line = (tri: string, xs: MapShot[]) => {
     const ys = xs.filter((s) => !period || s.period === period);
@@ -90,10 +90,10 @@ export function GameShotMap({ homeTri, awayTri, home, away, nameOf }: { homeTri:
           {home.filter(keep).map((s, i) => <Marker key={`h${i}`} s={s} right color={hc} title={title(homeTri, s)} />)}
         </svg>
         <div className="shotmap-legend small muted">
-          <span><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" className="rk-key-goal" /></svg> Goal</span>
-          <span><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3" className="rk-key" /></svg> Saved</span>
-          <span><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3" fill="none" className="rk-key-o" strokeWidth="1.2" /></svg> Missed</span>
-          <span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 3 L9 9 M3 9 L9 3" className="rk-key-o" strokeWidth="1.2" /></svg> Blocked</span>
+          <span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" className="rk-key-goal" /></svg> Goal</span>
+          <span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="3" className="rk-key" /></svg> Saved</span>
+          <span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="3" fill="none" className="rk-key-o" strokeWidth="1.2" /></svg> Missed</span>
+          <span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3 L9 9 M3 9 L9 3" className="rk-key-o" strokeWidth="1.2" /></svg> Blocked</span>
           <span className="grow" />
           <span>{line(awayTri, away)}</span>
           <span>{line(homeTri, home)}</span>
@@ -125,7 +125,7 @@ export function sumZones(rows: (number[] | undefined)[]): number[] {
   return out;
 }
 
-const pct1 = (n: number, d: number) => (d ? `${((100 * n) / d).toFixed(1)}%` : "—");
+const pct1 = (n: number, d: number) => (d ? `${((100 * n) / d).toFixed(1)}%` : "-");
 
 /** Where a player or a club shoots from: each zone's share of the attempts, and how often they go in there against the league. */
 export function ZoneMap({ z, league, color, label, id, against = false }: { z: number[]; league?: number[]; color: string; label: string; id: string; against?: boolean }) {
@@ -178,7 +178,7 @@ export function ClubShotProfile({ season, tri }: { season: Season; tri: string }
   const league = sumZones(Object.values(season.teamAdv ?? {}).map((x) => x.zf));
   const inside = (z: number[]) => { const n = z.slice(0, 8).reduce((a, b) => a + b, 0); return n ? (100 * (z[0] + z[1])) / n : 0; };
   const lg = inside(league);
-  const color = accentOnDark(tri).accent;
+  const color = barColor(tri);
   return (
     <section className="sheet sheet-pad">
       <h3 style={{ marginBottom: 2 }}>Shot profile</h3>
@@ -209,7 +209,7 @@ export function NetMap({ net, league, catches = "L", label }: { net: number[]; l
     lg: gloveRight ? [3.9, 2, 2.1, 2] : [0, 2, 2.1, 2], lb: gloveRight ? [0, 2, 2.1, 2] : [3.9, 2, 2.1, 2], fh: [2.1, 2, 1.8, 2],
   };
   const sv = (n: number[], i: number) => (n[i] ? 1 - n[5 + i] / n[i] : NaN);
-  const fmt = (v: number) => (Number.isFinite(v) ? v.toFixed(3).replace(/^0/, "") : "—");
+  const fmt = (v: number) => (Number.isFinite(v) ? v.toFixed(3).replace(/^0/, "") : "-");
   const why = (s: NetSpot, i: number) => `${NET_LABEL[s]}: ${net[5 + i]} goals on ${net[i]} shots, ${fmt(sv(net, i))}${league ? ` (league ${fmt(sv(league, i))})` : ""}`;
   return (
     <figure className="net-map" style={{ margin: 0 }}>

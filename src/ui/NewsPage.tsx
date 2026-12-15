@@ -64,12 +64,12 @@ function Story({ n, lead, you, isNew, seasonYear }: { n: NewsItem; lead?: boolea
   const mine = !!you && n.teams.includes(you);
   return (
     <article className={`sheet sheet-pad news-story${lead ? " lead" : ""}`} style={mine ? { borderColor: "var(--accent-line)" } : undefined}>
+      <h3 className="news-title">{n.title}</h3>
       <div className="news-kicker">
         <span className={`badge ${n.cat === "injury" || n.cat === "safety" ? "warn" : n.cat === "honour" || n.cat === "milestone" ? "good" : ""}`}>{CAT_LABEL[n.cat]}</span>
         <span className="faint">{n.year !== seasonYear ? `${seasonLabel(n.year)}, ` : ""}{whenLabel(n.when, n.year)}</span>
         {isNew && <span className="badge accent">New</span>}
       </div>
-      <h3 className="news-title">{n.title}</h3>
       <p className="news-body">{n.body}</p>
       {(n.players?.length || n.teams.length) ? (
         <div className="news-tags small">

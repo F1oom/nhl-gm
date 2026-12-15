@@ -91,50 +91,30 @@ export function accentColor(tri: string): string {
   return c;
 }
 
-/** Lift a color's lightness (in HSL) while keeping its hue and saturation, so a navy becomes a bright blue rather than a grey. */
-function lighten(hex: string, amt: number): string {
-  const h = hex.replace("#", "");
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  let hue = 0, sat = 0;
-  const l = (max + min) / 2;
-  if (max !== min) {
-    const d = max - min;
-    sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    hue = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    hue /= 6;
-  }
-  const L = Math.min(0.92, l + (1 - l) * amt);
-  const S = Math.max(sat, sat > 0.15 ? 0.6 : sat); // keep colorful colors colorful
-  const q = L < 0.5 ? L * (1 + S) : L + S - L * S, p = 2 * L - q;
-  const f = (t: number) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
-  return "#" + [f(hue + 1 / 3), f(hue), f(hue - 1 / 3)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
-}
 const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-/** The panel color of the dark theme (boards): accents are measured against it. */
-const BOARDS = "#16262e";
+/** The record book's surfaces (index.css): the slate page and the printed sheet. A club's colour is measured against them. */
+const SLATE = "#c3cad1", SHEET = "#e6eaee";
 
 /**
- * A team's color as the accent on the dark theme: whichever of its two colors
- * stands out more on the panels, lightened until it reads as text there
- * (about 4.5:1). Returns the accent and the ink to put on it.
+ * Your club's primary colour as the app's accent, on the record book's light paper:
+ * - fill: the colour itself, for the main button, your row's tint and the marks that are yours;
+ * - on: the ink that reads on that fill (white on a navy or a red, ink on a gold);
+ * - text: the same hue darkened until it reads as text on the slate page (4.5:1), for links, your row's name and selected tabs.
  */
-export function accentOnDark(tri: string): { accent: string; on: string } {
-  const { primary, secondary } = teamColor(tri);
-  const bg = luminance(BOARDS);
-  // white or near-black secondaries are too plain to be a club's accent
-  const usable = (c: string) => { const l = luminance(c); return l > 0.02 && l < 0.85; };
-  let c = [primary, secondary].filter(usable).sort((a, b) => contrast(luminance(b), bg) - contrast(luminance(a), bg))[0] ?? primary;
-  for (let i = 0; i < 14 && contrast(luminance(c), bg) < 4.5; i++) c = lighten(c, 0.12);
-  const lc = luminance(c);
-  return { accent: c, on: contrast(lc, luminance("#0b161c")) >= contrast(lc, 1) ? "#0b161c" : "#ffffff" }; // whichever ink reads better on it
+export function clubAccent(tri: string): { fill: string; on: string; text: string } {
+  const fill = teamColor(tri).primary;
+  let text = fill;
+  for (let i = 0; i < 16 && contrast(luminance(text), luminance(SLATE)) < 4.5; i++) text = darken(text, 0.1);
+  const lf = luminance(fill);
+  return { fill, on: contrast(lf, luminance("#101820")) >= contrast(lf, 1) ? "#101820" : "#ffffff", text };
 }
 
-/** A team's color for a stripe or bar on the dark theme (dark navies and blacks lightened so they show). */
+/** Another club's colour for a stripe, a bar, a dot on a shot map or its name in colour: whichever of its two colours is more its own, darkened until it reads on the sheet. */
 export function barColor(tri: string): string {
   const { primary, secondary } = teamColor(tri);
-  const bg = luminance("#08121a");
-  let c = [primary, secondary].filter((x) => luminance(x) > 0.02 && luminance(x) < 0.9).sort((a, b) => contrast(luminance(b), bg) - contrast(luminance(a), bg))[0] ?? primary;
-  for (let i = 0; i < 10 && contrast(luminance(c), bg) < 3; i++) c = lighten(c, 0.12);
+  const bg = luminance(SHEET);
+  // white, near-white and near-black are too plain to tell clubs apart
+  let c = [primary, secondary].find((x) => luminance(x) > 0.01 && luminance(x) < 0.7) ?? primary;
+  for (let i = 0; i < 16 && contrast(luminance(c), bg) < 4.5; i++) c = darken(c, 0.1);
   return c;
 }

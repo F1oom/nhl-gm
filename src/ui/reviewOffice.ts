@@ -187,7 +187,7 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
   const sk = mine.filter((s) => s.pos !== "G");
   const points = [...sk].sort((a, b) => b.p - a.p || b.g - a.g).slice(0, 5).map((s) => ({ id: s.id, name: s.name, line: `${s.g}-${s.a}-${s.p} in ${s.gp}` }));
   const g = [...mine].filter((s) => s.pos === "G").sort((a, b) => b.gp - a.gp)[0];
-  const goalie = g ? { id: g.id, name: g.name, line: `${g.gWins}-${g.gLosses}-${g.gOtl}, ${g.shotsAgainst ? (g.saves / g.shotsAgainst).toFixed(3).replace(/^0/, "") : "–"} save percentage, ${g.shutouts} shutout${g.shutouts === 1 ? "" : "s"}` } : null;
+  const goalie = g ? { id: g.id, name: g.name, line: `${g.gWins}-${g.gLosses}-${g.gOtl}, ${g.shotsAgainst ? (g.saves / g.shotsAgainst).toFixed(3).replace(/^0/, "") : "-"} save percentage, ${g.shutouts} shutout${g.shutouts === 1 ? "" : "s"}` } : null;
   const rk = sk.filter((s) => players.get(s.id) && isRookie(players.get(s.id)!, season.year, gm.careers)).sort((a, b) => b.p - a.p)[0];
   const pm = [...sk].filter((s) => s.gp >= 20).sort((a, b) => b.pm - a.pm)[0];
 

@@ -63,7 +63,7 @@ export default function TradeBlock() {
             {onBlock.map((p) => (
               <tr key={p.id} className={shopping === p.id ? "mine" : undefined}>
                 <td className="l"><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.pos}, {p.overall} overall, age {p.age}</span></td>
-                <td className="dim">{p.contract ? formatCap(p.contract.capHit) : "—"}</td>
+                <td className="dim">{p.contract ? formatCap(p.contract.capHit) : "-"}</td>
                 <td className="dim" title="Trade value">{valueOfPlayer(p).toFixed(0)}</td>
                 <td>
                   <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>

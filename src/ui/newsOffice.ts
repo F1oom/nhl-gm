@@ -33,7 +33,7 @@ const short = (tri: string) => teamByTri(tri)?.short ?? tri;
 const full = (tri: string) => teamByTri(tri)?.name ?? tri;
 const num = (x: number) => x.toLocaleString("en-US");
 const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const svp = (sv: number, sa: number) => (sa ? (sv / sa).toFixed(3).replace(/^0/, "") : "—");
+const svp = (sv: number, sa: number) => (sa ? (sv / sa).toFixed(3).replace(/^0/, "") : "-");
 /** Stories a sim keeps: about four a day, sixteen at most (the biggest); weekly columns and anything major always stay. */
 const perSim = (days: number) => Math.min(16, 2 + 2 * Math.max(1, days));
 

@@ -52,7 +52,7 @@ export default function MarqueePanel({ season, you, onBox }: { season: Season; y
                     <td className="l small">
                       {score ? <><strong>{score}</strong><span className="muted">. {crowdFor(e, season.seed).toLocaleString("en-US")} fans{e.outdoor && !e.roof ? `, ${weatherLine(e, w)}` : ""}</span></>
                         : soon && e.outdoor && !e.roof ? <span>Forecast: {w.temp}°C, {w.sky === "clear" ? "clear" : w.sky === "overcast" ? "cloudy" : w.sky === "sun" ? "sunny" : w.sky}</span>
-                        : <span className="faint">{e.outdoor ? `Capacity ${e.capacity.toLocaleString("en-US")}` : "—"}</span>}
+                        : <span className="faint">{e.outdoor ? `Capacity ${e.capacity.toLocaleString("en-US")}` : "-"}</span>}
                     </td>
                     <td>{r && g && season.boxes[`R${g.id}`] ? <button className="btn btn-sm btn-quiet" onClick={() => onBox(`R${g.id}`)}>Box score</button> : null}</td>
                   </tr>

@@ -20,10 +20,10 @@ function styleInput(p: ShooterInfo): StyleInput | null {
   const s = p.skater;
   return s ? { pos: p.pos, shoots: p.shoots, shooting: s.shooting, finishing: s.finishing, passing: s.passing, puckHandling: s.puckHandling, skating: (s.speed + s.acceleration + s.agility) / 3, strength: s.strength, checking: s.checking } : null;
 }
-import { accentOnDark } from "./teamColors.ts";
+import { barColor } from "./teamColors.ts";
 
-const pct = (v: number) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : "—");
-const signed = (v: number) => (Number.isFinite(v) ? `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}` : "—");
+const pct = (v: number) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : "-");
+const signed = (v: number) => (Number.isFinite(v) ? `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}` : "-");
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th"}`;
 const tone = (p: number) => (!Number.isFinite(p) ? "" : p >= 75 ? "good-t" : p < 25 ? "bad-t" : "");
 
@@ -97,7 +97,7 @@ function ShotSpots({ s, all, player }: { s: SeasonPlayerStat; all: SeasonPlayerS
       <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>
         {n} unblocked attempts, most from {ZONE_LABEL[top.zone]}; {inside.toFixed(0)}% from the slot or in front (the league's {dman ? "defencemen" : "forwards"} {lgInside.toFixed(0)}%). Each zone shows its share, then goals over attempts; green or red where he scores more or less often than the league's {dman ? "defencemen" : "forwards"} by more than chance.
       </p>
-      <ZoneMap z={z} league={league} color={accentOnDark(s.team).accent} label={`${s.name}: attempts by zone`} id={`pz-${s.id}`} />
+      <ZoneMap z={z} league={league} color={barColor(s.team)} label={`${s.name}: attempts by zone`} id={`pz-${s.id}`} />
       {mix.length > 0 && (
         <p className="small" style={{ margin: "var(--sp-2) 0 0" }}>
           <span className="muted">Shot mix: </span>

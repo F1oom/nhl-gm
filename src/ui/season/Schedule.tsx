@@ -229,12 +229,12 @@ export default function Schedule() {
   };
 
   const result = (r: Row) => {
-    if (!r.result) return <span className="faint">—</span>;
+    if (!r.result) return <span className="faint">-</span>;
     const won = r.result.winner === you;
     const mine = r.home === you ? r.result.homeGoals : r.result.awayGoals;
     const theirs = r.home === you ? r.result.awayGoals : r.result.homeGoals;
     const tag = won ? "W" : r.result.endedIn === "REG" ? "L" : "OTL";
-    return <span><strong className={won ? "good-t" : tag === "OTL" ? "warn-t" : "bad-t"} style={{ display: "inline-block", width: 32 }}>{tag}</strong>{mine}–{theirs}{r.result.endedIn !== "REG" ? <span className="faint"> {r.result.endedIn}</span> : null}</span>;
+    return <span><strong className={won ? "good-t" : tag === "OTL" ? "warn-t" : "bad-t"} style={{ display: "inline-block", width: 32 }}>{tag}</strong>{mine}-{theirs}{r.result.endedIn !== "REG" ? <span className="faint"> {r.result.endedIn}</span> : null}</span>;
   };
 
   const gameRow = (r: Row & { rec?: string }) => {

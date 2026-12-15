@@ -48,7 +48,7 @@ export function QualifyingOffers({ players }: { players: LeaguePlayer[] }) {
               <tr key={p.id}>
                 <td className="l"><input type="checkbox" aria-label={`Qualify ${p.name}`} checked={!off.has(p.id)} onChange={() => toggle(p.id)} /></td>
                 <td className="l"><PlayerLink id={p.id} name={p.name} /> <Traits p={p} /></td>
-                <td className="l dim">{p.pos}</td><td>{p.age}</td><td className="strong">{p.overall}</td><td className="dim">{p.potential ?? "—"}</td>
+                <td className="l dim">{p.pos}</td><td>{p.age}</td><td className="strong">{p.overall}</td><td className="dim">{p.potential ?? "-"}</td>
                 <td>{formatCap(rfa[p.id].qo)}</td>
                 <td className="dim">{formatCap(marketAav(p.overall, p.age ?? 25, fa.year))}</td>
                 <td className="l small">{rfa[p.id].arb ? "Eligible" : <span className="faint">Not yet</span>}</td>
@@ -210,7 +210,7 @@ export function OfferSheetMarket({ players, posFilter }: { players: LeaguePlayer
                   <td className="l"><PlayerLink id={p.id} name={p.name} /> <Traits p={p} /></td>
                   <td className="l dim">{teamByTri(e.team)?.short ?? e.team}</td>
                   <td className="l dim">{p.pos}</td><td>{p.age}</td><td className="strong">{p.overall}</td>
-                  <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "—"}</td>
+                  <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "-"}</td>
                   <td className="dim">{formatCap(e.qo)}</td>
                   <td>{e.sheet ? <span className={`small ${e.sheet.result === "declined" ? "good-t" : "faint"}`}>{e.sheet.result === "declined" ? "Signed with you" : "Matched"}</span>
                     : <button className="btn btn-sm" aria-pressed={open === p.id} onClick={() => setOpen(p.id)}>Offer sheet</button>}</td>

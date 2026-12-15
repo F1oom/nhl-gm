@@ -78,8 +78,8 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
         <header className="page-head">
           <div className="titles">
             <div className="row" style={{ gap: "var(--sp-3)" }}>
-              <span className="badge bad">Live</span>
               <h1>{teamByTri(away)?.short} at {teamByTri(home)?.short}</h1>
+              <span className="badge bad">Live</span>
             </div>
             <div className="sub">{game.label}. You're behind the bench: change the system, the matchups or the goalie, or call your timeout. The game stops at each intermission. Leaving early sims the rest as things stand.</div>
           </div>

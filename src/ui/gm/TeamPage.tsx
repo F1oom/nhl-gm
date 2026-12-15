@@ -192,27 +192,27 @@ export default function TeamPage() {
           </span>
         </td>
         <td className="l dim">{p.pos}</td>
-        <td>{p.age ?? "—"}</td>
+        <td>{p.age ?? "-"}</td>
         <td><span className={`ovr ${ovrTier(p.overall)}`}>{p.overall}</span></td>
-        <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "—"}</td>
+        <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "-"}</td>
         {(() => { const st = statOf(p.id); if (!st || !st.gp) {
             // a minor-leaguer: his AHL line instead, with his last ten games
             const al = minorIds.has(p.id) ? ahlLine(p.id) : null;
-            if (!al || !al.gp) return <><td className="dim">—</td><td /><td /></>;
+            if (!al || !al.gp) return <><td className="dim">-</td><td /><td /></>;
             const f = ahlForm(p.id).reduce((a, b) => a + b, 0);
             return p.pos === "G"
-              ? <><td title="AHL games">{al.gp}<span className="faint xs"> AHL</span></td><td className="dim">{al.w}-{al.l}-{al.otl}</td><td title={`AHL save percentage; ${f} goals against in his last ${ahlForm(p.id).length}`}>{al.sa ? (al.sv / al.sa).toFixed(3).replace(/^0/, "") : "—"}</td></>
+              ? <><td title="AHL games">{al.gp}<span className="faint xs"> AHL</span></td><td className="dim">{al.w}-{al.l}-{al.otl}</td><td title={`AHL save percentage; ${f} goals against in his last ${ahlForm(p.id).length}`}>{al.sa ? (al.sv / al.sa).toFixed(3).replace(/^0/, "") : "-"}</td></>
               : <><td title="AHL games">{al.gp}<span className="faint xs"> AHL</span></td><td className="dim" title="AHL goals-assists">{al.g}-{al.a}</td><td className={f >= 8 ? "good-t strong" : "strong"} title={`AHL points; ${f} in his last ${ahlForm(p.id).length} games`}>{al.p}</td></>;
           }
           return p.pos === "G"
-            ? <><td>{st.gp}</td><td className="dim" title="Wins-losses-overtime losses">{st.gWins}-{st.gLosses}-{st.gOtl}</td><td title="Save percentage">{st.shotsAgainst ? (st.saves / st.shotsAgainst).toFixed(3).replace(/^0/, "") : "—"}</td></>
+            ? <><td>{st.gp}</td><td className="dim" title="Wins-losses-overtime losses">{st.gWins}-{st.gLosses}-{st.gOtl}</td><td title="Save percentage">{st.shotsAgainst ? (st.saves / st.shotsAgainst).toFixed(3).replace(/^0/, "") : "-"}</td></>
             : <><td>{st.gp}</td><td className="dim" title="Goals-assists">{st.g}-{st.a}</td><td className="strong">{st.p}</td></>; })()}
-        <td title={moodTip} style={{ cursor: mo ? "help" : undefined }}>{mo ? <span className={MOOD_TONE[mo.mood]}>{mo.score}</span> : <span className="dim">—</span>}</td>
+        <td title={moodTip} style={{ cursor: mo ? "help" : undefined }}>{mo ? <span className={MOOD_TONE[mo.mood]}>{mo.score}</span> : <span className="dim">-</span>}</td>
         <td>
-          {p.contract ? formatCap(p.contract.capHit) : "—"}
+          {p.contract ? formatCap(p.contract.capHit) : "-"}
           {inMinors && p.contract && charge(p) > 0 && charge(p) !== p.contract.capHit && <div className="xs accent-t" title="Buried in the minors: only the part above the allowance counts against the cap">counts {formatCap(charge(p))}</div>}
         </td>
-        <td>{p.contract?.yearsRemaining ?? "—"}</td>
+        <td>{p.contract?.yearsRemaining ?? "-"}</td>
         <td className="dim">{p.contract?.expiryStatus ?? ""}</td>
         <td>
           <span className={`row row-actions ${extendId === p.id || confirmBuyout === p.id ? "on" : ""}`} style={{ justifyContent: "flex-end", gap: 2 }}>
@@ -322,7 +322,7 @@ export default function TeamPage() {
               <Meter pct={(capUsed / SALARY_CAP) * 100} over={capUsed > SALARY_CAP} />
             </div>
             <div className="figure static"><span className="k">NHL roster</span><span className="v">{nhlRoster.length}<span className="faint" style={{ fontSize: 18 }}>/{NHL_ROSTER_MAX}</span></span><span className="s">{minorsRoster.length} in the minors</span></div>
-            <div className="figure static" title={unhappy ? "Hover a player's morale for the reasons" : undefined}><span className="k">Room morale</span><span className="v">{avgMood ?? "—"}</span><span className="s">{unhappy ? `${unhappy} unhappy` : "no complaints"}</span></div>
+            <div className="figure static" title={unhappy ? "Hover a player's morale for the reasons" : undefined}><span className="k">Room morale</span><span className="v">{avgMood ?? "-"}</span><span className="s">{unhappy ? `${unhappy} unhappy` : "no complaints"}</span></div>
             <div className="figure static" title="See Lines & tactics for what's driving it"><span className="k">Chemistry</span><span className="v">{Math.round(chemValue)}</span><span className="s">{chemistryLabel(chemValue)}</span></div>
             <div className="figure static"><span className="k">Injuries</span><span className={`v ${hurt.length >= 3 ? "warn-t" : ""}`}>{hurt.length}</span><span className="s">{hurt.length ? hurt.slice(0, 3).map((i) => i.name.split(" ").slice(-1)[0]).join(", ") : "everyone's healthy"}</span></div>
             <div className="figure static"><span className="k">Contracts ending</span><span className="v">{expiring.length}</span><span className="s">{expiring.length ? `${expiring.filter((p) => p.contract!.expiryStatus === "UFA").length} UFA, ${expiring.filter((p) => p.contract!.expiryStatus === "RFA").length} RFA` : "none this summer"}</span></div>

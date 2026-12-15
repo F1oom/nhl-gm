@@ -74,13 +74,13 @@ export default function ScheduleCalendar({ season, you, rows, nextKey, canSim, o
         <h2>{MONTHS[month.m]} {month.y}</h2>
         <span className="note">{monthRec}</span>
         <div className="tools">
-          <button className="btn btn-sm btn-quiet" disabled={mi <= 0} onClick={() => setMi(mi - 1)} aria-label="Previous month">‹</button>
+          <button className="btn btn-sm btn-quiet" disabled={mi <= 0} onClick={() => setMi(mi - 1)} aria-label="Previous month">Previous</button>
           <div className="seg" role="radiogroup" aria-label="Month">
             {months.map((x, i) => (
               <button key={`${x.y}-${x.m}`} type="button" role="radio" aria-checked={i === mi} onClick={() => setMi(i)}>{MONTHS[x.m]}</button>
             ))}
           </div>
-          <button className="btn btn-sm btn-quiet" disabled={mi >= months.length - 1} onClick={() => setMi(mi + 1)} aria-label="Next month">›</button>
+          <button className="btn btn-sm btn-quiet" disabled={mi >= months.length - 1} onClick={() => setMi(mi + 1)} aria-label="Next month">Next</button>
         </div>
       </div>
       <div className="cal">

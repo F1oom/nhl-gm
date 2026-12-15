@@ -107,10 +107,10 @@ function Scouting({ season, me, them, you, meeting }: { season: Season; me: SimT
       <div className="sheet-body stack" style={{ gap: "var(--sp-3)" }}>
         <div className="gp-figs">
           <div><span className="k">Record</span><span className="v">{r ? `${r.w}-${r.l}-${r.otl}` : "0-0-0"}</span></div>
-          <div><span className="k">Goals for / game</span><span className="v">{r?.gp ? (r.gf / r.gp).toFixed(2) : "–"}</span></div>
-          <div><span className="k">Against / game</span><span className="v">{r?.gp ? (r.ga / r.gp).toFixed(2) : "–"}</span></div>
-          <div><span className="k">Last 5</span><span className="v">{last5.length ? last5.join(" ") : "–"}</span></div>
-          <div><span className="k">Against you</span><span className="v">{h2h.length ? `${h2hW}-${h2h.length - h2hW}` : "–"}</span></div>
+          <div><span className="k">Goals for / game</span><span className="v">{r?.gp ? (r.gf / r.gp).toFixed(2) : "-"}</span></div>
+          <div><span className="k">Against / game</span><span className="v">{r?.gp ? (r.ga / r.gp).toFixed(2) : "-"}</span></div>
+          <div><span className="k">Last 5</span><span className="v">{last5.length ? last5.join(" ") : "-"}</span></div>
+          <div><span className="k">Against you</span><span className="v">{h2h.length ? `${h2hW}-${h2h.length - h2hW}` : "-"}</span></div>
         </div>
         <div>
           <h3 className="gp-h">How they play</h3>
@@ -135,7 +135,7 @@ function Scouting({ season, me, them, you, meeting }: { season: Season; me: SimT
           </div>
           <div>
             <h3 className="gp-h">In goal</h3>
-            <p>{g ? <><PlayerLink id={g.id} name={g.name} /> <span className="faint small">rated {Math.round(g.goalie)}</span></> : "–"}</p>
+            <p>{g ? <><PlayerLink id={g.id} name={g.name} /> <span className="faint small">rated {Math.round(g.goalie)}</span></> : "-"}</p>
             <h3 className="gp-h">Leading scorers</h3>
             {scorers.length ? <ul className="gp-list">{scorers.map((s) => <li key={s.id}><PlayerLink id={s.id} name={s.name} /> <span className="faint small">{s.g}-{s.a}-{s.p} in {s.gp}</span></li>)}</ul> : <p className="muted small">No games yet.</p>}
           </div>
@@ -283,7 +283,7 @@ function SavedPlans({ season, you, onPick }: { season: Season; you: string; onPi
               <td className="l"><TeamLink tri={tri} label={teamByTri(tri)?.name} /></td>
               <td className="l small">{[p.style && (p.style === "defensive" ? "Trap" : TACTIC_LABELS.style[p.style]), p.forecheck && `${TACTIC_LABELS.forecheck[p.forecheck]} forecheck`].filter(Boolean).join(", ") || <span className="faint">Usual</span>}</td>
               <td className="l small">{[p.shadow?.fwd != null && `Line ${p.shadow.fwd + 1}`, p.shadow?.def != null && `Pair ${p.shadow.def + 1}`].filter(Boolean).join(", ") || <span className="faint">None</span>}</td>
-              <td className="l small dim">{n ? `${fmtDay(season.year, n.day, true)}, ${n.homeTri === you ? "home" : "away"}` : "–"}</td>
+              <td className="l small dim">{n ? `${fmtDay(season.year, n.day, true)}, ${n.homeTri === you ? "home" : "away"}` : "-"}</td>
               <td><div className="row" style={{ gap: 6, justifyContent: "flex-end" }}><button className="btn btn-sm" onClick={() => { onPick(tri); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit</button><button className="btn btn-sm" onClick={() => gm.setGamePlan(tri, null)}>Clear</button></div></td>
             </tr>
           ); })}</tbody>

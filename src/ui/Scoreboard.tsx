@@ -18,7 +18,7 @@ function Side({ tri, name, color, goals, align }: { tri: string; name: string; c
       <TeamLogo tri={tri} size={56} />
       <div style={{ textAlign: align, minWidth: 0 }}>
         <div className="muted" style={{ fontFamily: "var(--cond)", fontWeight: 600, fontSize: "var(--fs-md)" }}>{name}</div>
-        <div className="num" style={{ fontFamily: "var(--cond)", fontWeight: 600, fontSize: 48, lineHeight: 1 }}>{goals}</div>
+        <div className="num" style={{ fontFamily: "var(--mono)", fontWeight: 500, fontSize: 48, color: "var(--ink)", lineHeight: 1 }}>{goals}</div>
       </div>
     </div>
   );
@@ -44,7 +44,7 @@ export default function Scoreboard({ home, away, homeColor, awayColor, state, ot
     <section className="sheet sheet-pad" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: "var(--sp-4)" }}>
       <Side tri={away.tri} name={away.name} color={awayColor} goals={state.awayGoals} align="left" />
       <div style={{ textAlign: "center", minWidth: 140 }}>
-        <div className="num" style={{ fontFamily: "var(--cond)", fontWeight: 600, fontSize: "var(--fs-2xl)", lineHeight: 1 }}>
+        <div className="num" style={{ fontFamily: "var(--mono)", fontWeight: 500, fontSize: "var(--fs-2xl)", lineHeight: 1 }}>
           {big}
         </div>
         <div className="muted small" style={{ marginTop: 4 }}>{sub}</div>

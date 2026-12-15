@@ -78,7 +78,7 @@ export default function PlayerCareer({ id, isG, league, ahl = [] }: { id: number
   const gp = sum(4);
   // goalie rate stats over the whole span: weight by games
   const wavg = (i: number) => { let n = 0, w = 0; for (const x of rows) if (x.r[i] != null && x.r[4]) { n += (x.r[i] as number) * x.r[4]; w += x.r[4]; } return w ? n / w : null; };
-  const sv = (v: number | null) => (v == null ? "—" : v.toFixed(3).replace(/^0/, ""));
+  const sv = (v: number | null) => (v == null ? "-" : v.toFixed(3).replace(/^0/, ""));
   const pm = (v: number | null) => (v == null ? "" : v > 0 ? `+${v}` : `${v}`);
 
   return (
@@ -106,7 +106,7 @@ export default function PlayerCareer({ id, isG, league, ahl = [] }: { id: number
                   <td>{x.r[4]}</td>
                   {isG ? <>
                     <td>{x.r[10] ?? ""}</td><td>{x.r[11] ?? ""}</td><td className="dim">{x.r[12] || ""}</td><td>{x.r[13] ?? ""}</td>
-                    <td className="dim">{x.r[14] != null ? x.r[14].toFixed(2) : "—"}</td><td className="dim">{sv(x.r[15])}</td>
+                    <td className="dim">{x.r[14] != null ? x.r[14].toFixed(2) : "-"}</td><td className="dim">{sv(x.r[15])}</td>
                   </> : <>
                     <td>{x.r[5]}</td><td>{x.r[6]}</td><td className="strong">{x.r[7]}</td><td className="dim">{pm(x.r[9])}</td><td className="dim">{x.r[8]}</td>
                   </>}
@@ -117,7 +117,7 @@ export default function PlayerCareer({ id, isG, league, ahl = [] }: { id: number
                   <td>Totals</td><td />{showLeague && <td />}<td style={{ textAlign: "right" }}>{gp}</td>
                   {isG ? <>
                     <td style={{ textAlign: "right" }}>{sum(10)}</td><td style={{ textAlign: "right" }}>{sum(11)}</td><td style={{ textAlign: "right" }}>{sum(12)}</td><td style={{ textAlign: "right" }}>{sum(13)}</td>
-                    <td style={{ textAlign: "right" }}>{wavg(14)?.toFixed(2) ?? "—"}</td><td style={{ textAlign: "right" }}>{sv(wavg(15))}</td>
+                    <td style={{ textAlign: "right" }}>{wavg(14)?.toFixed(2) ?? "-"}</td><td style={{ textAlign: "right" }}>{sv(wavg(15))}</td>
                   </> : <>
                     <td style={{ textAlign: "right" }}>{sum(5)}</td><td style={{ textAlign: "right" }}>{sum(6)}</td><td style={{ textAlign: "right" }}>{sum(7)}</td>
                     <td style={{ textAlign: "right" }}>{showLeague ? "" : pm(sum(9))}</td><td style={{ textAlign: "right" }}>{sum(8)}</td>

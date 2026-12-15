@@ -53,7 +53,7 @@ function Job({ o, rep }: { o: Opening; rep: number }) {
       </div>
       <p className="small muted" style={{ margin: "4px 0" }}>How it came open: {o.why}.</p>
       <p className="small" style={{ margin: "4px 0" }}>
-        Roster {ordinal(o.rank)} of 32 · {o.capRoom > 0 ? `${formatCap(o.capRoom)} in cap space` : "over the cap"} · coach rated {o.coachRating} · prospect pool {ordinal(o.pipelineRank)}{o.star ? ` · best player ${o.star.name}${o.star.expiring ? " (contract up)" : ""}` : ""}.
+        Roster {ordinal(o.rank)} of 32, {o.capRoom > 0 ? `${formatCap(o.capRoom)} in cap space` : "over the cap"}, coach rated {o.coachRating}, prospect pool {ordinal(o.pipelineRank)}{o.star ? `, best player ${o.star.name}${o.star.expiring ? " (contract up)" : ""}` : ""}.
         <span className="faint"> They want a GM with a reputation around {WANTS[o.tier]}.</span>
       </p>
       {it ? (

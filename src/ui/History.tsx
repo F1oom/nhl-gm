@@ -24,7 +24,7 @@ export default function History() {
   const myCups = myTeam ? seasons.filter((s) => s.champion === myTeam).length : 0;
   const winner = (w: AwardWinner | null | undefined) => w
     ? <><PlayerLink id={w.playerId} name={w.name} /><div className="xs faint">{w.team}, {w.detail}</div></>
-    : <span className="faint">—</span>;
+    : <span className="faint">-</span>;
 
   return (
     <>
@@ -62,7 +62,7 @@ export default function History() {
                     <td className="l strong"><TeamLink tri={s.champion} label={shortName(s.champion)} /></td>
                     <td className="l"><TeamLink tri={s.awards.presidentsTeam} label={shortName(s.awards.presidentsTeam)} /><div className="xs faint">{s.awards.presidentsDetail}</div></td>
                     {AWARDS.map(([k]) => <td key={k} className="l">{winner(s.awards[k])}</td>)}
-                    <td className="l">{s.userTeam ? <>{shortName(s.userTeam)}<div className="xs muted">{s.userResult.replace(/^\W+\s*/u, "")}</div></> : <span className="faint">—</span>}</td>
+                    <td className="l">{s.userTeam ? <>{shortName(s.userTeam)}<div className="xs muted">{s.userResult.replace(/^\W+\s*/u, "")}</div></> : <span className="faint">-</span>}</td>
                   </tr>
                 ))}
               </tbody>

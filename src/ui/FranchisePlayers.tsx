@@ -173,8 +173,8 @@ function Roster({ m }: { m: Merged }) {
                 <tr key={r[0]} className={m.onRoster.has(r[0]) ? "mine" : undefined}>
                   <td className="l"><Name id={r[0]} name={r[1]} m={m} /></td><td className="l dim">{years(r[2], r[3])}</td><td className="dim">{r[4]}</td>
                   <td>{r[5]}</td><td className="strong">{r[6]}</td><td>{r[7]}</td><td className="dim">{r[8] || ""}</td><td className="dim">{r[9] || ""}</td><td>{r[10]}</td>
-                  <td className="dim">{r[13] ? ((r[11] * 3600) / r[13]).toFixed(2) : "—"}</td>
-                  <td className="dim">{r[12] ? ((r[12] - r[11]) / r[12]).toFixed(3).replace(/^0/, "") : "—"}</td>
+                  <td className="dim">{r[13] ? ((r[11] * 3600) / r[13]).toFixed(2) : "-"}</td>
+                  <td className="dim">{r[12] ? ((r[12] - r[11]) / r[12]).toFixed(3).replace(/^0/, "") : "-"}</td>
                   <td className="dim">{r[14] || ""}</td><td className="dim">{r[14] ? r[15] : ""}</td>
                 </tr>
               ))}

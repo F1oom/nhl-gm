@@ -57,7 +57,7 @@ export default function TrainingPage() {
                   <td className="l"><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.pos}</span></td>
                   <td>{p.age}</td>
                   <td className="strong">{p.overall}</td>
-                  <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "—"}</td>
+                  <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "-"}</td>
                   <td className={`l small ${d > 0 ? "good-t" : d < 0 ? "warn-t" : "muted"}`}>{outlook(d)}</td>
                   <td className={`l small ${arc === "steady" ? "faint" : ""}`} title={ARC_NOTE[arc]}>{ARC_LABEL[arc]}</td>
                   <td className="l">

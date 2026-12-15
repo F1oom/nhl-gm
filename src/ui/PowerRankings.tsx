@@ -59,7 +59,7 @@ export default function PowerRankings() {
                 return (
                   <tr key={l.tri} className={l.tri === you ? "mine" : undefined}>
                     <td className="strong">{l.rank}</td>
-                    <td className={`small ${d > 0 ? "good-t" : d < 0 ? "bad-t" : "faint"}`}>{was == null ? "" : d > 0 ? `▲${d}` : d < 0 ? `▼${-d}` : "–"}</td>
+                    <td className={`small ${d > 0 ? "good-t" : d < 0 ? "bad-t" : "faint"}`}>{was == null ? "" : d > 0 ? `▲${d}` : d < 0 ? `▼${-d}` : "-"}</td>
                     <td className="l"><TeamLink tri={l.tri} label={nameOf(l.tri)} /></td>
                     <td className="dim">{l.w}-{l.l}-{l.otl}</td>
                     <td className="strong">{l.pts}</td>

@@ -82,7 +82,7 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
             ))}
           </Command.Group>
         </Command.List>
-        <div className="palette-foot">↑↓ to move · Enter to open · Esc to close</div>
+        <div className="palette-foot">↑↓ to move, Enter to open, Esc to close</div>
       </Command>
     </Modal>
   );

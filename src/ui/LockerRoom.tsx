@@ -44,7 +44,7 @@ export default function LockerRoom() {
         <div><span className="k">Unhappy</span><span className="v">{scores.filter((s) => s < 50).length}</span><span className="s dim">of {players.length}</span></div>
         <div><span className="k">Open situations</span><span className="v">{open.length}</span><span className="s dim">{open.filter((g) => g.stage === "public").length} public</span></div>
         <div><span className="k">Leaders</span><span className="v">{leaders.length}</span><span className="s dim">{leaders.slice(0, 3).map((p) => p.name.split(" ").slice(-1)[0]).join(", ") || "none"}</span></div>
-        <div><span className="k">Chemistry</span><span className="v">{gm.chemistry?.year === season.year ? Math.round(gm.chemistry.value) : "–"}</span><span className="s dim">see Roster & lines</span></div>
+        <div><span className="k">Chemistry</span><span className="v">{gm.chemistry?.year === season.year ? Math.round(gm.chemistry.value) : "-"}</span><span className="s dim">see Roster & lines</span></div>
       </section>
 
       <section className="sheet" style={{ marginTop: "var(--sp-4)" }}>
@@ -57,7 +57,7 @@ export default function LockerRoom() {
             return (
               <article key={g.id} className={`locker-case ${g.stage}`}>
                 <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-2)", flexWrap: "wrap" }}>
-                  <div><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.pos}, {p.overall}, morale {m?.score ?? "–"}</span></div>
+                  <div><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.pos}, {p.overall}, morale {m?.score ?? "-"}</span></div>
                   <span className={`badge ${g.stage === "public" ? "bad" : g.stage === "requested" ? "warn" : ""}`}>{stageLabel(g, day)}</span>
                 </div>
                 <p className="small muted">What's eating him: {g.cause.toLowerCase()}. His agent: {agent.name} ({AGENT_STYLE_LABEL[agent.style].toLowerCase()}).{traitsOf(p).length ? ` ${traitsOf(p).join(", ")}.` : ""}</p>
@@ -85,9 +85,9 @@ export default function LockerRoom() {
               return (
                 <tr key={p.id}>
                   <td className="l"><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.pos}</span></td>
-                  <td><span style={{ color: m ? MOOD_COLOR[m.mood] : undefined }} className="strong">{m?.score ?? "–"}</span></td>
+                  <td><span style={{ color: m ? MOOD_COLOR[m.mood] : undefined }} className="strong">{m?.score ?? "-"}</span></td>
                   <td><Trend points={room.log[p.id] ?? []} /></td>
-                  <td className={`l small ${top ? (top.delta < 0 ? "bad-t" : "good-t") : "dim"}`}>{top ? `${top.label} (${top.delta > 0 ? "+" : ""}${top.delta})` : "–"}</td>
+                  <td className={`l small ${top ? (top.delta < 0 ? "bad-t" : "good-t") : "dim"}`}>{top ? `${top.label} (${top.delta > 0 ? "+" : ""}${top.delta})` : "-"}</td>
                 </tr>
               );
             })}</tbody>
@@ -107,7 +107,7 @@ export default function LockerRoom() {
 
 function Trend({ points }: { points: number[] }) {
   const pts = points.slice(-8);
-  if (pts.length < 2) return <span className="faint small">–</span>;
+  if (pts.length < 2) return <span className="faint small">-</span>;
   const W = 80, H = 22;
   const x = (i: number) => (i * W) / (pts.length - 1);
   const y = (v: number) => H - 2 - (v / 100) * (H - 4);

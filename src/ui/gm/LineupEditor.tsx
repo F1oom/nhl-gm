@@ -245,7 +245,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
 
 /** A unit's chemistry, with what's behind it on hover. */
 function Chem({ c }: { c: { value: number; parts: ChemPart[] } | null }) {
-  if (!c) return <span className="faint">—</span>;
+  if (!c) return <span className="faint">-</span>;
   const tone = c.value >= 58 ? "good-t" : c.value < 45 ? "bad-t" : "";
   const r = lineChemRating(c.value);
   const why = `${lineChemLabel(c.value)} (${r >= 0 ? "+" : "−"}${Math.abs(r).toFixed(1)} on the ice). ${c.parts.length ? c.parts.map((x) => `${x.delta > 0 ? "+" : "−"}${Math.abs(x.delta)} ${x.label}`).join("; ") : "Nothing for or against yet"}.`;
@@ -259,7 +259,7 @@ function Together({ o }: { o?: OnIce }) {
   const t = (v: number) => (!Number.isFinite(v) || o.toi < 20 * 60 ? "" : v >= 53 ? "good-t" : v < 47 ? "bad-t" : "");
   return (
     <span className="small" title={`${Math.round(o.toi / 60)} minutes together at 5-on-5. Shot attempts ${o.cf}–${o.ca}, expected goals ${o.xgf.toFixed(1)}–${o.xga.toFixed(1)}, goals ${o.gf}–${o.ga}.`}>
-      <span className="dim">{Math.round(o.toi / 60)} min</span> CF <span className={t(cf)}>{Number.isFinite(cf) ? cf.toFixed(1) : "—"}%</span> xGF <span className={t(xg)}>{Number.isFinite(xg) ? xg.toFixed(1) : "—"}%</span> <span className="dim">GF {o.gf}–{o.ga}</span>
+      <span className="dim">{Math.round(o.toi / 60)} min</span> CF <span className={t(cf)}>{Number.isFinite(cf) ? cf.toFixed(1) : "-"}%</span> xGF <span className={t(xg)}>{Number.isFinite(xg) ? xg.toFixed(1) : "-"}%</span> <span className="dim">GF {o.gf}-{o.ga}</span>
     </span>
   );
 }

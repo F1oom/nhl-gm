@@ -107,10 +107,13 @@ export default function ProspectsPage() {
                           {isOpen && (
                             <tr><td colSpan={11} className="l" style={{ background: "var(--sheet-2)" }}>
                               <div className="sheet-pad" style={{ display: "grid", gap: "var(--sp-2)" }}>
-                                <div className="small">
-                                  <PlayerLink id={p.id} name="Profile and prospect report" bold /> · <span className="muted">Drafted:</span> {drafted(p)}{p.draft && p.draft.by !== p.team ? ` by ${p.draft.by}` : ""} · <span className="muted">Born</span> {fmtDate(p.born)}, {nationName(p.nation)} · <span className="muted">Shoots</span> {p.shoots}
-                                  {p.ncaaYear ? <> · <span className="muted">College year</span> {p.ncaaYear} of 4</> : null}
-                                  {p.wjc?.length ? <> · <span className="muted">World Juniors:</span> {p.wjc.join(", ")}</> : null}
+                                <div className="small row-wrap" style={{ gap: "4px var(--sp-5)" }}>
+                                  <PlayerLink id={p.id} name="Profile and prospect report" bold />
+                                  <span><span className="muted">Drafted:</span> {drafted(p)}{p.draft && p.draft.by !== p.team ? ` by ${p.draft.by}` : ""}</span>
+                                  <span><span className="muted">Born</span> {fmtDate(p.born)}, {nationName(p.nation)}</span>
+                                  <span><span className="muted">Shoots</span> {p.shoots}</span>
+                                  {p.ncaaYear ? <span><span className="muted">College year</span> {p.ncaaYear} of 4</span> : null}
+                                  {p.wjc?.length ? <span><span className="muted">World Juniors:</span> {p.wjc.join(", ")}</span> : null}
                                 </div>
                                 <table className="tbl compact" style={{ maxWidth: 640 }}>
                                   <thead><tr><th className="l">Season</th><th className="l">League</th><th className="l">Club</th><th>GP</th><th>{p.pos === "G" ? "SV%" : "G-A"}</th><th>{p.pos === "G" ? "GAA" : "P"}</th></tr></thead>

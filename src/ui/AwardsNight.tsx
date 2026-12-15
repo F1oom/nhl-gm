@@ -41,7 +41,7 @@ export default function AwardsNight({ awards, you }: { awards: SeasonAwards; you
                       <tr key={i}>
                         <td className="l dim">{SLOT_LABEL[s.slot]}</td>
                         <td className={`l ${s.team === you ? "strong" : ""}`}><PlayerLink id={s.playerId} name={s.name} /> <span className="faint">{short(s.team)}</span></td>
-                        <td className={`l ${two?.team === you ? "strong" : ""}`}>{two ? <><PlayerLink id={two.playerId} name={two.name} /> <span className="faint">{short(two.team)}</span></> : "—"}</td>
+                        <td className={`l ${two?.team === you ? "strong" : ""}`}>{two ? <><PlayerLink id={two.playerId} name={two.name} /> <span className="faint">{short(two.team)}</span></> : "-"}</td>
                       </tr>
                     );
                   })}

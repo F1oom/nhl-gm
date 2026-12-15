@@ -23,11 +23,11 @@ type Dir = 1 | -1;
 
 interface Col { key: string; label: string; get: (s: SeasonPlayerStat) => number; fmt?: (v: number) => string; title?: string }
 
-const pct = (v: number) => (Number.isFinite(v) ? v.toFixed(1) : "—");
-const svp = (v: number) => (Number.isFinite(v) && v > 0 ? v.toFixed(3).replace(/^0/, "") : "—");
-const two = (v: number) => (Number.isFinite(v) ? v.toFixed(2) : "—");
-const one = (v: number) => (Number.isFinite(v) ? v.toFixed(1) : "—");
-const signed1 = (v: number) => (Number.isFinite(v) ? `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}` : "—");
+const pct = (v: number) => (Number.isFinite(v) ? v.toFixed(1) : "-");
+const svp = (v: number) => (Number.isFinite(v) && v > 0 ? v.toFixed(3).replace(/^0/, "") : "-");
+const two = (v: number) => (Number.isFinite(v) ? v.toFixed(2) : "-");
+const one = (v: number) => (Number.isFinite(v) ? v.toFixed(1) : "-");
+const signed1 = (v: number) => (Number.isFinite(v) ? `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}` : "-");
 const adv = (s: SeasonPlayerStat, f: (o: NonNullable<SeasonPlayerStat["adv"]>) => number) => (s.adv ? f(s.adv) : NaN);
 
 /** The advanced skater columns (relative shares need the clubs' numbers). */
@@ -53,8 +53,8 @@ const SKATER_COLS: Col[] = [
   { key: "p", label: "P", get: (s) => s.p },
   { key: "pm", label: "+/-", get: (s) => s.pm, fmt: (v) => (v > 0 ? `+${v}` : String(v)) },
   { key: "pim", label: "PIM", get: (s) => s.pim },
-  { key: "hits", label: "HIT", get: (s) => s.hits ?? NaN, fmt: (v) => (Number.isFinite(v) ? String(v) : "—"), title: "Hits (counted this season)" },
-  { key: "blocks", label: "BLK", get: (s) => s.blocks ?? NaN, fmt: (v) => (Number.isFinite(v) ? String(v) : "—"), title: "Blocked shots (counted this season)" },
+  { key: "hits", label: "HIT", get: (s) => s.hits ?? NaN, fmt: (v) => (Number.isFinite(v) ? String(v) : "-"), title: "Hits (counted this season)" },
+  { key: "blocks", label: "BLK", get: (s) => s.blocks ?? NaN, fmt: (v) => (Number.isFinite(v) ? String(v) : "-"), title: "Blocked shots (counted this season)" },
   { key: "sh", label: "S", get: (s) => s.sh, title: "Shots on goal" },
   { key: "shp", label: "S%", get: (s) => (s.sh ? (s.g / s.sh) * 100 : NaN), fmt: pct, title: "Shooting percentage" },
   { key: "ppg", label: "P/GP", get: (s) => (s.gp ? s.p / s.gp : NaN), fmt: two, title: "Points per game" },

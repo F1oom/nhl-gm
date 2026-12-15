@@ -80,7 +80,7 @@ function Club({ tri }: { tri: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askId, pool]);
   const askPlayer = askId != null ? byId.get(askId) : undefined;
-  const nm = (id: number | null) => (id == null ? "—" : last(byId.get(id)?.name ?? `#${id}`));
+  const nm = (id: number | null) => (id == null ? "-" : last(byId.get(id)?.name ?? `#${id}`));
 
   // standing
   const rec = season.records[tri];
@@ -97,21 +97,21 @@ function Club({ tri }: { tri: string }) {
 
   const seasonCell = (p: LeaguePlayer) => {
     const st = season.playerStats[p.id];
-    if (!st || st.gp === 0) return <span className="faint">—</span>;
-    if (p.pos === "G") return <>{st.gp} GP, {st.gWins} W, {st.shotsAgainst ? (st.saves / st.shotsAgainst).toFixed(3).replace(/^0/, "") : "—"}</>;
+    if (!st || st.gp === 0) return <span className="faint">-</span>;
+    if (p.pos === "G") return <>{st.gp} GP, {st.gWins} W, {st.shotsAgainst ? (st.saves / st.shotsAgainst).toFixed(3).replace(/^0/, "") : "-"}</>;
     return <>{st.gp} GP, {st.g} G, {st.a} A, <strong>{st.p} P</strong></>;
   };
   const row = (p: LeaguePlayer) => (
     <tr key={p.id}>
       <td className="l"><PlayerLink id={p.id} name={p.name} />{letters.captain === p.id && <> <span className="badge accent" title="Captain">C</span></>}{letters.alternates.includes(p.id) && <> <span className="badge" title="Alternate captain">A</span></>}</td>
       <td className="l dim">{p.pos}</td>
-      <td>{p.age ?? "—"}</td>
+      <td>{p.age ?? "-"}</td>
       {(() => { const { known, report: r } = see(p); return <>
         <td className="strong">{known.ovrExact ? p.overall : <span className="range" title="Your scouts' range: send a scout for a full report">{rangeText(r.ovrLo, r.ovrHi)}</span>}</td>
         <td className={r.potLo === r.potHi && r.pot > p.overall ? "good-t" : "dim"}>{r.potLo === r.potHi ? r.pot : <span className="range" title="Your scouts' range: send a scout for a full report">{rangeText(r.potLo, r.potHi)}</span>}</td>
       </>; })()}
-      <td>{p.contract ? formatCap(capCharge(p.contract.capHit, minorIds.has(p.id))) : "—"}</td>
-      <td>{p.contract?.yearsRemaining ?? "—"}</td>
+      <td>{p.contract ? formatCap(capCharge(p.contract.capHit, minorIds.has(p.id))) : "-"}</td>
+      <td>{p.contract?.yearsRemaining ?? "-"}</td>
       <td className="l small">{seasonCell(p)}</td>
       {canAsk && <td><button className="btn btn-sm btn-quiet" aria-pressed={askId === p.id} onClick={() => { setDone(null); setAskId(askId === p.id ? null : p.id); }}>Asking price</button></td>}
     </tr>
@@ -127,7 +127,7 @@ function Club({ tri }: { tri: string }) {
       <tr key={g.id}>
         <td className="l dim" style={{ width: 64 }}>{fmtDay(seasonYearOf(), g.day)}</td>
         <td className="l"><span className="faint" style={{ display: "inline-block", width: 22 }}>{home ? "vs" : "at"}</span><TeamLink tri={opp} label={teamByTri(opp)?.short ?? opp} /></td>
-        <td>{r ? <><strong className={won ? "good-t" : r.endedIn === "REG" ? "bad-t" : "warn-t"}>{won ? "W" : r.endedIn === "REG" ? "L" : "OTL"}</strong> {mine}–{theirs}{r.endedIn !== "REG" ? ` ${r.endedIn}` : ""}</> : <span className="faint">upcoming</span>}</td>
+        <td>{r ? <><strong className={won ? "good-t" : r.endedIn === "REG" ? "bad-t" : "warn-t"}>{won ? "W" : r.endedIn === "REG" ? "L" : "OTL"}</strong> {mine}-{theirs}{r.endedIn !== "REG" ? ` ${r.endedIn}` : ""}</> : <span className="faint">upcoming</span>}</td>
       </tr>
     );
   };
@@ -209,7 +209,7 @@ function Club({ tri }: { tri: string }) {
                     <tr key={r}>
                       <td className="l muted">{ROLE_LABEL[r]}</td>
                       <td className="l">{c ? c.name : <span className="bad-t">Vacant</span>}</td>
-                      <td>{c ? <span title={grade(c.rating)}>{c.rating}</span> : "—"}</td>
+                      <td>{c ? <span title={grade(c.rating)}>{c.rating}</span> : "-"}</td>
                     </tr>
                   );
                 })}

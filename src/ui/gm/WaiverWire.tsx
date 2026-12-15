@@ -61,8 +61,8 @@ export default function WaiverWire() {
                     {!mine && worst && <div className={`small ${upgrade > 0 ? "good-t" : "muted"}`}>{upgrade > 0 ? `${upgrade} better than your worst ${GROUP_NAME[groupOf(p.pos)]} (${worst.name}, ${worst.overall})` : `No better than your worst ${GROUP_NAME[groupOf(p.pos)]}`}</div>}
                   </td>
                   <td className="l">{mine ? <span className="muted">You</span> : <TeamLink tri={w.from} />}</td>
-                  <td className="dim">{p.contract ? formatCap(p.contract.capHit) : "—"}</td>
-                  <td className="dim">{p.contract?.yearsRemaining ?? "—"}</td>
+                  <td className="dim">{p.contract ? formatCap(p.contract.capHit) : "-"}</td>
+                  <td className="dim">{p.contract?.yearsRemaining ?? "-"}</td>
                   <td className="l dim">{left === 0 ? "After the next game day" : `In ${left} day${left === 1 ? "" : "s"}`}</td>
                   <td>
                     {mine ? <span className="badge warn">Your player</span> : (

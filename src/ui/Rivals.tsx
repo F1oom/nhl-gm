@@ -31,7 +31,7 @@ export default function Rivals({ tri }: { tri: string }) {
                   <div className="meter" style={{ height: 6 }} aria-label={`Heat ${Math.round(heat)} of 100`}><span style={{ width: `${Math.min(100, heat)}%`, background: heat >= 70 ? "var(--bad)" : heat >= 50 ? "var(--warn)" : "var(--ink-3)" }} /></div>
                   <div className="xs muted">{heatLabel(heat)}</div>
                 </td>
-                <td className="small dim" title="This league: regular-season wins-losses, and playoff series">{w + l ? `${w}-${l}` : "—"}{pw + pl ? <div className="xs">series {pw}-{pl}</div> : null}</td>
+                <td className="small dim" title="This league: regular-season wins-losses, and playoff series">{w + l ? `${w}-${l}` : "-"}{pw + pl ? <div className="xs">series {pw}-{pl}</div> : null}</td>
               </tr>
             );
           })}

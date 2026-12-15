@@ -309,7 +309,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
           : ["none", undefined, "", ""];
         if (!title) return null;
         return (
-          <div key={key} className="match3d-replay" style={{ ["--club" as string]: tri ? teamColor(tri).primary : "#f3f4f6" }} role="status">
+          <div key={key} className="match3d-replay" style={{ ["--club" as string]: tri ? teamColor(tri).primary : "var(--tv-ink)" }} role="status">
             <span className="replay-title">{title}</span>
             <span className="replay-line">{line}</span>
           </div>
@@ -319,7 +319,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
         const r = sent.find((x) => clock >= x.from && clock < x.to);
         if (!r) return null;
         return (
-          <div key={r.from} className="match3d-replay" style={{ ["--club" as string]: r.tri ? teamColor(r.tri).primary : "#f3f4f6" }} role="status">
+          <div key={r.from} className="match3d-replay" style={{ ["--club" as string]: r.tri ? teamColor(r.tri).primary : "var(--tv-ink)" }} role="status">
             <span className="replay-title">{r.title}</span>
             <span className="replay-line">{r.line}</span>
           </div>
@@ -335,7 +335,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
           : [null, undefined, ""];
         if (!key) return null;
         return (
-          <div key={key} className="match3d-replay" style={{ ["--club" as string]: tri ? teamColor(tri).primary : "#f3f4f6" }} role="status">
+          <div key={key} className="match3d-replay" style={{ ["--club" as string]: tri ? teamColor(tri).primary : "var(--tv-ink)" }} role="status">
             <span className="replay-title">Penalty shot</span>
             <span className="replay-line">{line}</span>
           </div>

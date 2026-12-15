@@ -48,7 +48,7 @@ startNews(); // league-wide events from the inbox also make the news
 import { useNav } from "./ui/nav.ts";
 import { useGm } from "./ui/store.ts";
 import { refreshTradeOffers, useSeasonTick } from "./ui/season/seasonSession.ts";
-import { accentOnDark, barColor } from "./ui/teamColors.ts";
+import { clubAccent } from "./ui/teamColors.ts";
 import TopBar from "./ui/TopBar.tsx";
 import HomePage from "./ui/HomePage.tsx";
 import ErrorBoundary from "./ui/ErrorBoundary.tsx";
@@ -73,13 +73,12 @@ export default function App() {
   useEffect(() => { useGm.getState().ensureCapCompliance(); }, [seasonYear, capChecked]);
   // the offseason trade market opens when the draft / free agency does
   useEffect(() => { if (draftActive || faActive) refreshTradeOffers(); }, [draftActive, faActive]);
-  // the whole app takes your franchise's color as its accent (lightened to read on the dark panels)
+  // the whole app takes your club's primary colour as its accent: the colour itself for fills, darkened for text on the slate paper
   useEffect(() => {
     const root = document.documentElement.style;
-    const a = teamTri ? accentOnDark(teamTri) : { accent: "#8fd3ea", on: "#0b161c" };
-    root.setProperty("--accent", a.accent);
-    root.setProperty("--on-accent", a.on);
-    root.setProperty("--team", teamTri ? barColor(teamTri) : "#8fd3ea");
+    const a = teamTri ? clubAccent(teamTri) : null;
+    if (a) { root.setProperty("--accent-fill", a.fill); root.setProperty("--on-accent", a.on); root.setProperty("--accent", a.text); }
+    else for (const k of ["--accent-fill", "--on-accent", "--accent"]) root.removeProperty(k);
   }, [teamTri]);
   useSeasonTick((t) => t.n); // every sim redraws the page you're on
   // the first-week checklist ticks off the pages you've opened

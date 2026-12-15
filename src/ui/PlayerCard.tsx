@@ -145,7 +145,7 @@ export default function PlayerCard() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 style={{ fontSize: "var(--fs-xl)" }}>{p.name}{p.jersey != null && <span className="faint" style={{ fontWeight: 500 }}> #{p.jersey}</span>}</h2>
             <div className="muted" style={{ marginTop: 2 }}>
-              {p.pos}, age {age}, shoots {p.shoots === "L" ? "left" : p.shoots === "R" ? "right" : "—"}. {isRetired ? "Retired" : team ? <span onClickCapture={close}><TeamLink tri={team} label={teamByTri(team)?.name} bare /></span> : "Free agent"}{team && inMinors ? " (in the minors)" : ""}
+              {p.pos}, age {age}, shoots {p.shoots === "L" ? "left" : p.shoots === "R" ? "right" : "-"}. {isRetired ? "Retired" : team ? <span onClickCapture={close}><TeamLink tri={team} label={teamByTri(team)?.name} bare /></span> : "Free agent"}{team && inMinors ? " (in the minors)" : ""}
             </div>
             <div style={{ marginTop: 4 }}><DraftAndAwards id={id} /></div>
           </div>
