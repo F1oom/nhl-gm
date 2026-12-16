@@ -42,12 +42,25 @@ def keep_only(ob, keep):
     ob.data.update()
 
 
+def smooth_normals(ob, passes=10):
+    """The vertex normals, each averaged with its neighbours' a few times. A hull folds into thin fins where it closes
+    off (the shoulder end of a sleeve), and there neighbouring normals point nearly opposite ways: moved along
+    them, the surface tears through itself (the dark streaks). Averaged, the offset stays one smooth sheet."""
+    me = ob.data; me.update()
+    bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+    n = [v.normal.copy() for v in bm.verts]
+    nb = [[e.other_vert(v).index for e in v.link_edges] for v in bm.verts]
+    bm.free()
+    for _ in range(passes):
+        n = [sum((n[j] for j in nb[i]), n[i].copy()).normalized() for i in range(len(n))]
+    return n
+
+
 def push(ob, amount, iterations=0, smooth=0.0):
-    """Move each vertex out along its normal by amount(co, weights) metres, then (optionally) smooth."""
+    """Move each vertex out along its (smoothed) normal by amount(co, weights) metres, then (optionally) smooth."""
     w = weights(ob)
     me = ob.data
-    me.update()
-    norms = [v.normal.copy() for v in me.vertices]
+    norms = smooth_normals(ob)
     for v in me.vertices:
         v.co += norms[v.index] * amount(v.co, w[v.index])
     if iterations:
@@ -61,11 +74,18 @@ def push(ob, amount, iterations=0, smooth=0.0):
 
 
 def hull(ob):
-    """Wrap a part in its convex hull (a glove over the fingers, a boot over the toes); the kept vertices keep their weights."""
+    """Wrap a part in its convex hull (a glove over the fingers, a boot over the toes); the kept vertices keep their weights.
+
+    The hull is built beside the body's own faces, so those are removed afterwards: left in, they lie on the hull with
+    mixed winding and the overlaps flicker."""
     bm = bmesh.new(); bm.from_mesh(ob.data)
+    old = list(bm.faces)
     res = bmesh.ops.convex_hull(bm, input=bm.verts, use_existing_faces=False)
-    inner = [g for g in res["geom_interior"] if isinstance(g, bmesh.types.BMVert)] + [g for g in res["geom_unused"] if isinstance(g, bmesh.types.BMVert)]
-    bmesh.ops.delete(bm, geom=list(set(inner)), context="VERTS")
+    shell = {g for g in res["geom"] if isinstance(g, bmesh.types.BMFace)}
+    bmesh.ops.delete(bm, geom=[f for f in old if f.is_valid and f not in shell], context="FACES_ONLY")
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(ob.data); bm.free(); ob.data.update()
 
 
@@ -155,8 +175,9 @@ def make_skater_gear(body, arm, goalie=False, official=False):
     hull(t)
     open_faces(t, lambda c, n: (n.z > 0.6 and c.z > L["neck"] - 0.06 and abs(c.x) < 0.11) or (n.z < -0.6 and c.z < L["hip"] - 0.12))
     subdivide(t, 2)
-    folds(t, 0.012, stretch=(1, 1, 0.3), hem=L["hip"] - 0.2)
+    # out to the gear first, then the folds (pushed out past a wrinkle tighter than the push, a surface turns inside out)
     push(t, lambda co, w: (0.02 if official else 0.045) * pad + (max(0.0, 0.03 - abs(abs(co.x) - 0.2) * 0.3) if co.z > L["shoulder_l"].z - 0.08 and not official else 0.0))
+    folds(t, 0.012, stretch=(1, 1, 0.3), hem=L["hip"] - 0.2)
     material(t, "Jersey", (0.1, 0.2, 0.5))
     parts["jersey"] = t
     for side in ("l", "r"):
@@ -172,8 +193,8 @@ def make_skater_gear(body, arm, goalie=False, official=False):
         axis = (wr - sh).normalized()
         open_faces(sl, lambda c, n, axis=axis: n.dot(axis) > 0.7)
         subdivide(sl, 2)
-        folds(sl, 0.01, stretch=(0.5, 0.5, 1.0), around=L[f"elbow_{side}"])
         push(sl, lambda co, w, side=side: (0.018 if official else 0.03) * pad + max(0.0, 0.02 - (co - L[f"elbow_{side}"]).length * 0.2))
+        folds(sl, 0.01, stretch=(0.5, 0.5, 1.0), around=L[f"elbow_{side}"])
         material(sl, "Jersey", (0.1, 0.2, 0.5))
         parts[f"sleeve_{side}"] = sl
 
@@ -184,8 +205,8 @@ def make_skater_gear(body, arm, goalie=False, official=False):
         for leg in hull_by_side(p, lambda co, w: "l" if co.x > 0 else "r"):
             open_faces(leg, lambda c, n: n.z < -0.6 or n.z > 0.6)
             subdivide(leg, 2)
-            folds(leg, 0.009, stretch=(1, 1, 0.35))
             push(leg, lambda co, w: 0.045 + (0.025 if goalie else 0))
+            folds(leg, 0.009, stretch=(1, 1, 0.35))
             material(leg, "Pants", (0.08, 0.08, 0.08))
             parts[leg.name.lower()] = leg
         bpy.data.objects.remove(p)
@@ -387,7 +408,8 @@ def strap(a, b, width, thick):
 def folds(ob, amp, stretch=(1, 1, 1), hem=None, around=None):
     """Cloth folds: the surface moved in and out along its normals by stretched noise (long vertical folds where it
     hangs, rings where it bunches at a joint), and a wavy hem."""
-    me = ob.data; me.update()
+    me = ob.data
+    norms = smooth_normals(ob)
     sx, sy, sz = stretch
     for v in me.vertices:
         co = v.co
@@ -399,7 +421,7 @@ def folds(ob, amp, stretch=(1, 1, 1), hem=None, around=None):
         if hem is not None and co.z < hem + 0.08:
             ang = math.atan2(co.y, co.x)
             d += math.sin(ang * 7) * 0.008 * (1 - (co.z - hem) / 0.08)
-        v.co = co + v.normal * d
+        v.co = co + norms[v.index] * d
 
 
 def glove(arm, side, scale=1.0):
@@ -432,16 +454,19 @@ def glove(arm, side, scale=1.0):
     bmesh.ops.bevel(bm, geom=r["verts"] + edges, offset=0.012, segments=2, affect="EDGES")
     bm.verts.ensure_lookup_table()
     place(list(bm.verts)[n_before:], wrist + along * 0.055 * k)
-    # the finger rolls, curling down a little toward the palm
-    for i in range(4):
-        r = bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.017 * k, radius2=0.0155 * k, depth=0.09 * k)
+    # the finger rolls, curling down a little toward the palm; pinky to index, the middle one longest (equal
+    # lengths would put the four end caps in one plane, where they flicker)
+    for i, d in enumerate((0.078, 0.087, 0.094, 0.089)):
+        r = bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.017 * k, radius2=0.0155 * k, depth=d * k)
         x = (-0.036 + i * 0.024) * k
-        place(r["verts"], wrist + along * (0.152 * k) + across * x - up * 0.012 * k, Matrix.Rotation(math.radians(90 - 18), 3, "X"))
+        place(r["verts"], wrist + along * ((0.107 + d / 2) * k) + across * x - up * 0.012 * k, Matrix.Rotation(math.radians(90 - 18), 3, "X"))
     # the thumb, along the thumb's bones
     t0 = W @ bones[f"thumb_01_{side}"].head_local; t1 = W @ bones[f"thumb_03_{side}"].tail_local
     r = bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.017 * k, radius2=0.015 * k, depth=(t1 - t0).length + 0.02)
     rot = Vector((0, 0, 1)).rotation_difference((t1 - t0).normalized()).to_matrix()
     bmesh.ops.transform(bm, matrix=Matrix.Translation((t0 + t1) / 2) @ rot.to_4x4(), verts=r["verts"])
+    # the basis is left-handed (it mirrors), which turns the closed pieces inside out: point every face outward again
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(f"Glove_{side}")
     bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new(f"Glove_{side}", me)

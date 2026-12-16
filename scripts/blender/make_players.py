@@ -4,13 +4,14 @@
 
 Each variant is an MPFB body (CC0; the build, height and skin tone vary) on the game-engine
 skeleton, dressed in hockey gear modelled around it (gear.py): skaters, a goalie and an
-official. The parts are joined into one skinned mesh, thinned to about 9,000 vertices (the
+official. The parts are joined into one skinned mesh, thinned to about 31,000 triangles (the
 face kept sharper than the gear) and written to unity/Assets/Resources/Players as FBX, with
 the skin, eye and eyebrow textures beside them. Team colours, stripes, names and numbers
 are applied in Unity.
 """
 import math, os, re, shutil, sys
 sys.path.insert(0, os.path.dirname(__file__))
+import bmesh
 import bpy
 from common import mpfb, clear_scene, preview, DATA
 import gear
@@ -89,6 +90,15 @@ def build(name, kind, details, skin, brows):
     for m in mods[1:]: body.modifiers.remove(m)
     if not mods: body.modifiers.new("Armature", "ARMATURE").object = arm
     body.parent = arm
+    # what Unity can use: at most 4 bones on a vertex (it drops the rest), weights that sum to one, no loose
+    # vertices, and only the material slots in use (each is a draw call)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.vertex_group_limit_total(group_select_mode="BONE_DEFORM", limit=4)
+    bpy.ops.object.vertex_group_normalize_all(group_select_mode="BONE_DEFORM", lock_active=False)
+    bpy.ops.object.material_slot_remove_unused()
+    bm = bmesh.new(); bm.from_mesh(body.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.to_mesh(body.data); bm.free(); body.data.update()
     verts = len(body.data.vertices)
 
     os.makedirs(OUT, exist_ok=True)
