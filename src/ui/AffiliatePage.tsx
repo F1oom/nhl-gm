@@ -64,7 +64,7 @@ function Club({ ahl, clubId, setClubId, mineId }: { ahl: AhlSeason; clubId: stri
         <TeamLogo tri={c.nhl} size={52} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2>{c.name}</h2>
-          <p className="small muted">{teamByTri(c.nhl)?.name} affiliate, {c.div} Division. {r.gp ? `${r.w}-${r.l}-${r.otl}-${r.sol}, ${r.pts} points, ${ord(place)} in the division.` : "The season hasn't started."}</p>
+          <p className="small muted">{teamByTri(c.nhl)?.name} affiliate, {c.div} Division. {r.gp ? `${r.w}-${r.l}-${r.otl}-${r.sol}, ${r.pts} points, ${ord(place)} in the division.` : "The season hasn’t started."}</p>
           {r.last10.length > 0 && <p className="small" style={{ marginTop: 4 }}>Last 10: {r.last10.join(" ")}{r.streak ? `. ${r.streak > 0 ? `Won ${r.streak}` : `Lost ${-r.streak}`} straight.` : ""}</p>}
         </div>
         <label className="row" style={{ gap: 6 }}>

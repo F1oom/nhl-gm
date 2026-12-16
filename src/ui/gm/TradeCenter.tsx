@@ -196,7 +196,7 @@ export default function TradeCenter() {
           </div>
         </div>
         <p className={`small ${verdict.yourCapLegal ? "muted" : "bad-t"}`} style={{ marginBottom: "var(--sp-3)" }}>
-          After the trade you'd carry {formatCap(verdict.yourCapAfter)} of a {formatCap(SALARY_CAP)} cap{verdict.yourCapLegal ? "" : ", which is over the limit"}. The {teamByTri(partner)!.short} would carry {formatCap(verdict.partnerCapAfter)}.
+          After the trade you’d carry {formatCap(verdict.yourCapAfter)} of a {formatCap(SALARY_CAP)} cap{verdict.yourCapLegal ? "" : ", which is over the limit"}. The {teamByTri(partner)!.short} would carry {formatCap(verdict.partnerCapAfter)}.
         </p>
         {sentPlayers.some((p) => (p.contract?.capHit ?? 0) > 1_000_000) && (
           <div className="row-wrap small" style={{ marginBottom: "var(--sp-3)" }}>
@@ -209,7 +209,7 @@ export default function TradeCenter() {
             {retained && <select className="field" aria-label="Share retained" value={retained.pct} onChange={(e) => { setRetain({ ...retained, pct: Number(e.target.value) }); setResponse(null); }}>
               <option value={0.25}>25%</option><option value={0.5}>50%</option>
             </select>}
-            <span className="faint">{retained ? `You'd carry ${formatCap(retainedHit)} a season for the rest of his deal.` : retainSlots <= 0 ? "You're already retaining on three contracts, the most allowed." : `Up to 50% of his cap hit, for the rest of his contract; ${retainSlots} of 3 retention slots open.`}</span>
+            <span className="faint">{retained ? `You’d carry ${formatCap(retainedHit)} a season for the rest of his deal.` : retainSlots <= 0 ? "You’re already retaining on three contracts, the most allowed." : `Up to 50% of his cap hit, for the rest of his contract; ${retainSlots} of 3 retention slots open.`}</span>
           </div>
         )}
         {recvdPlayers.some((p) => (p.contract?.capHit ?? 0) > 1_000_000) && (
@@ -223,7 +223,7 @@ export default function TradeCenter() {
             {theirs && <select className="field" aria-label="Share they retain" value={theirs.pct} onChange={(e) => { setTheirRetain({ ...theirs, pct: Number(e.target.value) }); setResponse(null); }}>
               <option value={0.25}>25%</option><option value={0.5}>50%</option>
             </select>}
-            <span className="faint">{theirs ? `They'd carry ${formatCap(theirKept)} a season, and want more back for it.` : partnerSlots <= 0 ? `The ${teamByTri(partner)!.short} are already retaining on three contracts.` : "They keep up to half his cap hit for the rest of his deal, for a better return."}</span>
+            <span className="faint">{theirs ? `They’d carry ${formatCap(theirKept)} a season, and want more back for it.` : partnerSlots <= 0 ? `The ${teamByTri(partner)!.short} are already retaining on three contracts.` : "They keep up to half his cap hit for the rest of his deal, for a better return."}</span>
           </div>
         )}
         {recvdPlayers.some((p) => (p.contract?.capHit ?? 0) > 1_000_000) && (
@@ -235,13 +235,13 @@ export default function TradeCenter() {
             </select>
             <span className="faint">{brokerId == null ? `Make it a three-way deal: a club with cap room takes ${Math.round(BROKER_SHARE * 100)}% of his salary, for a pick from you.`
               : !broker ? "No club has the cap room and a free retention slot for it."
-                : !brokerPick ? `The ${teamByTri(broker.tri)!.short} would do it, but you've no pick left that covers it.`
+                : !brokerPick ? `The ${teamByTri(broker.tri)!.short} would do it, but you’ve no pick left that covers it.`
                   : `The ${teamByTri(broker.tri)!.short} take ${formatCap(broker.kept)} a season for the rest of his deal, for your ${brokerPick.year} round-${brokerPick.round} pick.`}</span>
           </div>
         )}
         <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>
-          The {teamByTri(partner)!.short} are {PLAN_WORDS[plan]}{plan === "contender" ? ": they pay for players who help now and spend picks freely" : plan === "rebuilding" ? ": they want youth and picks, and don't pay for veterans" : ""}.
-          {market.daysLeft != null && market.demand > 0 ? ` The deadline is ${market.daysLeft === 0 ? "today" : `${market.daysLeft} day${market.daysLeft === 1 ? "" : "s"} away`}, and the market's ${market.demand >= 0.7 ? "red hot" : market.demand >= 0.35 ? "heating up" : "warming"}: contenders pay a premium for help now.` : ""}
+          The {teamByTri(partner)!.short} are {PLAN_WORDS[plan]}{plan === "contender" ? ": they pay for players who help now and spend picks freely" : plan === "rebuilding" ? ": they want youth and picks, and don’t pay for veterans" : ""}.
+          {market.daysLeft != null && market.demand > 0 ? ` The deadline is ${market.daysLeft === 0 ? "today" : `${market.daysLeft} day${market.daysLeft === 1 ? "" : "s"} away`}, and the market’s ${market.demand >= 0.7 ? "red hot" : market.demand >= 0.35 ? "heating up" : "warming"}: contenders pay a premium for help now.` : ""}
           {" "}In their eyes you give {theyGet.toFixed(0)} and they give {theyGive.toFixed(0)}.
         </p>
         <div className="row-wrap">

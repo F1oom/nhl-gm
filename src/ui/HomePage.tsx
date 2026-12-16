@@ -106,15 +106,15 @@ export default function HomePage() {
               </tr>
             ))}</tbody>
           </table>
-          <p className="tile-foot">The rule under third place marks the division's playoff spots.</p>
+          <p className="tile-foot">The rule under third place marks the division’s playoff spots.</p>
         </Tile>
 
         <div className="figures" role="list">
           <Figure k="Cap space" v={formatCap(Math.abs(space))} s={space < 0 ? "over the cap" : `of ${formatCap(currentCap(gm))}`} to="team" bad={space < 0} />
-          <Figure k="Owner's trust" v={`${gm.owner.trust}`} s={`Job ${job.label.toLowerCase()}`} to="owner" tone={job.tone} />
+          <Figure k="Owner’s trust" v={`${gm.owner.trust}`} s={`Job ${job.label.toLowerCase()}`} to="owner" tone={job.tone} />
           <Figure k="Reputation" v={`${rep.score}`} s={rep.label} to="career" />
           <Figure k="Trade calls" v={`${gm.tradeOffers.length}`} s={gm.tradeOffers.length ? `from the ${[...new Set(gm.tradeOffers.map((o) => teamByTri(o.from)?.short))].slice(0, 2).join(" and ")}` : "none waiting"} to="trades" />
-          <Figure k="Injuries" v={`${hurt.length}`} s={hurt.length ? hurt.slice(0, 2).map((h) => h.name.split(" ").slice(-1)[0]).join(" and ") : "everyone's healthy"} to="team" tone={hurt.length >= 3 ? "warn" : ""} />
+          <Figure k="Injuries" v={`${hurt.length}`} s={hurt.length ? hurt.slice(0, 2).map((h) => h.name.split(" ").slice(-1)[0]).join(" and ") : "everyone’s healthy"} to="team" tone={hurt.length >= 3 ? "warn" : ""} />
           <Figure k="Prospects" v={`${pipe.length}`} s={pipe[0] ? `best: ${pipe[0].name}` : "none in the system"} to="prospects" />
         </div>
 
@@ -153,7 +153,7 @@ export default function HomePage() {
               })()}
               {form.length > 0 && <div className="row" style={{ marginTop: "var(--sp-3)", gap: "var(--sp-3)" }}><span className="small muted">Your last {form.length}</span><span className="form">{form.map((f, i) => <span key={i} className={f.r} title={f.label}>{f.r === "w" ? "W" : f.r === "l" ? "L" : "OT"}</span>)}</span></div>}
             </>
-          ) : <p className="muted" style={{ paddingTop: "var(--sp-3)" }}>{gm.draft ? "The draft is under way." : gm.fa ? "Free agency is open: re-sign your own players, then shop the market." : "The season hasn't started."} <button className="link" onClick={() => go(gm.draft ? "draft" : gm.fa ? "freeagency" : "season")}>{gm.draft ? "Go to the draft" : gm.fa ? "Go to free agency" : "Standings"}</button></p>}
+          ) : <p className="muted" style={{ paddingTop: "var(--sp-3)" }}>{gm.draft ? "The draft is under way." : gm.fa ? "Free agency is open: re-sign your own players, then shop the market." : "The season hasn’t started."} <button className="link" onClick={() => go(gm.draft ? "draft" : gm.fa ? "freeagency" : "season")}>{gm.draft ? "Go to the draft" : gm.fa ? "Go to free agency" : "Standings"}</button></p>}
         </Tile>
 
         <Tile title="Coming up" to="schedule" open="Calendar">

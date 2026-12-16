@@ -9,7 +9,7 @@ const LIVE_LEAD = 20;
 
 /** Playback speeds, in game seconds per real second. */
 export const SPEEDS = [
-  { label: "Live", v: 1, title: "Real time, as on television (the 3D view's default)" },
+  { label: "Live", v: 1, title: "Real time, as on television (the 3D view’s default)" },
   { label: "Watch", v: 6, title: "A period takes about three and a half minutes" },
   { label: "Slow", v: 15, title: "A period takes about a minute and a half" },
   { label: "Normal", v: 45, title: "A period takes about half a minute" },

@@ -89,7 +89,7 @@ export default function SeasonReview() {
       </div>
 
       <section className="sheet" style={{ marginTop: "var(--sp-4)" }}>
-        <div className="sheet-head"><h2>From here</h2><span className="note">{offseason ? "the offseason is under way" : "the offseason starts when you're ready"}</span></div>
+        <div className="sheet-head"><h2>From here</h2><span className="note">{offseason ? "the offseason is under way" : "the offseason starts when you’re ready"}</span></div>
         <ol className="review-steps">{steps.map((s) => (
           <li key={s.key} className={s.state}>
             <span className="dotmark" aria-hidden>{s.state === "done" ? "✓" : ""}</span>

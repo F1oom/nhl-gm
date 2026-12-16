@@ -62,12 +62,12 @@ export default function UnderlyingNumbers({ id, season, player }: { id: number; 
   return (
     <section className="sheet sheet-pad">
       <h3 style={{ marginBottom: 2 }}>Underlying numbers</h3>
-      <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>At 5-on-5, {toiPerGame(s).toFixed(1)} minutes a game; percentiles among the league's {group}{enough ? "" : " once he's played 100 minutes"}.</p>
+      <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>At 5-on-5, {toiPerGame(s).toFixed(1)} minutes a game; percentiles among the league’s {group}{enough ? "" : " once he’s played 100 minutes"}.</p>
       <dl className="kv" style={{ margin: 0 }}>
-        {row("Shot share (CF%)", "Shot attempts for his club as a share of both clubs' while he's on the ice", pct(cfPct(a)), (x) => (x.adv ? cfPct(x.adv) : NaN))}
+        {row("Shot share (CF%)", "Shot attempts for his club as a share of both clubs' while he’s on the ice", pct(cfPct(a)), (x) => (x.adv ? cfPct(x.adv) : NaN))}
         {row("Expected-goal share", "The same, with each attempt weighted by how often a chance like it goes in", pct(xgfPct(a)), (x) => (x.adv ? xgfPct(x.adv) : NaN))}
-        {team && row("Versus club without him", "His expected-goal share minus his club's when he's on the bench", signed(rel(xgfPct, team, a)), (x) => (x.adv ? rel(xgfPct, season.teamAdv?.[x.team], x.adv) : NaN))}
-        <dt title="Goals for his club as a share of both clubs' while he's on the ice">Goal share</dt><dd>{pct(gfPct(a))} <span className="faint small">({a.gf}–{a.ga})</span></dd>
+        {team && row("Versus club without him", "His expected-goal share minus his club’s when he’s on the bench", signed(rel(xgfPct, team, a)), (x) => (x.adv ? rel(xgfPct, season.teamAdv?.[x.team], x.adv) : NaN))}
+        <dt title="Goals for his club as a share of both clubs' while he’s on the ice">Goal share</dt><dd>{pct(gfPct(a))} <span className="faint small">({a.gf}–{a.ga})</span></dd>
         {row("Goals vs. expected", "Goals scored minus the expected goals of his own shots, every strength (empty-net goals left out)", `${a.ig ?? s.g} on ${a.ixg.toFixed(1)} xG (${signed(goalsAboveExpected(s))})`, goalsAboveExpected)}
       </dl>
       <ShotSpots s={s} all={all} player={player} />
@@ -95,7 +95,7 @@ function ShotSpots({ s, all, player }: { s: SeasonPlayerStat; all: SeasonPlayerS
       {style && <StyleLine style={style} />}
       <h4 className="small strong" style={{ margin: "0 0 2px" }}>Where he shoots from</h4>
       <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>
-        {n} unblocked attempts, most from {ZONE_LABEL[top.zone]}; {inside.toFixed(0)}% from the slot or in front (the league's {dman ? "defencemen" : "forwards"} {lgInside.toFixed(0)}%). Each zone shows its share, then goals over attempts; green or red where he scores more or less often than the league's {dman ? "defencemen" : "forwards"} by more than chance.
+        {n} unblocked attempts, most from {ZONE_LABEL[top.zone]}; {inside.toFixed(0)}% from the slot or in front (the league’s {dman ? "defencemen" : "forwards"} {lgInside.toFixed(0)}%). Each zone shows its share, then goals over attempts; green or red where he scores more or less often than the league’s {dman ? "defencemen" : "forwards"} by more than chance.
       </p>
       <ZoneMap z={z} league={league} color={barColor(s.team)} label={`${s.name}: attempts by zone`} id={`pz-${s.id}`} />
       {mix.length > 0 && (
@@ -129,8 +129,8 @@ function GoalieNet({ s, season, player }: { s: SeasonPlayerStat; season: Season;
       {style && <StyleLine style={style} />}
       {s.net && shots >= 30 && (
         <>
-          <h4 className="small strong" style={{ margin: "0 0 2px" }}>Where he's beaten</h4>
-          <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>His save percentage on shots to each part of the net, from the shooter's view; green or red where it's better or worse than the league's by more than chance.</p>
+          <h4 className="small strong" style={{ margin: "0 0 2px" }}>Where he’s beaten</h4>
+          <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>His save percentage on shots to each part of the net, from the shooter’s view; green or red where it’s better or worse than the league’s by more than chance.</p>
           <NetMap net={s.net} league={league} catches={player?.shoots} label={`${s.name}: saves by spot on the net`} />
         </>
       )}

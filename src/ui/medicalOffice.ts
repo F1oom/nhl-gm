@@ -26,8 +26,8 @@ export function ltirCheck(season: Season, id: number): { ok: boolean; why: strin
   const i = active(season, id);
   const p = allPlayers(gm).find((x) => x.id === id);
   const hit = p?.contract?.capHit ?? 0;
-  if (!i || !p) return { ok: false, why: "He isn't hurt.", relief: 0, seasonEnding: false };
-  if (gm.ltir?.[id]) return { ok: false, why: "He's already on LTIR.", relief: gm.ltir[id].relief, seasonEnding: gm.ltir[id].seasonEnding };
+  if (!i || !p) return { ok: false, why: "He isn’t hurt.", relief: 0, seasonEnding: false };
+  if (gm.ltir?.[id]) return { ok: false, why: "He’s already on LTIR.", relief: gm.ltir[id].relief, seasonEnding: gm.ltir[id].seasonEnding };
   if (onLtir(p)) return { ok: false, why: "He opened the season on LTIR: his cap hit is already relieved.", relief: hit, seasonEnding: p.injury === "OUT" };
   const today = currentDay(season);
   const expectedBack = i.day + (i.est?.[1] ?? i.returnDay - i.day);
@@ -35,7 +35,7 @@ export function ltirCheck(season: Season, id: number): { ok: boolean; why: strin
   const relief = ltirRelief(hit, ltirLimit(season.year, currentCap(gm)), seasonEnding);
   if (season.phase !== "regular") return { ok: false, why: "LTIR placements are for the regular season.", relief, seasonEnding };
   const days = expectedBack - i.day, games = gamesBetween(season, p.team, i.day, expectedBack); // his club now (he may have been traded since)
-  if (days < LTIR_DAYS || games < LTIR_GAMES) return { ok: false, why: `He has to be expected out ${LTIR_DAYS} days and ${LTIR_GAMES} games (about ${Math.max(0, expectedBack - today)} more days on the trainer's estimate).`, relief, seasonEnding };
+  if (days < LTIR_DAYS || games < LTIR_GAMES) return { ok: false, why: `He has to be expected out ${LTIR_DAYS} days and ${LTIR_GAMES} games (about ${Math.max(0, expectedBack - today)} more days on the trainer’s estimate).`, relief, seasonEnding };
   return { ok: true, why: "", relief, seasonEnding };
 }
 
@@ -62,11 +62,11 @@ export function activationShortfall(id: number): number {
 export function activateFromLtir(season: Season, id: number): string | null {
   const gm = useGm.getState();
   const spot = gm.ltir?.[id];
-  if (!spot) return "He isn't on LTIR.";
-  if (active(season, id)) return "He isn't healed yet.";
+  if (!spot) return "He isn’t on LTIR.";
+  if (active(season, id)) return "He isn’t healed yet.";
   if (spot.seasonEnding && season.phase !== "regular") return "A season-ending LTIR placement rules him out of the playoffs.";
   const short = activationShortfall(id);
-  if (short > 0) return `You'd be ${fmt(short)} over the cap. Make room first.`;
+  if (short > 0) return `You’d be ${fmt(short)} over the cap. Make room first.`;
   gm.setLtir(id, null);
   return null;
 }
@@ -81,9 +81,9 @@ export function ltirOut(season: Season): number[] {
 export function rushInfo(season: Season, id: number): { ok: boolean; why: string; penalty: number; risk: number } {
   const i = active(season, id);
   const today = currentDay(season);
-  if (!i) return { ok: false, why: "He isn't hurt.", penalty: 0, risk: 0 };
-  if (useGm.getState().ltir?.[id]) return { ok: false, why: "Take him off LTIR first (he'd have to fit under the cap).", penalty: 0, risk: 0 };
-  if (!canRush(i, today)) return { ok: false, why: typeOf(i.type)?.seasonEnding ? "Nobody comes back early from this." : "Too soon: he's not a third of the way through his recovery.", penalty: 0, risk: 0 };
+  if (!i) return { ok: false, why: "He isn’t hurt.", penalty: 0, risk: 0 };
+  if (useGm.getState().ltir?.[id]) return { ok: false, why: "Take him off LTIR first (he’d have to fit under the cap).", penalty: 0, risk: 0 };
+  if (!canRush(i, today)) return { ok: false, why: typeOf(i.type)?.seasonEnding ? "Nobody comes back early from this." : "Too soon: he’s not a third of the way through his recovery.", penalty: 0, risk: 0 };
   const r = { since: today, until: i.returnDay, type: i.type, total: i.returnDay - i.day };
   return { ok: true, why: "", penalty: hurtPenalty(r, today), risk: aggravationChance(r, today, season.medical?.[i.team]?.aggravation ?? 1) };
 }
@@ -129,14 +129,14 @@ export function afterMedical(season: Season) {
     if (s.team !== you || active(season, +id) || (s.seasonEnding && season.phase !== "regular")) continue;
     const p = byId.get(+id);
     const err = activateFromLtir(season, +id);
-    if (!err) msgs.push({ id: `ltir-back-${season.year}-${id}`, kind: "injury", year: season.year, when: at, tone: "good", read: false, title: `${p?.name ?? "A player"} comes off LTIR`, body: `He's healed and back on the cap. His ${fmt(s.relief)} of relief is gone.`, links: [{ label: "Medical room", view: "medical" }] });
-    else msgs.push({ id: `ltir-stuck-${season.year}-${id}`, kind: "injury", year: season.year, when: at, tone: "warn", read: false, title: `${p?.name ?? "A player"} is healed but can't come off LTIR`, body: `${err} Until then he sits, and his cap relief stays.`, links: [{ label: "Medical room", view: "medical" }, { label: "Roster", view: "team" }] });
+    if (!err) msgs.push({ id: `ltir-back-${season.year}-${id}`, kind: "injury", year: season.year, when: at, tone: "good", read: false, title: `${p?.name ?? "A player"} comes off LTIR`, body: `He’s healed and back on the cap. His ${fmt(s.relief)} of relief is gone.`, links: [{ label: "Medical room", view: "medical" }] });
+    else msgs.push({ id: `ltir-stuck-${season.year}-${id}`, kind: "injury", year: season.year, when: at, tone: "warn", read: false, title: `${p?.name ?? "A player"} is healed but can’t come off LTIR`, body: `${err} Until then he sits, and his cap relief stays.`, links: [{ label: "Medical room", view: "medical" }, { label: "Roster", view: "team" }] });
   }
   // setbacks to your players come to light when he'd have been back
   for (const i of Object.values(season.injuries)) {
     if (byId.get(i.playerId)?.team !== you || !i.setbackDay || i.setbackDay > today || i.returnDay <= today) continue;
     msgs.push({ id: `setback-${season.year}-${i.playerId}-${i.day}`, kind: "injury", year: season.year, when: `Day ${i.setbackDay}`, tone: "bad", read: false,
-      title: `A setback for ${i.name}`, body: `${i.name}'s ${i.type} isn't healing as hoped. The trainer now has him out ${rangeLabel([Math.max(1, i.returnDay - today - 2), i.returnDay - today + 3])} more.`, links: [{ label: "Medical room", view: "medical" }] });
+      title: `A setback for ${i.name}`, body: `${i.name}'s ${i.type} isn’t healing as hoped. The trainer now has him out ${rangeLabel([Math.max(1, i.returnDay - today - 2), i.returnDay - today + 3])} more.`, links: [{ label: "Medical room", view: "medical" }] });
   }
   if (msgs.length) gm.postMessages(msgs);
 }

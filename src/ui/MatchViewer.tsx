@@ -43,7 +43,7 @@ export default function MatchViewer() {
     <>
       <PageHead
         title="Exhibition game"
-        sub="Pick any two teams and watch a one-off game. It doesn't count toward the season."
+        sub="Pick any two teams and watch a one-off game. It doesn’t count toward the season."
         actions={<>
           <select className="field" aria-label="Away team" value={awayTri} onChange={(e) => setAwayTri(e.target.value)}>
             {TEAMS.map((t) => <option key={t.tri} value={t.tri}>{t.name}</option>)}

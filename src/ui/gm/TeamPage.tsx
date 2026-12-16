@@ -9,7 +9,6 @@ import { splitRoster, dressedSet, capCharge, NHL_ROSTER_MAX, BURIED_ALLOWANCE } 
 import { ahlLine, ahlForm } from "../ahlSession.ts";
 import { TEAMS, LEAGUE, rosterOf, teamByTri, allPlayers } from "../league.ts";
 import { formatCap, buyoutTerms } from "../../engine/contracts.ts";
-import { barColor } from "../teamColors.ts";
 import LineupEditor from "./LineupEditor.tsx";
 import TacticsPanel from "./TacticsPanel.tsx";
 import PlayerLink from "../PlayerLink.tsx";
@@ -36,7 +35,7 @@ function TeamPicker() {
   const byConf = ["Eastern", "Western"].map((c) => ({ c, teams: TEAMS.filter((t) => t.conference === c) }));
   return (
     <>
-      <PageHead title="Choose your franchise" sub="Pick the club you'll run. You can switch later from the roster page." />
+      <PageHead title="Choose your franchise" sub="Pick the club you’ll run. You can switch later from the roster page." />
       <div className="cols cols-2">
         {byConf.map(({ c, teams }) => (
           <section key={c} className="sheet">
@@ -44,7 +43,6 @@ function TeamPicker() {
             <div className="list" style={{ padding: "0 var(--sp-4)" }}>
               {teams.map((t) => (
                 <button key={t.tri} onClick={() => setTeam(t.tri)} className="row" style={{ border: 0, background: "none", cursor: "pointer", textAlign: "left", width: "100%" }}>
-                  <span style={{ width: 6, height: 22, borderRadius: 2, background: barColor(t.tri) }} />
                   <TeamLogo tri={t.tri} size={26} />
                   <span style={{ fontWeight: 500 }}>{t.name}</span>
                   <span className="faint small" style={{ marginLeft: "auto" }}>{t.division}</span>
@@ -186,7 +184,7 @@ export default function TeamPage() {
             {dev && <span className={`badge ${dev.tone}`} title={dev.tip}>{dev.text}</span>}
             <Traits p={p} />
             {holdouts[p.id] ? <span className="badge bad" title="See Standoffs above">{holdouts[p.id].kind === "suspended" ? "Suspended" : holdouts[p.id].kind === "rfa" ? "Unsigned" : holdouts[p.id].kind === "ineligible" ? "Out for season" : "Holding out"}</span>
-              : demands[p.id] ? <span className="badge warn" title="He's told you he won't re-sign">Won't re-sign</span>
+              : demands[p.id] ? <span className="badge warn" title="He’s told you he won’t re-sign">Won’t re-sign</span>
               : mo && wantsTrade(mo.score) && <span className="badge bad" title="Has asked to be traded">Wants out</span>}
             {onWire.has(p.id) && <span className="badge warn" title="Other teams can claim him until the next day is played">On waivers</span>}
           </span>
@@ -260,7 +258,7 @@ export default function TeamPage() {
       <HoldoutPanel />
       {extendP && extendMult == null && (
         <div className="callout bad" style={{ marginBottom: "var(--sp-4)" }}>
-          <span><strong>{extendP.name}</strong> won't negotiate an extension while he's this unhappy ({extendMorale?.factors.filter((f) => f.delta < 0).map((f) => f.label.toLowerCase()).join("; ")}). Fix what's bothering him first.</span>
+          <span><strong>{extendP.name}</strong> won’t negotiate an extension while he’s this unhappy ({extendMorale?.factors.filter((f) => f.delta < 0).map((f) => f.label.toLowerCase()).join("; ")}). Fix what’s bothering him first.</span>
           <span className="actions"><button className="btn" onClick={() => setExtendId(null)}>Close</button></span>
         </div>
       )}
@@ -273,7 +271,7 @@ export default function TeamPage() {
         <div className="callout bad" style={{ marginBottom: "var(--sp-4)" }}>
           <span>
             Buy out <strong>{confirmP.name}</strong>? You shed {formatCap(confirmP.contract!.capHit)} a year now but carry{" "}
-            <strong>{formatCap(confirmTerms.annualCapHit)} of dead cap for {confirmTerms.years} years</strong>. This can't be undone.
+            <strong>{formatCap(confirmTerms.annualCapHit)} of dead cap for {confirmTerms.years} years</strong>. This can’t be undone.
           </span>
           <span className="actions">
             <button className="btn btn-danger" onClick={() => { buyoutPlayer(confirmP.id); setConfirmBuyout(null); }}>Buy out contract</button>
@@ -293,7 +291,7 @@ export default function TeamPage() {
                     {([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true]] as [RosterKey, string, string, boolean][]).map(([k, label, cls, firstDesc]) => (
                       <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} title={sort.key === k ? "Click again to flip; a third click returns to lineup order" : undefined} />
                     ))}
-                    <th title="Games played this season">GP</th><th title="Goals-assists, or a goalie's record">G-A</th><th title="Points, or save percentage">P</th>
+                    <th title="Games played this season">GP</th><th title="Goals-assists, or a goalie’s record">G-A</th><th title="Points, or save percentage">P</th>
                     {([["morale", "Morale", "", true], ["cap", "Cap hit", "", true], ["years", "Years", "", true]] as [RosterKey, string, string, boolean][]).map(([k, label, cls, firstDesc]) => (
                       <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} title={k === "morale" ? "Morale: hover a number for the reasons" : undefined} />
                     ))}
@@ -322,14 +320,14 @@ export default function TeamPage() {
               <Meter pct={(capUsed / SALARY_CAP) * 100} over={capUsed > SALARY_CAP} />
             </div>
             <div className="figure static"><span className="k">NHL roster</span><span className="v">{nhlRoster.length}<span className="faint" style={{ fontSize: 18 }}>/{NHL_ROSTER_MAX}</span></span><span className="s">{minorsRoster.length} in the minors</span></div>
-            <div className="figure static" title={unhappy ? "Hover a player's morale for the reasons" : undefined}><span className="k">Room morale</span><span className="v">{avgMood ?? "-"}</span><span className="s">{unhappy ? `${unhappy} unhappy` : "no complaints"}</span></div>
-            <div className="figure static" title="See Lines & tactics for what's driving it"><span className="k">Chemistry</span><span className="v">{Math.round(chemValue)}</span><span className="s">{chemistryLabel(chemValue)}</span></div>
-            <div className="figure static"><span className="k">Injuries</span><span className={`v ${hurt.length >= 3 ? "warn-t" : ""}`}>{hurt.length}</span><span className="s">{hurt.length ? hurt.slice(0, 3).map((i) => i.name.split(" ").slice(-1)[0]).join(", ") : "everyone's healthy"}</span></div>
+            <div className="figure static" title={unhappy ? "Hover a player’s morale for the reasons" : undefined}><span className="k">Room morale</span><span className="v">{avgMood ?? "-"}</span><span className="s">{unhappy ? `${unhappy} unhappy` : "no complaints"}</span></div>
+            <div className="figure static" title="See Lines & tactics for what’s driving it"><span className="k">Chemistry</span><span className="v">{Math.round(chemValue)}</span><span className="s">{chemistryLabel(chemValue)}</span></div>
+            <div className="figure static"><span className="k">Injuries</span><span className={`v ${hurt.length >= 3 ? "warn-t" : ""}`}>{hurt.length}</span><span className="s">{hurt.length ? hurt.slice(0, 3).map((i) => i.name.split(" ").slice(-1)[0]).join(", ") : "everyone’s healthy"}</span></div>
             <div className="figure static"><span className="k">Contracts ending</span><span className="v">{expiring.length}</span><span className="s">{expiring.length ? `${expiring.filter((p) => p.contract!.expiryStatus === "UFA").length} UFA, ${expiring.filter((p) => p.contract!.expiryStatus === "RFA").length} RFA` : "none this summer"}</span></div>
           </div>
           {(buriedRelief > 0 || charges.length > 0 || tradeReqs.length > 0) && (
             <div className="small muted" style={{ marginTop: "var(--sp-3)", display: "grid", gap: 2 }}>
-              {tradeReqs.length > 0 && <div><span className="bad-t" style={{ fontWeight: 600 }}>Trade request{tradeReqs.length > 1 ? "s" : ""}:</span> {tradeReqs.map((p) => p.name).join(", ")}. Hover a player's morale to see why.</div>}
+              {tradeReqs.length > 0 && <div><span className="bad-t" style={{ fontWeight: 600 }}>Trade request{tradeReqs.length > 1 ? "s" : ""}:</span> {tradeReqs.map((p) => p.name).join(", ")}. Hover a player’s morale to see why.</div>}
               {buriedRelief > 0 && <div><span className="accent-t" style={{ fontWeight: 600 }}>Buried relief {formatCap(buriedRelief)}.</span> Minor-leaguers count only above {formatCap(BURIED_ALLOWANCE)} each.</div>}
               {charges.length > 0 && <div><span className="warn-t" style={{ fontWeight: 600 }}>Dead cap {formatCap(dead)}:</span> {charges.map((c) => `${c.name} ${formatCap(c.annual)} for ${c.years} yr`).join(", ")}.</div>}
             </div>

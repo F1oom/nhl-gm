@@ -79,13 +79,13 @@ function TrophyCard({ name, what, panel, lines, voted, you }: { name: string; wh
       <div className="sheet-head"><h3>{name}</h3><span className="note">{what}</span></div>
       <div className="sheet-pad" style={{ paddingTop: "var(--sp-2)" }}>
         <div style={{ fontSize: "1.1em" }} className="strong">{who(w)} {!w.name.includes(short(w.team)) && <span className="muted small">{short(w.team)}</span>}</div>
-        <div className="small dim">{w.detail}{voted ? ` · ${w.points} points, ${w.first} first-place vote${w.first === 1 ? "" : "s"}` : ""}</div>
+        <div className="small dim">{w.detail}{voted ? `, ${w.points} points, ${w.first} first-place vote${w.first === 1 ? "" : "s"}` : ""}</div>
         {rest.length > 0 && (
           <div className="small" style={{ marginTop: "var(--sp-2)", display: "grid", gap: 2 }}>
             {rest.slice(0, voted ? 4 : 2).map((l, i) => (
               <div key={i} className={l.team === you ? "strong" : undefined}>
                 <span className="faint">{i + 2}.</span> {who(l)} {!l.name.includes(short(l.team)) && <span className="faint">{short(l.team)}</span>}
-                <span className="dim"> · {voted ? `${l.points} pts${l.first ? `, ${l.first} first` : ""}` : l.detail}</span>
+                <span className="dim">, {voted ? `${l.points} pts${l.first ? `, ${l.first} first` : ""}` : l.detail}</span>
                 {voted && i < 2 && <span className="badge" style={{ marginLeft: 6 }}>Finalist</span>}
               </div>
             ))}

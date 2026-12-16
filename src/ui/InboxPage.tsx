@@ -41,7 +41,7 @@ export default function InboxPage() {
 
       <div className={`inbox ${open ? "reading" : ""}`}>
         <section className="sheet inbox-list" aria-label="Messages">
-          {shown.length === 0 ? <div className="empty">{filter === "unread" ? "You're all caught up." : "No messages here yet."}</div> : shown.map((m, i) => {
+          {shown.length === 0 ? <div className="empty">{filter === "unread" ? "You’re all caught up." : "No messages here yet."}</div> : shown.map((m, i) => {
             const newYear = i === 0 || shown[i - 1].year !== m.year;
             return (
               <div key={m.id}>

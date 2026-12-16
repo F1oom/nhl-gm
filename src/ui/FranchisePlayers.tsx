@@ -69,7 +69,7 @@ function useMerged(tri: string, data: ClubPlayers | null) {
 export default function FranchisePlayers({ tri, mode }: { tri: string; mode: "leaders" | "roster" }) {
   const data = useClubPlayers(tri);
   const m = useMerged(tri, data);
-  if (!m) return <div className="empty">Loading the club's players...</div>;
+  if (!m) return <div className="empty">Loading the club’s players...</div>;
   if (!m.skaters.length && !m.goalies.length) return <div className="empty">No players on record.</div>;
   return mode === "leaders" ? <Leaders m={m} /> : <Roster m={m} />;
 }

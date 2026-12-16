@@ -35,7 +35,7 @@ export default function PressRoom() {
       <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           <div className="stat"><div className={`v ${fv >= 65 ? "good-t" : fv < 35 ? "bad-t" : ""}`}>{fv}</div><div className="k">fan mood: {fanLabel(fv).toLowerCase()}</div></div>
-          <div className="stat"><div className={`v ${trust > 0 ? "good-t" : trust < 0 ? "bad-t" : ""}`}>{sign(trust)}</div><div className="k">owner's trust from the press this season (limit {PRESS_TRUST_CAP} either way)</div></div>
+          <div className="stat"><div className={`v ${trust > 0 ? "good-t" : trust < 0 ? "bad-t" : ""}`}>{sign(trust)}</div><div className="k">owner’s trust from the press this season (limit {PRESS_TRUST_CAP} either way)</div></div>
           <div className="stat"><div className="v">{promise ? (promise.kind === "cup" ? "Cup or bust" : "Playoffs") : "None"}</div><div className="k">media-day promise</div></div>
         </div>
         <Meter pct={fv} over={fv < 35} />
@@ -76,7 +76,7 @@ export default function PressRoom() {
               {done.map((p) => (
                 <div key={p.id} className="small" style={{ padding: "6px var(--sp-4)" }}>
                   <div><span className="strong">{p.title}</span> <span className="faint">{seasonLabel(p.year)}, {whenLabel(p.when, p.year)}</span></div>
-                  {p.answers.every((a) => a == null) ? <div className="bad-t">You didn't show up.</div>
+                  {p.answers.every((a) => a == null) ? <div className="bad-t">You didn’t show up.</div>
                     : p.questions.map((q, i) => p.answers[i] != null && <div key={i} className="muted">"{q.options[p.answers[i]!].label}" <Effects a={p.applied[i]} /></div>)}
                 </div>
               ))}

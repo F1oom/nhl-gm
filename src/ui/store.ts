@@ -259,12 +259,12 @@ export function userClaimProblem(s: GmState, playerId: number): string | null {
   if (!s.teamTri) return "Pick a team first.";
   const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
   const p = players.find((x) => x.id === playerId);
-  if (!p) return "He isn't in the league.";
+  if (!p) return "He isn’t in the league.";
   const mine = players.filter((x) => x.team === s.teamTri);
-  if (mine.length >= CONTRACT_LIMIT) return `You're at the ${CONTRACT_LIMIT}-contract limit.`;
+  if (mine.length >= CONTRACT_LIMIT) return `You’re at the ${CONTRACT_LIMIT}-contract limit.`;
   const room = currentCap(s) - capUsedFor(s.teamTri, players, s.assignments, s.teamTri, s.deadCap);
   const hit = p.contract?.capHit ?? 0;
-  if (hit > room) return `His ${formatCap(hit)} cap hit doesn't fit: you have ${formatCap(Math.max(0, room))} in room.`;
+  if (hit > room) return `His ${formatCap(hit)} cap hit doesn’t fit: you have ${formatCap(Math.max(0, room))} in room.`;
   return null;
 }
 
@@ -826,7 +826,7 @@ export const useGm = create<GmState>()(
         const how = c.market?.reason === "approach" ? "hired away" as const : c.market?.reason ?? "fired";
         if (old && old !== offer.tri) {
           gms[old] = newGm(old, year);
-          moves.unshift({ year: s.seasonYear, when: "Offseason", tri: old, kind: "gm", out: "You", in: gms[old].name, reason: how === "hired away" ? "you left for another job" : how === "resigned" ? "you resigned" : how === "not renewed" ? "your contract wasn't renewed" : "you were fired" });
+          moves.unshift({ year: s.seasonYear, when: "Offseason", tri: old, kind: "gm", out: "You", in: gms[old].name, reason: how === "hired away" ? "you left for another job" : how === "resigned" ? "you resigned" : how === "not renewed" ? "your contract wasn’t renewed" : "you were fired" });
         }
         const replaced = gmFor({ gms }, offer.tri).name;
         delete gms[offer.tri];
@@ -895,23 +895,23 @@ export const useGm = create<GmState>()(
       signProspect: (id, when) => {
         const s = get();
         const p = s.pipeline?.players[id];
-        if (!p || !s.teamTri || p.team !== s.teamTri) return "He isn't your prospect.";
+        if (!p || !s.teamTri || p.team !== s.teamTri) return "He isn’t your prospect.";
         const year = s.draft?.year ?? s.fa?.year ?? s.seasonYear; // the season his deal starts in
         const why = canSignNow(p, s.seasonYear, when.date, when.offseason);
         if (why) return why;
         const count = allPlayers(poolOf(s)).filter((x) => x.team === s.teamTri).length + Object.values(s.pipeline.players).filter((x) => x.team === s.teamTri && x.status === "signed").length;
-        if (count >= CONTRACT_LIMIT) return `You're at the ${CONTRACT_LIMIT}-contract limit.`;
+        if (count >= CONTRACT_LIMIT) return `You’re at the ${CONTRACT_LIMIT}-contract limit.`;
         const contract = entryLevelDeal(p, year);
         const players = { ...s.pipeline.players };
         const money = `${contract.yearsTotal}-year entry-level contract worth ${formatCap(contract.capHit)} a season`;
         if (backToJunior(p, year)) {
           players[id] = { ...p, status: "signed", contract, mustSignBy: null };
-          set({ pipeline: { ...s.pipeline, players }, inbox: [msg({ id: `pros-sign-${id}`, year: s.seasonYear, when: when.offseason ? "Offseason" : "Season", title: `${p.name} signs his entry-level deal`, body: `${p.name} has signed a ${money}. He's under 20, so unless he makes the NHL roster he goes back to ${p.club} in the ${leagueName(p.league)}, and his deal slides (it doesn't count against the cap while he's in junior).`, tone: "good", links: [{ label: "Prospects", view: "prospects" }] }), ...s.inbox].slice(0, INBOX_MAX) });
+          set({ pipeline: { ...s.pipeline, players }, inbox: [msg({ id: `pros-sign-${id}`, year: s.seasonYear, when: when.offseason ? "Offseason" : "Season", title: `${p.name} signs his entry-level deal`, body: `${p.name} has signed a ${money}. He’s under 20, so unless he makes the NHL roster he goes back to ${p.club} in the ${leagueName(p.league)}, and his deal slides (it doesn’t count against the cap while he’s in junior).`, tone: "good", links: [{ label: "Prospects", view: "prospects" }] }), ...s.inbox].slice(0, INBOX_MAX) });
         } else {
           delete players[id];
           const pl = prospectToPlayer({ ...p, contract }, year, contract);
           set({ pipeline: { ...s.pipeline, players }, prospects: [...s.prospects.filter((x) => x.id !== id), pl], assignments: { ...s.assignments, [id]: "AHL" },
-            inbox: [msg({ id: `pros-sign-${id}`, year: s.seasonYear, when: when.offseason ? "Offseason" : "Season", title: `${p.name} turns pro`, body: `${p.name} has signed a ${money} and leaves ${p.club} to join the organization. He starts in the minors; move him up from your roster page when he's ready.`, tone: "good", links: [{ label: "Roster", view: "team" }] }), ...s.inbox].slice(0, INBOX_MAX) });
+            inbox: [msg({ id: `pros-sign-${id}`, year: s.seasonYear, when: when.offseason ? "Offseason" : "Season", title: `${p.name} turns pro`, body: `${p.name} has signed a ${money} and leaves ${p.club} to join the organization. He starts in the minors; move him up from your roster page when he’s ready.`, tone: "good", links: [{ label: "Roster", view: "team" }] }), ...s.inbox].slice(0, INBOX_MAX) });
         }
         return null;
       },
@@ -921,9 +921,9 @@ export const useGm = create<GmState>()(
         if (!p || !s.teamTri || p.team !== s.teamTri || p.status !== "signed") return "Only a signed prospect can be brought in.";
         const year = s.draft?.year ?? s.fa?.year ?? s.seasonYear;
         if (to === "AHL" && backToJunior(p, year)) {
-          if (ageDec31(p.born, year) !== 19) return "An 18-year-old from major junior can't play in the AHL.";
+          if (ageDec31(p.born, year) !== 19) return "An 18-year-old from major junior can’t play in the AHL.";
           const used = s.pipeline.exception?.[s.teamTri];
-          if (used != null && used !== id) return "You've already used your one 19-year-old CHL exception this season.";
+          if (used != null && used !== id) return "You’ve already used your one 19-year-old CHL exception this season.";
         }
         const players = { ...s.pipeline.players };
         delete players[id];
@@ -978,14 +978,14 @@ export const useGm = create<GmState>()(
         const s = get();
         if (!s.teamTri) return "Pick a team first.";
         const hold = s.holdouts?.[playerId];
-        if (s.demands?.[playerId] && kind !== "fa") return `He's told you he won't re-sign: trade him, or lose him for nothing in the summer.`;
-        if (hold?.kind === "ineligible") return "He missed the December 1 deadline: he can't sign or play in the NHL this season.";
-        if (hold && (hold.kind === "refuses" || hold.kind === "suspended")) return `${hold.name} isn't talking to you: his agent wants a trade.`;
+        if (s.demands?.[playerId] && kind !== "fa") return `He’s told you he won’t re-sign: trade him, or lose him for nothing in the summer.`;
+        if (hold?.kind === "ineligible") return "He missed the December 1 deadline: he can’t sign or play in the NHL this season.";
+        if (hold && (hold.kind === "refuses" || hold.kind === "suspended")) return `${hold.name} isn’t talking to you: his agent wants a trade.`;
         const existing = talkFor(s, playerId, kind);
         if (existing && !(hold?.kind === "rfa" && existing.status !== "open")) return null; // already talking (or done) this year
         const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
         const p = players.find((x) => x.id === playerId);
-        if (!p) return "He isn't in the league.";
+        if (!p) return "He isn’t in the league.";
         const year = talkYear(s, kind);
         const age = p.age ?? 27;
         const maxYears = kind === "fa" ? Math.min(MAX_TERM_NEW, maxExtensionYears(age)) : maxExtensionYears(age);
@@ -1004,7 +1004,7 @@ export const useGm = create<GmState>()(
         if (kind === "fa") {
           const tier = s.owner.goals?.team === s.teamTri ? s.owner.goals.tier : null;
           const fit = faFit({ age, overall: p.overall, style: agent.style, traits: traitsOf(p), club: s.teamTri, contender: tier === "contender" || tier === "playoff", rebuilding: tier === "rebuild" });
-          if (fit.refuse) return `${agent.name}, his agent, says ${p.name} won't consider a rebuilding club: he's only talking to contenders.`;
+          if (fit.refuse) return `${agent.name}, his agent, says ${p.name} won’t consider a rebuilding club: he’s only talking to contenders.`;
           fitMult = fit.mult;
         }
         const holdRfa = hold?.kind === "rfa" ? { arb: false, qo: Math.max(askAav * 0.7, 900_000) } : undefined;
@@ -1020,10 +1020,10 @@ export const useGm = create<GmState>()(
         if (talk.kind !== "extend" && !s.fa && !holdRfa) return "Free agency is closed.";
         const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
         const p = players.find((x) => x.id === playerId);
-        if (!p) return "He isn't in the league.";
+        if (!p) return "He isn’t in the league.";
         const offer = { aav: Math.max(775_000, Math.round(terms.aav / 25_000) * 25_000), years: Math.max(1, Math.min(talk.maxYears, Math.round(terms.years))) };
         const others = capUsedFor(s.teamTri, players, s.assignments, s.teamTri, s.deadCap, talk.kind === "fa" ? undefined : playerId);
-        if (others + offer.aav > currentCap(s)) return `That doesn't fit: you have ${formatCap(Math.max(0, currentCap(s) - others))} in cap room for him.`;
+        if (others + offer.aav > currentCap(s)) return `That doesn’t fit: you have ${formatCap(Math.max(0, currentCap(s) - others))} in cap room for him.`;
         const next = respond(talk, offer, (t) => teamByTri(t)?.short ?? t);
         const out: Partial<GmState> = { talks: { ...s.talks, [playerId]: next } };
         const deal = (t: Terms) => dealFor(p, t);
@@ -1048,7 +1048,7 @@ export const useGm = create<GmState>()(
             out.contracts = { ...s.contracts, [playerId]: { capHit: 0, yearsTotal: 1, yearsRemaining: 1, clause: "none", entryLevel: false, expiryStatus: "RFA", unsigned: true } };
             out.fa = setRfa({ ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId) }, { done: "holdout" });
             out.holdouts = { ...(s.holdouts ?? {}), [playerId]: { id: playerId, name: p.name, team: s.teamTri, year: s.fa.year, since: 0, kind: "rfa", approved: [], meetings: 0 } };
-            next.rounds[next.rounds.length - 1] = { ...next.rounds[next.rounds.length - 1], line: `${talk.agent.name} says ${p.name} won't sign his qualifying offer. He'll sit until he gets a fair deal, and he has until December 1 to sign if he wants to play this season.` };
+            next.rounds[next.rounds.length - 1] = { ...next.rounds[next.rounds.length - 1], line: `${talk.agent.name} says ${p.name} won’t sign his qualifying offer. He’ll sit until he gets a fair deal, and he has until December 1 to sign if he wants to play this season.` };
           } else {
             out.contracts = { ...s.contracts, [playerId]: deal({ aav: talk.rfa.qo, years: 1 }) };
             out.fa = setRfa({ ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), signed: [...s.fa.signed, playerId] }, { done: "qo" });
@@ -1213,7 +1213,7 @@ export const useGm = create<GmState>()(
             if (club) {
               rfa[id] = { ...r, sheet: { team: club, ...t, picks } };
               msgs.push(msg({ id: `sheet-${year}-${id}`, year, tone: "warn", title: `Offer sheet: the ${name(club)} want ${p.name}`,
-                body: `${p.name} has signed an offer sheet with the ${name(club)}: ${formatCap(t.aav)} a season for ${t.years} years. You have ${7} days to match it. If you don't, he joins them and you get ${picks.length ? describeComp(picks) : "nothing back"}.`,
+                body: `${p.name} has signed an offer sheet with the ${name(club)}: ${formatCap(t.aav)} a season for ${t.years} years. You have ${7} days to match it. If you don’t, he joins them and you get ${picks.length ? describeComp(picks) : "nothing back"}.`,
                 links: [{ label: "Decide in Free agency", view: "freeagency" }, { label: "Player profile", playerId: id }] }));
               continue;
             }
@@ -1250,15 +1250,15 @@ export const useGm = create<GmState>()(
         const entry = s.fa.rfaPool?.[playerId];
         const players = allPlayers(poolOf(s));
         const p = players.find((x) => x.id === playerId);
-        if (!entry || !p || p.team === FA_TEAM || p.team === you) return { ok: false, text: "He isn't a restricted free agent you can sign." };
-        if (entry.sheet) return { ok: false, text: "He's already been through an offer sheet this summer." };
+        if (!entry || !p || p.team === FA_TEAM || p.team === you) return { ok: false, text: "He isn’t a restricted free agent you can sign." };
+        if (entry.sheet) return { ok: false, text: "He’s already been through an offer sheet this summer." };
         const year = s.fa.year;
         const t = { aav: Math.max(entry.qo, Math.round(terms.aav / 25_000) * 25_000), years: Math.max(1, Math.min(SHEET_MAX_YEARS, Math.round(terms.years))) };
         const used = capUsedFor(you, players, s.assignments, you, s.deadCap);
-        if (used + t.aav > currentCap(s)) return { ok: false, text: `That doesn't fit: you have ${formatCap(Math.max(0, currentCap(s) - used))} in cap room.` };
+        if (used + t.aav > currentCap(s)) return { ok: false, text: `That doesn’t fit: you have ${formatCap(Math.max(0, currentCap(s) - used))} in cap room.` };
         const picks = compensation(t.aav, t.years, year);
         const missing = picks.filter((pk) => (s.pickOwners[pickId(you, pk)] ?? you) !== you);
-        if (missing.length) return { ok: false, text: `This deal costs ${describeComp(picks)} if it isn't matched, and you've traded away ${describeComp(missing)}. Compensation has to be your own picks.` };
+        if (missing.length) return { ok: false, text: `This deal costs ${describeComp(picks)} if it isn’t matched, and you’ve traded away ${describeComp(missing)}. Compensation has to be your own picks.` };
         const signs = playerSignsSheet(p, t, year);
         if (!signs.ok) return { ok: false, text: signs.why! };
         const team = p.team;
@@ -1274,7 +1274,7 @@ export const useGm = create<GmState>()(
         const pickOwners = { ...s.pickOwners };
         for (const pk of picks) pickOwners[pickId(you, pk)] = team;
         set({ contracts, pickOwners, rosters: { ...s.rosters, [playerId]: you }, fa: { ...s.fa, rfaPool, signed: [...s.fa.signed, playerId] } });
-        get().postMessages([msg({ id: `mysheet-${year}-${playerId}`, year, tone: "good", title: `${p.name} is yours: the ${club} didn't match`,
+        get().postMessages([msg({ id: `mysheet-${year}-${playerId}`, year, tone: "good", title: `${p.name} is yours: the ${club} didn’t match`,
           body: `The ${club} declined to match (${m.why}). ${p.name} signs for ${formatCap(t.aav)} a season over ${t.years} year${t.years === 1 ? "" : "s"}${picks.length ? `, and the ${club} get ${describeComp(picks)}` : ""}.`,
           links: [{ label: "Player profile", playerId }] })]);
         return { ok: true, matched: false, text: `The ${club} declined to match (${m.why}). ${p.name} is yours${picks.length ? `; they get ${describeComp(picks)}` : ""}.` };
@@ -1295,7 +1295,7 @@ export const useGm = create<GmState>()(
         const hearing = { club, player, award, years, canWalk };
         const grudges = { ...s.grudges, [playerId]: { year, label: "Went through an arbitration hearing with the club" } };
         const note = msg({ id: `arbaward-${year}-${playerId}`, year, title: `Arbitrator awards ${p.name} ${formatCap(award)}`,
-          body: `The arbitrator awarded ${p.name} ${formatCap(award)} for ${years} year${years === 1 ? "" : "s"}. You filed ${formatCap(club)}; he filed ${formatCap(player)}.${canWalk ? " It's over the walk-away line: accept it, or walk away in Free agency." : ""} Hearings rarely leave a player happy with his club.`,
+          body: `The arbitrator awarded ${p.name} ${formatCap(award)} for ${years} year${years === 1 ? "" : "s"}. You filed ${formatCap(club)}; he filed ${formatCap(player)}.${canWalk ? " It’s over the walk-away line: accept it, or walk away in Free agency." : ""} Hearings rarely leave a player happy with his club.`,
           tone: canWalk ? "warn" : undefined, links: [{ label: "Player profile", playerId }] });
         const inbox = s.inbox.some((m) => m.id === note.id) ? s.inbox : [note, ...s.inbox].slice(0, INBOX_MAX);
         if (canWalk) return { grudges, inbox, fa: { ...s.fa, rfa: { ...s.fa.rfa, [playerId]: { ...r, hearing } } } };
@@ -1328,7 +1328,7 @@ export const useGm = create<GmState>()(
       claimWaiver: (playerId) => {
         const s = get();
         const w = s.waivers.find((x) => x.playerId === playerId);
-        if (!w || !s.teamTri || w.from === s.teamTri) return "He isn't on the wire.";
+        if (!w || !s.teamTri || w.from === s.teamTri) return "He isn’t on the wire.";
         if (!w.userClaim) {
           const why = userClaimProblem(s, playerId);
           if (why) return why;
@@ -1423,7 +1423,7 @@ export const useGm = create<GmState>()(
         const severance = severanceFor(s) + (old ? old.salary * SEVERANCE_SHARE : 0);
         const next = { ...staff, [c.role]: { ...c, years: Math.max(2, c.years) } };
         const room = staffBudget(s) - severance - staffPayroll(next);
-        if (room < 0) return `That's ${(-room / 1e6).toFixed(2)}M over the owner's staff budget.`;
+        if (room < 0) return `That’s ${(-room / 1e6).toFixed(2)}M over the owner’s staff budget.`;
         set({ staff: next, staffMarket: { year: marketYear(s), coaches: market.filter((x) => x.id !== coachId) }, staffSeverance: { year: s.seasonYear, amount: severance }, coachPool: (s.coachPool ?? []).filter((x) => x.id !== coachId) });
         return null;
       },
@@ -1862,7 +1862,7 @@ export const useGm = create<GmState>()(
             if (turn.kind && p.team && p.team !== FA_TEAM) {
               const note = turn.kind === "breakout" && mentorOf.has(p.id) ? `A year alongside ${mentorOf.get(p.id)} rubbed off.`
                 : turn.kind === "breakout" && ls && perf !== null && perf >= 1.2 ? `He built on a ${ls.p}-point season.`
-                : turn.kind === "stall" && w === "minors" ? "A year in the minors didn't help." : turn.kind === "stall" && w === "scratch" ? "Too many nights in the press box." : undefined;
+                : turn.kind === "stall" && w === "minors" ? "A year in the minors didn’t help." : turn.kind === "stall" && w === "scratch" ? "Too many nights in the press box." : undefined;
               turns.push({ id: p.id, name: p.name, team: p.team, pos: p.pos, age: (p.age ?? 27) + 1, year, when: "Offseason", kind: turn.kind, d, pot: potD, ovr: Math.max(30, Math.min(99, p.overall + d)), note });
             }
           }
@@ -2316,7 +2316,7 @@ export const useGm = create<GmState>()(
         const yours = (xs: Prospect[]) => xs.filter((p) => p.team === s.teamTri);
         const pipeMsgs: InboxMessage[] = [];
         if (yours(pipe.lapsed).length) pipeMsgs.push(msg({ id: `pros-lapsed-${year}`, kind: "league", year, title: `Rights expired on ${yours(pipe.lapsed).length} prospect${yours(pipe.lapsed).length > 1 ? "s" : ""}`, tone: "warn",
-          body: `You didn't sign ${yours(pipe.lapsed).map((p) => `${p.name} (${p.pos}, ${leagueName(p.league)})`).join(", ")} before the deadline, so the club's rights are gone.`, links: [{ label: "Prospects", view: "prospects" }] }));
+          body: `You didn’t sign ${yours(pipe.lapsed).map((p) => `${p.name} (${p.pos}, ${leagueName(p.league)})`).join(", ")} before the deadline, so the club’s rights are gone.`, links: [{ label: "Prospects", view: "prospects" }] }));
         if (yours(pipe.turnedPro).length) pipeMsgs.push(msg({ id: `pros-pro-${year}`, kind: "league", year, title: `${yours(pipe.turnedPro).length} prospect${yours(pipe.turnedPro).length > 1 ? "s" : ""} turn pro`, tone: "good",
           body: `Old enough for the minors now: ${yours(pipe.turnedPro).map((p) => `${p.name} (${p.pos}, ${p.ovr} OVR)`).join(", ")} join${yours(pipe.turnedPro).length > 1 ? "" : "s"} the organization on entry-level deals and start${yours(pipe.turnedPro).length > 1 ? "" : "s"} in the minors.`, links: [{ label: "Roster", view: "team" }] }));
         const firsts = pipe.aiSigned.filter((p) => p.draft && p.draft.round === 1).slice(0, 8);

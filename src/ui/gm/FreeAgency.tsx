@@ -43,7 +43,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     return (
       <>
         <PageHead title="Free agency" />
-        <section className="sheet"><div className="empty">The market is closed. It opens after the draft, once you've finished a season and started the offseason.</div></section>
+        <section className="sheet"><div className="empty">The market is closed. It opens after the draft, once you’ve finished a season and started the offseason.</div></section>
       </>
     );
   }
@@ -72,7 +72,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   const blocker = !fa.qoDone && rfaOpen.length ? "Submit your qualifying offers"
     : rfaOpen.some((r) => r.sheet) ? "Answer the offer sheet for your player"
     : rfaOpen.some((r) => r.filed) ? "Settle or hold your arbitration hearings"
-    : over ? "Get under next season's cap" : null;
+    : over ? "Get under next season’s cap" : null;
   const unsigned = expiring.filter((p) => !rfa[p.id] || rfa[p.id].done || !rfa[p.id].qualified).length;
   const onQo = expiring.filter((p) => rfa[p.id]?.qualified && !rfa[p.id].done).length;
 
@@ -101,19 +101,19 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
       {blocker && !over && <p className="small warn-t" style={{ marginTop: "calc(-1 * var(--sp-2))", marginBottom: "var(--sp-3)" }}>{blocker} before the season can start.</p>}
       {(unsigned > 0 || onQo > 0) && !blocker && (
         <p className="small muted" style={{ marginTop: "calc(-1 * var(--sp-2))", marginBottom: "var(--sp-3)" }}>
-          When the season starts{onQo ? `, ${onQo} qualified RFA${onQo === 1 ? "" : "s"} you haven't signed will sign ${onQo === 1 ? "his" : "their"} qualifying offer${onQo === 1 ? "" : "s"}` : ""}{onQo && unsigned ? " and" : ""}{unsigned ? ` ${unsigned} unsigned free agent${unsigned === 1 ? "" : "s"} will leave for the open market` : ""}.
+          When the season starts{onQo ? `, ${onQo} qualified RFA${onQo === 1 ? "" : "s"} you haven’t signed will sign ${onQo === 1 ? "his" : "their"} qualifying offer${onQo === 1 ? "" : "s"}` : ""}{onQo && unsigned ? " and" : ""}{unsigned ? ` ${unsigned} unsigned free agent${unsigned === 1 ? "" : "s"} will leave for the open market` : ""}.
         </p>
       )}
 
       {you && (
         <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
           <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
-            <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of next season's {formatCap(SALARY_CAP)} cap</div></div>
+            <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of next season’s {formatCap(SALARY_CAP)} cap</div></div>
             <div className="stat"><div className={`v ${space >= 0 ? "" : "bad-t"}`}>{formatCap(Math.abs(space))}</div><div className="k">{space >= 0 ? "cap space" : "over the cap"}</div></div>
             <div className="stat"><div className="v">{roster.length}</div><div className="k">players under contract</div></div>
           </div>
           <Meter pct={(capUsed / SALARY_CAP) * 100} over={over} />
-          {over && <p className="small bad-t" style={{ marginTop: "var(--sp-2)" }}>You can't start the season over the cap. Let players walk, or trade or buy out salary.</p>}
+          {over && <p className="small bad-t" style={{ marginTop: "var(--sp-2)" }}>You can’t start the season over the cap. Let players walk, or trade or buy out salary.</p>}
         </section>
       )}
 
@@ -150,11 +150,11 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                           {mo && MOOD_TONE[mo.mood] && <span className={`badge ${MOOD_TONE[mo.mood]}`} style={{ marginLeft: 6 }} title={mo.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta}  ${f.label}`).join("\n") || "No complaints"}>{mo.mood}</span>}
                         </td>
                         {playerCells(p)}
-                        <td>{ask ? <>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></> : <span className="bad-t small">won't negotiate</span>}</td>
+                        <td>{ask ? <>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></> : <span className="bad-t small">won’t negotiate</span>}</td>
                         <td>
                           <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
                             {ask && <button className="btn btn-sm btn-primary" aria-pressed={talking?.id === p.id} disabled={rfaWait || (!ok && !talkFor(gmState, p.id, "resign"))} onClick={() => setTalking({ id: p.id, kind: "resign" })}
-                              title={rfaWait ? (r?.sheet ? "Answer his offer sheet first" : "Submit your qualifying offers first") : !ok ? "Not enough cap space for his ask" : mult! < 1 ? "He'd give you a hometown discount" : mult! > 1 ? "He wants a premium to stay" : undefined}>Negotiate</button>}
+                              title={rfaWait ? (r?.sheet ? "Answer his offer sheet first" : "Submit your qualifying offers first") : !ok ? "Not enough cap space for his ask" : mult! < 1 ? "He’d give you a hometown discount" : mult! > 1 ? "He wants a premium to stay" : undefined}>Negotiate</button>}
                             {!(r?.sheet && !r.done) && <button className="btn btn-sm btn-quiet" onClick={() => releasePlayer(p.id)} title={r ? "Renounce his rights: he becomes an unrestricted free agent" : undefined}>Let go</button>}
                           </span>
                         </td>

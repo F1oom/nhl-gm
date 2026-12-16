@@ -99,7 +99,7 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
       const r = result(tri);
       const s = stat(id);
       add(`so-${id}-${n.day}-${r.opp}`, when, "night", n.po ? 3 : 2, `${p.name} stops all ${sa} shots`,
-        `${p.name} made ${sa} saves for ${n.po ? "a playoff shutout" : "the shutout"} as the ${full(tri)} ${r.text}.${s && !n.po ? ` He's ${s.gWins}-${s.gLosses}-${s.gOtl} with a ${svp(s.saves, s.shotsAgainst)} save percentage.` : ""}`, [tri, r.opp], [id]);
+        `${p.name} made ${sa} saves for ${n.po ? "a playoff shutout" : "the shutout"} as the ${full(tri)} ${r.text}.${s && !n.po ? ` He’s ${s.gWins}-${s.gLosses}-${s.gOtl} with a ${svp(s.saves, s.shotsAgainst)} save percentage.` : ""}`, [tri, r.opp], [id]);
     }
     // a star's first game against his old club
     if (!n.po) for (const id of n.dressed) {
@@ -141,12 +141,12 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
     const s = stat(id);
     if (p.pos !== "G" && real && real[0] >= 150 && real[1] / real[0] >= 0.28 && s && s.gp >= 15) {
       const m = [15, 20, 25, 30].filter((x) => st[4] >= x).pop();
-      if (m && flag(`dry-${y}-${id}-${m}-${s.gp - st[4]}`)) add(`dry-${id}-${m}-${s.gp}`, nowWhen, "streak", m >= 20 ? 2 : 1, `${p.name} hasn't scored in ${st[4]} games`,
+      if (m && flag(`dry-${y}-${id}-${m}-${s.gp - st[4]}`)) add(`dry-${id}-${m}-${s.gp}`, nowWhen, "streak", m >= 20 ? 2 : 1, `${p.name} hasn’t scored in ${st[4]} games`,
         `${p.name} has gone ${st[4]} games without a goal for the ${full(tri)}. He has ${pl(s.g, "goal")} in ${s.gp} games this season, after scoring ${num(real[1])} in ${num(real[0])} NHL games before it.`, [tri], [id]);
     }
     if (p.pos === "G" && st[5] >= 2 && flag(`sos-${y}-${id}-${st[5]}-${stat(id)?.gp ?? 0}`)) {
       add(`sos-${id}-${st[5]}-${stat(id)?.gp ?? 0}`, nowWhen, "streak", st[5] >= 3 ? 3 : 2, `${p.name} posts ${st[5]} shutouts in a row`,
-        `${p.name} hasn't allowed a goal in ${st[5]} straight starts for the ${full(tri)}.${s ? ` He's ${s.gWins}-${s.gLosses}-${s.gOtl} with a ${svp(s.saves, s.shotsAgainst)} save percentage.` : ""}`, [tri], [id]);
+        `${p.name} hasn’t allowed a goal in ${st[5]} straight starts for the ${full(tri)}.${s ? ` He’s ${s.gWins}-${s.gLosses}-${s.gOtl} with a ${svp(s.saves, s.shotsAgainst)} save percentage.` : ""}`, [tri], [id]);
     }
   }
   // clubs on long streaks (a losing one puts the coach on the hot seat)

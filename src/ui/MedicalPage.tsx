@@ -38,17 +38,17 @@ export default function MedicalPage() {
 
   return (
     <>
-      <PageHead title="Medical room" sub="Your injured players, the trainer's estimates and the calls only you can make: rush a player back, or put him on long-term injured reserve for cap relief." />
+      <PageHead title="Medical room" sub="Your injured players, the trainer’s estimates and the calls only you can make: rush a player back, or put him on long-term injured reserve for cap relief." />
       {note && <p className="small accent-t" style={{ marginBottom: "var(--sp-3)" }}>{note}</p>}
       <section className="sheet">
-        <div className="sheet-head"><h2>Injured</h2><span className="note">{hurt.length ? `${hurt.length} out` : "everyone's healthy"}</span></div>
+        <div className="sheet-head"><h2>Injured</h2><span className="note">{hurt.length ? `${hurt.length} out` : "everyone’s healthy"}</span></div>
         {hurt.length === 0 ? <div className="empty">Nobody on your club is hurt right now.</div> : (
           <div className="tbl-wrap"><table className="tbl compact">
             <thead><tr><th className="l">Player</th><th className="l">Injury</th><th className="l">Out</th><th style={{ width: 120 }}>Recovery</th><th className="l">Status</th><th className="l" /></tr></thead>
             <tbody>{hurt.map((i) => <InjuredRow key={i.playerId} i={i} season={season} onAct={act} />)}</tbody>
           </table></div>
         )}
-        <div className="sheet-foot small muted">Estimates are your trainer's, and a good trainer's are tighter; injuries can suffer setbacks. LTIR needs him expected out at least {LTIR_DAYS} days and {LTIR_GAMES} games. Relief is limited to {fmt(limit)} a player (the previous season's average salary) unless he's out for the season, which gives full relief but rules him out of the playoffs. To bring him back you have to fit him under the cap.</div>
+        <div className="sheet-foot small muted">Estimates are your trainer’s, and a good trainer’s are tighter; injuries can suffer setbacks. LTIR needs him expected out at least {LTIR_DAYS} days and {LTIR_GAMES} games. Relief is limited to {fmt(limit)} a player (the previous season’s average salary) unless he’s out for the season, which gives full relief but rules him out of the playoffs. To bring him back you have to fit him under the cap.</div>
       </section>
       {rushed.length > 0 && (
         <section className="sheet" style={{ marginTop: "var(--sp-4)" }}>
@@ -90,10 +90,10 @@ function InjuredRow({ i, season, onAct }: { i: Injury; season: Season; onAct: (f
       <td><div className="meter" title={`${Math.round(done * 100)}% of the way`}><span style={{ width: `${healed ? 100 : Math.round(done * 100)}%` }} /></div></td>
       <td className="l small">{spot ? <span className="accent-t">LTIR, {fmt(spot.relief)} relief{spot.seasonEnding ? " (season)" : ""}</span> : <span className="dim">Injured reserve</span>}{i.setbackDay && i.setbackDay <= today ? <span className="bad-t"> setback</span> : null}</td>
       <td className="l"><div className="row-wrap" style={{ gap: 6 }}>
-        {spot && healed && <button className="btn btn-sm btn-primary" disabled={short > 0} title={short > 0 ? `You'd be ${fmt(short)} over the cap` : undefined} onClick={() => onAct(() => activateFromLtir(season, i.playerId), `${i.name} is off LTIR and available.`)}>{short > 0 ? `Activate (need ${fmt(short)})` : "Activate"}</button>}
-        {!spot && !healed && <button className="btn btn-sm" disabled={!lt.ok} title={lt.ok ? `Relieves ${fmt(lt.relief)} of his cap hit${lt.seasonEnding ? ", but he can't play in the playoffs" : ""}` : lt.why} onClick={() => onAct(() => placeOnLtir(season, i.playerId), `${i.name} is on LTIR: ${fmt(lt.relief)} of cap relief.`)}>LTIR{lt.ok ? ` (+${fmt(lt.relief)})` : ""}</button>}
+        {spot && healed && <button className="btn btn-sm btn-primary" disabled={short > 0} title={short > 0 ? `You’d be ${fmt(short)} over the cap` : undefined} onClick={() => onAct(() => activateFromLtir(season, i.playerId), `${i.name} is off LTIR and available.`)}>{short > 0 ? `Activate (need ${fmt(short)})` : "Activate"}</button>}
+        {!spot && !healed && <button className="btn btn-sm" disabled={!lt.ok} title={lt.ok ? `Relieves ${fmt(lt.relief)} of his cap hit${lt.seasonEnding ? ", but he can’t play in the playoffs" : ""}` : lt.why} onClick={() => onAct(() => placeOnLtir(season, i.playerId), `${i.name} is on LTIR: ${fmt(lt.relief)} of cap relief.`)}>LTIR{lt.ok ? ` (+${fmt(lt.relief)})` : ""}</button>}
         {!spot && !healed && <button className="btn btn-sm btn-quiet" disabled={!rush.ok} title={rush.ok ? `Plays at about −${rush.penalty.toFixed(1)} rating; ${(rush.risk * 100).toFixed(1)}% chance a game of aggravating it` : rush.why}
-          onClick={() => { if (confirm(`Rush ${i.name} back? He'd play at about −${rush.penalty.toFixed(1)} rating until he'd have healed, with a ${(rush.risk * 100).toFixed(1)}% chance each game of aggravating the ${i.type}, which would keep him out longer than now.`)) onAct(() => rushBack(season, i.playerId), `${i.name} is back in the lineup, playing hurt.`); }}>Rush back</button>}
+          onClick={() => { if (confirm(`Rush ${i.name} back? He’d play at about −${rush.penalty.toFixed(1)} rating until he’d have healed, with a ${(rush.risk * 100).toFixed(1)}% chance each game of aggravating the ${i.type}, which would keep him out longer than now.`)) onAct(() => rushBack(season, i.playerId), `${i.name} is back in the lineup, playing hurt.`); }}>Rush back</button>}
       </div></td>
     </tr>
   );
@@ -106,7 +106,7 @@ function Staff() {
     <section className="sheet">
       <div className="sheet-head"><h2>Medical staff</h2><span className="note">hire and fire on the Coaching staff page</span></div>
       <table className="tbl compact"><tbody>{MEDICAL_ROLES.map((r) => { const c = staff[r]; return (
-        <tr key={r}><td className="l"><div className="strong">{ROLE_LABEL[r]}</div><div className="small dim">{c ? `${c.name}, ${grade(c.rating)} (${c.rating})` : `Vacant (plays like ${VACANT})`}</div></td><td className="l small">{describeEffect(staff, r)}</td></tr>
+        <tr key={r}><td className="l"><div className="strong">{ROLE_LABEL[r]}</div><div className="small dim">{c ? `${c.name}, ${grade(c.rating)} (${c.rating})` : `Vacant (plays like ${VACANT})`}</div></td><td className="l small wrap">{describeEffect(staff, r)}</td></tr>
       ); })}</tbody></table>
     </section>
   );
@@ -136,7 +136,7 @@ function Report({ season, you }: { season: Season; you: string }) {
             <tr key={id}><td className="l"><PlayerLink id={id} name={x.name} /></td><td className="l small dim">{x.types.join(", ")}</td><td>{x.n}</td></tr>
           ))}</tbody></table>
         )}
-        <div className="sheet-foot small muted">Durability (your staff's read on who holds up): {roster.slice(0, 3).map((x) => `${x.p.name} ${DURABILITY_LABEL(x.d).toLowerCase()}`).join(", ")}; sturdiest: {roster.slice(-2).map((x) => x.p.name).join(", ")}.</div>
+        <div className="sheet-foot small muted">Durability (your staff’s read on who holds up): {roster.slice(0, 3).map((x) => `${x.p.name} ${DURABILITY_LABEL(x.d).toLowerCase()}`).join(", ")}; sturdiest: {roster.slice(-2).map((x) => x.p.name).join(", ")}.</div>
       </section>
       <section className="sheet">
         <div className="sheet-head"><h2>Around the league</h2><span className="note">the biggest names out</span></div>

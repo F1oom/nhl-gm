@@ -96,7 +96,7 @@ function Pundits({ you, weeks, proj, gp, pts }: { you: string; weeks: { week: nu
     <div className={`callout ${pace == null ? "" : diff >= 6 ? "good" : diff <= -6 ? "warn" : ""}`} style={{ marginBottom: "var(--sp-4)" }}>
       <span>
         <strong>The pundits</strong> picked the {team.short} as {take}: {Math.round(mine)} points, {ord(divRank)} in the {team.division} and {ord(projRank)} overall.
-        {pace != null && <> They're on pace for <strong>{pace}</strong> points, {diff === 0 ? "right on the projection" : `${Math.abs(diff)} ${diff > 0 ? "ahead of" : "behind"} the projection`}.</>}
+        {pace != null && <> They’re on pace for <strong>{pace}</strong> points, {diff === 0 ? "right on the projection" : `${Math.abs(diff)} ${diff > 0 ? "ahead of" : "behind"} the projection`}.</>}
         {ranks.length > 1 && <span className="muted"> Power ranking by week: {ranks.join(", ")}.</span>}
       </span>
     </div>
@@ -116,7 +116,7 @@ function Preview({ proj, you }: { proj: Record<string, number> | null; you: stri
   const favourite = [...LEAGUE.teams].sort((a, b) => proj[b.tri] - proj[a.tri]);
   return (
     <div className="stack">
-      <p className="small muted">Projected points over {SEASON_GAMES} games, from each club's top six forwards, top four defencemen and starting goalie. Expect real results to land within about 10 points either way: that's hockey.
+      <p className="small muted">Projected points over {SEASON_GAMES} games, from each club’s top six forwards, top four defencemen and starting goalie. Expect real results to land within about 10 points either way: that’s hockey.
         {" "}Favourites: {favourite.slice(0, 3).map((t) => t.short).join(", ")}. Long shots: {favourite.slice(-3).reverse().map((t) => t.short).join(", ")}.</p>
       <div className="cols cols-2">
         {DIVISIONS.map((d) => (

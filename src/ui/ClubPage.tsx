@@ -217,7 +217,7 @@ function Club({ tri }: { tri: string }) {
             </table>
           </Sheet>
 
-          <Sheet title="Coach's tactics" pad={false}>
+          <Sheet title="Coach’s tactics" pad={false}>
             <table className="tbl compact">
               <tbody>
                 <tr><td className="l muted">Style</td><td className="l">{TACTIC_LABELS.style[tactics.style]}</td></tr>

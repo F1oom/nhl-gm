@@ -110,7 +110,7 @@ export function afterReview(season?: Season) {
   const msgs: Omit<InboxMessage, "read">[] = [];
   if (gm.owner.fired) {
     if (!c.market) openMarket(c.deal?.years === 0 ? "not renewed" : "fired", undefined, standings);
-    msgs.push({ id: `${key}-market`, kind: "owner", year: review.year, when: "Season over", tone: "bad", title: "You're on the job market", body: `Your reputation stands at ${myReputation(gm).score} (${myReputation(gm).label.toLowerCase()}). Clubs looking for a GM will interview you.`, links: [{ label: "Your career", view: "career" }] });
+    msgs.push({ id: `${key}-market`, kind: "owner", year: review.year, when: "Season over", tone: "bad", title: "You’re on the job market", body: `Your reputation stands at ${myReputation(gm).score} (${myReputation(gm).label.toLowerCase()}). Clubs looking for a GM will interview you.`, links: [{ label: "Your career", view: "career" }] });
   } else if (c.deal) {
     const left = c.deal.years - 1;
     if (left > 0) gm.setCareer({ deal: { ...c.deal, years: left } });
@@ -123,8 +123,8 @@ export function afterReview(season?: Season) {
       gm.setCareer({ deal: { ...c.deal, years: 0 } });
       useGm.setState((s) => ({ owner: { ...s.owner, fired: { ...review, verdict: "Your contract is up, and the owner has decided not to renew it." } } }));
       openMarket("not renewed", undefined, standings);
-      msgs.push({ id: `${key}-lapse`, kind: "owner", year: review.year, when: "Season over", tone: "bad", title: "Your contract won't be renewed",
-        body: `Your deal ran out and the owner, with trust at ${gm.owner.trust}, has decided to go another way. You're on the job market.`, links: [{ label: "Your career", view: "career" }] });
+      msgs.push({ id: `${key}-lapse`, kind: "owner", year: review.year, when: "Season over", tone: "bad", title: "Your contract won’t be renewed",
+        body: `Your deal ran out and the owner, with trust at ${gm.owner.trust}, has decided to go another way. You’re on the job market.`, links: [{ label: "Your career", view: "career" }] });
     }
     // a name around the league: other clubs ask permission to talk to you
     const rep = myReputation(useGm.getState());

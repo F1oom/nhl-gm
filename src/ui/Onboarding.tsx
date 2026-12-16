@@ -49,7 +49,7 @@ export function FirstWeek() {
   return (
     <section className="sheet first-week">
       <div className="sheet-head">
-        <h2>{left ? "Your first week" : "You're settled in"}</h2>
+        <h2>{left ? "Your first week" : "You’re settled in"}</h2>
         <span className="note">{left ? `${FIRST_WEEK.length - left} of ${FIRST_WEEK.length} done` : "everything a new GM needs to know"}</span>
         <div className="tools"><button className="btn btn-sm btn-quiet" onClick={() => gm.onboard({ hidden: true })}>{left ? "Hide" : "Done"}</button></div>
       </div>

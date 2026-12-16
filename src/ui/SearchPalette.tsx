@@ -69,7 +69,7 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
               {players.map((p) => (
                 <Command.Item key={p.id} value={`${p.name} #${p.id}`} keywords={[p.name, short.get(p.team) ?? p.team, p.team, p.pos]} onSelect={() => pick(() => openPlayer(p.id))}>
                   <span className="palette-main">{p.name}</span>
-                  <span className="palette-meta">{p.pos} · {p.team === "FA" ? "Free agent" : short.get(p.team) ?? p.team} · {p.overall}</span>
+                  <span className="palette-meta">{p.pos}, {p.team === "FA" ? "Free agent" : short.get(p.team) ?? p.team}, {p.overall}</span>
                 </Command.Item>
               ))}
             </Command.Group>

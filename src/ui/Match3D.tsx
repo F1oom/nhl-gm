@@ -56,7 +56,7 @@ function loadScript(src: string): Promise<void> {
     p = new Promise<void>((res, rej) => {
       const s = document.createElement("script");
       s.src = src; s.async = true; s.dataset.unity = src;
-      s.onload = () => res(); s.onerror = () => { scripts.delete(src); rej(new Error(`Couldn't load ${src}`)); };
+      s.onload = () => res(); s.onerror = () => { scripts.delete(src); rej(new Error(`Couldn’t load ${src}`)); };
       document.body.appendChild(s);
     });
     scripts.set(src, p);
@@ -267,8 +267,8 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
       {status !== "ready" && (
         <div className="match3d-cover">
           {status === "loading" && <span>Loading the arena{progress > 0 ? ` (${Math.round(progress * 100)}%)` : ""}…</span>}
-          {status === "missing" && <span>The 3D view isn't built yet. Build it with <code>scripts/build-unity.ps1</code>.</span>}
-          {status === "error" && <span>The 3D view couldn't start in this browser. The 2D rink still works.</span>}
+          {status === "missing" && <span>The 3D view isn’t built yet. Build it with <code>scripts/build-unity.ps1</code>.</span>}
+          {status === "error" && <span>The 3D view couldn’t start in this browser. The 2D rink still works.</span>}
         </div>
       )}
       {status === "ready" && bug && (() => {

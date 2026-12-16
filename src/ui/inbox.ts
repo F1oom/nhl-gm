@@ -48,7 +48,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
 
   if (you !== prev.teamTri && prev.teamTri !== undefined) {
     out.push({ id: `job-${you}-${y}`, kind: "owner", year: y, when: at, title: `Welcome to the ${full(you)}`,
-      body: `You're the new general manager of the ${full(you)}. The owner will set goals for the season, so check in with them before the first game.`,
+      body: `You’re the new general manager of the ${full(you)}. The owner will set goals for the season, so check in with them before the first game.`,
       links: [{ label: "Meet the owner", view: "owner" }, { label: "See the roster", view: "team" }] });
   }
 
@@ -76,7 +76,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
   // the owner
   const g = s.owner.goals;
   if (g && g !== prev.owner.goals && g.team === you && (prev.owner.goals?.year !== g.year || prev.owner.goals?.team !== g.team)) {
-    out.push({ id: `goals-${g.team}-${g.year}`, kind: "owner", year: g.year, when: "Preseason", title: `The owner's goals for ${seasonLabel(g.year)}`,
+    out.push({ id: `goals-${g.team}-${g.year}`, kind: "owner", year: g.year, when: "Preseason", title: `The owner’s goals for ${seasonLabel(g.year)}`,
       body: `The owner expects: ${g.goals.map((x) => x.text.charAt(0).toLowerCase() + x.text.slice(1)).join("; ")}. Your trust stands at ${s.owner.trust} out of 100.`,
       links: [{ label: "See the goals", view: "owner" }] });
   }
@@ -96,14 +96,14 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
     const slot = lot ? lot.field.indexOf(you) : -1;
     const first = s.draft.order.indexOf(you);
     if (lot && !s.draft.lotteryRevealed) {
-      out.push({ id: `lottery-${s.draft.year}`, kind: "season", year: y, when: "Offseason", title: "It's draft lottery night",
+      out.push({ id: `lottery-${s.draft.year}`, kind: "season", year: y, when: "Offseason", title: "It’s draft lottery night",
         body: slot >= 0
           ? `The 16 teams that missed the playoffs are drawn for the top two picks. You go in with the ${ordinal(slot + 1)}-worst record and a ${lot.odds[slot]}% chance at first overall.`
-          : `The 16 teams that missed the playoffs are drawn for the top two picks. You made the playoffs, so you're not in it${first >= 0 ? `: your first pick is ${ordinal(first + 1)} overall` : ""}.`,
+          : `The 16 teams that missed the playoffs are drawn for the top two picks. You made the playoffs, so you’re not in it${first >= 0 ? `: your first pick is ${ordinal(first + 1)} overall` : ""}.`,
         links: [{ label: "Watch the lottery", view: "draft" }] });
     } else {
       out.push({ id: `draft-${s.draft.year}`, kind: "season", year: y, when: "Offseason", title: `The ${s.draft.year} draft is open`,
-        body: first >= 0 ? `Your first pick is number ${first + 1} overall. Your scouting reports decide how your board ranks the prospects.` : "You don't have a pick in the first rounds this year, but you can still trade for one.",
+        body: first >= 0 ? `Your first pick is number ${first + 1} overall. Your scouting reports decide how your board ranks the prospects.` : "You don’t have a pick in the first rounds this year, but you can still trade for one.",
         links: [{ label: "Go to the draft", view: "draft" }] });
     }
     // players of yours who retired at season's end
@@ -124,7 +124,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
     const jumps = lot.draws.map((d) => `the ${short(d.winner)} won the ${ordinal(d.pick)} draw from ${ordinal(d.fromSlot)}${d.jumpCapped ? " (capped at a 10-spot jump)" : ""}`);
     out.push({ id: `lottery-result-${s.draft.year}`, kind: "season", year: y, when: "Offseason", tone: slot >= 0 ? (pick < slot ? "good" : pick > slot ? "warn" : undefined) : undefined,
       title: `${short(lot.order[0])} win the draft lottery`,
-      body: `In the lottery, ${list(jumps)}. ${slot >= 0 ? (pick < slot ? `You moved up from ${ordinal(slot + 1)} to ${ordinal(pick + 1)}.` : pick > slot ? `You dropped from ${ordinal(slot + 1)} to ${ordinal(pick + 1)}.` : `You stay at ${ordinal(pick + 1)}.`) : ""}${first >= 0 ? ` Your first pick is ${ordinal(first + 1)} overall.` : " You don't have a first-round pick."}`,
+      body: `In the lottery, ${list(jumps)}. ${slot >= 0 ? (pick < slot ? `You moved up from ${ordinal(slot + 1)} to ${ordinal(pick + 1)}.` : pick > slot ? `You dropped from ${ordinal(slot + 1)} to ${ordinal(pick + 1)}.` : `You stay at ${ordinal(pick + 1)}.`) : ""}${first >= 0 ? ` Your first pick is ${ordinal(first + 1)} overall.` : " You don’t have a first-round pick."}`,
       links: [{ label: "Go to the draft", view: "draft" }] });
   }
 
@@ -139,7 +139,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
     const players = poolOf(s);
     const rec = s.capReport && s.capReport.year === y ? ` To get under the cap, AI teams released ${s.capReport.released} contract${s.capReport.released === 1 ? "" : "s"}.` : "";
     out.push({ id: `season-${y}`, kind: "season", year: y, when: "Preseason", title: `Training camp opens for ${seasonLabel(y)}`,
-      body: `A new season begins. You have ${players.filter((p) => p.team === you).length} players under contract.${rec} Set your lines and make sure you're under the cap before opening night.`,
+      body: `A new season begins. You have ${players.filter((p) => p.team === you).length} players under contract.${rec} Set your lines and make sure you’re under the cap before opening night.`,
       links: [{ label: "Roster & lines", view: "team" }, { label: "Standings", view: "season" }] });
   }
 
@@ -162,7 +162,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
     const now = c != null ? poolOf(s).find((p) => p.id === c) : undefined;
     if (now && now.team !== you) {
       out.push({ id: `captain-gone-${y}-${c}`, kind: "player", year: y, when: at, tone: "warn", title: `Your captain is gone`,
-        body: `${now.name} wore the C, and he's no longer with the club${now.team && now.team !== "FA" ? ` (now with the ${short(now.team)})` : ""}. ${s.captaincy
+        body: `${now.name} wore the C, and he’s no longer with the club${now.team && now.team !== "FA" ? ` (now with the ${short(now.team)})` : ""}. ${s.captaincy
           ? "Until you name a new captain the room is without one, which costs morale."
           : (() => { const next = captaincyFor(s, you, poolOf(s).filter((p) => p.team === you)).captain; const n = next != null ? poolOf(s).find((p) => p.id === next)?.name : null; return n ? `The C passes to ${n} for now. You can name your own captain on Lines & tactics.` : "Name a new captain on Lines & tactics."; })()}`,
         links: [{ label: "Name a captain", view: "team" }] });
@@ -185,7 +185,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
         const upgrade = worst ? p.overall - worst.overall : 0;
         if (upgrade < 2 && p.overall < 72) continue; // not worth your time
         out.push({ id: `wv-${w.year}-${w.placed}-${p.id}`, kind: "trade", year: w.year, when: `Day ${w.placed}`, title: `${p.name} is on waivers`,
-          body: `The ${full(w.from)} have put ${p.name} (${p.pos}, ${p.overall} overall, age ${p.age}${p.contract ? `, ${formatCap(p.contract.capHit)} for ${p.contract.yearsRemaining} more year${p.contract.yearsRemaining === 1 ? "" : "s"}` : ""}) on waivers.${upgrade > 0 && worst ? ` He'd be an upgrade on ${worst.name} (${worst.overall}).` : ""} Claims close in ${w.resolves - w.placed} days, and the lowest team in the standings that claims him gets him.`,
+          body: `The ${full(w.from)} have put ${p.name} (${p.pos}, ${p.overall} overall, age ${p.age}${p.contract ? `, ${formatCap(p.contract.capHit)} for ${p.contract.yearsRemaining} more year${p.contract.yearsRemaining === 1 ? "" : "s"}` : ""}) on waivers.${upgrade > 0 && worst ? ` He’d be an upgrade on ${worst.name} (${worst.overall}).` : ""} Claims close in ${w.resolves - w.placed} days, and the lowest team in the standings that claims him gets him.`,
           links: [{ label: "Go to the waiver wire", view: "trades" }, { label: "Player profile", playerId: p.id }] });
       }
     }
@@ -198,12 +198,12 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
       if (r.from === you) {
         out.push({ id, kind: "player", year: r.year, when: `Day ${r.day}`, tone: r.to ? "warn" : undefined,
           title: r.to ? `${r.name} claimed by the ${short(r.to)}` : `${r.name} cleared waivers`,
-          body: r.to ? `The ${full(r.to)} claimed ${r.name} off waivers. His contract goes with him.` : `Nobody claimed ${r.name}, so he's gone to the minors. He can be called up and sent down freely for the rest of the season.`,
+          body: r.to ? `The ${full(r.to)} claimed ${r.name} off waivers. His contract goes with him.` : `Nobody claimed ${r.name}, so he’s gone to the minors. He can be called up and sent down freely for the rest of the season.`,
           links: [{ label: "Roster & lines", view: "team" }] });
       } else if (r.userClaimed) {
         out.push({ id, kind: "trade", year: r.year, when: `Day ${r.day}`, tone: r.to === you ? "good" : "warn",
           title: r.to === you ? `You claimed ${r.name}` : `Your claim on ${r.name} failed`,
-          body: r.to === you ? `${r.name} is yours, off waivers from the ${full(r.from)}. He joins your NHL roster.` : r.to ? `The ${full(r.to)} also claimed ${r.name} and were lower in the standings, so they got him.` : `${r.name} cleared waivers, but your claim couldn't go through (check your cap room and contract count).`,
+          body: r.to === you ? `${r.name} is yours, off waivers from the ${full(r.from)}. He joins your NHL roster.` : r.to ? `The ${full(r.to)} also claimed ${r.name} and were lower in the standings, so they got him.` : `${r.name} cleared waivers, but your claim couldn’t go through (check your cap room and contract count).`,
           links: r.to === you ? [{ label: "Roster & lines", view: "team" }, { label: "Player profile", playerId: r.playerId }] : [{ label: "Waiver wire", view: "trades" }] });
       }
     }
@@ -318,7 +318,7 @@ export function afterSim(before: SimSnapshot | null, season: Season) {
     const days = i.returnDay - i.day;
     if (days < MIN_INJURY_DAYS) continue; // day-to-day knocks aren't worth a message
     out.push({ id: `inj-${y}-${i.playerId}-${i.day}`, kind: "injury", year: y, when: `Day ${i.day}`, tone: days >= 20 ? "bad" : "warn",
-      title: `${i.name} injured`, body: `${i.name} (${i.pos}) has ${/^[aeiou]/i.test(i.type) ? "an" : "a"} ${i.type}${i.aggravated ? ", aggravated playing hurt" : ""}. The trainer's estimate: ${i.est ? rangeLabel(i.est).toLowerCase() : `about ${days} days`}.${(i.est?.[1] ?? days) >= LTIR_DAYS ? " He may qualify for long-term injured reserve and its cap relief." : ""} The coach will adjust the lines, or you can set them yourself.`,
+      title: `${i.name} injured`, body: `${i.name} (${i.pos}) has ${/^[aeiou]/i.test(i.type) ? "an" : "a"} ${i.type}${i.aggravated ? ", aggravated playing hurt" : ""}. The trainer’s estimate: ${i.est ? rangeLabel(i.est).toLowerCase() : `about ${days} days`}.${(i.est?.[1] ?? days) >= LTIR_DAYS ? " He may qualify for long-term injured reserve and its cap relief." : ""} The coach will adjust the lines, or you can set them yourself.`,
       links: [{ label: "Medical room", view: "medical" }, { label: "Adjust the lines", view: "team" }, { label: "Player profile", playerId: i.playerId }] });
   }
   const stillOut = new Set(now.map((i) => i.playerId));
@@ -337,7 +337,7 @@ export function afterSim(before: SimSnapshot | null, season: Season) {
     if (r.auto) out.push({ id, kind: "player", year: y, when: `Day ${r.day}`, tone: "warn", title: `${r.name} suspended one game`,
       body: `${r.name} picked up an instigator penalty in the last five minutes of a game, which brings an automatic one-game suspension (and a fine for the coach). The coach will dress someone else in his spot.`, links: [{ label: "Adjust the lines", view: "team" }, { label: "Player profile", playerId: r.playerId }] });
     else if (r.games) out.push({ id, kind: "player", year: y, when: `Day ${r.day}`, tone: "bad", title: `${r.name} suspended ${r.games} game${r.games === 1 ? "" : "s"}`,
-      body: `The Department of Player Safety has suspended ${r.name} for ${r.games} game${r.games === 1 ? "" : "s"} for ${r.infraction.toLowerCase()}${r.repeat ? ". He's a repeat offender under the CBA, which made it longer and costs him more of his salary" : ""}. He sits his club's next ${r.games === 1 ? "game" : `${r.games} games`}, playoffs included; the coach will dress someone in his spot.`,
+      body: `The Department of Player Safety has suspended ${r.name} for ${r.games} game${r.games === 1 ? "" : "s"} for ${r.infraction.toLowerCase()}${r.repeat ? ". He’s a repeat offender under the CBA, which made it longer and costs him more of his salary" : ""}. He sits his club’s next ${r.games === 1 ? "game" : `${r.games} games`}, playoffs included; the coach will dress someone in his spot.`,
       links: [{ label: "Adjust the lines", view: "team" }, { label: "Player profile", playerId: r.playerId }] });
     else out.push({ id, kind: "player", year: y, when: `Day ${r.day}`, tone: "warn", title: `${r.name} fined, not suspended`,
       body: `The Department of Player Safety looked at ${r.name}'s ${r.infraction.toLowerCase()} major and fined him $5,000, the most the CBA allows, rather than suspending him.`, links: [{ label: "Player profile", playerId: r.playerId }] });
@@ -377,7 +377,7 @@ export function afterSim(before: SimSnapshot | null, season: Season) {
     const place = rank(confTeams, season.records).indexOf(you) + 1;
     const inField = team ? conferenceField(season.teams, season.records, team.conference).some((m) => m.high === you || m.low === you) : false;
     out.push({ id: `regend-${y}`, kind: "season", year: y, when: "Regular season over", tone: inField ? "good" : "bad",
-      title: inField ? "You're in the playoffs" : "You missed the playoffs",
+      title: inField ? "You’re in the playoffs" : "You missed the playoffs",
       body: `The ${short(you)} finished ${rec.w}-${rec.l}-${rec.otl} with ${rec.pts} points, ${ordinal(place)} in the ${team?.conference} Conference.${inField ? "" : " The draft and the offseason are next."}`,
       links: [{ label: inField ? "See the bracket" : "Standings", view: "season" }] });
   }

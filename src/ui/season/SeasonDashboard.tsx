@@ -133,11 +133,11 @@ export default function SeasonDashboard() {
       />
 
       <div className="stack" style={{ marginBottom: "var(--sp-4)" }}>
-        {onDeadlineDay && <div className="callout warn">It's deadline day: the phones are open until 3 p.m. ET. <button className="btn btn-sm btn-primary" style={{ marginLeft: 8 }} onClick={() => useNav.getState().go("deadline")}>Open the deadline desk</button> <span className="small muted">Simming on plays the rest of the day out for you.</span></div>}
+        {onDeadlineDay && <div className="callout warn">It’s deadline day: the phones are open until 3 p.m. ET. <button className="btn btn-sm btn-primary" style={{ marginLeft: 8 }} onClick={() => useNav.getState().go("deadline")}>Open the deadline desk</button> <span className="small muted">Simming on plays the rest of the day out for you.</span></div>}
         {(draftActive || faActive) && <div className="callout">The offseason is under way. Continue in {draftIncomplete ? "Draft & scouting" : "Free agency"}.</div>}
         {overCapAtOpening && (
           <div className="callout bad">
-            <span><strong>You're {formatCap(myCap - cap)} over the {seasonLabel(season.year)} cap</strong> ({formatCap(myCap)} of {formatCap(cap)}). Every team must be under the cap by opening night. Trade salary, buy out a contract, or send players to the minors from Roster & lines.</span>
+            <span><strong>You’re {formatCap(myCap - cap)} over the {seasonLabel(season.year)} cap</strong> ({formatCap(myCap)} of {formatCap(cap)}). Every team must be under the cap by opening night. Trade salary, buy out a contract, or send players to the minors from Roster & lines.</span>
           </div>
         )}
         {capReport && capReport.year === season.year && capReport.released > 0 && season.nextGame === 0 && (
@@ -146,7 +146,7 @@ export default function SeasonDashboard() {
         {complete && ownerReview && (
           <div className={`callout ${ownerReview.trustAfter >= ownerReview.trustBefore ? "good" : ownerReview.trustAfter < 40 ? "bad" : "warn"}`}>
             <span>
-              <strong>The owner's review: {ownerReview.outcomes.filter((o) => o.met).length} of {ownerReview.outcomes.length} goals met.</strong>{" "}
+              <strong>The owner’s review: {ownerReview.outcomes.filter((o) => o.met).length} of {ownerReview.outcomes.length} goals met.</strong>{" "}
               {ownerReview.verdict} Trust {ownerReview.trustBefore} to {ownerReview.trustAfter}.
             </span>
             <span className="actions"><button className="btn btn-sm" onClick={() => go("owner")}>See the review</button></span>

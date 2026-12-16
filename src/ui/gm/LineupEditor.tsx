@@ -167,7 +167,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
     <section className="sheet">
       <div className="sheet-head">
         <h2>Lines</h2>
-        <span className="note">{lineups[tri] ? "Your lineup" : "Coach's lineup"}</span>
+        <span className="note">{lineups[tri] ? "Your lineup" : "Coach’s lineup"}</span>
         <div className="tools"><button className="btn btn-sm" onClick={() => clearLineup(tri)} disabled={!lineups[tri]}>Let the coach set it</button></div>
       </div>
       {hurtInLineup.length > 0 && (
@@ -178,7 +178,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
       <div className="tbl-wrap" style={{ padding: "0 var(--sp-2) var(--sp-2)" }}>
         <table className="tbl compact">
           <thead>
-            <tr><th className="l">Forwards</th><th className="l">Left wing</th><th className="l">Center</th><th className="l">Right wing</th><th className="l" title="These three (or these two) together at 5-on-5 this season: minutes, shot-attempt share (CF%) and expected-goal share (xGF%)">Together at 5-on-5</th><th title="Line chemistry: fit, time together and how they've played together. Hover a value for what's behind it">Chem</th><th title="Average offense of the unit">Off</th></tr>
+            <tr><th className="l">Forwards</th><th className="l">Left wing</th><th className="l">Center</th><th className="l">Right wing</th><th className="l" title="These three (or these two) together at 5-on-5 this season: minutes, shot-attempt share (CF%) and expected-goal share (xGF%)">Together at 5-on-5</th><th title="Line chemistry: fit, time together and how they’ve played together. Hover a value for what’s behind it">Chem</th><th title="Average offense of the unit">Off</th></tr>
           </thead>
           <tbody>
             {[0, 1, 2, 3].map((l) => {
@@ -227,7 +227,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
       {suggestions.length > 0 && (
         <div className="chem-suggest">
           <h3>Combinations that have worked</h3>
-          <p className="small muted">Lines and pairs from your roster that have played together this season and clicked, outplaying the rest of the team. Putting one together swaps them in: a player it displaces takes the newcomer's old spot, or comes out of the lineup if the newcomer wasn't dressed.</p>
+          <p className="small muted">Lines and pairs from your roster that have played together this season and clicked, outplaying the rest of the team. Putting one together swaps them in: a player it displaces takes the newcomer’s old spot, or comes out of the lineup if the newcomer wasn’t dressed.</p>
           <ul>{suggestions.map((u) => (
             <li key={unitKey(u.kind, u.ids)}>
               <span className="grow"><strong>{u.ids.map(last).join(" – ")}</strong> <span className="small dim">{Math.round(u.o.toi / 60)} min together, xGF {xgfPct(u.o).toFixed(1)}%</span></span>

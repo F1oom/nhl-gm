@@ -37,7 +37,7 @@ export function QualifyingOffers({ players }: { players: LeaguePlayer[] }) {
       <div className="sheet-pad" style={{ paddingBottom: 0 }}>
         <p className="small">
           To keep the rights to a restricted free agent you must tender him a one-year qualifying offer: 110% of his old cap hit under $1.25M, 105% up to $1.75M, 100% above.
-          Anyone you don't qualify becomes an unrestricted free agent. Once the market opens, rival clubs can sign your qualified RFAs to offer sheets, and players eligible for arbitration can file.
+          Anyone you don’t qualify becomes an unrestricted free agent. Once the market opens, rival clubs can sign your qualified RFAs to offer sheets, and players eligible for arbitration can file.
         </p>
       </div>
       <div className="tbl-wrap">
@@ -88,7 +88,7 @@ export function RfaDecisions({ players }: { players: LeaguePlayer[] }) {
             {results.map(({ id, r }) => (
               <div key={id}>
                 <PlayerLink id={id} name={nameOf(id)} />:{" "}
-                {r.hearing ? <>the arbitrator awarded {formatCap(r.hearing.award)} for {r.hearing.years} year{r.hearing.years === 1 ? "" : "s"} (you filed {formatCap(r.hearing.club)}, he filed {formatCap(r.hearing.player)}){r.done === "walked" ? (r.hearing.years === 2 ? ". You walked away from the second year." : ". You walked away; he's an unrestricted free agent.") : "."}</>
+                {r.hearing ? <>the arbitrator awarded {formatCap(r.hearing.award)} for {r.hearing.years} year{r.hearing.years === 1 ? "" : "s"} (you filed {formatCap(r.hearing.club)}, he filed {formatCap(r.hearing.player)}){r.done === "walked" ? (r.hearing.years === 2 ? ". You walked away from the second year." : ". You walked away; he’s an unrestricted free agent.") : "."}</>
                   : r.done === "matched" ? <>you matched the {clubName(r.sheet!.team)}' offer sheet ({formatCap(r.sheet!.aav)} x {r.sheet!.years}).</>
                   : <>joined the {clubName(r.sheet!.team)} on their offer sheet; you get {picksText(r.sheet!.picks)}.</>}
               </div>
@@ -108,7 +108,7 @@ function SheetDecision({ p, r }: { p: LeaguePlayer; r: YourRfa }) {
       <span>
         <strong>Offer sheet.</strong> <PlayerLink id={p.id} name={p.name} /> ({p.pos}, {p.overall} overall, age {p.age}) has signed with the <TeamLink tri={sh.team} label={clubName(sh.team)} />: <strong>{formatCap(sh.aav)}</strong> a season for {sh.years} years.
         {" "}You have {MATCH_DAYS} days to match. Let him go and you get {sh.picks.length ? picksText(sh.picks) : "nothing back"}.
-        <span className="muted"> Matching keeps him on exactly those terms; you'll still need to be under the cap before the season.</span>
+        <span className="muted"> Matching keeps him on exactly those terms; you’ll still need to be under the cap before the season.</span>
       </span>
       <span className="actions">
         <button className="btn btn-sm btn-primary" onClick={() => answer(p.id, true)}>Match</button>
@@ -138,7 +138,7 @@ function Hearing({ p, r, players }: { p: LeaguePlayer; r: YourRfa; players: Leag
       <div className="sheet-pad">
         {!h ? <>
           <p className="small">
-            He's filed for salary arbitration. You can still settle with him (Negotiate, under your expiring contracts); otherwise an arbitrator hears both sides and sets his salary.
+            He’s filed for salary arbitration. You can still settle with him (Negotiate, under your expiring contracts); otherwise an arbitrator hears both sides and sets his salary.
             His side has filed at <strong>{formatCap(theirs)}</strong>. You file your figure (at least his {formatCap(r.qo)} qualifying offer) and, since he elected arbitration, you choose the term.
             Arbitrators usually land between the two, guided by comparable contracts. A lowball filing barely moves them. Hearings can sour a player on the club for a season.
           </p>
@@ -167,7 +167,7 @@ function Hearing({ p, r, players }: { p: LeaguePlayer; r: YourRfa; players: Leag
           <div className="callout">
             <span>
               The arbitrator awarded <strong>{formatCap(h.award)}</strong> for {h.years} year{h.years === 1 ? "" : "s"} (you filed {formatCap(h.club)}, he filed {formatCap(h.player)}).
-              {" "}It's over the {formatCap(walk)} walk-away line, so you can decline it{h.years === 2 ? ": he'd play one season at the award, then leave as an unrestricted free agent." : " and he becomes an unrestricted free agent."}
+              {" "}It’s over the {formatCap(walk)} walk-away line, so you can decline it{h.years === 2 ? ": he’d play one season at the award, then leave as an unrestricted free agent." : " and he becomes an unrestricted free agent."}
             </span>
             <span className="actions">
               <button className="btn btn-sm btn-primary" onClick={() => settle(p.id, true)}>Accept the award</button>
@@ -196,7 +196,7 @@ export function OfferSheetMarket({ players, posFilter }: { players: LeaguePlayer
     <>
       <p className="small muted sheet-pad" style={{ paddingBottom: 0 }}>
         Other clubs' restricted free agents. Sign one to an offer sheet (up to {SHEET_MAX_YEARS} years) and his club has {MATCH_DAYS} days to match.
-        If it doesn't, he's yours and it gets your own draft picks, on a scale set by the deal's value (total salary over the lesser of the term and five years).
+        If it doesn’t, he’s yours and it gets your own draft picks, on a scale set by the deal’s value (total salary over the lesser of the term and five years).
       </p>
       {open != null && <SheetForm key={open} p={players.find((x) => x.id === open)!} onClose={() => setOpen(null)} />}
       <div className="tbl-wrap" style={{ maxHeight: 560, overflowY: "auto" }}>
@@ -264,13 +264,13 @@ function SheetForm({ p, onClose }: { p: LeaguePlayer; onClose: () => void }) {
             </label>
             <span className="spacer" />
             <button className="btn btn-primary" disabled={dollars > room || lost.length > 0} onClick={() => setRes(tender(p.id, { aav: dollars, years }))}
-              title={dollars > room ? "Not enough cap room" : lost.length ? "You've traded a pick it would cost" : undefined}>Sign the offer sheet</button>
+              title={dollars > room ? "Not enough cap room" : lost.length ? "You’ve traded a pick it would cost" : undefined}>Sign the offer sheet</button>
           </div>
           <div className="small" style={{ marginTop: "var(--sp-2)", display: "grid", gap: 2 }}>
-            <div>Compensation if it isn't matched: <strong>{picksText(picks)}</strong> <span className="faint">(value for compensation {formatCap(v)}{years > 5 ? `, ${formatCap(dollars)} x ${years} over 5` : ""})</span></div>
+            <div>Compensation if it isn’t matched: <strong>{picksText(picks)}</strong> <span className="faint">(value for compensation {formatCap(v)}{years > 5 ? `, ${formatCap(dollars)} x ${years} over 5` : ""})</span></div>
             {below != null && <div className="faint">Stay at or under {formatCap(below)} in value to drop a compensation tier.</div>}
             <div className={dollars > room ? "bad-t" : "faint"}>Your cap room: {formatCap(Math.max(0, room))}. Market value of a new deal for him: about {formatCap(worth)}.</div>
-            {lost.length > 0 && <div className="bad-t">You've traded away {describeComp(lost)}: offer sheet compensation has to be your own picks.</div>}
+            {lost.length > 0 && <div className="bad-t">You’ve traded away {describeComp(lost)}: offer sheet compensation has to be your own picks.</div>}
           </div>
         </>}
       </div>

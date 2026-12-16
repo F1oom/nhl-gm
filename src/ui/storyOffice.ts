@@ -60,7 +60,7 @@ export function afterStory(_before: SimSnapshot | null, season: Season) {
       const opp = s.high === you ? s.low : s.high;
       const name = rivalryName(s.high, s.low);
       msgs.push({ id: `po-rival-${id}`, kind: "season", year: y, when: "Playoffs", tone: "warn", title: `${name ?? "A rivalry"} in the playoffs`,
-        body: `It's the ${full(you)} and the ${full(opp)} in the ${season.playoffs!.roundNames[r]}. ${name ? `The ${name} adds another chapter.` : "There's no love lost between these two."} The fans will feel every game.`,
+        body: `It’s the ${full(you)} and the ${full(opp)} in the ${season.playoffs!.roundNames[r]}. ${name ? `The ${name} adds another chapter.` : "There’s no love lost between these two."} The fans will feel every game.`,
         links: [{ label: "See the bracket", view: "season" }, { label: full(opp), club: opp }] });
     }
     if (!s.winner || series.includes(id)) return;

@@ -284,7 +284,7 @@ export default function Schedule() {
         </> : undefined}
       />
       <div className="stack">
-        {blocked && <div className="callout bad">You're {formatCap(myCap - cap)} over the cap. Get under it from Roster & lines before opening night.</div>}
+        {blocked && <div className="callout bad">You’re {formatCap(myCap - cap)} over the cap. Get under it from Roster & lines before opening night.</div>}
         {season.phase === "playoffs" && !poRows.length && <div className="callout"><span className="muted">Your season is over. The playoffs go on without you; sim them from Standings.</span></div>}
 
         {poRows.length > 0 && (

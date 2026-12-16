@@ -26,10 +26,10 @@ export default function MarqueePanel({ season, you, onBox }: { season: Season; y
     <section className="sheet">
       <div className="sheet-head">
         <h2>Outdoor games and Global Series</h2>
-        {events.length > 0 && <span className="note">{season.marqueeFrom != null ? `Added to this season from ${fmtDay(season.year, season.marqueeFrom)}; earlier ones aren't included` : `${events.length} games this season`}</span>}
+        {events.length > 0 && <span className="note">{season.marqueeFrom != null ? `Added to this season from ${fmtDay(season.year, season.marqueeFrom)}; earlier ones aren’t included` : `${events.length} games this season`}</span>}
       </div>
       {events.length === 0 ? (
-        <div className="empty" style={{ padding: "var(--sp-3) var(--sp-4)" }}>This season was too far along when the outdoor games were added. They'll be on the schedule from next season.</div>
+        <div className="empty" style={{ padding: "var(--sp-3) var(--sp-4)" }}>This season was too far along when the outdoor games were added. They’ll be on the schedule from next season.</div>
       ) : (
         <div className="tbl-wrap">
           <table className="tbl compact">
@@ -68,7 +68,7 @@ export default function MarqueePanel({ season, you, onBox }: { season: Season; y
             <input type="checkbox" checked={bidOn} onChange={(ev) => bidToHost(ev.target.checked)} />
             Bid to host an outdoor game in {seasonLabel(year + 1)} at {venue.venue}{venue.roof ? " (roof closed)" : ""}
           </label>
-          <span className="muted">{bidOn ? "The league will weigh your bid when it sets next season's games: it makes you a much likelier host." : hostingNow ? "You're hosting one this season already." : "Hosting lifts the fans; playing in one lifts the players."}</span>
+          <span className="muted">{bidOn ? "The league will weigh your bid when it sets next season’s games: it makes you a much likelier host." : hostingNow ? "You’re hosting one this season already." : "Hosting lifts the fans; playing in one lifts the players."}</span>
         </div>
       )}
     </section>

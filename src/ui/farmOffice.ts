@@ -107,7 +107,7 @@ export function afterFarm(season: Season) {
       // a new season: what the summer did for him, and where he's playing now
       const d = f.ovr - m.ovr;
       const moved = whereOf(f) !== m.where;
-      add(f.id, `${d > 0 ? `A good summer: up ${d} to ${f.ovr}` : d < 0 ? `He slipped over the summer, down ${-d} to ${f.ovr}` : `No change over the summer: still ${f.ovr}`} (ceiling ${f.pot}). ${moved ? `He's moved on to ${whereOf(f)} this season.` : `He's back with ${whereOf(f)}.`}`, d > 1 ? "good" : d < 0 ? "bad" : undefined);
+      add(f.id, `${d > 0 ? `A good summer: up ${d} to ${f.ovr}` : d < 0 ? `He slipped over the summer, down ${-d} to ${f.ovr}` : `No change over the summer: still ${f.ovr}`} (ceiling ${f.pot}). ${moved ? `He’s moved on to ${whereOf(f)} this season.` : `He’s back with ${whereOf(f)}.`}`, d > 1 ? "good" : d < 0 ? "bad" : undefined);
       marks[f.id] = markOf(f, season.year, month);
       continue;
     }

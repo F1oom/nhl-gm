@@ -84,7 +84,7 @@ check(m2.ok === false && /this week|nothing/.test(m2.text) || m1.ok, "one meetin
 const second = pool().filter((p) => p.team === "BOS" && p.id !== mine.id).sort((a, b) => b.overall - a.overall)[0];
 G().setDemand({ id: second.id, name: second.name, team: "BOS", year: season.year, since: currentDay(season) });
 const t2 = G().startTalks(second.id, "extend", 1, 3);
-check(!!t2 && /won't re-sign/.test(t2), "a player who won't re-sign refuses extension talks");
+check(!!t2 && /won[’']t re-sign/.test(t2), "a player who won't re-sign refuses extension talks");
 
 // Detroit deals Larkin to a club on his list
 while (season.phase === "regular" && G().holdouts[lark.id] && currentDay(season) < 120) simWith((s) => { for (let i = 0; i < 7; i++) simDay(s); });

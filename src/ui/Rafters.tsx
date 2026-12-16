@@ -39,7 +39,7 @@ export default function Rafters({ tri }: { tri: string }) {
           ))}
         </div>
       )}
-      <div className="small faint sheet-pad" style={{ paddingTop: 0 }}>★ Hall of Fame · a dot marks numbers retired in this league. Real retired numbers from the NHL's record, as of November 2026.</div>
+      <div className="small faint sheet-pad" style={{ paddingTop: 0 }}>★ Hall of Fame; a dot marks numbers retired in this league. Real retired numbers from the NHL’s record, as of November 2026.</div>
       {hall.length > 0 && (
         <div className="small sheet-pad" style={{ paddingTop: 0 }}>
           <span className="muted">Hall of Famers inducted in this league:</span> {hall.map((h, i) => <span key={h.id}>{i ? ", " : ""}<PlayerLink id={h.id} name={h.name} /> ({h.year})</span>)}

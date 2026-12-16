@@ -47,7 +47,7 @@ export default function DeadlinePage() {
 
   const when = (d: DeskDeal) => (d.hour > 0 ? hourLabel(d.hour, d.minute) : fmtDay(year, d.day));
   const countdown = passed ? "The deadline has passed. The trade window reopens in the offseason."
-    : isDay ? `Deadline day. It's ${hourLabel(desk.hour)} ET; the buzzer goes at ${hourLabel(CLOSE_HOUR)}`
+    : isDay ? `Deadline day. It’s ${hourLabel(desk.hour)} ET; the buzzer goes at ${hourLabel(CLOSE_HOUR)}`
     : day != null ? `${fmtDay(year, dl, true)} at ${hourLabel(CLOSE_HOUR)} ET, ${dl - day} day${dl - day === 1 ? "" : "s"} away.${dl - day > DESK_WINDOW ? " The rumour mill starts three weeks out." : ""}`
     : `${fmtDay(year, dl, true)} at ${hourLabel(CLOSE_HOUR)} ET.`;
 
@@ -67,7 +67,7 @@ export default function DeadlinePage() {
             <button className="btn btn-quiet" onClick={() => go("trades")}>Make a trade</button>
           </div>
           <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
-            {mine ? `You're ${mine.stance === "buyer" ? "a buyer" : mine.stance === "seller" ? "a seller" : "on the bubble"}: ${mine.back <= 0 ? `${-mine.back} points clear of the last playoff spot` : `${mine.back} points out`}, with ${formatCap(Math.max(0, mine.room))} in cap space and the biggest need ${GROUP_WORDS[mine.need]}.` : ""} Calls come in as the hours pass, and each comes off the table at the time shown. You can retain up to half of a player's salary when you trade him (three retained contracts at a time).
+            {mine ? `You’re ${mine.stance === "buyer" ? "a buyer" : mine.stance === "seller" ? "a seller" : "on the bubble"}: ${mine.back <= 0 ? `${-mine.back} points clear of the last playoff spot` : `${mine.back} points out`}, with ${formatCap(Math.max(0, mine.room))} in cap space and the biggest need ${GROUP_WORDS[mine.need]}.` : ""} Calls come in as the hours pass, and each comes off the table at the time shown. You can retain up to half of a player’s salary when you trade him (three retained contracts at a time).
           </p>
         </section>
       )}
@@ -108,7 +108,7 @@ export default function DeadlinePage() {
                   const done = r.playerId != null && desk.deals.some((d) => d.player.id === r.playerId);
                   return (
                     <div key={r.id} className="small" style={{ padding: "var(--sp-2) 0" }}>
-                      <span className="dim">{fmtDay(year, r.day)} · {r.who}:</span> {r.text}{done && <span className="badge good" style={{ marginLeft: 6 }}>it happened</span>}
+                      <span className="dim">{fmtDay(year, r.day)}, {r.who}:</span> {r.text}{done && <span className="badge good" style={{ marginLeft: 6 }}>it happened</span>}
                     </div>
                   );
                 })}
@@ -135,7 +135,7 @@ export default function DeadlinePage() {
           </div>
           <section className="sheet">
             <div className="sheet-head"><h2>Trade bait</h2><span className="note">sellers' pending free agents and veterans{passed ? ", as the deadline left them" : ""}</span></div>
-            {bait.length === 0 ? <div className="empty">No one's selling yet.</div> : (
+            {bait.length === 0 ? <div className="empty">No one’s selling yet.</div> : (
               <table className="tbl compact">
                 <thead><tr><th className="l">Player</th><th className="l">Club</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>Cap hit</th><th className="l">Contract</th></tr></thead>
                 <tbody>
@@ -143,7 +143,7 @@ export default function DeadlinePage() {
                     <tr key={c.p.id}>
                       <td className="l"><PlayerLink id={c.p.id} name={c.p.name} /></td><td className="l"><TeamLink tri={c.p.team} /></td><td className="l dim">{c.p.pos}</td><td>{c.p.age}</td><td className="strong">{c.p.overall}</td>
                       <td className="dim">{formatCap(c.p.contract!.capHit)}</td>
-                      <td className="l small">{c.expiring ? "Pending UFA" : `${c.p.contract!.yearsRemaining} more years`}{c.p.contract!.clause !== "none" ? ` · ${c.p.contract!.clause}` : ""}</td>
+                      <td className="l small">{c.expiring ? "Pending UFA" : `${c.p.contract!.yearsRemaining} more years`}{c.p.contract!.clause !== "none" ? `, ${c.p.contract!.clause}` : ""}</td>
                     </tr>
                   ))}
                 </tbody>

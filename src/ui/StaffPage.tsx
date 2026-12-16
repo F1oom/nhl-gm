@@ -35,7 +35,7 @@ export default function StaffPage() {
 
   return (
     <>
-      <PageHead title="Coaching staff" sub={`Coaches are paid from the owner's staff budget, not the salary cap. ${room >= 0 ? `${money(room)} left to spend.` : `${money(-room)} over budget.`}`} />
+      <PageHead title="Coaching staff" sub={`Coaches are paid from the owner’s staff budget, not the salary cap. ${room >= 0 ? `${money(room)} left to spend.` : `${money(-room)} over budget.`}`} />
 
       <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="stats">
@@ -74,7 +74,7 @@ export default function StaffPage() {
                     {c ? (
                       <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
                         <button className="btn btn-sm" title={`Two more years at ${money(extensionSalary(c))} a season`} onClick={() => act(gm.extendCoach(r, 2), `${c.name} signed for two more years at ${money(extensionSalary(c))}.`)}>Extend</button>
-                        <button className="btn btn-sm btn-quiet" title={`You'd owe him ${money(c.salary * SEVERANCE_SHARE)}, half this season's salary`} onClick={() => { if (confirm(`Fire ${c.name}? You'd still owe him ${money(c.salary * SEVERANCE_SHARE)}, half this season's salary.`)) { gm.fireCoach(r); setNote({ tone: "good", text: `${c.name} has been let go.` }); } }}>Fire</button>
+                        <button className="btn btn-sm btn-quiet" title={`You’d owe him ${money(c.salary * SEVERANCE_SHARE)}, half this season’s salary`} onClick={() => { if (confirm(`Fire ${c.name}? You’d still owe him ${money(c.salary * SEVERANCE_SHARE)}, half this season’s salary.`)) { gm.fireCoach(r); setNote({ tone: "good", text: `${c.name} has been let go.` }); } }}>Fire</button>
                       </span>
                     ) : <button className="btn btn-sm btn-primary" onClick={() => setRole(r)}>Find a coach</button>}
                   </td>
@@ -95,7 +95,7 @@ export default function StaffPage() {
               {market.map((c, i) => (
                 <Fragment key={c.id}>
                   {role === "all" && (i === 0 || market[i - 1].role !== c.role) && <tr className="group"><td colSpan={6}>{ROLE_LABEL[c.role]}</td></tr>}
-                  <MarketRow c={c} current={staff[c.role]} room={room} onHire={() => act(gm.hireCoach(c.id), `${c.name} is your new ${ROLE_LABEL[c.role].toLowerCase()}. You owe the coach he replaces half this season's salary.`)} />
+                  <MarketRow c={c} current={staff[c.role]} room={room} onHire={() => act(gm.hireCoach(c.id), `${c.name} is your new ${ROLE_LABEL[c.role].toLowerCase()}. You owe the coach he replaces half this season’s salary.`)} />
                 </Fragment>
               ))}
             </tbody>

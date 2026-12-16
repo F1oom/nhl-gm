@@ -47,8 +47,8 @@ export default function CareerPage() {
         <p className="small muted" style={{ marginTop: "var(--sp-3)" }}>Behind the reputation: {rep.why.join("; ")}. Clubs hire to their situation: a contender wants a proven winner, a rebuilding club will take a chance on someone unproven.</p>
         {deal && gm.teamTri && (
           <p className="small" style={{ marginTop: "var(--sp-2)" }}>
-            <span className="muted">Your contract:</span> {formatCap(deal.salary)} a season, {deal.years} season{deal.years === 1 ? "" : "s"} left (signed {seasonLabel(deal.since)}). When it's up, the owner decides whether to extend you.
-            {" "}{between && !market && <button className="btn btn-sm btn-quiet" onClick={() => { if (window.confirm("Resign? You'll leave the club and go on the job market, and walking away dents your reputation.")) { useGm.getState().resign(); openMarket("resigned"); } }}>Resign</button>}
+            <span className="muted">Your contract:</span> {formatCap(deal.salary)} a season, {deal.years} season{deal.years === 1 ? "" : "s"} left (signed {seasonLabel(deal.since)}). When it’s up, the owner decides whether to extend you.
+            {" "}{between && !market && <button className="btn btn-sm btn-quiet" onClick={() => { if (window.confirm("Resign? You’ll leave the club and go on the job market, and walking away dents your reputation.")) { useGm.getState().resign(); openMarket("resigned"); } }}>Resign</button>}
           </p>
         )}
       </section>
@@ -57,7 +57,7 @@ export default function CareerPage() {
         <div className="sheet-head"><h2>Season by season</h2></div>
         {seasons.length === 0 ? <div className="empty">Your first season is under way.</div> : (
           <table className="tbl compact">
-            <thead><tr><th className="l">Season</th><th className="l">Club</th><th>W</th><th>L</th><th>OTL</th><th>PTS</th><th className="l">Playoffs</th><th title="The owner's goals met">Goals</th><th>Trust</th></tr></thead>
+            <thead><tr><th className="l">Season</th><th className="l">Club</th><th>W</th><th>L</th><th>OTL</th><th>PTS</th><th className="l">Playoffs</th><th title="The owner’s goals met">Goals</th><th>Trust</th></tr></thead>
             <tbody>
               {[...seasons].reverse().map((s) => (
                 <tr key={`${s.year}-${s.team}`} className={s.cup ? "mine" : undefined}>

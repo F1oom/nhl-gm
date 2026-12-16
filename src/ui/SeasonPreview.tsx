@@ -37,7 +37,7 @@ export default function SeasonPreview() {
   return (
     <>
       <PageHead title={`${seasonLabel(mag.year)} season preview`} sub={mag.late ? "Our picks (made once the season was under way)." : "Our picks before the puck dropped: kept as they were, so you can see how they hold up."}
-        actions={<Seg label="Section" value={tab} onChange={setTab} options={[{ v: "favourites", label: "The favourites" }, { v: "teams", label: "Team by team" }, { v: "review", label: played ? "How it's going" : "How it went", disabled: !played, title: played ? undefined : "After the first games" }]} />} />
+        actions={<Seg label="Section" value={tab} onChange={setTab} options={[{ v: "favourites", label: "The favourites" }, { v: "teams", label: "Team by team" }, { v: "review", label: played ? "How it’s going" : "How it went", disabled: !played, title: played ? undefined : "After the first games" }]} />} />
 
       {mine && you && (
         <section className="sheet sheet-pad preview-mine">
@@ -142,7 +142,7 @@ function Review({ mag, you }: { mag: Magazine; you: string | null }) {
       {done && champ && (
         <section className="sheet sheet-pad">
           <h2 style={{ marginBottom: 6 }}>The Cup: {teamByTri(champ)?.name}</h2>
-          <p>{cupRank(champ) === 1 ? `The preseason favourites did it, at ${oddsText(mag.teams[champ].cup)}.` : `We had them ${cupRank(champ)}${["th", "st", "nd", "rd"][cupRank(champ) % 10] ?? "th"} in the Cup odds, at ${oddsText(mag.teams[champ].cup)}.`} {(() => { const fav = Object.values(mag.teams).sort((a, b) => b.cup - a.cup)[0]; return fav.tri !== champ ? `Our favourites, the ${teamByTri(fav.tri)?.name}, didn't get it done.` : ""; })()}</p>
+          <p>{cupRank(champ) === 1 ? `The preseason favourites did it, at ${oddsText(mag.teams[champ].cup)}.` : `We had them ${cupRank(champ)}${["th", "st", "nd", "rd"][cupRank(champ) % 10] ?? "th"} in the Cup odds, at ${oddsText(mag.teams[champ].cup)}.`} {(() => { const fav = Object.values(mag.teams).sort((a, b) => b.cup - a.cup)[0]; return fav.tri !== champ ? `Our favourites, the ${teamByTri(fav.tri)?.name}, didn’t get it done.` : ""; })()}</p>
         </section>
       )}
       <div className="cols cols-2">

@@ -13,7 +13,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode; rese
     if (!this.state.error) return this.props.children;
     return (
       <section className="callout bad" role="alert" style={{ alignItems: "flex-start", flexDirection: "column", gap: "var(--sp-2)" }}>
-        <strong>This page hit an error and couldn't be shown.</strong>
+        <strong>This page hit an error and couldn’t be shown.</strong>
         <span className="small">Your save is safe. Reload the page, or pick another page from the menus above. The error was: {this.state.error.message}</span>
         <button className="btn btn-sm" onClick={() => window.location.reload()}>Reload</button>
       </section>

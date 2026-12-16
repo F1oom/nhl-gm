@@ -92,7 +92,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
                 </td>
                 <td>
                   <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
-                    {!r.exact && <button className="btn btn-sm btn-quiet" aria-pressed={watch.includes(p.id)} onClick={() => toggleWatch(p.id)} title="Your scouting list: your amateur scouts watch him first whenever they're in his region">{watch.includes(p.id) ? "Watching" : "Watch"}</button>}
+                    {!r.exact && <button className="btn btn-sm btn-quiet" aria-pressed={watch.includes(p.id)} onClick={() => toggleWatch(p.id)} title="Your scouting list: your amateur scouts watch him first whenever they’re in his region">{watch.includes(p.id) ? "Watching" : "Watch"}</button>}
                     {canDraft && onDraft && <button className="btn btn-sm btn-primary" onClick={() => onDraft(p.id)}>Draft</button>}
                   </span>
                 </td>
@@ -158,7 +158,7 @@ export default function DraftRoom({ go }: { go?: (v: View) => void }) {
       {!complete && (
         <div className={`callout ${yourPick ? "good" : ""}`} style={{ marginBottom: "var(--sp-4)" }}>
           <TeamTag tri={onClockTeam} label={<strong>{teamByTri(onClockTeam)?.name ?? onClockTeam}</strong>} />
-          <span className="muted">{yourPick ? "You're on the clock. Pick a prospect below." : "on the clock"}</span>
+          <span className="muted">{yourPick ? "You’re on the clock. Pick a prospect below." : "on the clock"}</span>
           {!yourPick && you && <span className="actions small muted">Your next pick is {yourRemaining === 0 ? "not in this draft" : `${draft.order.slice(draft.onClock).indexOf(you)} selections away`}</span>}
         </div>
       )}
@@ -214,7 +214,7 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
     <>
       <div className={`callout ${done && yourPick >= 0 ? (yourPick < yourSlot ? "good" : yourPick > yourSlot ? "warn" : "") : ""}`} style={{ marginBottom: "var(--sp-4)" }}>
         <span>
-          {yourSlot < 0 ? <>You made the playoffs, so you're not in the lottery. Your first pick is {ordinal(draft.order.indexOf(you ?? "") + 1)} overall.</>
+          {yourSlot < 0 ? <>You made the playoffs, so you’re not in the lottery. Your first pick is {ordinal(draft.order.indexOf(you ?? "") + 1)} overall.</>
             : !done ? <>You go in with the {ordinal(yourSlot + 1)}-worst record and a <strong>{lot.odds[yourSlot]}%</strong> chance at the first pick.</>
             : yourPick < yourSlot ? <><strong>You moved up!</strong> You pick {ordinal(yourPick + 1)}, up from {ordinal(yourSlot + 1)}.</>
             : yourPick > yourSlot ? <>Bad luck. You drop to {ordinal(yourPick + 1)}, from {ordinal(yourSlot + 1)}.</>

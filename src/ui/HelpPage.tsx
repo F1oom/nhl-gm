@@ -21,13 +21,13 @@ export default function HelpPage() {
           <li><strong>Before the puck drops.</strong> Your owner sets goals; the preview picks the contenders; your roster has to be under the cap by opening night.</li>
           <li><strong>The season.</strong> The button at the top right plays it forward: a day, to your next game, or further (long sims stop at the trade deadline and the midseason break). Between games you set lines and tactics, make trades, handle injuries and keep the room happy. Coach any of your games live from the schedule.</li>
           <li><strong>The playoffs.</strong> Sixteen clubs, four rounds of best-of-seven.</li>
-          <li><strong>The offseason.</strong> The season review, the owner's verdict, the draft lottery and the draft, re-signing your players, free agency, then the next season.</li>
+          <li><strong>The offseason.</strong> The season review, the owner’s verdict, the draft lottery and the draft, re-signing your players, free agency, then the next season.</li>
         </ol>
-        <p className="small muted">Your job depends on the owner's trust. Meet his goals and it grows; miss them and you could be looking for work.</p>
+        <p className="small muted">Your job depends on the owner’s trust. Meet his goals and it grows; miss them and you could be looking for work.</p>
       </section>
 
       <section className="sheet" style={{ marginTop: "var(--sp-4)" }}>
-        <div className="sheet-head"><h2>Every page</h2><span className="note">in the top bar's order</span></div>
+        <div className="sheet-head"><h2>Every page</h2><span className="note">in the top bar’s order</span></div>
         <div className="help-pages">{SECTIONS.map((sec) => (
           <div key={sec.id}>
             <h3>{sec.label}</h3>
@@ -48,11 +48,11 @@ export default function HelpPage() {
             <h2 style={{ marginBottom: "var(--sp-2)" }}>Shortcuts</h2>
             <p className="small"><kbd>Ctrl</kbd> + <kbd>K</kbd> (or <kbd>⌘</kbd> + <kbd>K</kbd>) searches every player, club and page.</p>
             <p className="small" style={{ marginTop: 4 }}><kbd>Esc</kbd> closes a player card, a live game or the search.</p>
-            <p className="small" style={{ marginTop: 4 }}>Click any player's name to open his card; any club's name for its page.</p>
+            <p className="small" style={{ marginTop: 4 }}>Click any player’s name to open his card; any club’s name for its page.</p>
           </section>
           <section className="sheet sheet-pad">
             <h2 style={{ marginBottom: "var(--sp-2)" }}>Tips</h2>
-            <p className="small muted">Each page shows a short tip the first time you open it{o.tipsOff ? " (they're turned off)" : ""}.</p>
+            <p className="small muted">Each page shows a short tip the first time you open it{o.tipsOff ? " (they’re turned off)" : ""}.</p>
             <div className="row-wrap" style={{ gap: 6, marginTop: "var(--sp-2)" }}>
               <button className="btn btn-sm" onClick={() => onboard({ tipsOff: false, tipsSeen: [] })}>Show every tip again</button>
               {!o.tipsOff && <button className="btn btn-sm btn-quiet" onClick={() => onboard({ tipsOff: true })}>Turn tips off</button>}

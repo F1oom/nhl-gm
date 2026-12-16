@@ -76,7 +76,7 @@ for (let w = 0; w < 13; w++) {
   }
   if (open(broken.id)) meetPlayer(season, broken.id, "trade");
   if (!distracted && tor().filter((p) => p.id !== buried.id).some((p) => (myTeamMorale(season)?.get(p.id)?.factors ?? []).some((f) => f.label.startsWith("Distracted by")))) distracted = true;
-  if (!wordLost && tor().some((p) => (myTeamMorale(season)?.get(p.id)?.factors ?? []).some((f) => f.label === "The GM's word isn't worth much"))) wordLost = true;
+  if (!wordLost && tor().some((p) => (myTeamMorale(season)?.get(p.id)?.factors ?? []).some((f) => f.label === "The GM’s word isn’t worth much"))) wordLost = true;
 }
 console.log(`  ${buried.name}, week by week: ${stages.join(" > ")}`);
 // the trade promise may have been made late: play on until it comes due (it isn't kept: no trade is made)
@@ -87,7 +87,7 @@ for (let w = 0; w < 8 && season.phase === "regular"; w++) {
   week();
 }
 week(); // a week for the room to hear about it
-if (!wordLost && tor().some((p) => (myTeamMorale(season)?.get(p.id)?.factors ?? []).some((f) => f.label === "The GM's word isn't worth much"))) wordLost = true;
+if (!wordLost && tor().some((p) => (myTeamMorale(season)?.get(p.id)?.factors ?? []).some((f) => f.label === "The GM’s word isn’t worth much"))) wordLost = true;
 check(stages.includes("simmering") && stages.includes("requested") && stages.at(-1) === "public", "left alone, a buried star goes from frustrated to a private request to public");
 check(G().inbox.some((m) => m.id.startsWith(`room-request-${buried.id}`)) && G().news.some((n) => n.id.startsWith(`n-room-public-${buried.id}`)), "his agent calls you first; then it's in the news");
 check(distracted, "the room is distracted by it");

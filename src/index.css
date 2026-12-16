@@ -262,7 +262,7 @@ select option { background: var(--sheet); color: var(--ink); }
 /* ------------------------------------------------------------------ sheets: the printed page laid on the slate */
 .sheet { background: var(--sheet); border-top: 2px solid var(--ink); min-width: 0; overflow-x: auto; }
 .sheet-pad { padding: var(--sp-4) var(--sp-5); }
-.sheet-head { display: flex; align-items: baseline; gap: var(--sp-3); min-height: 46px; padding: var(--sp-3) var(--sp-5) var(--sp-2); }
+.sheet-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-3); min-height: 46px; padding: var(--sp-3) var(--sp-5) var(--sp-2); }
 .sheet-head h2, .sheet-head h3 { font-size: var(--fs-lg); }
 .sheet-head .note { color: var(--ink-3); font-size: var(--fs-sm); }
 .sheet-head .tools { margin-left: auto; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
@@ -353,6 +353,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .tbl tbody tr.mine:hover td { background: color-mix(in oklab, var(--accent-fill) 22%, var(--sheet)); }
 .tbl tr:last-child td { border-bottom: 0; }
 .tbl .l { text-align: left; }
+.tbl td.wrap { white-space: normal; min-width: 16ch; }
 .tbl .c { text-align: center; }
 .tbl .dim { color: var(--ink-3); }
 .tbl .strong { font-weight: 600; }

@@ -59,7 +59,7 @@ function Job({ o, rep }: { o: Opening; rep: number }) {
       {it ? (
         it.offer ? (
           <div className="callout" style={{ marginTop: "var(--sp-2)" }}>
-            <strong>Offer:</strong> {it.offer.years} years at {formatCap(it.offer.salary)} a season. {it.offer.note} You'd start with the owner's trust at {it.offer.trust}.
+            <strong>Offer:</strong> {it.offer.years} years at {formatCap(it.offer.salary)} a season. {it.offer.note} You’d start with the owner’s trust at {it.offer.trust}.
             {it.feedback.length ? <div className="small muted">{it.feedback.join(" ")}</div> : null}
             <div className="row-wrap" style={{ marginTop: "var(--sp-2)" }}>
               <button className="btn btn-primary btn-sm" onClick={() => { gm.acceptJob(it.offer!); go("owner"); }}>Accept: become the {short(o.tri)} GM</button>
@@ -67,7 +67,7 @@ function Job({ o, rep }: { o: Opening; rep: number }) {
             </div>
           </div>
         ) : <p className="small bad-t">{it.declined ? "You turned the job down." : `No offer. ${it.feedback.join(" ") || "They went another way."}`}</p>
-      ) : mood === "cold" ? <p className="small faint">They're looking for someone with more of a track record.</p> : !open ? (
+      ) : mood === "cold" ? <p className="small faint">They’re looking for someone with more of a track record.</p> : !open ? (
         <button className="btn btn-sm" onClick={() => setOpen(true)}>Interview</button>
       ) : (
         <div style={{ display: "grid", gap: "var(--sp-2)", marginTop: "var(--sp-2)" }}>

@@ -34,10 +34,10 @@ const adv = (s: SeasonPlayerStat, f: (o: NonNullable<SeasonPlayerStat["adv"]>) =
 const advCols = (teamAdv: Record<string, TeamAdv> | undefined): Col[] => [
   { key: "gp", label: "GP", get: (s) => s.gp },
   { key: "toi", label: "TOI/GP", get: toiPerGame, fmt: one, title: "Minutes a game at 5-on-5" },
-  { key: "cf", label: "CF%", get: (s) => adv(s, cfPct), fmt: pct, title: "Shot-attempt share at 5-on-5 (Corsi): his club's attempts, on goal, missed or blocked, as a share of both clubs' while he's on the ice" },
-  { key: "cfrel", label: "CF% rel", get: (s) => adv(s, (o) => rel(cfPct, teamAdv?.[s.team], o)), fmt: signed1, title: "His CF% minus his club's CF% when he's on the bench" },
+  { key: "cf", label: "CF%", get: (s) => adv(s, cfPct), fmt: pct, title: "Shot-attempt share at 5-on-5 (Corsi): his club’s attempts, on goal, missed or blocked, as a share of both clubs' while he’s on the ice" },
+  { key: "cfrel", label: "CF% rel", get: (s) => adv(s, (o) => rel(cfPct, teamAdv?.[s.team], o)), fmt: signed1, title: "His CF% minus his club’s CF% when he’s on the bench" },
   { key: "xgf", label: "xGF%", get: (s) => adv(s, xgfPct), fmt: pct, title: "Expected-goal share at 5-on-5: the quality of the chances, not just the number" },
-  { key: "xgfrel", label: "xGF% rel", get: (s) => adv(s, (o) => rel(xgfPct, teamAdv?.[s.team], o)), fmt: signed1, title: "His xGF% minus his club's xGF% when he's on the bench" },
+  { key: "xgfrel", label: "xGF% rel", get: (s) => adv(s, (o) => rel(xgfPct, teamAdv?.[s.team], o)), fmt: signed1, title: "His xGF% minus his club’s xGF% when he’s on the bench" },
   { key: "gf", label: "GF%", get: (s) => adv(s, gfPct), fmt: pct, title: "Goal share at 5-on-5" },
   { key: "xgf60", label: "xGF/60", get: (s) => adv(s, (o) => per60(o.xgf, o.toi)), fmt: two, title: "Expected goals for per 60 minutes at 5-on-5 with him on the ice" },
   { key: "xga60", label: "xGA/60", get: (s) => adv(s, (o) => per60(o.xga, o.toi)), fmt: two, title: "Expected goals against per 60 minutes at 5-on-5 with him on the ice (lower is better)" },
@@ -155,7 +155,7 @@ export default function Stats() {
     <>
       <PageHead
         title="League stats"
-        sub="Click a column heading to sort. A player's team is where he started the season."
+        sub="Click a column heading to sort. A player’s team is where he started the season."
         actions={<>
           <select className="field" value={year ?? ""} onChange={(e) => { const y = e.target.value ? Number(e.target.value) : null; setYear(y); if (y != null) setPart("regular"); setLimit(50); }} aria-label="Season">
             <option value="">{seasonLabel(season.year)} (current)</option>
@@ -171,7 +171,7 @@ export default function Stats() {
             <button type="button" role="radio" aria-checked={kind === "skaters"} onClick={() => setKindAndSort("skaters")}>Skaters</button>
             <button type="button" role="radio" aria-checked={kind === "advanced"} disabled={year != null} title={year != null ? "Advanced stats are kept for the season in progress" : "Shot and expected-goal shares at 5-on-5"} onClick={() => setKindAndSort("advanced")}>Advanced</button>
             <button type="button" role="radio" aria-checked={kind === "goalies"} onClick={() => setKindAndSort("goalies")}>Goalies</button>
-            <button type="button" role="radio" aria-checked={kind === "clubs"} disabled={year != null} title={year != null ? "Club stats are kept for the season in progress" : "Every club's shot and expected-goal shares"} onClick={() => setKindAndSort("clubs")}>Clubs</button>
+            <button type="button" role="radio" aria-checked={kind === "clubs"} disabled={year != null} title={year != null ? "Club stats are kept for the season in progress" : "Every club’s shot and expected-goal shares"} onClick={() => setKindAndSort("clubs")}>Clubs</button>
           </div>
         </>}
       />
@@ -233,7 +233,7 @@ export default function Stats() {
             <button className="btn btn-sm" onClick={() => setLimit((l) => l + 50)}>Show 50 more ({rows.length - limit} left)</button>
           </div>
         )}
-        {kind === "advanced" && rows.length > 0 && <div className="sheet-foot small muted">At 5-on-5 unless noted. CF% counts every shot attempt (on goal, missed or blocked); xGF% weighs each one by how often a chance like it goes in. Rel compares a player with his club when he's on the bench. Hover a heading for more.</div>}
+        {kind === "advanced" && rows.length > 0 && <div className="sheet-foot small muted">At 5-on-5 unless noted. CF% counts every shot attempt (on goal, missed or blocked); xGF% weighs each one by how often a chance like it goes in. Rel compares a player with his club when he’s on the bench. Hover a heading for more.</div>}
       </section>
       )}
     </>

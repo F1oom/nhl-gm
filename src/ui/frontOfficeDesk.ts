@@ -53,7 +53,7 @@ export function afterFrontOffice(season: Season) {
     s.changeCoach(tri, coach, { year: y, when: `Day ${day}`, tri, kind: "coach", out: out.name, in: coach.name, reason, interim });
     s.postMessages([{ id: `fo-${y}-${tri}-coach-mid`, kind: "league", year: y, when: `Day ${day}`, read: false, tone: undefined,
       title: `The ${team.name} fire coach ${out.name}`,
-      body: `After ${reason}, the ${team.name} have fired head coach ${out.name}. ${interim ? `${coach.name} takes over on an interim basis.` : `${coach.name} (rated ${coach.rating}) takes over.`} ${out.name} (rated ${out.rating}) is now available, if you're looking for a coach.`,
+      body: `After ${reason}, the ${team.name} have fired head coach ${out.name}. ${interim ? `${coach.name} takes over on an interim basis.` : `${coach.name} (rated ${coach.rating}) takes over.`} ${out.name} (rated ${out.rating}) is now available, if you’re looking for a coach.`,
       links: [{ label: "Club page", club: tri }, { label: "Coaching staff", view: "staff" }] }]);
     firings++;
     firedThisYear.add(tri);

@@ -201,7 +201,7 @@ export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, 
     const opp = target.homeTri === you ? target.awayTri : target.homeTri;
     const playsToday = mineFrom(day)?.day === day;
     nextGame = { label: "Sim to next game",
-      sub: end < target.day ? `Stops at the ${end === dl ? "deadline" : "break"} first` : `${playsToday ? "Plays today's game, then stops" : "Stops"} before ${target.homeTri === you ? "hosting" : "visiting"} ${teamByTri(opp)?.short ?? opp}, ${fmtDay(season.year, target.day, true)}`,
+      sub: end < target.day ? `Stops at the ${end === dl ? "deadline" : "break"} first` : `${playsToday ? "Plays today’s game, then stops" : "Stops"} before ${target.homeTri === you ? "hosting" : "visiting"} ${teamByTri(opp)?.short ?? opp}, ${fmtDay(season.year, target.day, true)}`,
       run: (s) => { while (s.phase === "regular" && currentDay(s) < end) simDay(s); } };
   }
   const more = (...steps: (Step | null)[]) => steps.filter((x): x is Step => !!x);

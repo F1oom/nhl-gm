@@ -55,9 +55,9 @@ export function afterAgents(season: Season) {
     gm.setHoldout({ id: p.id, name: p.name, team: r.team, year: r.year, since: dayOf(r.year, r.date[0], r.date[1]), kind: "suspended", approved: r.approved, meetings: 0, real: true });
     news.push({ id: `n-${flag}`, year: r.year, when: `Day ${day}`, cat: "office", weight: 4, teams: [r.team], players: [p.id],
       title: `${full(r.team)} suspend ${p.name} without pay`,
-      body: `${p.name} has told the ${full(r.team)} he won't play for them again, and the club has suspended him without pay. He has a no-trade clause, so he decides where he goes: his list includes ${r.approved.map(full).join(", ")}.` });
+      body: `${p.name} has told the ${full(r.team)} he won’t play for them again, and the club has suspended him without pay. He has a no-trade clause, so he decides where he goes: his list includes ${r.approved.map(full).join(", ")}.` });
     if (r.team === you) msgs.push({ id: `ho-${p.id}-${r.year}`, kind: "player", year: r.year, when: `Day ${day}`, tone: "bad", title: `${p.name} refuses to play: suspended without pay`,
-      body: `Your captain has told you he won't play for the club again, and you've suspended him without pay. His no-trade clause means he picks his destination: ${r.approved.map(full).join(", ")}. Trade him, or try to make peace.`, links: [{ label: "Roster", view: "team" }, { label: "Trades", view: "trades" }] });
+      body: `Your captain has told you he won’t play for the club again, and you’ve suspended him without pay. His no-trade clause means he picks his destination: ${r.approved.map(full).join(", ")}. Trade him, or try to make peace.`, links: [{ label: "Roster", view: "team" }, { label: "Trades", view: "trades" }] });
   }
 
   // traded: the holdout or the demand is over
@@ -76,9 +76,9 @@ export function afterAgents(season: Season) {
     if (h.kind !== "rfa" || day < rfaDeadline(season.year)) continue;
     gm.setHoldout({ ...h, kind: "ineligible" });
     news.push({ id: `n-rfa-out-${h.id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "office", weight: 3, teams: [h.team], players: [h.id],
-      title: `${h.name} misses the deadline and will sit out the season`, body: `The December 1 deadline has passed without a deal, so ${h.name} can't play in the NHL this season. The ${full(h.team)} keep his rights; he can play in Europe in the meantime.` });
-    if (h.team === you) msgs.push({ id: `ho-rfa-${h.id}-${season.year}`, kind: "player", year: season.year, when: `Day ${day}`, tone: "bad", title: `${h.name} won't play this season`,
-      body: `The December 1 deadline passed without a contract. He can't play in the NHL this season; you keep his rights, and he'll be a restricted free agent again in the summer.`, links: [{ label: "Roster", view: "team" }] });
+      title: `${h.name} misses the deadline and will sit out the season`, body: `The December 1 deadline has passed without a deal, so ${h.name} can’t play in the NHL this season. The ${full(h.team)} keep his rights; he can play in Europe in the meantime.` });
+    if (h.team === you) msgs.push({ id: `ho-rfa-${h.id}-${season.year}`, kind: "player", year: season.year, when: `Day ${day}`, tone: "bad", title: `${h.name} won’t play this season`,
+      body: `The December 1 deadline passed without a contract. He can’t play in the NHL this season; you keep his rights, and he’ll be a restricted free agent again in the summer.`, links: [{ label: "Roster", view: "team" }] });
   }
   if (day === rfaDeadline(season.year) - 7) for (const h of Object.values(gm.holdouts ?? {})) if (h.kind === "rfa" && h.team === you)
     msgs.push({ id: `ho-rfa-warn-${h.id}-${season.year}`, kind: "player", year: season.year, when: `Day ${day}`, tone: "warn", title: `A week to get ${h.name} signed`,
@@ -106,14 +106,14 @@ export function afterAgents(season: Season) {
         const approved = approvedList(p.id, p.contract.clause, contenders, LEAGUE.teams.map((t) => t.tri), you);
         gm.setHoldout({ id: p.id, name: p.name, team: you, year: season.year, since: day, kind: "refuses", approved, meetings: 0 });
         msgs.push({ id: `ho-${p.id}-${season.year}`, kind: "player", year: season.year, when: `Day ${day}`, tone: "bad", title: `${p.name} refuses to play`,
-          body: `${p.name} (morale ${m}) has told you he won't play for the club again. His agent, ${agent.name} of ${agent.agency}, wants a trade${p.contract.clause !== "none" ? `, and with his ${p.contract.clause === "NMC" ? "no-move" : "no-trade"} clause he'll only accept ${approved.map((t) => teamByTri(t)?.short ?? t).join(", ")}` : ""}. Suspend him without pay, try to make peace, or trade him.`,
+          body: `${p.name} (morale ${m}) has told you he won’t play for the club again. His agent, ${agent.name} of ${agent.agency}, wants a trade${p.contract.clause !== "none" ? `, and with his ${p.contract.clause === "NMC" ? "no-move" : "no-trade"} clause he’ll only accept ${approved.map((t) => teamByTri(t)?.short ?? t).join(", ")}` : ""}. Suspend him without pay, try to make peace, or trade him.`,
           links: [{ label: "Roster", view: "team" }, { label: "Trades", view: "trades" }] });
-        news.push({ id: `n-ho-${p.id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "office", weight: 3, teams: [you], players: [p.id], title: `${p.name} refuses to play for the ${full(you)}`, body: `${p.name}'s agent says his client wants out, and he won't suit up again until he's traded.` });
+        news.push({ id: `n-ho-${p.id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "office", weight: 3, teams: [you], players: [p.id], title: `${p.name} refuses to play for the ${full(you)}`, body: `${p.name}'s agent says his client wants out, and he won’t suit up again until he’s traded.` });
         events++;
       } else if (beforeDeadline && p.contract.yearsRemaining <= 1 && p.contract.expiryStatus === "UFA" && rng.chance(wontResignChance({ morale: m, overall: p.overall, style: agent.style, traits, rebuilding: !!rebuilding }))) {
         gm.setDemand({ id: p.id, name: p.name, team: you, year: season.year, since: day });
-        msgs.push({ id: `dm-${p.id}-${season.year}`, kind: "player", year: season.year, when: `Day ${day}`, tone: "warn", title: `${p.name} won't re-sign`,
-          body: `${agent.name}, ${p.name}'s agent, has told you his client won't sign an extension and will test free agency in the summer${rebuilding ? ": he doesn't want to be part of a rebuild" : ""}. Trade him before the deadline, or lose him for nothing. He's still playing hard in the meantime.`,
+        msgs.push({ id: `dm-${p.id}-${season.year}`, kind: "player", year: season.year, when: `Day ${day}`, tone: "warn", title: `${p.name} won’t re-sign`,
+          body: `${agent.name}, ${p.name}'s agent, has told you his client won’t sign an extension and will test free agency in the summer${rebuilding ? ": he doesn’t want to be part of a rebuild" : ""}. Trade him before the deadline, or lose him for nothing. He’s still playing hard in the meantime.`,
           links: [{ label: "Trades", view: "trades" }] });
         events++;
       }
@@ -126,7 +126,7 @@ export function afterAgents(season: Season) {
         useGm.getState().setHoldout(null, h.id);
         news.push({ id: `n-ho-trade-${h.id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "move", weight: 4, teams: [d.buyer, d.seller], players: [h.id],
           title: `${h.name} traded to the ${full(d.buyer)}, ending his holdout`,
-          body: `The ${full(d.seller)} have moved ${h.name} to the ${full(d.buyer)} for ${[...d.picks.map((p) => `a ${p.label}-round pick`), ...d.back.map((b) => (b.kind === "prospect" ? `prospect ${b.name}` : b.name))].join(", ") || "future considerations"}${d.retained ? `, retaining ${Math.round(d.retained * 100)}% of his salary` : ""}. With his say over where he went, the return was less than he'd have fetched otherwise.` });
+          body: `The ${full(d.seller)} have moved ${h.name} to the ${full(d.buyer)} for ${[...d.picks.map((p) => `a ${p.label}-round pick`), ...d.back.map((b) => (b.kind === "prospect" ? `prospect ${b.name}` : b.name))].join(", ") || "future considerations"}${d.retained ? `, retaining ${Math.round(d.retained * 100)}% of his salary` : ""}. With his say over where he went, the return was less than he’d have fetched otherwise.` });
       }
     }
   }
@@ -145,7 +145,7 @@ export function meet(id: number, season: Season): { ok: boolean; text: string } 
   const gm = useGm.getState();
   const h = gm.holdouts?.[id];
   const p = poolOf(gm).find((x) => x.id === id);
-  if (!h || !p) return { ok: false, text: "There's nothing to talk about." };
+  if (!h || !p) return { ok: false, text: "There’s nothing to talk about." };
   const day = currentDay(season);
   if (h.meetings >= 3) return { ok: false, text: "His agent has stopped taking your calls." };
   if (h.lastMeeting != null && day - h.lastMeeting < 7) return { ok: false, text: "You met with them this week. Give it a few days." };
@@ -155,7 +155,7 @@ export function meet(id: number, season: Season): { ok: boolean; text: string } 
   if (ok) {
     gm.setHoldout(null, id);
     gm.addBoosts([{ year: season.year, until: day + 45, label: "Made peace with the club", ids: { [id]: 30 } }]);
-    const text = `${agent.name} and ${p.name} have agreed to end the standoff. He's back with the team, for now: keep him happy.`;
+    const text = `${agent.name} and ${p.name} have agreed to end the standoff. He’s back with the team, for now: keep him happy.`;
     gm.postMessages([{ id: `ho-peace-${id}-${season.year}-${day}`, kind: "player", year: season.year, when: `Day ${day}`, read: false, tone: "good", title: `${p.name} ends his holdout`, body: text, links: [{ label: "Roster", view: "team" }] }]);
     gm.postNews([{ id: `n-ho-peace-${id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "office", weight: 3, teams: [h.team], players: [id], title: `${p.name} and the ${full(h.team)} make peace`, body: `After ${day - h.since} days away, ${p.name} is back with the ${full(h.team)}. His agent, ${agent.name}, says the two sides have worked things out.` }]);
     return { ok, text };

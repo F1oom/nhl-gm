@@ -117,9 +117,9 @@ function clockOf(gm: Gm, season: Season | null): { day: number | null; window: s
 
 /** Whether a scout can go out right now, and why not. */
 export function canSend(s: Scout, gm: Gm = useGm.getState()): string | null {
-  if (s.trip) return `He's in ${REGION[s.trip.region].name} until ${s.trip.instant ? "his report's written" : `day ${s.trip.until}`}.`;
+  if (s.trip) return `He’s in ${REGION[s.trip.region].name} until ${s.trip.instant ? "his report’s written" : `day ${s.trip.until}`}.`;
   const c = clockOf(gm, peekSeason());
-  if (c.day == null && deskOf(gm).windows[s.id] === c.window) return "He's made his trip for this stretch of the offseason.";
+  if (c.day == null && deskOf(gm).windows[s.id] === c.window) return "He’s made his trip for this stretch of the offseason.";
   return null;
 }
 
@@ -129,7 +129,7 @@ export function sendScout(scoutId: string, region: RegionId): string | null {
   const d = deskOf(gm);
   const s = d.scouts.find((x) => x.id === scoutId);
   if (!s) return "No such scout.";
-  if (REGION[region].kind !== s.kind) return s.kind === "amateur" ? "He's an amateur scout: send him to the junior and European leagues." : "He's a pro scout: send him to the NHL or the minors.";
+  if (REGION[region].kind !== s.kind) return s.kind === "amateur" ? "He’s an amateur scout: send him to the junior and European leagues." : "He’s a pro scout: send him to the NHL or the minors.";
   const why = canSend(s, gm);
   if (why) return why;
   const c = clockOf(gm, peekSeason());
@@ -240,7 +240,7 @@ function reportFor(s: Scout, byId: Map<number, LeaguePlayer>, when: string): Sco
     const sleepers = seen.map((id) => byId.get(id)!).filter((p) => lv(p.id) >= 1 && (cons.get(p.id)! - mine.get(p.id)!) >= 15).sort((a, b) => (cons.get(b.id)! - mine.get(b.id)!) - (cons.get(a.id)! - mine.get(a.id)!)).slice(0, 3);
     const doubts = seen.map((id) => byId.get(id)!).filter((p) => lv(p.id) >= 1 && cons.get(p.id)! <= 40 && mine.get(p.id)! - cons.get(p.id)! >= 20).slice(0, 2);
     if (full.length) body += ` Full reports on ${full.slice(0, 5).map((p) => p.name).join(", ")}${full.length > 5 ? ` and ${full.length - 5} more` : ""}.`;
-    if (sleepers.length) body += ` Better than people think: ${sleepers.map((p) => `${line(p)}; the consensus has him #${cons.get(p.id)}, we'd have him #${mine.get(p.id)}`).join(". ")}.`;
+    if (sleepers.length) body += ` Better than people think: ${sleepers.map((p) => `${line(p)}; the consensus has him #${cons.get(p.id)}, we’d have him #${mine.get(p.id)}`).join(". ")}.`;
     if (doubts.length) body += ` Not sold: ${doubts.map((p) => `${p.name}, #${cons.get(p.id)} on the consensus board, #${mine.get(p.id)} on ours`).join("; ")}.`;
     if (!full.length && !sleepers.length && !doubts.length && seen.length) body += ` Nothing that changes the board yet: ${seen.slice(0, 3).map((id) => line(byId.get(id)!)).join("; ")}.`;
   } else {
@@ -270,7 +270,7 @@ export function availabilityOf(p: LeaguePlayer, o: { you: string | null; holdout
   if (!p.team || p.team === "FA") return { label: "Free agent", tone: "good", tip: "Unsigned: anyone can sign him" };
   if (o.holdout) return { label: "Wants out", tone: "good", tip: "Holding out for a trade: his club has to move him" };
   if (o.bait.has(p.id)) return { label: "Trade bait", tone: "good", tip: "His club is listening on him" };
-  if (o.core.has(p.id)) return { label: "Untouchable", tone: "bad", tip: "One of his club's cornerstones: it would take a huge offer" };
+  if (o.core.has(p.id)) return { label: "Untouchable", tone: "bad", tip: "One of his club’s cornerstones: it would take a huge offer" };
   if (p.contract && p.contract.yearsRemaining <= 1) return { label: `Pending ${p.contract.expiryStatus}`, tone: p.contract.expiryStatus === "UFA" ? "warn" : "", tip: p.contract.expiryStatus === "UFA" ? "In the last year of his deal: free to leave in the summer" : "In the last year of his deal: a restricted free agent in the summer" };
   return null;
 }

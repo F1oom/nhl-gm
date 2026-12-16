@@ -74,8 +74,8 @@ export default function TrainingPage() {
           </tbody>
         </table>
         <div className="sheet-foot small muted">
-          The arc is your staff's read on each player's career curve: late bloomers keep growing longer, early peakers slip sooner, some age slowly and some fade fast. Every summer can bring a surprise either way, and production, ice time and a veteran linemate tilt the odds. A growing player's focus area grows twice as fast while the rest grows a little slower. For a veteran in decline, the focus area holds steady while the rest fades faster.
-          Overall rating doesn't change with focus; how he plays does.
+          The arc is your staff’s read on each player’s career curve: late bloomers keep growing longer, early peakers slip sooner, some age slowly and some fade fast. Every summer can bring a surprise either way, and production, ice time and a veteran linemate tilt the odds. A growing player’s focus area grows twice as fast while the rest grows a little slower. For a veteran in decline, the focus area holds steady while the rest fades faster.
+          Overall rating doesn’t change with focus; how he plays does.
         </div>
       </Sheet>
     </>

@@ -34,7 +34,7 @@ export default function HoldoutPanel() {
 
   return (
     <section className="sheet" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--bad)" }}>
-      <div className="sheet-head"><h2>Standoffs</h2><span className="note">players who won't play, or won't re-sign</span></div>
+      <div className="sheet-head"><h2>Standoffs</h2><span className="note">players who won’t play, or won’t re-sign</span></div>
       <div className="list" style={{ padding: "0 var(--sp-4)" }}>
         {holds.map((h) => {
           const p = byId.get(h.id);
@@ -47,9 +47,9 @@ export default function HoldoutPanel() {
                 {agent && <span className="small muted" title={STYLE_TIP[agent.style]}>Agent: {agent.name}, {agent.agency} ({STYLE_LABEL[agent.style].toLowerCase()})</span>}
               </div>
               <p className="small" style={{ margin: "4px 0" }}>
-                {h.kind === "rfa" ? `He won't sign his qualifying offer. He must sign by 5 p.m. ET on ${season ? fmtDay(gm.seasonYear, rfaDeadline(gm.seasonYear), true) : "December 1"} to play this season.`
-                  : h.kind === "ineligible" ? "He can't play in the NHL this season. You keep his rights; he'll be a restricted free agent again in the summer."
-                  : <>Out since {season ? fmtDay(gm.seasonYear, h.since) : "the start of the season"}.{h.approved.length < 31 ? ` He'll only accept a trade to ${h.approved.map((t) => teamByTri(t)?.short ?? t).join(", ")}.` : " He'll go anywhere."}{h.kind === "suspended" && lost > 0 ? ` He's forfeited ${formatCap(lost)} in pay so far.` : ""}</>}
+                {h.kind === "rfa" ? `He won’t sign his qualifying offer. He must sign by 5 p.m. ET on ${season ? fmtDay(gm.seasonYear, rfaDeadline(gm.seasonYear), true) : "December 1"} to play this season.`
+                  : h.kind === "ineligible" ? "He can’t play in the NHL this season. You keep his rights; he’ll be a restricted free agent again in the summer."
+                  : <>Out since {season ? fmtDay(gm.seasonYear, h.since) : "the start of the season"}.{h.approved.length < 31 ? ` He’ll only accept a trade to ${h.approved.map((t) => teamByTri(t)?.short ?? t).join(", ")}.` : " He’ll go anywhere."}{h.kind === "suspended" && lost > 0 ? ` He’s forfeited ${formatCap(lost)} in pay so far.` : ""}</>}
               </p>
               <div className="row-wrap">
                 {h.kind === "rfa" && <button className="btn btn-sm btn-primary" onClick={() => setTalking(h.id)}>Reopen talks</button>}
@@ -70,10 +70,10 @@ export default function HoldoutPanel() {
           return (
             <div key={d.id} style={{ padding: "var(--sp-3) 0" }}>
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                <PlayerLink id={d.id} name={d.name} bold /><span className="badge warn">Won't re-sign</span>
+                <PlayerLink id={d.id} name={d.name} bold /><span className="badge warn">Won’t re-sign</span>
                 {agent && <span className="small muted" title={STYLE_TIP[agent.style]}>Agent: {agent.name}, {agent.agency} ({STYLE_LABEL[agent.style].toLowerCase()})</span>}
               </div>
-              <p className="small" style={{ margin: "4px 0" }}>He's told you he'll test free agency in the summer. Trade him before the deadline, or lose him for nothing.</p>
+              <p className="small" style={{ margin: "4px 0" }}>He’s told you he’ll test free agency in the summer. Trade him before the deadline, or lose him for nothing.</p>
               <button className="btn btn-sm btn-primary" onClick={() => go("trades")}>Shop him</button>
             </div>
           );

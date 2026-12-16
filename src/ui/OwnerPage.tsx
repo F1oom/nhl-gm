@@ -41,24 +41,24 @@ export default function OwnerPage() {
         title="Owner"
         sub={goals
           ? <>The owner sees the {team?.short} as {TIER_LABEL[goals.tier]} and has set goals to match.</>
-          : offseason || season?.phase === "complete" ? "Next season's goals are set when it opens." : "The owner hasn't set goals yet."}
+          : offseason || season?.phase === "complete" ? "Next season’s goals are set when it opens." : "The owner hasn’t set goals yet."}
       />
 
       <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
-          <div className="stat"><div className="v">{owner.trust}</div><div className="k">owner's trust, out of 100</div></div>
+          <div className="stat"><div className="v">{owner.trust}</div><div className="k">owner’s trust, out of 100</div></div>
           <div className="stat"><div className={`v ${status.tone ? `${status.tone}-t` : ""}`}>{status.label}</div><div className="k">job security</div></div>
           <div className="stat"><div className="v">{tenure === 0 ? "1st" : tenure}</div><div className="k">{tenure === 0 ? "season on the job" : `season${tenure === 1 ? "" : "s"} completed here`}</div></div>
           {lastReview && <div className="stat"><div className={`v ${lastReview.trustAfter >= lastReview.trustBefore ? "good-t" : "bad-t"}`}>{fmtDelta(lastReview.trustAfter - lastReview.trustBefore)}</div><div className="k">at the {seasonLabel(lastReview.year)} review</div></div>}
         </div>
         <Meter pct={owner.trust} over={owner.trust < HOT_SEAT} />
         <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
-          Goals met at the end of the season build trust; goals missed cost it. Below {HOT_SEAT} you're on the hot seat. Finish a season below {FIRED_BELOW} and you're fired.
+          Goals met at the end of the season build trust; goals missed cost it. Below {HOT_SEAT} you’re on the hot seat. Finish a season below {FIRED_BELOW} and you’re fired.
         </p>
       </section>
 
       <div className="stack">
-        <Sheet title={goals ? `${seasonLabel(goals.year)} goals` : "Season goals"} note={goalsAreLastSeason ? "Last season's goals. New ones come when the next season opens." : undefined} pad={false}>
+        <Sheet title={goals ? `${seasonLabel(goals.year)} goals` : "Season goals"} note={goalsAreLastSeason ? "Last season’s goals. New ones come when the next season opens." : undefined} pad={false}>
           {!goals ? <div className="empty">{offseason ? "The owner will set goals once the new season opens." : "Goals are set when the season opens."}</div> : (
             <table className="tbl">
               <thead><tr><th className="l">Goal</th><th className="l">Status</th><th className="l">Progress</th><th title="Trust gained if met / lost if missed">Stakes</th></tr></thead>

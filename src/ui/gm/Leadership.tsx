@@ -53,7 +53,7 @@ export function CaptaincyPanel({ tri }: { tri: string }) {
   );
 
   return (
-    <Sheet title="Captaincy" note={gm.captaincy ? "Your choices" : "The club's current letters"}>
+    <Sheet title="Captaincy" note={gm.captaincy ? "Your choices" : "The club’s current letters"}>
       <div style={{ display: "grid", gap: "var(--sp-2)", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
         {pick("c", "Captain")}
         {pick("a1", "Alternate")}
@@ -116,7 +116,7 @@ export function ChemistryPanel({ tri }: { tri: string }) {
           : t.parts.map((x) => <span key={x.label}><span className={x.delta > 0 ? "good-t" : "bad-t"}>{x.delta > 0 ? "+" : "−"}{Math.abs(x.delta)}</span> {x.label}</span>)}
         {live && gm.chemistry.lastHit > 0 && <span className="warn-t">−{gm.chemistry.lastHit * LINE_CHANGE_COST} for {gm.chemistry.lastHit} reshuffled line{gm.chemistry.lastHit === 1 ? "" : "s"} last time out</span>}
       </div>
-      <p className="small faint" style={{ marginTop: "var(--sp-2)" }}>Chemistry moves a little each day toward where it's heading. Every line or pair you break up costs {LINE_CHANGE_COST}.</p>
+      <p className="small faint" style={{ marginTop: "var(--sp-2)" }}>Chemistry moves a little each day toward where it’s heading. Every line or pair you break up costs {LINE_CHANGE_COST}.</p>
     </Sheet>
   );
 }

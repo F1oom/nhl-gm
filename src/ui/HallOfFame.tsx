@@ -65,7 +65,7 @@ export default function HallOfFame() {
                     <div className="small" style={{ marginTop: 4 }}>{m.line}</div>
                     {m.trophies && <div className="small muted">{m.trophies}</div>}
                     <div className="small" style={{ marginTop: 4 }}>{m.clubs.map((tri, i) => <span key={tri}>{i ? ", " : ""}<TeamLink tri={tri} label={teamByTri(tri)?.short} /></span>)}
-                      <span className="faint"> · retired {m.retiredYear}</span></div>
+                      <span className="faint">, retired {m.retiredYear}</span></div>
                   </div>
                 ))}
               </div>

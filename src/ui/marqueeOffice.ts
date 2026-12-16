@@ -85,7 +85,7 @@ export function afterMarquee(season: Season) {
     const mine = events.filter((e) => e.home === you || e.away === you);
     msgs.push({
       id: `mq-slate-${y}`, kind: "league", year: y, when: `Day ${Math.max(1, day)}`, tone: mine.length ? "good" : undefined,
-      title: mine.length ? `You're in the ${mine[0].name}${mine[0].kind === "global" ? ` in ${mine[0].city}` : ""}` : "This season's outdoor games and Global Series",
+      title: mine.length ? `You’re in the ${mine[0].name}${mine[0].kind === "global" ? ` in ${mine[0].city}` : ""}` : "This season’s outdoor games and Global Series",
       body: events.map((e) => `${e.name}${e.kind === "global" ? ` (${e.city})` : ""}: ${vs(e)}, ${when(e.day)}, ${e.venue}${e.kind !== "global" ? `, ${e.city}` : ""}.`).join(" ")
         + (mine.length ? (mine[0].kind === "global" ? ` Your club flies over a couple of days early and is back a couple of days after.` : ` Your club practises at the stadium the day before; the players are looking forward to it.`) : ""),
       links: [{ label: "Schedule", view: "schedule" }],
@@ -104,7 +104,7 @@ export function afterMarquee(season: Season) {
         title: `${e.name}: ${vs(e)} on ${when(e.day)}`,
         body: e.outdoor
           ? `${e.venue} in ${e.city} is set for the ${e.name}, with about ${n(e.capacity)} expected${e.roof ? " and the roof closed" : ""}. ${e.roof ? "" : `The forecast: ${w.temp}°C ${skyWords(w)}. `}Both clubs will wear special jerseys for the occasion.`
-          : `The ${full(e.home)} and ${full(e.away)} play in ${e.city} at ${e.venue}, the NHL's regular season in Europe. Both clubs arrived a couple of days early to shake off the travel.`,
+          : `The ${full(e.home)} and ${full(e.away)} play in ${e.city} at ${e.venue}, the NHL’s regular season in Europe. Both clubs arrived a couple of days early to shake off the travel.`,
       });
     }
     if (!g.result || !flag(`mq-post-${e.id}`)) continue;

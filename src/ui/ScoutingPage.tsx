@@ -55,13 +55,13 @@ export default function ScoutingPage() {
 
   return (
     <div className="stack">
-      <PageHead title="Scouting" sub="Send your scouts around the hockey world. In season a trip is a week of games; in the offseason each scout makes one trip per stretch (the playoffs, the draft, free agency). Every game they watch sharpens your report on a player, from rumours to a full report, and they file what they found when they're back." />
+      <PageHead title="Scouting" sub="Send your scouts around the hockey world. In season a trip is a week of games; in the offseason each scout makes one trip per stretch (the playoffs, the draft, free agency). Every game they watch sharpens your report on a player, from rumours to a full report, and they file what they found when they’re back." />
       <section className="sheet sheet-pad">
         <label className="row" style={{ gap: "var(--sp-2)", alignItems: "center" }}>
           <input type="checkbox" checked={desk.auto} onChange={(e) => setAutoScouting(e.target.checked)} />
           <strong>Let your scouting director run it</strong>
         </label>
-        <p className="small muted" style={{ margin: "4px 0 0" }}>{desk.auto ? "He sends each scout back out as soon as he's home, wherever there's the most left to learn (your scouting list first). You can still send a scout yourself when one is free." : "You choose where each scout goes. Turn this on (here or in Settings) and your scouting director will do it."}</p>
+        <p className="small muted" style={{ margin: "4px 0 0" }}>{desk.auto ? "He sends each scout back out as soon as he’s home, wherever there’s the most left to learn (your scouting list first). You can still send a scout yourself when one is free." : "You choose where each scout goes. Turn this on (here or in Settings) and your scouting director will do it."}</p>
       </section>
       {note && <div className="callout">{note}</div>}
 
@@ -95,7 +95,7 @@ export default function ScoutingPage() {
       </section>
 
       <section className="sheet">
-        <div className="sheet-head"><h2>The pros</h2><span className="note">NHL regulars' ability is public; it's young players' ceilings, and the minors, your pro scouts find out about</span></div>
+        <div className="sheet-head"><h2>The pros</h2><span className="note">NHL regulars' ability is public; it’s young players' ceilings, and the minors, your pro scouts find out about</span></div>
         <div className="tbl-wrap">
           <table className="tbl compact">
             <thead><tr><th className="l">Region</th><th className="l">Covers</th><th>Still to learn about</th><th title="Seen by your scouts at least once">Seen</th><th>On your list</th><th className="l">Most interesting</th></tr></thead>
@@ -112,7 +112,7 @@ export default function ScoutingPage() {
       </section>
 
       <section className="sheet">
-        <div className="sheet-head"><h2>Your scouting list</h2><span className="note">players your scouts watch first whenever they're in his region; add them from a player's card, the player database or the draft board</span></div>
+        <div className="sheet-head"><h2>Your scouting list</h2><span className="note">players your scouts watch first whenever they’re in his region; add them from a player’s card, the player database or the draft board</span></div>
         {listRows.length === 0 ? <div className="empty">No one on it yet.</div> : (
           <table className="tbl compact">
             <thead><tr><th className="l">Player</th><th className="l" /><th className="l">Region</th><th className="l">Report</th><th /></tr></thead>

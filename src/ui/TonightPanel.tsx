@@ -60,7 +60,7 @@ export default function TonightPanel({ season, game, you }: { season: Season; ga
           {goalies.length >= 2 ? (
             <Seg label="Who starts in goal tonight" value={yours != null && goalies.includes(yours) ? String(yours) : "coach"} onChange={pick}
               options={[
-                { v: "coach", label: `Coach's call${mine && !mine.yours ? `: ${last(nameOf(mine.id))}` : ""}`, title: mine && !mine.yours ? `${nameOf(mine.id)}, ${mine.reason}` : "Leave it to the coach, by your goalie workload setting" },
+                { v: "coach", label: `Coach’s call${mine && !mine.yours ? `: ${last(nameOf(mine.id))}` : ""}`, title: mine && !mine.yours ? `${nameOf(mine.id)}, ${mine.reason}` : "Leave it to the coach, by your goalie workload setting" },
                 ...goalies.map((id) => ({ v: String(id), label: last(nameOf(id)) })),
               ]} />
           ) : <p className="small muted">Only one healthy goalie: {goalies[0] != null ? nameOf(goalies[0]) : "nobody"} starts.</p>}

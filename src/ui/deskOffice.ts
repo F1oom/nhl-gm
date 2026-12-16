@@ -102,7 +102,7 @@ function runDeals(season: Season, day: number, hour: number, count: number, seed
 function newsFor(d: DeskDeal, when: string): NewsItem {
   return { id: `n-${d.id}`, year: d.year, when, cat: "move", weight: d.player.ovr >= 82 ? 3 : 2, teams: [d.buyer, d.seller], players: [d.player.id],
     title: `${name(d.buyer)} land ${d.player.name}`,
-    body: `${dealLine(d, full)} ${d.player.expiring ? `He's a pending free agent, a rental for the stretch run.` : `He comes with term: his deal runs past this season.`}` };
+    body: `${dealLine(d, full)} ${d.player.expiring ? `He’s a pending free agent, a rental for the stretch run.` : `He comes with term: his deal runs past this season.`}` };
 }
 
 /** After a sim: the rumour mill and early deals in the three weeks before the deadline; deadline day opens when the season reaches it. */
@@ -135,7 +135,7 @@ export function afterDesk(season: Season) {
   if (today === dl && desk.hour === 0) {
     desk = { ...deskFor(useGm.getState(), season.year), day: dl, hour: OPEN_HOUR };
     useGm.getState().setDesk(desk);
-    msgs.push({ id: `desk-day-${season.year}`, kind: "trade", year: season.year, when: `Day ${dl}`, tone: "warn", title: "It's deadline day",
+    msgs.push({ id: `desk-day-${season.year}`, kind: "trade", year: season.year, when: `Day ${dl}`, tone: "warn", title: "It’s deadline day",
       body: `The phones are open until ${hourLabel(CLOSE_HOUR)} ET. Run the clock an hour at a time on the deadline desk: deals will happen around the league, and offers to you only stay on the table for an hour or two. Make your own moves on the Trades page before the buzzer.`,
       links: [{ label: "Deadline desk", view: "deadline" }, { label: "Trades", view: "trades" }] });
   }
@@ -195,7 +195,7 @@ function deskOffers(season: Season, hour: number): TradeOffer[] {
           out.push({
             id: `pitch-${season.year}-${hour}-${p.id}`, from: seller, youSend: youSend.map((x) => x.id), youReceive: [p.id],
             sendPicks: picked.filter((a) => a.pick).map((a) => a.id), recvPicks: [],
-            reason: `Deadline day: the ${full(seller)} are selling, and ${p.name} (${p.pos}, ${p.overall}) is ${chip.expiring ? "a pending free agent" : "signed beyond this season"}.${pct ? ` They'll retain ${Math.round(pct * 100)}% of his salary to make it fit your cap.` : ""}`,
+            reason: `Deadline day: the ${full(seller)} are selling, and ${p.name} (${p.pos}, ${p.overall}) is ${chip.expiring ? "a pending free agent" : "signed beyond this season"}.${pct ? ` They’ll retain ${Math.round(pct * 100)}% of his salary to make it fit your cap.` : ""}`,
             year: season.year, phase: "season", day, expires, ...(pct ? { retained: { id: p.id, pct, by: seller } } : {}),
           });
         }
@@ -256,7 +256,7 @@ function close(season: Season) {
   const you = gm.teamTri;
   const yourMoves = desk.deals.filter((d) => d.buyer === you || d.seller === you);
   useGm.getState().postMessages([{ id: `deadline-${season.year}`, kind: "league", year: season.year, when: "Trade deadline", read: false, title: "The trade deadline has passed",
-    body: `${dayDeals.length} trade${dayDeals.length === 1 ? "" : "s"} on deadline day, ${desk.deals.length} in all over the last three weeks. ${dayDeals.slice().sort((a, b) => b.player.ovr - a.player.ovr).slice(0, 3).map((d) => dealLine(d, full)).join(" ")}${yourMoves.length ? ` Your club: ${yourMoves.map((d) => dealLine(d, full)).join(" ")}` : ""} ${grades.winners.length ? `The day's winners, by the beat writers' reckoning: ${grades.winners.map(full).join(", ")}.` : ""} Your trade window is closed until the offseason.`.replace(/\s+/g, " ").trim(),
+    body: `${dayDeals.length} trade${dayDeals.length === 1 ? "" : "s"} on deadline day, ${desk.deals.length} in all over the last three weeks. ${dayDeals.slice().sort((a, b) => b.player.ovr - a.player.ovr).slice(0, 3).map((d) => dealLine(d, full)).join(" ")}${yourMoves.length ? ` Your club: ${yourMoves.map((d) => dealLine(d, full)).join(" ")}` : ""} ${grades.winners.length ? `The day’s winners, by the beat writers' reckoning: ${grades.winners.map(full).join(", ")}.` : ""} Your trade window is closed until the offseason.`.replace(/\s+/g, " ").trim(),
     links: [{ label: "Deadline desk", view: "deadline" }] }]);
 }
 

@@ -117,8 +117,8 @@ function Scouting({ season, me, them, you, meeting }: { season: Season; me: SimT
           <p>{TACTIC_LABELS.style[base.style]}, with a {TACTIC_LABELS.forecheck[base.forecheck].toLowerCase()} forecheck. They {base.deployment === "ride" ? "ride their top lines" : base.deployment === "roll" ? "roll four lines" : "lean a little on their top lines"}.</p>
           <p className={changed ? "gp-warn" : "muted small"}>
             {changed
-              ? `Against you they'll ${vsYou.forecheck !== base.forecheck ? `switch to a${vsYou.forecheck === "aggressive" ? "n aggressive" : ` ${vsYou.forecheck}`} forecheck` : ""}${vsYou.forecheck !== base.forecheck && vsYou.style !== base.style ? " and " : ""}${vsYou.style !== base.style ? "sit back in a trap" : ""}: ${vsYou.forecheck === "aggressive" && yourEdges.forecheck >= 0.5 ? "your defence doesn't move the puck well" : vsYou.style === "defensive" ? "your forwards are fast and they want to slow you down" : "they're adjusting to your roster"}.`
-              : "They won't change much for you: your roster gives them no obvious target."}
+              ? `Against you they’ll ${vsYou.forecheck !== base.forecheck ? `switch to a${vsYou.forecheck === "aggressive" ? "n aggressive" : ` ${vsYou.forecheck}`} forecheck` : ""}${vsYou.forecheck !== base.forecheck && vsYou.style !== base.style ? " and " : ""}${vsYou.style !== base.style ? "sit back in a trap" : ""}: ${vsYou.forecheck === "aggressive" && yourEdges.forecheck >= 0.5 ? "your defence doesn’t move the puck well" : vsYou.style === "defensive" ? "your forwards are fast and they want to slow you down" : "they’re adjusting to your roster"}.`
+              : "They won’t change much for you: your roster gives them no obvious target."}
           </p>
         </div>
         <div>
@@ -275,7 +275,7 @@ function SavedPlans({ season, you, onPick }: { season: Season; you: string; onPi
   return (
     <section className="sheet">
       <div className="sheet-head"><h2>Your game plans</h2><span className="note">{plans.length ? `${plans.length} club${plans.length === 1 ? "" : "s"}` : "none yet"}</span></div>
-      {plans.length === 0 ? <div className="empty">Pick an opponent above and set a plan: it's used every time you play them.</div> : (
+      {plans.length === 0 ? <div className="empty">Pick an opponent above and set a plan: it’s used every time you play them.</div> : (
         <table className="tbl compact">
           <thead><tr><th className="l">Opponent</th><th className="l">System</th><th className="l">Matching</th><th className="l">Next meeting</th><th /></tr></thead>
           <tbody>{plans.map(([tri, p]) => { const n = nextVs(tri); return (

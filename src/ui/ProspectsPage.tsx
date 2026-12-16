@@ -67,7 +67,7 @@ export default function ProspectsPage() {
   return (
     <>
       <PageHead title="Prospects" sub={<>{mine.length} prospects outside the organization ({unsigned} unsigned{due ? <>, <span className="warn-t">{due} must be signed this summer</span></> : null}), {youngPros.length} young pros in the minors.</>}
-        actions={<Seg label="View" value={tab} onChange={setTab} options={[{ v: "mine", label: "Your system" }, { v: "league", label: "League's best" }]} />} />
+        actions={<Seg label="View" value={tab} onChange={setTab} options={[{ v: "mine", label: "Your system" }, { v: "league", label: "League’s best" }]} />} />
 
       {tab === "league" ? <LeagueBoard all={all} lines={lines} you={you} year={year} /> : (
         <>
@@ -77,7 +77,7 @@ export default function ProspectsPage() {
               <div className="tools"><Seg label="Show" value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "unsigned", label: "Unsigned" }, { v: "signed", label: "Signed" }]} /></div>
             </div>
             <p className="small muted sheet-pad" style={{ paddingBottom: 0 }}>
-              A drafted player isn't under contract: you hold his rights until his must-sign date. Juniors can sign any time (under 20, they go back to junior unless they make your NHL roster, and the deal slides); college and European players sign once their season is over. One 19-year-old from major junior can play in the AHL each season{exceptionUsed != null ? " (you've used yours)" : ""}.
+              A drafted player isn’t under contract: you hold his rights until his must-sign date. Juniors can sign any time (under 20, they go back to junior unless they make your NHL roster, and the deal slides); college and European players sign once their season is over. One 19-year-old from major junior can play in the AHL each season{exceptionUsed != null ? " (you’ve used yours)" : ""}.
             </p>
             {shown.length === 0 ? <div className="empty">No prospects here.</div> : (
               <div className="tbl-wrap">
@@ -130,15 +130,15 @@ export default function ProspectsPage() {
                                         onClick={() => act(p.id, () => gm.signProspect(p.id, { date: today, offseason }), junior ? `${p.name} signed; he goes back to ${p.club} for now.` : `${p.name} signed and joins your minor-league club.`)}>
                                         Sign: {deal.yearsTotal} year{deal.yearsTotal > 1 ? "s" : ""} at {formatCap(deal.capHit)}
                                       </button>
-                                      <button className="btn btn-sm btn-quiet" onClick={() => { if (window.confirm(`Give up your rights to ${p.name}? He becomes a free agent and you can't get him back.`)) gm.releaseRights(p.id); }}>Release rights</button>
-                                      <span className="small muted">{why ?? (junior ? `Under 20 in major junior: after signing he goes back to ${p.club} unless you bring him up.` : "He'd turn pro and start in your minors.")}</span>
+                                      <button className="btn btn-sm btn-quiet" onClick={() => { if (window.confirm(`Give up your rights to ${p.name}? He becomes a free agent and you can’t get him back.`)) gm.releaseRights(p.id); }}>Release rights</button>
+                                      <span className="small muted">{why ?? (junior ? `Under 20 in major junior: after signing he goes back to ${p.club} unless you bring him up.` : "He’d turn pro and start in your minors.")}</span>
                                     </>
                                   ) : (
                                     <>
                                       <button className="btn btn-sm btn-primary" onClick={() => act(p.id, () => gm.promoteProspect(p.id, "NHL"), `${p.name} joins your NHL roster.`)}>Bring him up to the NHL</button>
                                       {junior && ageDec31(p.born, startYear) === 19 && <button className="btn btn-sm" disabled={exceptionUsed != null && exceptionUsed !== p.id}
                                         onClick={() => act(p.id, () => gm.promoteProspect(p.id, "AHL"), `${p.name} plays in the AHL this season (your CHL exception).`)}>Use the CHL exception (AHL)</button>}
-                                      <span className="small muted">{junior ? `On an entry-level deal (${p.contract ? `${p.contract.yearsTotal} years at ${formatCap(p.contract.capHit)}` : "signed"}), sliding while he's in junior.` : "Signed; he joins the organization next season."}</span>
+                                      <span className="small muted">{junior ? `On an entry-level deal (${p.contract ? `${p.contract.yearsTotal} years at ${formatCap(p.contract.capHit)}` : "signed"}), sliding while he’s in junior.` : "Signed; he joins the organization next season."}</span>
                                     </>
                                   )}
                                 </div>

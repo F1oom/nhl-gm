@@ -81,7 +81,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
               <h1>{teamByTri(away)?.short} at {teamByTri(home)?.short}</h1>
               <span className="badge bad">Live</span>
             </div>
-            <div className="sub">{game.label}. You're behind the bench: change the system, the matchups or the goalie, or call your timeout. The game stops at each intermission. Leaving early sims the rest as things stand.</div>
+            <div className="sub">{game.label}. You’re behind the bench: change the system, the matchups or the goalie, or call your timeout. The game stops at each intermission. Leaving early sims the rest as things stand.</div>
           </div>
           <div className="actions"><button className="btn" onClick={close}>{sim.done ? "Back to the schedule" : "Leave (sim the rest)"}</button></div>
         </header>
@@ -90,7 +90,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
           <section className="sheet live-break" aria-live="polite">
             <div className="sheet-head"><h2>{breakName(breakCard.period)}</h2><span className="note">{teamByTri(yourTri)?.short} {you === "home" ? sim.scoreNow.home : sim.scoreNow.away}, {teamByTri(oppTri)?.short} {you === "home" ? sim.scoreNow.away : sim.scoreNow.home}. Shots {sim.bench(you).shots}-{sim.bench(opp).shots}</span></div>
             <div className="sheet-body">
-              <h3 className="gp-h">The bench's read</h3>
+              <h3 className="gp-h">The bench’s read</h3>
               <ul className="live-read">{breakCard.read.map((r, i) => <li key={i}>{r}</li>)}</ul>
               {sim.liveEvents.filter((e) => e.type === "coach" && e.team === oppTri && e.clock === sim.gameClock).map((e, i) => <p key={i} className="small gp-warn">{teamByTri(oppTri)?.short} {e.type === "coach" ? e.text : ""}.</p>)}
               <p className="small muted">Make your changes in the bench panel, then start the period.</p>
@@ -102,8 +102,8 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
           <section className="sheet live-break" aria-live="assertive">
             <div className="sheet-head"><h2>Goal against: challenge it?</h2><span className="note">{teamByTri(review.team)?.short}, {nameOf(review.scorer)}</span></div>
             <div className="sheet-body">
-              <p>Your video coach thinks it may be <strong>{REVIEW_LABEL[review.kind]}</strong>. He's {review.sure >= 0.85 ? "all but certain" : review.sure >= 0.6 ? "fairly sure" : review.sure >= 0.35 ? "not sure" : "doubtful, but it's worth a look"}: about {Math.round(review.sure * 100)}% it comes back.</p>
-              <p className="small muted">If the goal stands, you take a delay-of-game {review.failed ? "double minor (you've already lost one challenge tonight)" : "minor"} and they go on the power play.</p>
+              <p>Your video coach thinks it may be <strong>{REVIEW_LABEL[review.kind]}</strong>. He’s {review.sure >= 0.85 ? "all but certain" : review.sure >= 0.6 ? "fairly sure" : review.sure >= 0.35 ? "not sure" : "doubtful, but it’s worth a look"}: about {Math.round(review.sure * 100)}% it comes back.</p>
+              <p className="small muted">If the goal stands, you take a delay-of-game {review.failed ? "double minor (you’ve already lost one challenge tonight)" : "minor"} and they go on the power play.</p>
               <div className="row" style={{ gap: "var(--sp-2)", marginTop: "var(--sp-3)" }}>
                 <button className="btn btn-primary" onClick={() => callIt(true)}>Challenge</button>
                 <button className="btn" onClick={() => callIt(false)}>Let it stand</button>
@@ -115,7 +115,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
           <section className="sheet live-break">
             <div className="sheet-head"><h2>Five minutes left</h2><span className="note">a close game</span></div>
             <div className="sheet-body">
-              <p>{(() => { const sc = sim.scoreNow; const lead = you === "home" ? sc.home - sc.away : sc.away - sc.home; return lead > 0 ? "You're ahead. Lock it down, or keep pushing?" : lead < 0 ? "You're behind. When do you pull the goalie, and is it time for your timeout?" : "Tied. Play for the point, or go for the win?"; })()}</p>
+              <p>{(() => { const sc = sim.scoreNow; const lead = you === "home" ? sc.home - sc.away : sc.away - sc.home; return lead > 0 ? "You’re ahead. Lock it down, or keep pushing?" : lead < 0 ? "You’re behind. When do you pull the goalie, and is it time for your timeout?" : "Tied. Play for the point, or go for the win?"; })()}</p>
               <button className="btn btn-primary" style={{ marginTop: "var(--sp-3)" }} onClick={() => { setLate("seen"); ctl.current?.play(); }}>Back to the game</button>
             </div>
           </section>

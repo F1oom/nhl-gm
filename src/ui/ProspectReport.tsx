@@ -25,17 +25,17 @@ export default function ProspectReport({ id }: { id: number }) {
   return (
     <section className="sheet sheet-pad">
       <h3 style={{ marginBottom: 2 }}>Prospect report</h3>
-      <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>{coach ? `From ${coach.name}, your development coach.` : "Your development coach's chair is empty: these notes come from the rest of the staff."}</p>
+      <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>{coach ? `From ${coach.name}, your development coach.` : "Your development coach’s chair is empty: these notes come from the rest of the staff."}</p>
       <p style={{ margin: "0 0 var(--sp-2)" }}>
         {f.line.gp > 0
           ? <>Playing for <strong>{f.club}</strong> ({leagueName(f.league)}): {f.pos === "G" ? <>{f.line.gp} games, a {sv != null ? sv.toFixed(3).replace(/^0/, "") : "-"} save percentage</> : <>{f.line.g}-{f.line.a}-{f.line.g + f.line.a} in {f.line.gp} games</>}.
             {pace && <span className="muted"> On pace for about {pace.season} points over {leagueOf(f.league).games} games, worth about {pace.nhl} over an NHL season.</span>}</>
-          : <>With <strong>{f.club}</strong> ({leagueName(f.league)}); his season hasn't started.</>}
+          : <>With <strong>{f.club}</strong> ({leagueName(f.league)}); his season hasn’t started.</>}
       </p>
       <dl className="kv" style={{ margin: "0 0 var(--sp-2)" }}>
         <dt>Projects as</dt><dd>{projection(f.pos, f.pot)} <span className="faint small">(ceiling {f.pot})</span></dd>
         <dt>NHL timeline</dt><dd>{when.text}</dd>
-        {pr && <><dt>Status</dt><dd>{pr.status === "signed" ? "On his entry-level deal (it slides while he's in junior)" : pr.mustSignBy ? `Unsigned; sign him by ${pr.mustSignBy}` : "Unsigned; you hold his rights"}</dd></>}
+        {pr && <><dt>Status</dt><dd>{pr.status === "signed" ? "On his entry-level deal (it slides while he’s in junior)" : pr.mustSignBy ? `Unsigned; sign him by ${pr.mustSignBy}` : "Unsigned; you hold his rights"}</dd></>}
       </dl>
       <h4 className="small strong" style={{ margin: "var(--sp-3) 0 4px" }}>Updates</h4>
       {notes.length === 0 ? <p className="small muted" style={{ margin: 0 }}>No updates yet: the staff writes about him each month of the season.</p> : (

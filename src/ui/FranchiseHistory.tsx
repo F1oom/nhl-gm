@@ -111,14 +111,14 @@ export default function FranchiseHistory({ tri }: { tri: string }) {
 
       <div className="row" style={{ justifyContent: "space-between" }}>
         <Seg label="History section" value={section} onChange={setSection} options={[{ v: "seasons", label: "Seasons" }, { v: "leaders", label: "All-time leaders" }, { v: "roster", label: "All-time roster" }]} />
-        {section !== "seasons" && <span className="small faint">Real NHL totals with the club through {seasonLabel(data.throughSeason - 1)}, plus this league's seasons</span>}
+        {section !== "seasons" && <span className="small faint">Real NHL totals with the club through {seasonLabel(data.throughSeason - 1)}, plus this league’s seasons</span>}
       </div>
 
       {section !== "seasons" ? <FranchisePlayers key={section} tri={tri} mode={section} /> : (
       <section className="sheet">
         <div className="sheet-head">
           <h2>Season by season</h2>
-          <span className="note">Real NHL seasons through {seasonLabel(data.throughSeason - 1)}, then this league's</span>
+          <span className="note">Real NHL seasons through {seasonLabel(data.throughSeason - 1)}, then this league’s</span>
           <div className="tools"><Seg label="Show" value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "playoffs", label: "Playoffs" }, { v: "cups", label: "Cups" }]} /></div>
         </div>
         <div className="tbl-wrap" style={{ maxHeight: 640, overflowY: "auto" }}>

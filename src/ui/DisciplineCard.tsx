@@ -25,7 +25,7 @@ export default function DisciplineCard({ id, pos, skater, season, salary }: { id
       <h3 style={{ marginBottom: "var(--sp-2)" }}>Physical play and discipline</h3>
       {out && <div className="callout bad" style={{ marginBottom: "var(--sp-2)" }}><strong>Suspended</strong> <span className="muted">for {out.left} more game{out.left === 1 ? "" : "s"} ({out.infraction.toLowerCase()})</span></div>}
       {label ? <p className="small" style={{ margin: "0 0 var(--sp-2)" }}><strong>{label.name}.</strong> <span className="muted">{label.blurb}</span></p>
-        : <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>Takes about {pimPerGame(input).toFixed(1)} penalty minutes a game, near the league's usual.</p>}
+        : <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>Takes about {pimPerGame(input).toFixed(1)} penalty minutes a game, near the league’s usual.</p>}
       {body && <p className="small" style={{ margin: "0 0 var(--sp-2)" }}><strong>{body.name}.</strong> <span className="muted">{body.blurb}</span></p>}
       <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>About {phys.hits60.toFixed(1)} hits and {phys.blocks60.toFixed(1)} blocked shots per 60 minutes.</p>
       {s && s.gp > 0 && (

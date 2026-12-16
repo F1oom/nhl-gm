@@ -85,7 +85,7 @@ export default function PlayerCareer({ id, isG, league, ahl = [] }: { id: number
     <section className="sheet">
       <div className="sheet-head">
         <h3>Career</h3>
-        <span className="note">{data ? `Real seasons through ${label(data.through)}, then this league's` : "Loading his career..."}</span>
+        <span className="note">{data ? `Real seasons through ${label(data.through)}, then this league’s` : "Loading his career..."}</span>
         <div className="tools"><Seg label="Career view" value={tab} onChange={setTab} options={[{ v: "nhl", label: "NHL" }, { v: "playoffs", label: "Playoffs" }, { v: "all", label: "All leagues" }]} /></div>
       </div>
       {rows.length === 0 ? <div className="empty">{tab === "playoffs" ? "No NHL playoff games yet." : "No games on record yet. His stats build up season by season as you play."}</div> : (

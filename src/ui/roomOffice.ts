@@ -84,9 +84,9 @@ export function afterRoom(season: Season, morale: Map<number, Morale> | null) {
     if (g) grievances[p.id] = g; else delete grievances[p.id];
     const cause = (g ?? g0)?.cause.toLowerCase() ?? "";
     for (const ev of events) {
-      if (ev === "simmer") msg(`room-simmer-${p.id}`, `${p.name} is frustrated`, `${p.name} isn't happy (${cause}). Nothing's been said in public, yet. A word from you now could head it off.`, "warn", p.id);
-      if (ev === "leak") story(`leak-${p.id}`, `Sources: ${p.name} frustrated in ${teamByTri(you)?.short}`, `People close to ${p.name} say he's unhappy with ${cause}. His agent, ${agent.name}, isn't denying it.`, p.id);
-      if (ev === "request") msg(`room-request-${p.id}`, `${p.name} asks for a trade`, `${agent.name}, ${p.name}'s agent, called: his client wants out (${cause}). He's keeping it quiet for now and wants an answer within ${10} days. Meet with ${last(p.name)}, or it goes public.`, "bad", p.id);
+      if (ev === "simmer") msg(`room-simmer-${p.id}`, `${p.name} is frustrated`, `${p.name} isn’t happy (${cause}). Nothing’s been said in public, yet. A word from you now could head it off.`, "warn", p.id);
+      if (ev === "leak") story(`leak-${p.id}`, `Sources: ${p.name} frustrated in ${teamByTri(you)?.short}`, `People close to ${p.name} say he’s unhappy with ${cause}. His agent, ${agent.name}, isn’t denying it.`, p.id);
+      if (ev === "request") msg(`room-request-${p.id}`, `${p.name} asks for a trade`, `${agent.name}, ${p.name}'s agent, called: his client wants out (${cause}). He’s keeping it quiet for now and wants an answer within ${10} days. Meet with ${last(p.name)}, or it goes public.`, "bad", p.id);
       if (ev === "public") {
         const loud = has(traitsOf(p), "volatile") || has(traitsOf(p), "leader");
         effects.push({ year, until: day + 28, label: `Distracted by ${last(p.name)}'s trade request`, delta: loud ? -4 : -2, except: [p.id] });
@@ -95,13 +95,13 @@ export function afterRoom(season: Season, morale: Map<number, Morale> | null) {
       }
       if (ev === "broken") {
         effects.push({ year, until: 999, label: "You broke your promise", delta: -15, ids: [p.id] });
-        effects.push({ year, until: day + 30, label: "The GM's word isn't worth much", delta: -3, except: [p.id] });
-        story(`broken-${p.id}`, `${p.name}: the club broke its word`, `${p.name} says the ${club} promised him ${g0?.promise?.kind === "role" ? "a bigger role" : g0?.promise?.kind === "trade" ? "a trade" : "a new contract"} and didn't deliver. He wants out.`, p.id, 3);
-        msg(`room-broken-${p.id}`, `You broke your promise to ${p.name}`, `The deadline passed. ${p.name} is furious, he's gone public, and the rest of the room took note.`, "bad", p.id);
+        effects.push({ year, until: day + 30, label: "The GM’s word isn’t worth much", delta: -3, except: [p.id] });
+        story(`broken-${p.id}`, `${p.name}: the club broke its word`, `${p.name} says the ${club} promised him ${g0?.promise?.kind === "role" ? "a bigger role" : g0?.promise?.kind === "trade" ? "a trade" : "a new contract"} and didn’t deliver. He wants out.`, p.id, 3);
+        msg(`room-broken-${p.id}`, `You broke your promise to ${p.name}`, `The deadline passed. ${p.name} is furious, he’s gone public, and the rest of the room took note.`, "bad", p.id);
       }
       if (ev === "kept") {
         effects.push({ year, until: day + 30, label: "You kept your word", delta: 8, ids: [p.id] });
-        msg(`room-kept-${p.id}`, `${p.name}: promise kept`, `You delivered what you promised ${p.name}. He's grateful.`, "good", p.id);
+        msg(`room-kept-${p.id}`, `${p.name}: promise kept`, `You delivered what you promised ${p.name}. He’s grateful.`, "good", p.id);
       }
       if (ev === "resolved") msg(`room-ok-${p.id}`, `${p.name} is in a better place`, `Whatever was eating ${p.name} has passed. No more talk of a trade.`, "good", p.id);
     }
@@ -117,13 +117,13 @@ export function meetPlayer(season: Season, id: number, choice: Meeting): string 
   const room = roomFor(gm, season.year);
   const g = room.grievances[id];
   if (!g) return "He has nothing to raise with you.";
-  if (g.stage === "promised") return "You've already made him a promise.";
+  if (g.stage === "promised") return "You’ve already made him a promise.";
   const day = currentDay(season);
   if (g.met != null && day - g.met < 14 && choice === "earn") return "You talked two weeks ago. Give it time.";
   const p = allPlayers(gm).find((x) => x.id === id);
-  if (!p) return "He's no longer with the club.";
+  if (!p) return "He’s no longer with the club.";
   const years = p.contract?.yearsRemaining ?? 0;
-  if (choice === "extension" && years > 2) return `He's signed for ${years} more seasons: an extension promise doesn't mean much yet.`;
+  if (choice === "extension" && years > 2) return `He’s signed for ${years} more seasons: an extension promise doesn’t mean much yet.`;
   const { g: ng, effect } = meetingOutcome(g, choice, day, traitsOf(p), years);
   const effects = [...room.effects.filter((e) => !(e.ids?.length === 1 && e.ids[0] === id && e.label.startsWith("Promised"))), { year: season.year, until: day + effect.days, label: effect.label, delta: effect.delta, ids: [id] }];
   gm.setRoom({ ...room, grievances: { ...room.grievances, [id]: ng }, effects });
@@ -135,5 +135,5 @@ export const MEETING_TEXT: Record<Meeting, { label: string; detail: string }> = 
   role: { label: "Promise a bigger role", detail: `Give him the role his game deserves within ${PROMISE_DAYS.role} days.` },
   trade: { label: "Promise a trade", detail: `Move him within ${PROMISE_DAYS.trade} days. He goes on the trade block.` },
   extension: { label: "Promise an extension", detail: `Sign him to a new deal within ${PROMISE_DAYS.extension} days.` },
-  earn: { label: "Tell him to earn it", detail: "No promise. Professionals and competitors respect it; volatile players don't." },
+  earn: { label: "Tell him to earn it", detail: "No promise. Professionals and competitors respect it; volatile players don’t." },
 };

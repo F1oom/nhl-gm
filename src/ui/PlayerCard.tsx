@@ -156,7 +156,7 @@ export default function PlayerCard() {
           </div>
           {!mine && !isRetired && <div style={{ display: "grid", gap: 4, alignSelf: "center" }}>
             <button className="btn btn-sm" aria-pressed={listed} onClick={() => gmAll.toggleShortlist(p.id)}>{listed ? "★ Shortlisted" : "☆ Shortlist"}</button>
-            {!full && <button className="btn btn-sm" aria-pressed={watched} onClick={() => gmAll.toggleWatch(p.id)} title="Your pro scouts watch the players on your scouting list first whenever they're in his region">{watched ? "✓ On scouting list" : "+ Scouting list"}</button>}
+            {!full && <button className="btn btn-sm" aria-pressed={watched} onClick={() => gmAll.toggleWatch(p.id)} title="Your pro scouts watch the players on your scouting list first whenever they’re in his region">{watched ? "✓ On scouting list" : "+ Scouting list"}</button>}
           </div>}
           <button className="btn btn-quiet" onClick={close} aria-label="Close profile" style={{ alignSelf: "center" }}>Close</button>
         </div>
@@ -164,7 +164,7 @@ export default function PlayerCard() {
         <div className="dialog-body">
           <div className="cols cols-wide" style={{ marginBottom: "var(--sp-4)" }}>
             <div>
-              {!full && <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>{KNOWLEDGE_LABEL[seen.known.level]}: you don't have a full scouting report on him, so his detailed ratings and true ceiling are unknown.{watched ? ` He's on your scouting list: your pro scouts watch him first whenever they're in ${proRegionName(gmAll, p)}.` : ` Put him on your scouting list, and send a pro scout to ${proRegionName(gmAll, p)}, to find out.`}</p>}
+              {!full && <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>{KNOWLEDGE_LABEL[seen.known.level]}: you don’t have a full scouting report on him, so his detailed ratings and true ceiling are unknown.{watched ? ` He’s on your scouting list: your pro scouts watch him first whenever they’re in ${proRegionName(gmAll, p)}.` : ` Put him on your scouting list, and send a pro scout to ${proRegionName(gmAll, p)}, to find out.`}</p>}
               {full && sk && SKATER_GROUPS.map(([g, attrs]) => (
                 <div key={g} style={{ marginBottom: "var(--sp-3)" }}>
                   <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>{g}</h3>
@@ -195,7 +195,7 @@ export default function PlayerCard() {
                 </section>
               )}
               {hold && <div className="callout bad"><span><strong>{hold.kind === "suspended" ? "Suspended without pay" : hold.kind === "refuses" ? "Refusing to play" : hold.kind === "rfa" ? "Unsigned: holding out" : "Out for the season"}</strong>{hold.kind === "refuses" || hold.kind === "suspended" ? `: he wants a trade${hold.approved.length < 31 ? ` to ${hold.approved.join(", ")}` : ""}.` : hold.kind === "rfa" ? ": he must sign by December 1 to play this season." : ": he missed the December 1 deadline."}</span></div>}
-              {demand && <div className="callout warn"><span><strong>Won't re-sign:</strong> he's told his club he'll test free agency.</span></div>}
+              {demand && <div className="callout warn"><span><strong>Won’t re-sign:</strong> he’s told his club he’ll test free agency.</span></div>}
               {injured && <div className="callout bad"><span><strong>Injured:</strong> {injured.type} ({injured.severity}). Out: {estimateFromToday(injured, currentDay(season!)).toLowerCase()}{gmAll.ltir?.[id] ? ", on LTIR" : ""}.</span></div>}
               {mood && (
                 <div className={`callout ${mood.score >= 70 ? "good" : mood.score < 32 ? "bad" : mood.score < 50 ? "warn" : ""}`}>
@@ -221,7 +221,7 @@ export default function PlayerCard() {
               </section>
               <section className="sheet sheet-pad">
                 <h3 style={{ marginBottom: "var(--sp-2)" }}>Outlook</h3>
-                <p>{full ? outlook : (p.age ?? 27) <= 23 ? "Young and still developing, but how far he'll go is a guess until your scouts see him" : "Your scouts haven't seen enough of him to say"}.</p>
+                <p>{full ? outlook : (p.age ?? 27) <= 23 ? "Young and still developing, but how far he’ll go is a guess until your scouts see him" : "Your scouts haven’t seen enough of him to say"}.</p>
                 {full && !isRetired && <p className="small" style={{ marginTop: 6 }}><strong>{ARC_LABEL[arc]}.</strong> <span className="muted">{ARC_NOTE[arc]}</span></p>}
                 {ratingHistory.length > 1 && <RatingHistory points={ratingHistory} />}
                 {turns.length > 0 && (

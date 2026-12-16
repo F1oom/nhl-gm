@@ -89,10 +89,6 @@ export function moodOf(score: number): Mood {
   return score >= 85 ? "Ecstatic" : score >= 70 ? "Happy" : score >= 50 ? "Content" : score >= 32 ? "Unhappy" : "Furious";
 }
 
-export const MOOD_COLOR: Record<Mood, string> = {
-  Ecstatic: "#4ad17a", Happy: "#8fd16a", Content: "#9aa8b6", Unhappy: "#e0a064", Furious: "#e06464",
-};
-
 /** Rating points added (or lost) on the ice: about +3 when ecstatic, −5 when furious. */
 export function moraleRatingAdj(score: number): number {
   return Math.max(-5, Math.min(3, (score - 60) * 0.12));

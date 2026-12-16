@@ -83,7 +83,7 @@ export function prospectLine(p: Prospect, season: Season | null, year: number, o
   return lineOn(p, year, prospectDate(season, year, offseason));
 }
 
-const lineText = (l: ProspectLine, pos: Position) => (pos === "G" ? (l.gp ? `${l.gp} GP, ${l.svp?.toFixed(3).replace(/^0/, "")} SV%` : "hasn't played") : `${l.g}-${l.a}-${l.p} in ${l.gp} games`);
+const lineText = (l: ProspectLine, pos: Position) => (pos === "G" ? (l.gp ? `${l.gp} GP, ${l.svp?.toFixed(3).replace(/^0/, "")} SV%` : "hasn’t played") : `${l.g}-${l.a}-${l.p} in ${l.gp} games`);
 
 // ---- the World Juniors -----------------------------------------------------
 
@@ -201,7 +201,7 @@ export function afterProspects(season: Season) {
         links: [{ label: "World Juniors", view: "wjc" }] });
       news.push({ id: `n-wjc-${season.year}`, year: season.year, when: "World Juniors", cat: "honour", weight: 3, teams: [...new Set(gold.players.map((id) => rec!.who?.[id]?.org).filter((x): x is string => !!x))],
         title: `${wjcNation(g)} win World Junior gold`,
-        body: `${wjcNation(g)} beat ${wjcNation(s)} in the gold medal game at ${rec.place}. ${rec.mvp ? `${rec.mvp.name} was the tournament's MVP (${rec.mvp.detail}).` : ""} ${rec.relegated ? `${wjcNation(rec.relegated)} drop to Division I A after losing the relegation game.` : ""}`.trim() });
+        body: `${wjcNation(g)} beat ${wjcNation(s)} in the gold medal game at ${rec.place}. ${rec.mvp ? `${rec.mvp.name} was the tournament’s MVP (${rec.mvp.detail}).` : ""} ${rec.relegated ? `${wjcNation(rec.relegated)} drop to Division I A after losing the relegation game.` : ""}`.trim() });
       // how your prospects did, on their cards
       const wjcNotes: Record<number, FarmNote[]> = {};
       for (const t of rec.teams) for (const id of t.players) {
@@ -209,7 +209,7 @@ export function afterProspects(season: Season) {
         if (!mine(rec, id) || !l) continue;
         const place = rec.final.indexOf(t.code);
         const line = rec.who[id].pos === "G" ? (l[3] ? `a ${(l[4] / l[3]).toFixed(3).replace(/^0/, "")} save percentage in ${l[0]} games` : `no games played`) : `${l[1]}-${l[2]}-${l[1] + l[2]} in ${l[0]} games`;
-        wjcNotes[id] = [{ year: season.year, when: "World Juniors", text: `World Juniors with ${wjcNation(t.code)}: ${line}${place >= 0 && place <= 2 ? `, and a ${["gold", "silver", "bronze"][place]} medal` : ""}${rec.mvp?.id === id ? ". Named the tournament's MVP" : ""}.`, ...(place >= 0 && place <= 2 || rec.mvp?.id === id ? { tone: "good" as const } : {}) }];
+        wjcNotes[id] = [{ year: season.year, when: "World Juniors", text: `World Juniors with ${wjcNation(t.code)}: ${line}${place >= 0 && place <= 2 ? `, and a ${["gold", "silver", "bronze"][place]} medal` : ""}${rec.mvp?.id === id ? ". Named the tournament’s MVP" : ""}.`, ...(place >= 0 && place <= 2 || rec.mvp?.id === id ? { tone: "good" as const } : {}) }];
       }
       useGm.getState().addFarmNotes(wjcNotes);
       // a big tournament helps a prospect along

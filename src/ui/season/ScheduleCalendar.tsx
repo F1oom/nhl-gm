@@ -122,7 +122,7 @@ export default function ScheduleCalendar({ season, you, rows, nextKey, canSim, o
       {pickedDay != null && (
         <div className="sheet-pad" style={{ borderTop: "1px solid var(--rule)" }}>
           <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "var(--sp-2)" }}>
-            <h3>{fmtDay(season.year, pickedDay, true)}{breakOf(pickedDay) ? `: ${breakOf(pickedDay)!.label}` : ""}{eventsOf(pickedDay).length ? <span className="small muted" style={{ fontWeight: 400 }}> · ★ {eventsOf(pickedDay).map((e) => e.label).join(", ")}</span> : null}</h3>
+            <h3>{fmtDay(season.year, pickedDay, true)}{breakOf(pickedDay) ? `: ${breakOf(pickedDay)!.label}` : ""}{eventsOf(pickedDay).length ? <span className="small muted" style={{ fontWeight: 400 }}>, ★ {eventsOf(pickedDay).map((e) => e.label).join(", ")}</span> : null}</h3>
             {pickedRow && (
               <span className="row" style={{ gap: 4 }}>
                 <span className="small muted">Game {pickedRow.label}{pickedRow.rec ? `, record after: ${pickedRow.rec}` : ""}</span>
