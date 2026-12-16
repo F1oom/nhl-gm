@@ -19,6 +19,7 @@ import { GameShotMap } from "./ShotMap.tsx";
 import { eventShots } from "../engine/season/boxscore.ts";
 import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim/shotLoc.ts";
 import { NET_LABEL } from "../engine/sim/net.ts";
+import { saveStorage } from "./saveStore.ts";
 
 
 export default function GamePlayback({ result, live, onBreak, aside, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false }: {
@@ -35,8 +36,8 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
 }) {
   const [tab, setTab] = useState<"watch" | "box">("watch");
   // the 2D rink or the 3D view (remembered in this browser); national teams have no arena, so 2D only
-  const [dim, setDimState] = useState<"2d" | "3d">(() => { try { return localStorage.getItem("nhl-gm-rink-dim") === "3d" ? "3d" : "2d"; } catch { return "2d"; } });
-  const setDim = (d: "2d" | "3d") => { setDimState(d); try { localStorage.setItem("nhl-gm-rink-dim", d); } catch { /* not saved: fine */ } };
+  const [dim, setDimState] = useState<"2d" | "3d">(() => { try { return saveStorage.getItem("nhl-gm-rink-dim") === "3d" ? "3d" : "2d"; } catch { return "2d"; } });
+  const setDim = (d: "2d" | "3d") => { setDimState(d); try { saveStorage.setItem("nhl-gm-rink-dim", d); } catch { /* not saved: fine */ } };
   const live3d = useRef(false);
   const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}) } : undefined);
   useEffect(() => { if (autoplay) controls.play(); }, [result, live]); // eslint-disable-line react-hooks/exhaustive-deps

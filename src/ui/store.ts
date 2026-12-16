@@ -145,7 +145,7 @@ function aiCapCompliance(s: GmState, rosters: Record<number, string>, contracts:
   return released;
 }
 
-/** localStorage key for the season in progress (saved by ui/season/seasonSession.ts). */
+/** Save key for the season in progress (saved by ui/season/seasonSession.ts). */
 export const SEASON_SAVE_KEY = "nhl-gm-season-v1";
 
 /** A contract re-priced by a morale multiplier (hometown discount / unhappy premium). */
@@ -319,6 +319,7 @@ const INBOX_MAX = 250;
 /** Cap on the unsigned free-agent pool; the least valuable beyond it wash out. */
 const FA_POOL_CAP = 140;
 import { Rng } from "../engine/sim/rng.ts";
+import { saveStorage, persistStorage } from "./saveStore.ts";
 
 export interface PlayerMod { ageDelta: number; ovrDelta: number; attr?: Record<string, number>; potDelta?: number }
 /** Development arcs: every turn so far, each player's overall by season (index = year - ARC_BASE), and mid-season checkpoints done. */
@@ -569,6 +570,7 @@ interface GmState {
   yourTrades: YourTrade[]; // the trades you've made (season they count for; latest last)
   room: RoomState; // the locker room: moods by week, grievances, promises, ripples
   onboarding: Onboarding; // first-week checklist and page tips
+  milestonesSeen?: string[]; // GM milestones already announced (milestones.ts); left out on a save from before them
   combine?: { year: number } | null; // the draft class whose combine results you have (combineOffice.ts)
   difficulty?: Difficulty; // how hard the job is (Settings); left out = normal. Kept through a new career.
   setDifficulty: (patch: Partial<Difficulty>) => void;
@@ -2338,12 +2340,13 @@ export const useGm = create<GmState>()(
       }),
 
       resetFranchise: () => set(() => {
-        try { localStorage.removeItem(SEASON_SAVE_KEY); } catch { /* ignore */ }
-        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null };
+        saveStorage.removeItem(SEASON_SAVE_KEY);
+        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
       }),
     }),
     {
       name: "nhl-gm-v1",
+      storage: persistStorage<GmState>(), // the browser's database, written a moment after each change (saveStore.ts)
       // saves from before the medical staff existed: each club keeps its default trainer and
       // strength coach (once; a role you've emptied since stays empty)
       merge: (persisted, current) => {

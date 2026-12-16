@@ -1,0 +1,17 @@
+{
+  "name": "NHL GM",
+  "short_name": "NHL GM",
+  "description": "Run an NHL club: trades, the draft, free agency, the owner, and the games themselves.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#c4ccd2",
+  "theme_color": "#c4ccd2",
+  "categories": ["games", "sports"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

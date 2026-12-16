@@ -5,6 +5,7 @@ import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim
 import { NET_LABEL } from "../engine/sim/net.ts";
 import { penaltyText } from "./penaltyText.ts";
 import { REVIEW_LABEL } from "../engine/sim/review.ts";
+import { saveStorage } from "./saveStore.ts";
 
 interface Props {
   revealed: GameEvent[];
@@ -24,12 +25,12 @@ function stamp(e: GameEvent, periodStartClocks: Map<number, number>, otLength = 
 }
 
 const SHOTS_KEY = "nhl-gm-pbp-shots";
-const savedShots = () => { try { return localStorage.getItem(SHOTS_KEY) === "1"; } catch { return false; } };
+const savedShots = () => { try { return saveStorage.getItem(SHOTS_KEY) === "1"; } catch { return false; } };
 
 export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTri, homeColor, awayColor, otLength }: Props) {
   // every shot too, or just the goals, penalties and bench calls (remembered in this browser)
   const [shots, setShotsState] = useState(savedShots);
-  const setShots = (v: boolean) => { setShotsState(v); try { localStorage.setItem(SHOTS_KEY, v ? "1" : "0"); } catch { /* not saved: fine */ } };
+  const setShots = (v: boolean) => { setShotsState(v); try { saveStorage.setItem(SHOTS_KEY, v ? "1" : "0"); } catch { /* not saved: fine */ } };
   const rows = revealed
     .filter((e) => !(e.type === "penalty" && e.kind === "fight" && !e.won)) // a fight is one line (the winner's)
     .filter((e) => e.type === "goal" || e.type === "penalty" || (e.type === "hit" && e.big) || e.type === "review" || e.type === "periodStart" || e.type === "gameEnd" || e.type === "coach" || e.type === "shootout" || e.type === "note" || (shots && (e.type === "shot" || e.type === "whistle")))

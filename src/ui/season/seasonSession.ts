@@ -1,7 +1,7 @@
 /**
  * The season in progress lives here, at module scope, rather than inside the
  * Season page — so you can leave to adjust lines, tactics or make a trade and
- * come back to the same season. It's also saved to localStorage after every
+ * come back to the same season. It's also saved (saveStore.ts) after every
  * sim, so a page reload (or closing the tab) picks up where you left off.
  *
  * The save is compact: the schedule is regenerated from its seed, so only the
@@ -53,6 +53,7 @@ import { afterBreak } from "../breakOffice.ts";
 import { afterStory, intensityMap } from "../storyOffice.ts";
 import { afterNews } from "../newsOffice.ts";
 import { afterFrontOffice } from "../frontOfficeDesk.ts";
+import { saveStorage } from "../saveStore.ts";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 
@@ -176,7 +177,7 @@ interface SavedSeason {
   goalieCall?: Season["goalieCall"];
 }
 
-/** Write the season to localStorage. Never throws — saving is best-effort. */
+/** Write the season to the save (saveStore.ts). Never throws; a failed save is shown on the page. */
 export function saveSeason() {
   if (!current) return;
   const { epoch, season: s } = current;
@@ -190,13 +191,13 @@ export function saveSeason() {
     teamAdv: s.teamAdv, unitAdv: s.unitAdv,
     starts: s.starts, startCount: s.startCount, goalieRun: s.goalieRun, goalieCall: s.goalieCall,
   };
-  try { localStorage.setItem(SEASON_SAVE_KEY, JSON.stringify(data)); } catch { /* storage full or blocked — keep playing */ }
+  try { saveStorage.setItem(SEASON_SAVE_KEY, JSON.stringify(data)); } catch { /* storage full or blocked — keep playing */ }
 }
 
 function loadSeason(epoch: number, year: number): Season | null {
   let data: SavedSeason;
   try {
-    const raw = localStorage.getItem(SEASON_SAVE_KEY);
+    const raw = saveStorage.getItem(SEASON_SAVE_KEY);
     if (!raw) return null;
     data = JSON.parse(raw);
   } catch { return null; }

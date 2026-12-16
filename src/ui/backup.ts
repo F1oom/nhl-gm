@@ -1,18 +1,19 @@
 /**
- * Backing up a career. Everything the game keeps lives in this browser's storage under
+ * Backing up a career. Everything the game keeps lives in this browser's save (saveStore.ts) under
  * keys that start "nhl-gm-" (the front office, the season in progress, the AHL season,
  * and a few view preferences). A backup is all of them in one JSON file; loading one
  * clears those keys and writes the file's back, then the page reloads to pick them up.
  */
 import { saveSeason } from "./season/seasonSession.ts";
 import { teamByTri } from "./league.ts";
+import { saveStorage } from "./saveStore.ts";
 
 export const PREFIX = "nhl-gm-";
 export const MAIN_KEY = "nhl-gm-v1";
 /** When you last downloaded a backup (kept out of the backups themselves). */
 export const BACKUP_AT_KEY = "nhl-gm-backup-at";
 
-/** The bits of Storage a backup needs (localStorage, or a stand-in in the checks). */
+/** The bits of Storage a backup needs (the save, saveStore.ts, or a stand-in in the checks). */
 export interface Store {
   readonly length: number;
   key(i: number): string | null;
@@ -86,17 +87,17 @@ export function restoreBackup(st: Store, b: BackupFile): void {
 /** Download a backup of the career in this browser, and note when. */
 export function downloadBackup(): void {
   saveSeason(); // the season in progress, as it stands
-  const b = makeBackup(localStorage);
+  const b = makeBackup(saveStorage);
   const url = URL.createObjectURL(new Blob([JSON.stringify(b)], { type: "application/json" }));
   const a = document.createElement("a");
   a.href = url; a.download = backupFileName(b);
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  try { localStorage.setItem(BACKUP_AT_KEY, b.savedAt); } catch { /* not noted: fine */ }
+  try { saveStorage.setItem(BACKUP_AT_KEY, b.savedAt); } catch { /* not noted: fine */ }
   window.dispatchEvent(new Event("nhl-gm-backup"));
 }
 
 /** When you last downloaded a backup, if ever. */
 export function lastBackupAt(): string | null {
-  try { return localStorage.getItem(BACKUP_AT_KEY); } catch { return null; }
+  try { return saveStorage.getItem(BACKUP_AT_KEY); } catch { return null; }
 }

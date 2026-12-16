@@ -1,6 +1,7 @@
 /** Backing up your career (Settings), and the reminder at the end of a season. */
 import { useEffect, useRef, useState } from "react";
 import { downloadBackup, lastBackupAt, readBackup, restoreBackup, summarize, type BackupFile } from "./backup.ts";
+import { saveStorage, flushSave } from "./saveStore.ts";
 
 const when = (iso: string | null) => {
   if (!iso) return null;
@@ -33,8 +34,8 @@ export function BackupPanel() {
   };
   const load = () => {
     if (!picked) return;
-    restoreBackup(localStorage, picked);
-    window.location.reload();
+    restoreBackup(saveStorage, picked);
+    void flushSave().then(() => window.location.reload());
   };
   const sum = picked ? summarize(picked) : null;
 

@@ -30,6 +30,7 @@ import CareerPage from "./ui/CareerPage.tsx";
 import PlayerDatabase from "./ui/PlayerDatabase.tsx";
 import ScoutingPage from "./ui/ScoutingPage.tsx";
 import SettingsPage from "./ui/SettingsPage.tsx";
+import SaveNotice from "./ui/SaveNotice.tsx";
 import SeasonPreview from "./ui/SeasonPreview.tsx";
 import GamePlanPage from "./ui/GamePlanPage.tsx";
 import AffiliatePage from "./ui/AffiliatePage.tsx";
@@ -43,6 +44,7 @@ import { ensureMediaDay } from "./ui/pressOffice.ts";
 import { ensurePreview } from "./ui/rankingsOffice.ts";
 import { startInbox } from "./ui/inbox.ts";
 import { ensureCombine } from "./ui/combineOffice.ts";
+import { ensureMilestones } from "./ui/milestones.ts";
 
 startInbox(); // events (offers, injuries, the owner...) become inbox messages
 startNews(); // league-wide events from the inbox also make the news
@@ -87,7 +89,7 @@ export default function App() {
   }, [teamTri]);
   useSeasonTick((t) => t.n); // every sim redraws the page you're on
   // the draft combine is held once the regular season is over
-  useEffect(() => { ensureCombine(); });
+  useEffect(() => { ensureCombine(); ensureMilestones(); });
   // the first-week checklist ticks off the pages you've opened
   useEffect(() => { if (teamTri) useGm.getState().onboard({ step: `visit:${view}` }); }, [view, teamTri]);
 
@@ -96,6 +98,7 @@ export default function App() {
       <TopBar onSearch={() => setSearchOpen(true)} />
       <main className="main">
         <div className="page">
+          <SaveNotice />
           {teamTri && !fired && <PageTip view={view} />}
           <ErrorBoundary resetKey={`${view}-${club ?? ""}`}>{fired ? <FiredScreen /> : view === "home" ? (teamTri ? <HomePage /> : <TeamPage />) : view === "owner" ? <OwnerPage /> : view === "inbox" ? <InboxPage /> : view === "staff" ? <StaffPage /> : view === "training" ? <TrainingPage /> : view === "rankings" ? <PowerRankings /> : view === "press" ? <PressRoom /> : view === "break" ? <BreakPage /> : view === "hall" ? <HallOfFame /> : view === "news" ? <NewsPage /> : view === "prospects" ? <ProspectsPage /> : view === "wjc" ? <WjcPage /> : view === "deadline" ? <DeadlinePage /> : view === "career" ? <CareerPage /> : view === "players" ? <PlayerDatabase /> : view === "scouting" ? <ScoutingPage /> : view === "settings" ? <SettingsPage /> : view === "preview" ? <SeasonPreview /> : view === "gameplan" ? <GamePlanPage /> : view === "affiliate" ? <AffiliatePage /> : view === "medical" ? <MedicalPage /> : view === "review" ? <SeasonReview /> : view === "locker" ? <LockerRoom /> : view === "help" ? <HelpPage /> : view === "team" ? <TeamPage /> : view === "trades" ? <TradeCenter /> : view === "season" ? <SeasonDashboard /> : view === "schedule" ? <Schedule /> : view === "stats" ? <Stats /> : view === "draft" ? <DraftRoom go={setView} /> : view === "freeagency" ? <FreeAgency go={setView} /> : view === "history" ? <History /> : view === "club" && club ? <ClubPage tri={club} /> : <MatchViewer />}</ErrorBoundary>
         </div>

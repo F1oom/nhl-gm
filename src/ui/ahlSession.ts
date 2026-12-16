@@ -15,6 +15,7 @@ import type { TeamBox } from "../engine/sim/events.ts";
 import { currentDay, type Season } from "../engine/season/season.ts";
 import { fmtDay } from "../engine/season/calendar.ts";
 import { prospectToPlayer } from "../engine/pipeline.ts";
+import { saveStorage } from "./saveStore.ts";
 import {
   AHL_CLUBS, AHL_NEED, ahlSchedule, applyAhlResult, createCalderCup, advanceCalderCup, recordSeriesResult, seriesHost, depthPlayers, liftForAhl, ahlTeam,
   type AhlGame, type AhlRecord, type CalderCup,
@@ -48,7 +49,7 @@ function fresh(epoch: number, nhl: Season): AhlSeason {
 
 function load(epoch: number, nhl: Season): AhlSeason | null {
   try {
-    const raw = localStorage.getItem(AHL_SAVE_KEY);
+    const raw = saveStorage.getItem(AHL_SAVE_KEY);
     if (!raw) return null;
     const d = JSON.parse(raw) as Omit<AhlSeason, "games"> & { results: (0 | [number, number, number])[] };
     if (d.epoch !== epoch || d.year !== nhl.year) return null;
@@ -64,7 +65,7 @@ function save(s: AhlSeason) {
   const ENDED = ["REG", "OT", "SO"];
   const { games, ...rest } = s;
   const data = { ...rest, results: games.map((g) => (g.result ? [g.result.homeGoals, g.result.awayGoals, ENDED.indexOf(g.result.endedIn)] : 0)) };
-  try { localStorage.setItem(AHL_SAVE_KEY, JSON.stringify(data)); } catch { /* storage full: keep playing */ }
+  try { saveStorage.setItem(AHL_SAVE_KEY, JSON.stringify(data)); } catch { /* storage full: keep playing */ }
 }
 
 /** The AHL season that goes with this NHL season. */

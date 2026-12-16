@@ -25,6 +25,7 @@ import { playerById, teamByTri } from "./league.ts";
 import { useGm } from "./store.ts";
 import { realRetired } from "./legacyOffice.ts";
 import historyData from "../data/generated/history.json";
+import { saveStorage } from "./saveStore.ts";
 
 /** A club's banners: its Stanley Cups (the real ones, then any won in this league) and its retired numbers. */
 function bannersFor(tri: string) {
@@ -118,7 +119,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   const [sent, setSent] = useState<Sent[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "missing" | "error">("loading");
   const [progress, setProgress] = useState(0);
-  const [cam, setCam] = useState<Camera3D>(() => { try { return (localStorage.getItem("nhl-gm-3d-cam") as Camera3D) || "broadcast"; } catch { return "broadcast"; } });
+  const [cam, setCam] = useState<Camera3D>(() => { try { return (saveStorage.getItem("nhl-gm-3d-cam") as Camera3D) || "broadcast"; } catch { return "broadcast"; } });
 
   const roleJson = (r: Role) => ({ id: r.id, team: r.team === "REF" ? "ref" : r.team === homeTri ? "home" : "away", kind: r.kind, number: r.number ?? -1, name: r.name });
 
@@ -258,7 +259,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   useEffect(() => { if (status === "ready") inst.current?.SendMessage("Bridge", "SetScore", `${homeGoals}|${awayGoals}`); }, [homeGoals, awayGoals, status]);
   useEffect(() => {
     if (status === "ready") inst.current?.SendMessage("Bridge", "SetCamera", cam);
-    try { localStorage.setItem("nhl-gm-3d-cam", cam); } catch { /* not saved: fine */ }
+    try { saveStorage.setItem("nhl-gm-3d-cam", cam); } catch { /* not saved: fine */ }
   }, [cam, status]);
 
   return (

@@ -10,6 +10,7 @@ import { careerSeasons, myReputation, stayPut, openMarket, ensureDeal } from "./
 import { formatCap } from "../engine/contracts.ts";
 import { peekSeason } from "./season/seasonSession.ts";
 import JobMarket from "./JobMarket.tsx";
+import { milestones } from "./milestones.ts";
 import TeamLink from "./TeamLink.tsx";
 import { PageHead, seasonLabel } from "./kit.tsx";
 
@@ -25,6 +26,9 @@ export default function CareerPage() {
   const season = peekSeason();
   const between = !!gm.draft || !!gm.fa || season?.phase === "complete";
   const cups = seasons.filter((s) => s.cup).length;
+  const marks = milestones(gm);
+  const earned = marks.filter((m) => m.earned).sort((a, b) => a.earned!.year - b.earned!.year);
+  const open = marks.filter((m) => !m.earned);
   const tot = seasons.reduce((a, s) => ({ w: a.w + s.w, l: a.l + s.l, otl: a.otl + s.otl, rounds: a.rounds + s.rounds, po: a.po + (s.madePlayoffs ? 1 : 0) }), { w: 0, l: 0, otl: 0, rounds: 0, po: 0 });
 
   return (
@@ -51,6 +55,24 @@ export default function CareerPage() {
             {" "}{between && !market && <button className="btn btn-sm btn-quiet" onClick={() => { if (window.confirm("Resign? You’ll leave the club and go on the job market, and walking away dents your reputation.")) { useGm.getState().resign(); openMarket("resigned"); } }}>Resign</button>}
           </p>
         )}
+      </section>
+
+      <section className="sheet" style={{ marginBottom: "var(--sp-4)" }}>
+        <div className="sheet-head"><h2>Milestones</h2><span className="note">{earned.length} of {marks.length} earned</span></div>
+        <table className="tbl compact">
+          <thead><tr><th className="l">Milestone</th><th className="l">What it takes</th><th className="l">Earned</th></tr></thead>
+          <tbody>
+            {[...earned, ...open].map((m) => (
+              <tr key={m.id} className={m.earned ? undefined : "dim"}>
+                <td className="l strong">{m.title}</td>
+                <td className="l small wrap">{m.how}</td>
+                <td className="l small wrap">{m.earned
+                  ? <>{seasonLabel(m.earned.year)}, <TeamLink tri={m.earned.team} />: {m.earned.note}</>
+                  : m.progress ? `${m.progress.have} of ${m.progress.need}` : "Not yet"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </section>
 
       <section className="sheet" style={{ marginBottom: "var(--sp-4)" }}>

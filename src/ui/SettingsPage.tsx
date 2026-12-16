@@ -4,6 +4,7 @@ import { setAutoScouting } from "./scoutingOffice.ts";
 import { useNav } from "./nav.ts";
 import { PageHead, Seg } from "./kit.tsx";
 import { BackupPanel } from "./BackupPanel.tsx";
+import InstallPanel from "./InstallPanel.tsx";
 import { DIFFICULTY_TEXT, NORMAL_DIFFICULTY, type Difficulty, type Level } from "../engine/difficulty.ts";
 
 const LEVELS: Level[] = ["easier", "normal", "harder"];
@@ -43,6 +44,7 @@ export default function SettingsPage() {
       </section>
 
       <BackupPanel />
+      <InstallPanel />
     </div>
   );
 }

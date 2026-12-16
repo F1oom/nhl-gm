@@ -3,6 +3,7 @@ import { boxAt } from "../engine/sim/penaltyBox.ts";
 import type { SimResult, GameEvent } from "../engine/sim/events.ts";
 import type { GameSim } from "../engine/sim/engine.ts";
 import { PS, SHOOTOUT, brawlAt, deadBefore, penaltyShotAt, penaltyShotTimes, shootoutDecided, shootoutOver, shootoutPlan, totalDead } from "../engine/choreo/choreo.ts";
+import { saveStorage } from "./saveStore.ts";
 
 /** How far a live game is simmed ahead of what you see, in game seconds: your calls land about a shift later. */
 const LIVE_LEAD = 20;
@@ -18,7 +19,7 @@ export const SPEEDS = [
 const SPEED_KEY = "nhl-gm-playback-speed";
 /** The speed you last picked (remembered in this browser), else Normal. */
 function savedSpeed(): number {
-  try { const v = Number(localStorage.getItem(SPEED_KEY)); return SPEEDS.some((s) => s.v === v) ? v : 45; } catch { return 45; }
+  try { const v = Number(saveStorage.getItem(SPEED_KEY)); return SPEEDS.some((s) => s.v === v) ? v : 45; } catch { return 45; }
 }
 /** How long play stops on a goal, in real milliseconds, so you see who scored. */
 export const GOAL_HOLD_MS = 2600;
@@ -100,7 +101,7 @@ export function useMatchPlayback(
   const [clock, setClock] = useState(0);
   const [running, setRunning] = useState(false);
   const [speed, setSpeedState] = useState(savedSpeed);
-  const setSpeed = (v: number) => { setSpeedState(v); try { localStorage.setItem(SPEED_KEY, String(v)); } catch { /* not saved: fine */ } };
+  const setSpeed = (v: number) => { setSpeedState(v); try { saveStorage.setItem(SPEED_KEY, String(v)); } catch { /* not saved: fine */ } };
   const raf = useRef(0);
   const last = useRef(0);
   const clockRef = useRef(0); // the clock the loop works from (the state follows it)
