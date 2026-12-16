@@ -14,6 +14,7 @@ import { fanVerdict, promiseVerdict } from "../engine/press.ts";
 import { useGm, capUsedFor } from "./store.ts";
 import { allPlayers } from "./league.ts";
 import { peekSeason } from "./season/seasonSession.ts";
+import { ownerLossScale } from "../engine/difficulty.ts";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[] };
 
@@ -131,6 +132,6 @@ export function runOwnerReview(season: Season | null = peekSeason()) {
     extras.push({ text: v.text, met: v.met, detail: v.met ? "Promise kept" : "Promise broken", delta: v.trust });
     if (fans != null) gm.setFans(fans + v.fans, gm.fans.day, season.year);
   }
-  gm.applyOwnerReview(review(goals, result, gm.owner.trust, extras));
+  gm.applyOwnerReview(review(goals, result, gm.owner.trust, extras, ownerLossScale(gm.difficulty?.owner ?? "normal")));
 }
 

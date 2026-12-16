@@ -104,8 +104,9 @@ export function judge(g: OwnerGoal, r: SeasonResult): GoalOutcome {
 }
 
 /** `extras`: lines beyond the goals (the fans' mood, a promise made to the media). */
-export function review(goals: OwnerGoals, r: SeasonResult, trustBefore: number, extras: GoalOutcome[] = []): OwnerReview {
-  const outcomes = [...goals.goals.map((g) => judge(g, r)), ...extras];
+export function review(goals: OwnerGoals, r: SeasonResult, trustBefore: number, extras: GoalOutcome[] = [], lossScale = 1): OwnerReview {
+  // a missed goal costs more or less with the owner's patience (difficulty.ts); extras are as given
+  const outcomes = [...goals.goals.map((g) => judge(g, r)).map((o) => (o.delta < 0 && lossScale !== 1 ? { ...o, delta: Math.round(o.delta * lossScale) } : o)), ...extras];
   const cupBonus = r.champion ? 25 : 0;
   const trustAfter = Math.max(0, Math.min(100, trustBefore + outcomes.reduce((s, o) => s + o.delta, 0) + cupBonus));
   const verdict = r.champion ? "You brought the Cup home. The owner couldn't be happier."
@@ -172,7 +173,7 @@ export function jobStatus(trust: number): { label: string; tone: "good" | "warn"
 }
 
 /** What a goal is worth when met and when missed, for display. */
-export function goalStakes(g: OwnerGoal): { win: number; loss: number } {
+export function goalStakes(g: OwnerGoal, lossScale = 1): { win: number; loss: number } {
   const [win, loss] = weight(g);
-  return { win, loss };
+  return { win, loss: lossScale === 1 ? loss : Math.round(loss * lossScale) };
 }

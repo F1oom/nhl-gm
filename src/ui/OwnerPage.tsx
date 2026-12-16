@@ -7,6 +7,7 @@ import { useGm, usePlayerPool } from "./store.ts";
 import { teamByTri } from "./league.ts";
 import { peekSeason } from "./season/seasonSession.ts";
 import { ensureOwnerGoals, liveState } from "./ownerOffice.ts";
+import { ownerLossScale } from "../engine/difficulty.ts";
 import { goalStatus, goalStakes, jobStatus, TIER_LABEL, HOT_SEAT, FIRED_BELOW, type GoalStatus, type OwnerReview } from "../engine/owner.ts";
 import { PageHead, Sheet, Meter, seasonLabel } from "./kit.tsx";
 import TeamLink from "./TeamLink.tsx";
@@ -18,6 +19,7 @@ export default function OwnerPage() {
   const tri = useGm((s) => s.teamTri);
   const owner = useGm((s) => s.owner);
   const fans = useGm((s) => s.fans);
+  const lossScale = ownerLossScale(useGm((s) => s.difficulty?.owner ?? "normal"));
   const promise = useGm((s) => s.press?.promise);
   const seasonYear = useGm((s) => s.seasonYear);
   const offseason = useGm((s) => !!s.draft || !!s.fa);
@@ -66,7 +68,7 @@ export default function OwnerPage() {
                 {goals.goals.map((g) => {
                   const done = myReviews.find((r) => r.year === goals.year && r.team === goals.team)?.outcomes.find((o) => o.text === g.text);
                   const st = done ? { status: (done.met ? "met" : "missed") as GoalStatus, note: done.detail } : live ? goalStatus(g, live) : { status: "pending" as GoalStatus, note: "" };
-                  const stakes = goalStakes(g);
+                  const stakes = goalStakes(g, lossScale);
                   return (
                     <tr key={g.text}>
                       <td className="l strong" style={{ whiteSpace: "normal" }}>{g.text}</td>

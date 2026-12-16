@@ -17,6 +17,7 @@ import { knower, rangeText } from "../scoutingOffice.ts";
 import { marketNow, PLAN_WORDS } from "../tradeOffice.ts";
 import { marketValue, pickMarket, retentionCost, findBroker, BROKER_SHARE } from "../../engine/tradeMarket.ts";
 import { peekSeason } from "../season/seasonSession.ts";
+import { tradeTolerance } from "../../engine/difficulty.ts";
 
 
 export default function TradeCenter() {
@@ -27,6 +28,7 @@ export default function TradeCenter() {
   const executeTrade = useGm((s) => s.executeTrade);
   const deadCap = useGm((s) => s.deadCap);
   const assignments = useGm((s) => s.assignments);
+  const tradeLevel = useGm((s) => s.difficulty?.trades ?? "normal");
   const tradingLocked = useGm((s) => s.tradeDeadline.passed);
   const SALARY_CAP = useGm((s) => currentCap(s));
   const pickYear = useGm((s) => tradablePickYear(s));
@@ -108,6 +110,7 @@ export default function TradeCenter() {
     yourCapBefore: capUsedFor(you, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
     partnerCapBefore: capUsedFor(partner, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
     cap: SALARY_CAP,
+    tolerance: tradeTolerance(tradeLevel, theyGive),
   });
 
   const nothingSelected = sentPlayers.length + recvdPlayers.length + sentPicks.length + recvdPicks.length === 0;

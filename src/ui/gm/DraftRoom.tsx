@@ -11,8 +11,19 @@ import { useNav } from "../nav.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { View } from "../../App.tsx";
 import { PageHead, Seg, TeamTag } from "../kit.tsx";
+import Traits from "../Traits.tsx";
+import { traitsOf } from "../../engine/personality.ts";
+import { combineClass, combineResults, showResult, testField, rankIn, TESTS, COMBINE_INVITES, type TestKey } from "../../engine/offseason/combine.ts";
+import { combineHeld } from "../combineOffice.ts";
+
+const COMBINE_COLS: TestKey[] = ["sprint", "agility", "strength", "endurance", "shot", "reaction"];
+const SHORT: Record<TestKey, string> = { sprint: "Sprint", agility: "Agility", strength: "Bench", endurance: "VO2", shot: "Shot", reaction: "Reaction" };
 
 type SortKey = "consensus" | "mine";
+type BoardView = "board" | "combine";
+
+/** What a prospect's combine interviews turned up: his traits, or nothing out of the ordinary. */
+const traitsLine = (p: LeaguePlayer) => (traitsOf(p).length ? <Traits p={p} /> : <span className="faint small">Nothing stood out</span>);
 const POS_FILTERS = ["All", "F", "D", "G"] as const;
 
 /** The scouting board: prospects with your reports (built up by your amateur scouts' trips) and your scouting list. */
@@ -30,6 +41,11 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
   const levelOf = (id: number) => Math.floor(progress(id) + 1e-9);
   const [sortBy, setSortBy] = useState<SortKey>("consensus");
   const [pos, setPos] = useState<(typeof POS_FILTERS)[number]>("All");
+  const held = useGm((s) => combineHeld(s, classYear));
+  const [view, setView] = useState<BoardView>("board");
+  const showCombine = held && view === "combine";
+  const invited = held ? combineClass(classYear).ids : null;
+  const field = useMemo(() => (held ? testField(classYear) : null), [held, classYear]);
 
   const full = prospects.filter((p) => levelOf(p.id) >= MAX_SCOUT_LEVEL).length, started = prospects.filter((p) => progress(p.id) > 0).length;
   const out = scouts.filter((s) => s.kind === "amateur" && s.trip).map((s) => REGION[s.trip!.region].name);
@@ -42,6 +58,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
 
   const rows = prospects
     .filter((p) => pos === "All" || (pos === "F" ? p.pos !== "D" && p.pos !== "G" : p.pos === pos))
+    .filter((p) => !showCombine || invited!.has(p.id))
     .map((p) => ({ p, r: scoutReport(p, levelOf(p.id)) }))
     .sort((a, b) => sortBy === "consensus"
       ? consensusRank.get(a.p.id)! - consensusRank.get(b.p.id)!
@@ -58,6 +75,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
         <h2>{title}</h2>
         <Seg label="Order" value={sortBy} onChange={setSortBy} options={[{ v: "consensus", label: "Consensus rank" }, { v: "mine", label: "My board" }]} />
         <Seg label="Position" value={pos} onChange={setPos} options={POS_FILTERS.map((f) => ({ v: f, label: f }))} />
+        {held && <Seg label="Show" value={view} onChange={setView} options={[{ v: "board", label: "Scouting reports" }, { v: "combine", label: "Combine results" }]} />}
         <span className="tools small">
           <strong className="accent-t">{full}</strong> <span className="muted">full reports, {started} seen by your scouts{out.length ? `; scouts in ${out.join(", ")}` : "; no amateur scouts out"}</span>
           <button className="btn btn-sm btn-quiet" onClick={() => go("scouting")}>Scouting</button>
@@ -66,16 +84,38 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
       <div className="tbl-wrap" style={{ maxHeight: 560, overflowY: "auto" }}>
         <table className="tbl compact">
           <thead>
+            {showCombine ? (
+              <tr>
+                <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th><th className="l">Pos</th>
+                {COMBINE_COLS.map((k) => <th key={k} title={`${TESTS[k].label} (${TESTS[k].unit}${TESTS[k].lowerIsBetter ? ", lower is better" : ""}): ${TESTS[k].about}`}>{SHORT[k]}</th>)}
+                <th className="l" title="What the interviews turned up">Interview</th><th />
+              </tr>
+            ) : (
             <tr>
               <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th><th className="l">Pos</th><th>Age</th><th className="l" title="Where he plays: send an amateur scout there to see him">Region</th>
               <th title="Estimated current rating">OVR</th><th title="Estimated ceiling">POT</th><th className="l">Report</th><th />
             </tr>
+            )}
           </thead>
           <tbody>
-            {rows.map(({ p, r }) => (
+            {rows.map(({ p, r }) => showCombine ? (
               <tr key={p.id}>
                 <td className="l dim">{consensusRank.get(p.id)}</td>
                 <td className="l">{p.name}</td>
+                <td className="l dim">{p.pos}</td>
+                {COMBINE_COLS.map((k) => {
+                  const v = combineResults(p)[k];
+                  if (v == null) return <td key={k} className="faint">-</td>;
+                  const rk = rankIn(field![k], k, v);
+                  return <td key={k} className={rk <= 10 ? "good-t strong" : rk > field![k].length - 10 ? "dim" : undefined} title={`${TESTS[k].label}: ${showResult(k, v)} ${TESTS[k].unit}, ${rk} of ${field![k].length}`}>{showResult(k, v)}</td>;
+                })}
+                <td className="l">{traitsLine(p)}</td>
+                <td>{canDraft && onDraft && <button className="btn btn-sm btn-primary" onClick={() => onDraft(p.id)}>Draft</button>}</td>
+              </tr>
+            ) : (
+              <tr key={p.id}>
+                <td className="l dim">{consensusRank.get(p.id)}</td>
+                <td className="l"><span className="row" style={{ gap: 6 }}>{p.name}{invited?.has(p.id) && <Traits p={p} />}</span></td>
                 <td className="l dim">{p.pos}</td>
                 <td>{p.age}</td>
                 <td className="l small muted">{REGION[prospectRegionOf(p)].name}</td>
@@ -102,6 +142,10 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
         </table>
       </div>
       <div className="sheet-foot">
+        {showCombine
+          ? <>The top {COMBINE_INVITES} on the public board were tested and interviewed. The tests measure the body, not the hockey: they follow a player’s real speed, strength and engine, with a good or bad day mixed in. The top ten in each test are marked. </>
+          : held ? <>The combine is done: its {COMBINE_INVITES} invitees are at least Scouted on your board, and their interviews show their personalities. </>
+          : <>The draft combine is held when the regular season ends: the top {COMBINE_INVITES} on the public board are tested and interviewed, in front of every club. </>}
         Ratings are your scouts' estimates; the true value is inside the ± range. Every game your amateur scouts see a prospect in narrows it, and a full report shows the truth: send them to the regions where the players you want play, and put the ones you care about on your scouting list.
         The consensus rank is the public board and is sometimes wrong. Other teams draft from their own imperfect boards.
       </div>

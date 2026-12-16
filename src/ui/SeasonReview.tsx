@@ -13,6 +13,7 @@ import AwardsNight from "./AwardsNight.tsx";
 import PlayerLink from "./PlayerLink.tsx";
 import TeamLogo from "./TeamLogo.tsx";
 import TeamLink from "./TeamLink.tsx";
+import { BackupNudge } from "./BackupPanel.tsx";
 import { PageHead, seasonLabel } from "./kit.tsx";
 
 export default function SeasonReview() {
@@ -100,6 +101,7 @@ export default function SeasonReview() {
             {s.state === "done" && s.view && s.key === "owner" && <button className="btn btn-sm btn-quiet" onClick={() => go("owner")}>Read it</button>}
           </li>
         ))}</ol>
+        <BackupNudge />
       </section>
 
       {awards && (

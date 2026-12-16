@@ -68,6 +68,7 @@ export interface TradeSides {
   yourCapBefore: number;
   partnerCapBefore: number;
   cap: number; // this season's upper limit
+  tolerance?: number; // how far below even the partner will go (difficulty.ts); 3 when left out
 }
 
 /** The AI partner's view of the proposal. */
@@ -82,14 +83,14 @@ export function evaluateTrade(t: TradeSides): TradeVerdict {
   const yourCapLegal = yourCapAfter <= t.cap || yourCapAfter <= t.yourCapBefore;
 
   const partnerCapOk = partnerCapAfter <= t.cap || partnerCapAfter <= t.partnerCapBefore;
-  const TOL = 3; // AI tolerates a small value loss for a fair deal
+  const TOL = t.tolerance ?? 3; // AI tolerates a small value loss for a fair deal (more or less with the difficulty)
 
   let accept = true;
   let reason = "This works for us — deal.";
   if (!partnerCapOk) { accept = false; reason = "We can't fit that under the cap."; }
   else if (partnerValueDelta < -TOL) {
     accept = false;
-    reason = partnerValueDelta < -15 ? "That's nowhere close — we'd be giving up far too much."
+    reason = partnerValueDelta < Math.min(-15, -TOL - 12) ? "That's nowhere close — we'd be giving up far too much."
       : "We'd need more coming back to make that worth it.";
   }
   return { accept, reason, partnerValueDelta, partnerCapAfter, yourCapAfter, yourCapLegal };

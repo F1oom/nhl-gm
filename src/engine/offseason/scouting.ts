@@ -20,6 +20,14 @@ export const MAX_SCOUT_LEVEL = 3; // 3 = full report (true ratings)
 
 const HALF_OVR = [6, 4, 2, 0];
 const HALF_POT = [10, 6, 3, 0];
+/**
+ * How wide your reports' ranges are against normal (difficulty.ts). Set once for the whole game
+ * when the setting changes, so every report agrees: the draft board, the database, trade talks.
+ */
+let FOG = 1;
+export function setScoutFog(f: number): void { FOG = f; }
+export const scoutFogNow = () => FOG;
+
 export const SCOUT_LEVEL_LABEL = ["Unscouted", "Scouted", "Detailed", "Full report"];
 
 /** Deterministic value in [-1, 1] from an id and a salt. */
@@ -42,7 +50,7 @@ export interface ScoutReport {
 export function scoutReport(p: LeaguePlayer, level: number): ScoutReport {
   const lv = Math.max(0, Math.min(MAX_SCOUT_LEVEL, level));
   const trueOvr = p.overall, truePot = p.potential ?? p.overall;
-  const hO = HALF_OVR[lv], hP = HALF_POT[lv];
+  const hO = Math.round(HALF_OVR[lv] * FOG), hP = Math.round(HALF_POT[lv] * FOG);
   // the same underlying misread at every level, shrinking as you scout more
   const ovr = Math.round(trueOvr + unit(p.id, 11) * hO * 0.8);
   const pot = Math.max(ovr, Math.round(truePot + unit(p.id, 23) * hP * 0.8));

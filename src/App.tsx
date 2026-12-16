@@ -42,6 +42,7 @@ import { startNews } from "./ui/newsOffice.ts";
 import { ensureMediaDay } from "./ui/pressOffice.ts";
 import { ensurePreview } from "./ui/rankingsOffice.ts";
 import { startInbox } from "./ui/inbox.ts";
+import { ensureCombine } from "./ui/combineOffice.ts";
 
 startInbox(); // events (offers, injuries, the owner...) become inbox messages
 startNews(); // league-wide events from the inbox also make the news
@@ -49,6 +50,8 @@ import { useNav } from "./ui/nav.ts";
 import { useGm } from "./ui/store.ts";
 import { refreshTradeOffers, useSeasonTick } from "./ui/season/seasonSession.ts";
 import { clubAccent } from "./ui/teamColors.ts";
+import { setScoutFog } from "./engine/offseason/scouting.ts";
+import { scoutFog } from "./engine/difficulty.ts";
 import TopBar from "./ui/TopBar.tsx";
 import HomePage from "./ui/HomePage.tsx";
 import ErrorBoundary from "./ui/ErrorBoundary.tsx";
@@ -65,6 +68,8 @@ export default function App() {
   const seasonYear = useGm((s) => s.seasonYear);
   const capChecked = useGm((s) => s.capCheckedYear);
   const fired = useGm((s) => !!s.owner.fired);
+  const fog = scoutFog(useGm((s) => s.difficulty?.scouting ?? "normal"));
+  setScoutFog(fog); // before the page renders, so every report on it agrees
   const [searchOpen, setSearchOpen] = useState(false);
   useSearchHotkey(useCallback(() => setSearchOpen(true), []));
   // the owner sets goals as each season opens, and reviews you when it ends
@@ -81,6 +86,8 @@ export default function App() {
     else for (const k of ["--accent-fill", "--on-accent", "--accent"]) root.removeProperty(k);
   }, [teamTri]);
   useSeasonTick((t) => t.n); // every sim redraws the page you're on
+  // the draft combine is held once the regular season is over
+  useEffect(() => { ensureCombine(); });
   // the first-week checklist ticks off the pages you've opened
   useEffect(() => { if (teamTri) useGm.getState().onboard({ step: `visit:${view}` }); }, [view, teamTri]);
 

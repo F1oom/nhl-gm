@@ -7,6 +7,7 @@ import type { Suspension } from "../engine/season/safety.ts";
 import type { Scout, RegionId } from "../engine/scoutTrips.ts";
 import { create } from "zustand";
 import { START_TRUST, FIRED_BELOW, type OwnerGoals, type OwnerReview } from "../engine/owner.ts";
+import { NORMAL_DIFFICULTY, type Difficulty } from "../engine/difficulty.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 import { openTalk, respond, type Talk, type TalkKind, type Terms } from "../engine/negotiation.ts";
 import { traitsOf, has as hasTrait } from "../engine/personality.ts";
@@ -568,6 +569,9 @@ interface GmState {
   yourTrades: YourTrade[]; // the trades you've made (season they count for; latest last)
   room: RoomState; // the locker room: moods by week, grievances, promises, ripples
   onboarding: Onboarding; // first-week checklist and page tips
+  combine?: { year: number } | null; // the draft class whose combine results you have (combineOffice.ts)
+  difficulty?: Difficulty; // how hard the job is (Settings); left out = normal. Kept through a new career.
+  setDifficulty: (patch: Partial<Difficulty>) => void;
   onboard: (patch: Partial<Onboarding> & { step?: string; tip?: string }) => void;
   setRoom: (room: RoomState) => void;
   setLtir: (id: number, spot: LtirSpot | null) => void;
@@ -1449,6 +1453,8 @@ export const useGm = create<GmState>()(
       },
 
       setRoom: (room) => set({ room }),
+      setDifficulty: (patch) => set((s) => ({ difficulty: { ...NORMAL_DIFFICULTY, ...s.difficulty, ...patch } })),
+
       onboard: ({ step, tip, ...patch }) => set((s) => {
         const o = s.onboarding ?? FRESH_ONBOARDING;
         if ((step && o.done.includes(step)) || (tip && o.tipsSeen.includes(tip))) { if (!Object.keys(patch).length) return {}; }
@@ -2333,7 +2339,7 @@ export const useGm = create<GmState>()(
 
       resetFranchise: () => set(() => {
         try { localStorage.removeItem(SEASON_SAVE_KEY); } catch { /* ignore */ }
-        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING };
+        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null };
       }),
     }),
     {
