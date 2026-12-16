@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction A: game-night programme</title>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@700;800&family=Albert+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · mockup · theme: sport (dealt 1/3) · shape: app screen · signature: the next game set as a programme cover */
+:root {
+  --color-paper: oklch(98% 0.005 250); --color-paper-2: oklch(95% 0.006 250); --color-paper-3: oklch(91.5% 0.007 250);
+  --color-ink: oklch(16% 0.080 260); --color-ink-2: oklch(22% 0.060 258); --color-muted: oklch(50% 0.020 250);
+  --color-rule: oklch(86% 0.008 250); --color-rule-2: oklch(36% 0.060 255);
+  --color-accent: oklch(88% 0.200 120); --color-accent-ink: oklch(16% 0.080 260); --color-focus: oklch(58% 0.145 125); --color-accent-hover: oklch(84% 0.2 120);
+  --color-on-ink: oklch(96% 0.006 250); --color-on-ink-2: oklch(76% 0.03 255); --color-loss: oklch(56% 0.16 25);
+  --font-display: "Saira Condensed", sans-serif; --font-body: "Albert Sans", ui-sans-serif, sans-serif; --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius: 4px; --hair: 1px; --bar: 2px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: clip; }
+body { background: var(--color-paper); color: var(--color-ink-2); font: 400 15px/1.5 var(--font-body); font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; letter-spacing: -0.015em; line-height: 1.02; margin: 0; text-wrap: balance; color: var(--color-ink); overflow-wrap: break-word; min-width: 0; }
+.wrap { max-width: 1360px; margin: 0 auto; padding: 0 40px; }
+
+/* top bar */
+.top { background: var(--color-ink); color: var(--color-on-ink); }
+.top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+.club { display: flex; align-items: center; gap: 10px; font: 800 24px/1 var(--font-display); text-transform: uppercase; }
+.club img { width: 30px; height: 30px; }
+.nav { display: flex; gap: 22px; }
+.nav a { color: var(--color-on-ink-2); text-decoration: none; font: 500 15px/60px var(--font-body); }
+.nav a[aria-current] { color: var(--color-on-ink); box-shadow: inset 0 -3px 0 var(--color-accent); }
+.nav .n { font: 500 12px/1 var(--font-body); color: var(--color-on-ink-2); margin-left: 4px; }
+.search { margin-left: auto; width: 240px; height: 34px; border: 1px solid var(--color-rule-2); border-radius: var(--radius); background: transparent; color: var(--color-on-ink); padding: 0 10px; font: 400 14px var(--font-body); }
+.search::placeholder { color: var(--color-on-ink-2); }
+.btn { height: 40px; padding: 0 18px; border: 0; border-radius: var(--radius); font: 800 19px/40px var(--font-display); text-transform: uppercase; cursor: pointer; }
+.btn-go { background: var(--color-accent); color: var(--color-accent-ink); }
+.btn-go:hover { background: var(--color-accent-hover); }
+.btn-go:active { transform: translateY(1px); }
+
+/* programme cover */
+.cover { background: var(--color-ink); color: var(--color-on-ink); border-top: var(--hair) solid var(--color-rule-2); }
+.cover .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; padding-top: 44px; padding-bottom: 40px; align-items: end; }
+.when { font: 500 15px/1 var(--font-body); color: var(--color-on-ink-2); margin: 0 0 14px; }
+.cover h1 { color: var(--color-on-ink); font-size: 112px; line-height: 0.9; }
+.recs { display: flex; gap: 44px; margin-top: 22px; }
+.rec b { display: block; font: 800 40px/1 var(--font-display); color: var(--color-on-ink); }
+.rec span { font-size: 13px; color: var(--color-on-ink-2); }
+.form { text-align: right; }
+.form p { margin: 0 0 8px; font-size: 13px; color: var(--color-on-ink-2); }
+.boxes { display: flex; gap: 4px; justify-content: flex-end; }
+.boxes i { width: 34px; height: 34px; display: grid; place-items: center; font: 800 18px/1 var(--font-display); font-style: normal; border: 1px solid var(--color-rule-2); color: var(--color-on-ink-2); border-radius: var(--radius); }
+.boxes i.w { background: var(--color-accent); color: var(--color-accent-ink); border-color: var(--color-accent); }
+.logos { display: flex; gap: 14px; justify-content: flex-end; margin-bottom: 26px; }
+.logos img { width: 76px; height: 76px; }
+
+/* figures */
+.figs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: var(--bar) solid var(--color-rule-2); border-bottom: var(--hair) solid var(--color-rule); margin-top: 36px; }
+.fig { padding: 18px 20px 18px 0; border-right: var(--hair) solid var(--color-rule); }
+.fig + .fig { padding-left: 20px; }
+.fig:last-child { border-right: 0; }
+.fig b { display: block; font: 800 46px/0.95 var(--font-display); color: var(--color-ink); }
+.fig .l { display: block; margin-top: 6px; font: 500 13px/1.3 var(--font-body); color: var(--color-ink); }
+.fig .s { display: block; font-size: 13px; color: var(--color-muted); }
+.fig.hot { background: var(--color-accent); padding-left: 16px; }
+.fig.hot b, .fig.hot .l, .fig.hot .s { color: var(--color-accent-ink); }
+
+/* sheets */
+.cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: 40px; margin-top: 40px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.head h2 { font-size: 30px; }
+.head a { color: var(--color-ink); font: 500 13px var(--font-body); text-decoration: underline; text-decoration-color: var(--color-rule); text-underline-offset: 3px; }
+.head a:hover { text-decoration-color: var(--color-focus); }
+table { width: 100%; border-collapse: collapse; border-top: var(--bar) solid var(--color-rule-2); border-bottom: var(--bar) solid var(--color-rule-2); }
+th { font: 500 12px/1 var(--font-body); color: var(--color-muted); text-align: right; padding: 10px 6px; border-bottom: var(--hair) solid var(--color-rule); }
+th:first-child, td:first-child { text-align: left; }
+td { padding: 9px 6px; border-bottom: var(--hair) solid var(--color-rule); text-align: right; font: 500 14px/1.2 var(--font-mono); color: var(--color-ink); }
+td.t { font: 500 15px/1.2 var(--font-body); text-align: left; }
+td.t img { width: 20px; height: 20px; vertical-align: -5px; margin-right: 8px; }
+td .rk { display: inline-block; width: 18px; color: var(--color-muted); font: 500 13px var(--font-mono); }
+tr.you td { background: var(--color-paper-3); font-weight: 600; }
+tr.you td.pts { background: var(--color-accent); }
+tr:last-child td { border-bottom: 0; }
+td .pos { color: var(--color-muted); font: 500 12px var(--font-body); margin-left: 4px; }
+.loss { color: var(--color-loss); }
+
+/* wire */
+.wire { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 40px; margin: 48px 0 64px; }
+.list { list-style: none; margin: 0; padding: 0; border-top: var(--bar) solid var(--color-rule-2); }
+.list li { padding: 12px 0; border-bottom: var(--hair) solid var(--color-rule); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
+.list a { color: var(--color-ink); font-weight: 600; text-decoration: none; }
+.list a:hover { text-decoration: underline; }
+.list .d { font: 500 13px var(--font-mono); color: var(--color-muted); }
+.story { padding: 16px 0; border-bottom: var(--hair) solid var(--color-rule); }
+.story:first-of-type { border-top: var(--bar) solid var(--color-rule-2); }
+.story h3 { font-size: 24px; margin-bottom: 6px; }
+.story p { margin: 0; max-width: 68ch; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="club"><img src="/logos/WPG.png" alt="" />Jets</div>
+    <nav class="nav" aria-label="Main">
+      <a href="#" aria-current="page">Home</a><a href="#">Club</a><a href="#">Office<span class="n">41</span></a><a href="#">League<span class="n">59</span></a>
+    </nav>
+    <input class="search" placeholder="Find a player or club" aria-label="Search" />
+    <button class="btn btn-go">Sim a day</button>
+  </div>
+</header>
+
+<section class="cover" aria-label="Next game">
+  <div class="wrap">
+    <div>
+      <p class="when">Next game, Mon, Feb 8, at home</p>
+      <h1>Flyers at Jets</h1>
+      <div class="recs">
+        <div class="rec"><b>24-29-3</b><span>Flyers, 51 pts</span></div>
+        <div class="rec"><b>15-33-7</b><span>Jets, 37 pts</span></div>
+      </div>
+    </div>
+    <div class="form">
+      <div class="logos"><img src="/logos/PHI.png" alt="Flyers" /><img src="/logos/WPG.png" alt="Jets" /></div>
+      <p>Your last five</p>
+      <div class="boxes"><i class="w">W</i><i class="w">W</i><i>L</i><i>L</i><i>L</i></div>
+    </div>
+  </div>
+</section>
+
+<main class="wrap">
+  <div class="figs">
+    <div class="fig hot"><b>$9.18M</b><span class="l">Cap space</span><span class="s">of $104.00M</span></div>
+    <div class="fig"><b>60</b><span class="l">Owner's trust</span><span class="s">Job stable</span></div>
+    <div class="fig"><b>45</b><span class="l">Reputation</span><span class="s">Unproven</span></div>
+    <div class="fig"><b>4</b><span class="l">Trade calls</span><span class="s">Blues and Capitals</span></div>
+    <div class="fig"><b>3</b><span class="l">Injuries</span><span class="s">DeMelo, Rosen</span></div>
+    <div class="fig"><b>18</b><span class="l">Prospects</span><span class="s">Best: Boumedienne</span></div>
+  </div>
+
+  <div class="cols">
+    <section>
+      <div class="head"><h2>Central Division</h2><a href="#">Standings</a></div>
+      <table>
+        <thead><tr><th>Club</th><th>GP</th><th>W</th><th>L</th><th>OTL</th><th>Pts</th></tr></thead>
+        <tbody>
+          <tr><td class="t"><span class="rk">1</span><img src="/logos/UTA.png" alt="" />Mammoth</td><td>56</td><td>35</td><td>17</td><td>4</td><td>74</td></tr>
+          <tr><td class="t"><span class="rk">2</span><img src="/logos/COL.png" alt="" />Avalanche</td><td>56</td><td>34</td><td>18</td><td>4</td><td>72</td></tr>
+          <tr><td class="t"><span class="rk">3</span><img src="/logos/MIN.png" alt="" />Wild</td><td>56</td><td>35</td><td>21</td><td>0</td><td>70</td></tr>
+          <tr><td class="t"><span class="rk">4</span><img src="/logos/DAL.png" alt="" />Stars</td><td>56</td><td>28</td><td>25</td><td>3</td><td>59</td></tr>
+          <tr><td class="t"><span class="rk">5</span><img src="/logos/STL.png" alt="" />Blues</td><td>56</td><td>26</td><td>25</td><td>5</td><td>57</td></tr>
+          <tr><td class="t"><span class="rk">6</span><img src="/logos/CHI.png" alt="" />Blackhawks</td><td>56</td><td>24</td><td>25</td><td>7</td><td>55</td></tr>
+          <tr><td class="t"><span class="rk">7</span><img src="/logos/NSH.png" alt="" />Predators</td><td>57</td><td>25</td><td>30</td><td>2</td><td>52</td></tr>
+          <tr class="you"><td class="t"><span class="rk">8</span><img src="/logos/WPG.png" alt="" />Jets</td><td>55</td><td>15</td><td>33</td><td>7</td><td class="pts">37</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section>
+      <div class="head"><h2>Team leaders</h2><a href="#">League stats</a></div>
+      <table>
+        <thead><tr><th>Player</th><th>GP</th><th>G</th><th>A</th><th>P</th></tr></thead>
+        <tbody>
+          <tr><td class="t">Mark Scheifele<span class="pos">C</span></td><td>41</td><td>31</td><td>18</td><td>49</td></tr>
+          <tr><td class="t">Josh Morrissey<span class="pos">D</span></td><td>54</td><td>13</td><td>32</td><td>45</td></tr>
+          <tr><td class="t">Kyle Connor<span class="pos">LW</span></td><td>53</td><td>17</td><td>24</td><td>41</td></tr>
+          <tr><td class="t">Neal Pionk<span class="pos">D</span></td><td>55</td><td>6</td><td>15</td><td>21</td></tr>
+          <tr><td class="t">Gabriel Vilardi<span class="pos">C</span></td><td>55</td><td>10</td><td>10</td><td>20</td></tr>
+          <tr><td class="t">Clay Stevenson<span class="pos">G</span></td><td>32</td><td colspan="3">11-17-4, .900</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section>
+      <div class="head"><h2>Coming up</h2><a href="#">Calendar</a></div>
+      <table>
+        <thead><tr><th>Date</th><th>Opponent</th><th>Record</th></tr></thead>
+        <tbody>
+          <tr><td>Feb 8</td><td class="t">vs Flyers</td><td>24-29-3</td></tr>
+          <tr><td>Feb 9</td><td class="t">at Kings</td><td>24-26-7</td></tr>
+          <tr><td>Feb 11</td><td class="t">at Bruins</td><td>30-22-3</td></tr>
+          <tr><td>Feb 14</td><td class="t">at Flames</td><td>11-38-8</td></tr>
+          <tr><td>Feb 16</td><td class="t">vs Golden Knights</td><td>31-22-4</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <div class="wire">
+    <section>
+      <div class="head"><h2>Inbox</h2><a href="#">All messages</a></div>
+      <ul class="list">
+        <li><a href="#">Prospect report: February</a><span class="d">Feb 8</span></li>
+        <li><a href="#">2027 NHL All-Star Weekend: Canada win</a><span class="d">Feb 3</span></li>
+        <li><a href="#">2027 World Junior Championship: Canada win gold</a><span class="d">World Juniors</span></li>
+        <li><a href="#">Heritage Classic: a loss, but a day to remember</a><span class="d">Oct 25</span></li>
+      </ul>
+    </section>
+    <section>
+      <div class="head"><h2>Around the league</h2><a href="#">All stories</a></div>
+      <article class="story"><h3>Bubble watch: the race for the last playoff spots</h3><p>Eastern: the Devils hold the last spot at 64 points; Rangers 65, Penguins 64, Bruins 63. Western: the Oilers hold it at 64; Golden Knights 66, Sharks 64, Stars 59.</p></article>
+      <article class="story"><h3>Kirill Kaprizov hat trick, Wild win</h3><p>Kaprizov scored 3 goals and added an assist as the Wild beat the Kings 7-4. He has 36 goals and 78 points in 55 games.</p></article>
+    </section>
+  </div>
+</main>
+</body>
+</html>

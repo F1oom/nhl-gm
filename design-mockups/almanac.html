@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction C: the record book</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · mockup · theme: almanac (dealt 2/3, editorial deal) · shape: app screen · signature: the division table printed as the annual prints it */
+:root {
+  --color-paper: oklch(84% 0.012 245); --color-paper-2: oklch(81% 0.012 245); --color-paper-3: oklch(77% 0.012 245);
+  --color-ink: oklch(16% 0.020 245); --color-ink-2: oklch(24% 0.018 245); --color-muted: oklch(38% 0.016 245);
+  --color-rule: oklch(73% 0.013 240); --color-rule-2: oklch(32% 0.018 240);
+  --color-accent: oklch(45% 0.180 350); --color-accent-2: oklch(37% 0.160 350); --color-accent-ink: oklch(97% 0.006 245); --color-focus: oklch(46% 0.190 350);
+  --color-sheet: oklch(93.5% 0.008 245); --color-sheet-rule: oklch(84% 0.01 245); --color-tint: oklch(90% 0.03 350);
+  --font-display: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif; --font-body: "Newsreader", ui-serif, Georgia, serif; --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: clip; }
+body { background: var(--color-paper); color: var(--color-ink-2); font: 400 17px/1.55 var(--font-body); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; line-height: 1.05; margin: 0; text-wrap: balance; color: var(--color-ink); overflow-wrap: break-word; min-width: 0; }
+.wrap { max-width: 1360px; margin: 0 auto; padding: 0 40px; }
+a { color: var(--color-ink); text-decoration: underline; text-decoration-color: var(--color-accent); text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
+a:hover { text-decoration-thickness: 2px; }
+
+.top { border-bottom: 2px solid var(--color-rule-2); }
+.top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+.club { display: flex; align-items: center; gap: 10px; font: 600 18px var(--font-display); color: var(--color-ink); }
+.club img { width: 26px; height: 26px; }
+.nav { display: flex; gap: 22px; }
+.nav a { font: 500 16px var(--font-display); text-decoration: none; color: var(--color-muted); }
+.nav a[aria-current] { color: var(--color-ink); text-decoration: underline; text-decoration-color: var(--color-accent); text-decoration-thickness: 2px; text-underline-offset: 8px; }
+.nav .n { font: 400 13px var(--font-mono); color: var(--color-accent); margin-left: 4px; }
+.search { margin-left: auto; width: 260px; height: 34px; border: 1px solid var(--color-muted); border-radius: 2px; background: var(--color-sheet); color: var(--color-ink); padding: 0 10px; font: 400 15px var(--font-body); }
+.btn { height: 36px; padding: 0 16px; border: 0; border-radius: 2px; font: 500 15px var(--font-display); cursor: pointer; }
+.btn-go { background: var(--color-accent); color: var(--color-accent-ink); }
+.btn-go:hover { background: var(--color-accent-2); }
+.btn-go:active { transform: translateY(1px); }
+
+.title { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: end; padding: 40px 0 24px; }
+.title h1 { font-size: 64px; letter-spacing: -0.035em; line-height: 0.95; }
+.title p { margin: 12px 0 0; max-width: 52ch; }
+.title .fact { text-align: right; font-family: var(--font-body); color: var(--color-muted); }
+.title .fact b { display: block; font: 500 44px/1 var(--font-mono); letter-spacing: -0.04em; color: var(--color-ink); }
+
+.grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+.sheet { background: var(--color-sheet); border-top: 2px solid var(--color-ink); padding: 20px 24px 16px; }
+.sh { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.sh h2 { font-size: 24px; }
+.sh .d { font: 500 15px var(--font-body); color: var(--color-muted); }
+table { width: 100%; border-collapse: collapse; }
+th { font: 500 14px var(--font-body); color: var(--color-muted); text-align: right; padding: 6px 8px; border-bottom: 2px solid var(--color-rule-2); }
+th:first-child, td:first-child { text-align: left; }
+td { padding: 7px 8px; border-bottom: 1px solid var(--color-sheet-rule); text-align: right; font: 400 15px var(--font-mono); color: var(--color-ink); font-variant-numeric: tabular-nums; }
+td.t { font: 400 17px var(--font-body); }
+td.t img { width: 20px; height: 20px; vertical-align: -4px; margin-right: 10px; }
+td .rk { display: inline-block; width: 22px; font: 400 14px var(--font-mono); color: var(--color-muted); }
+tr.cut td { border-bottom: 1px solid var(--color-rule-2); }
+tr.you td { color: var(--color-accent); font-weight: 500; background: var(--color-tint); }
+tr:last-child td { border-bottom: 0; }
+.note { margin: 12px 0 0; font-size: 14px; color: var(--color-muted); font-style: italic; }
+.pos { color: var(--color-muted); font-size: 14px; margin-left: 6px; }
+
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 2px solid var(--color-rule-2); margin-top: 32px; }
+.facts div { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--color-rule); }
+.facts div:nth-child(3n+2), .facts div:nth-child(3n) { padding-left: 16px; border-left: 1px solid var(--color-rule); }
+.facts b { display: block; font: 500 28px/1.1 var(--font-mono); color: var(--color-ink); letter-spacing: -0.03em; }
+.facts span { font-size: 15px; color: var(--color-muted); }
+
+.side h2 { font-size: 22px; padding-bottom: 8px; border-bottom: 2px solid var(--color-rule-2); }
+.side section + section { margin-top: 32px; }
+.game { padding: 14px 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; border-bottom: 1px solid var(--color-rule); }
+.game img { width: 44px; height: 44px; }
+.game p { margin: 0; }
+.game b { font: 600 22px var(--font-display); color: var(--color-ink); letter-spacing: -0.02em; }
+.game .r { font: 400 14px var(--font-mono); color: var(--color-muted); text-align: right; }
+.form { margin: 10px 0 0; font-size: 15px; color: var(--color-muted); }
+.form span { font: 500 15px var(--font-mono); color: var(--color-ink); word-spacing: 0.3em; }
+.col { padding: 14px 0; border-bottom: 1px solid var(--color-rule); }
+.col h3 { font-size: 18px; margin-bottom: 4px; }
+.col p { margin: 0; }
+.col .d { font: 500 14px var(--font-body); color: var(--color-muted); }
+.end { height: 56px; }
+.sheet.gap { margin-top: 32px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="club"><img src="/logos/WPG.png" alt="" />Winnipeg Jets</div>
+    <nav class="nav" aria-label="Main">
+      <a href="#" aria-current="page">Home</a><a href="#">Club</a><a href="#">Office<span class="n">41</span></a><a href="#">League<span class="n">59</span></a>
+    </nav>
+    <input class="search" placeholder="Search players and clubs" aria-label="Search" />
+    <button class="btn btn-go">Sim a day</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="title">
+    <div>
+      <h1>Winnipeg Jets, 2026-27</h1>
+      <p>Mon, Feb 8. 55 of 84 games played; the Flyers are next, at home.</p>
+    </div>
+    <div class="fact"><b>15-33-7</b>37 points, 8th in the Central</div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="sheet">
+        <div class="sh"><h2>Central Division</h2><span class="d">Standings to Feb 8</span></div>
+        <table>
+          <thead><tr><th>Club</th><th>GP</th><th>W</th><th>L</th><th>OTL</th><th>Pts</th></tr></thead>
+          <tbody>
+            <tr><td class="t"><span class="rk">1</span><img src="/logos/UTA.png" alt="" />Utah Mammoth</td><td>56</td><td>35</td><td>17</td><td>4</td><td>74</td></tr>
+            <tr><td class="t"><span class="rk">2</span><img src="/logos/COL.png" alt="" />Colorado Avalanche</td><td>56</td><td>34</td><td>18</td><td>4</td><td>72</td></tr>
+            <tr class="cut"><td class="t"><span class="rk">3</span><img src="/logos/MIN.png" alt="" />Minnesota Wild</td><td>56</td><td>35</td><td>21</td><td>0</td><td>70</td></tr>
+            <tr><td class="t"><span class="rk">4</span><img src="/logos/DAL.png" alt="" />Dallas Stars</td><td>56</td><td>28</td><td>25</td><td>3</td><td>59</td></tr>
+            <tr><td class="t"><span class="rk">5</span><img src="/logos/STL.png" alt="" />St. Louis Blues</td><td>56</td><td>26</td><td>25</td><td>5</td><td>57</td></tr>
+            <tr><td class="t"><span class="rk">6</span><img src="/logos/CHI.png" alt="" />Chicago Blackhawks</td><td>56</td><td>24</td><td>25</td><td>7</td><td>55</td></tr>
+            <tr><td class="t"><span class="rk">7</span><img src="/logos/NSH.png" alt="" />Nashville Predators</td><td>57</td><td>25</td><td>30</td><td>2</td><td>52</td></tr>
+            <tr class="you"><td class="t"><span class="rk">8</span><img src="/logos/WPG.png" alt="" />Winnipeg Jets</td><td>55</td><td>15</td><td>33</td><td>7</td><td>37</td></tr>
+          </tbody>
+        </table>
+        <p class="note">The rule under third place marks the division's playoff spots.</p>
+      </div>
+
+      <div class="facts">
+        <div><b>$9.18M</b><span>Cap space, of $104.00M</span></div>
+        <div><b>60</b><span>Owner's trust, job stable</span></div>
+        <div><b>45</b><span>Reputation, unproven</span></div>
+        <div><b>4</b><span>Trade calls, from the Blues and Capitals</span></div>
+        <div><b>3</b><span>Injuries, DeMelo and Rosen</span></div>
+        <div><b>18</b><span>Prospects, best Sascha Boumedienne</span></div>
+      </div>
+
+      <div class="sheet gap">
+        <div class="sh"><h2>Team leaders</h2><a href="#">League stats</a></div>
+        <table>
+          <thead><tr><th>Player</th><th>GP</th><th>G</th><th>A</th><th>P</th></tr></thead>
+          <tbody>
+            <tr><td class="t">Mark Scheifele<span class="pos">C</span></td><td>41</td><td>31</td><td>18</td><td>49</td></tr>
+            <tr><td class="t">Josh Morrissey<span class="pos">D</span></td><td>54</td><td>13</td><td>32</td><td>45</td></tr>
+            <tr><td class="t">Kyle Connor<span class="pos">LW</span></td><td>53</td><td>17</td><td>24</td><td>41</td></tr>
+            <tr><td class="t">Neal Pionk<span class="pos">D</span></td><td>55</td><td>6</td><td>15</td><td>21</td></tr>
+            <tr><td class="t">Gabriel Vilardi<span class="pos">C</span></td><td>55</td><td>10</td><td>10</td><td>20</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <aside class="side">
+      <section>
+        <h2>Next game</h2>
+        <div class="game">
+          <img src="/logos/PHI.png" alt="" />
+          <p><b>Philadelphia Flyers</b><br />at Winnipeg, Mon, Feb 8</p>
+          <span class="r">24-29-3<br />51 pts</span>
+        </div>
+        <p class="form">Your last five: won two, then lost three</p>
+      </section>
+      <section>
+        <h2>Around the league</h2>
+        <div class="col"><h3><a href="#">Bubble watch: the race for the last playoff spots</a></h3><p>The Devils hold the last Eastern spot at 64 points; Rangers 65, Penguins 64, Bruins 63. In the West the Oilers hold it at 64.</p></div>
+        <div class="col"><h3><a href="#">Award watch: Brandon Hagel leads the Hart race</a></h3><p>Hagel has 81 points, Kucherov 80 and Guentzel 77, all for the Lightning. Shesterkin leads the Vezina at .933.</p></div>
+        <div class="col"><h3><a href="#">Kirill Kaprizov hat trick, Wild win</a></h3><p>Three goals and an assist in a 7-4 win over the Kings; 36 goals and 78 points in 55 games.</p></div>
+      </section>
+      <section>
+        <h2>Inbox</h2>
+        <div class="col"><a href="#">Prospect report: February</a> <span class="d">Feb 8</span></div>
+        <div class="col"><a href="#">2027 NHL All-Star Weekend: Canada win</a> <span class="d">Feb 3</span></div>
+      </section>
+    </aside>
+  </div>
+  <div class="end"></div>
+</main>
+</body>
+</html>

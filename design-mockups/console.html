@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction B: front-office console</title>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · mockup · theme: console (dealt 2/3, graphite) · shape: app screen · signature: the cap and the standings as one ledger, amber for what waits on you */
+:root {
+  --color-paper: oklch(17% 0.008 250); --color-paper-2: oklch(21% 0.009 250); --color-paper-3: oklch(13.5% 0.007 250);
+  --color-ink: oklch(95% 0.005 250); --color-ink-2: oklch(83% 0.008 250); --color-muted: oklch(71% 0.01 250);
+  --color-rule: oklch(31% 0.01 250); --color-rule-2: oklch(42% 0.012 250);
+  --color-accent: oklch(82% 0.15 80); --color-accent-ink: oklch(18% 0.04 75); --color-accent-soft: oklch(29% 0.05 80); --color-focus: oklch(82% 0.15 80);
+  --color-accent-hover: oklch(86% 0.15 80); --color-cool: oklch(77% 0.12 245); --color-cool-soft: oklch(29% 0.05 245);
+  --color-ok: oklch(76% 0.15 150); --color-bad: oklch(70% 0.17 25);
+  --font-body: "Host Grotesk", ui-sans-serif, system-ui, sans-serif; --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --radius: 10px; --radius-ctl: 6px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: clip; }
+body { background: var(--color-paper); color: var(--color-muted); font: 400 15px/1.5 var(--font-body); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+h1, h2, h3 { font-weight: 500; letter-spacing: -0.03em; line-height: 1.04; margin: 0; text-wrap: balance; color: var(--color-ink); overflow-wrap: break-word; min-width: 0; }
+.wrap { max-width: 1360px; margin: 0 auto; padding: 0 40px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+.top .wrap { display: flex; align-items: center; gap: 0; height: 64px; }
+.bar { display: flex; align-items: center; width: 100%; height: 48px; border: 1px solid var(--color-rule); border-radius: var(--radius); background: var(--color-paper-2); }
+.club { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 100%; border-right: 1px solid var(--color-rule); color: var(--color-ink); font-weight: 600; }
+.club img { width: 24px; height: 24px; }
+.nav { display: flex; gap: 4px; padding: 0 12px; }
+.nav a { color: var(--color-muted); text-decoration: none; font-weight: 500; padding: 6px 10px; border-radius: var(--radius-ctl); }
+.nav a:hover { color: var(--color-ink); }
+.nav a[aria-current] { color: var(--color-ink); background: var(--color-paper); }
+.nav .n { font: 400 12px var(--font-mono); color: var(--color-accent); margin-left: 6px; }
+.search { margin-left: auto; width: 260px; height: 32px; border: 1px solid var(--color-rule); border-radius: var(--radius-ctl); background: var(--color-paper-3); color: var(--color-ink); padding: 0 10px; font: 400 14px var(--font-body); margin-right: 8px; }
+.search::placeholder { color: var(--color-muted); }
+.btn { height: 34px; padding: 0 16px; border: 0; border-radius: var(--radius-ctl); font: 500 14px var(--font-body); cursor: pointer; margin-right: 7px; }
+.btn-go { background: var(--color-accent); color: var(--color-accent-ink); }
+.btn-go:hover { background: var(--color-accent-hover); }
+.btn-go:active { transform: translateY(1px); }
+
+.lede { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: end; padding: 40px 0 28px; }
+.lede h1 { font-size: 56px; }
+.lede p { margin: 10px 0 0; color: var(--color-ink-2); font-size: 17px; }
+.lede .sub { display: flex; gap: 28px; color: var(--color-muted); }
+.lede .sub b { display: block; font: 500 26px/1.1 var(--font-mono); color: var(--color-ink); }
+
+/* one surface, cut by hairlines */
+.surface { border: 1px solid var(--color-rule); border-radius: var(--radius); background: var(--color-paper-2); overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.pane { padding: 20px 22px; min-width: 0; }
+.pane + .pane { border-left: 1px solid var(--color-rule); }
+.row2 { grid-column: 1 / -1; border-top: 1px solid var(--color-rule); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.row2 .pane + .pane { border-left: 1px solid var(--color-rule); }
+.ph { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+.ph h2 { font-size: 20px; }
+.ph a { color: var(--color-muted); font-size: 13px; text-decoration: underline; text-decoration-color: var(--color-rule-2); text-underline-offset: 3px; }
+.ph a:hover { color: var(--color-accent); }
+
+/* the ledger */
+.ledger { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 28px; }
+.reading b { display: block; font: 500 64px/1 var(--font-mono); color: var(--color-cool); letter-spacing: -0.04em; }
+.reading span { display: block; margin-top: 8px; color: var(--color-ink-2); }
+.reading small { color: var(--color-muted); font-size: 13px; }
+.capbar { margin-top: 18px; height: 8px; border-radius: 4px; background: var(--color-paper-3); border: 1px solid var(--color-rule); overflow: hidden; }
+.capbar i { display: block; height: 100%; width: 91.2%; background: var(--color-cool-soft); border-right: 2px solid var(--color-cool); }
+.facts { list-style: none; margin: 0; padding: 0; }
+.facts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--color-rule); }
+.facts li:last-child { border-bottom: 0; }
+.facts .k { color: var(--color-ink-2); }
+.facts .k small { display: block; color: var(--color-muted); font-size: 13px; }
+.facts .v { font: 500 16px var(--font-mono); color: var(--color-ink); }
+.facts .wait .v { color: var(--color-accent); }
+.chip { display: inline-block; padding: 1px 8px; border: 1px solid var(--color-rule-2); border-radius: 4px; font-size: 12px; font-weight: 500; color: var(--color-accent); background: var(--color-accent-soft); margin-left: 8px; vertical-align: 1px; }
+
+/* the game */
+.game { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 6px 0 16px; }
+.side { display: flex; align-items: center; gap: 14px; }
+.side.r { flex-direction: row-reverse; text-align: right; }
+.side img { width: 52px; height: 52px; }
+.side b { display: block; color: var(--color-ink); font-size: 22px; font-weight: 500; letter-spacing: -0.02em; }
+.side span { font: 400 14px var(--font-mono); color: var(--color-muted); }
+.side.you b { color: var(--color-accent); }
+.vs { color: var(--color-muted); font-size: 14px; text-align: center; }
+.form { display: flex; gap: 6px; align-items: center; color: var(--color-muted); font-size: 13px; border-top: 1px solid var(--color-rule); padding-top: 12px; }
+.form i { font: 500 13px var(--font-mono); font-style: normal; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 4px; border: 1px solid var(--color-rule); }
+.form i.w { color: var(--color-ok); }
+.form i.l { color: var(--color-bad); }
+.next { list-style: none; margin: 12px 0 0; padding: 0; }
+.next li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; color: var(--color-ink-2); }
+.next .d { font: 400 13px var(--font-mono); color: var(--color-cool); }
+.next .r { font: 400 13px var(--font-mono); color: var(--color-muted); }
+
+table { width: 100%; border-collapse: collapse; }
+th { font: 500 13px var(--font-body); color: var(--color-muted); text-align: right; padding: 0 8px 8px; border-bottom: 1px solid var(--color-rule-2); }
+th:first-child, td:first-child { text-align: left; }
+td { padding: 8px; text-align: right; border-bottom: 1px solid var(--color-rule); font: 400 14px var(--font-mono); color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
+td.t { font: 400 15px var(--font-body); color: var(--color-ink); }
+td.t img { width: 18px; height: 18px; vertical-align: -4px; margin-right: 8px; }
+tr:last-child td { border-bottom: 0; }
+tr.you td { background: var(--color-accent-soft); color: var(--color-ink); }
+tr.you td.t { color: var(--color-accent); }
+.cut td { border-bottom: 1px dashed var(--color-rule-2); }
+.pos { color: var(--color-muted); font-size: 13px; margin-left: 4px; }
+
+.trail { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 1px solid var(--color-rule-2); }
+.trail li { padding: 6px 0 12px; }
+.trail .d { font: 400 13px var(--font-mono); color: var(--color-cool); }
+.trail a { display: block; color: var(--color-ink); text-decoration: none; }
+.trail a:hover { color: var(--color-accent); }
+.trail p { margin: 2px 0 0; font-size: 14px; max-width: 70ch; }
+.end { height: 56px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <div class="club"><img src="/logos/WPG.png" alt="" />Winnipeg Jets</div>
+      <nav class="nav" aria-label="Main">
+        <a href="#" aria-current="page">Home</a><a href="#">Club</a><a href="#">Office<span class="n">41</span></a><a href="#">League<span class="n">59</span></a>
+      </nav>
+      <input class="search" placeholder="Search players and clubs" aria-label="Search" />
+      <button class="btn btn-go">Sim a day</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="lede">
+    <div>
+      <h1>Eighth in the Central</h1>
+      <p>Mon, Feb 8. The Flyers are in town tonight.</p>
+    </div>
+    <div class="sub">
+      <div>Record<b>15-33-7</b></div>
+      <div>Points<b>37</b></div>
+      <div>Played<b>55/84</b></div>
+    </div>
+  </div>
+
+  <div class="surface">
+    <section class="pane">
+      <div class="ph"><h2>The club</h2><a href="#">Cap and contracts</a></div>
+      <div class="ledger">
+        <div class="reading">
+          <b>$9.18M</b>
+          <span>Cap space</span>
+          <small>of $104.00M</small>
+          <div class="capbar" aria-hidden="true"><i></i></div>
+        </div>
+        <ul class="facts">
+          <li class="wait"><span class="k">Trade calls<span class="chip">Waiting on you</span><small>From the Blues and Capitals</small></span><span class="v">4</span></li>
+          <li><span class="k">Injuries<small>DeMelo, Rosen</small></span><span class="v">3</span></li>
+          <li><span class="k">Owner's trust<small>Job stable</small></span><span class="v">60</span></li>
+          <li><span class="k">Reputation<small>Unproven</small></span><span class="v">45</span></li>
+          <li><span class="k">Prospects<small>Best: Sascha Boumedienne</small></span><span class="v">18</span></li>
+        </ul>
+      </div>
+    </section>
+    <section class="pane">
+      <div class="ph"><h2>Next game</h2><a href="#">Schedule</a></div>
+      <div class="game">
+        <div class="side"><img src="/logos/PHI.png" alt="" /><div><b>Flyers</b><span>24-29-3, 51 pts</span></div></div>
+        <div class="vs">at</div>
+        <div class="side r you"><img src="/logos/WPG.png" alt="" /><div><b>Jets</b><span>15-33-7, 37 pts</span></div></div>
+      </div>
+      <div class="form">Last 5 <i class="w">W</i><i class="w">W</i><i class="l">L</i><i class="l">L</i><i class="l">L</i></div>
+      <ul class="next">
+        <li><span class="d">Feb 9</span><span>at Kings</span><span class="r">24-26-7</span></li>
+        <li><span class="d">Feb 11</span><span>at Bruins</span><span class="r">30-22-3</span></li>
+        <li><span class="d">Feb 14</span><span>at Flames</span><span class="r">11-38-8</span></li>
+      </ul>
+    </section>
+    <div class="row2">
+      <section class="pane">
+        <div class="ph"><h2>Central Division</h2><a href="#">Standings</a></div>
+        <table>
+          <thead><tr><th>Club</th><th>GP</th><th>W</th><th>L</th><th>OTL</th><th>Pts</th></tr></thead>
+          <tbody>
+            <tr><td class="t"><img src="/logos/UTA.png" alt="" />Mammoth</td><td>56</td><td>35</td><td>17</td><td>4</td><td>74</td></tr>
+            <tr><td class="t"><img src="/logos/COL.png" alt="" />Avalanche</td><td>56</td><td>34</td><td>18</td><td>4</td><td>72</td></tr>
+            <tr class="cut"><td class="t"><img src="/logos/MIN.png" alt="" />Wild</td><td>56</td><td>35</td><td>21</td><td>0</td><td>70</td></tr>
+            <tr><td class="t"><img src="/logos/DAL.png" alt="" />Stars</td><td>56</td><td>28</td><td>25</td><td>3</td><td>59</td></tr>
+            <tr><td class="t"><img src="/logos/STL.png" alt="" />Blues</td><td>56</td><td>26</td><td>25</td><td>5</td><td>57</td></tr>
+            <tr><td class="t"><img src="/logos/CHI.png" alt="" />Blackhawks</td><td>56</td><td>24</td><td>25</td><td>7</td><td>55</td></tr>
+            <tr><td class="t"><img src="/logos/NSH.png" alt="" />Predators</td><td>57</td><td>25</td><td>30</td><td>2</td><td>52</td></tr>
+            <tr class="you"><td class="t"><img src="/logos/WPG.png" alt="" />Jets</td><td>55</td><td>15</td><td>33</td><td>7</td><td>37</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="pane">
+        <div class="ph"><h2>Around the league</h2><a href="#">All stories</a></div>
+        <ul class="trail">
+          <li><span class="d">Feb 8</span><a href="#">Prospect report: February</a></li>
+          <li><span class="d">League</span><a href="#">Bubble watch: the race for the last playoff spots</a><p>The Devils hold the last Eastern spot at 64 points; the Oilers hold the Western one at 64.</p></li>
+          <li><span class="d">League</span><a href="#">Award watch: Brandon Hagel leads the Hart race</a><p>Hagel 81 pts, Kucherov 80, Guentzel 77, all Lightning.</p></li>
+          <li><span class="d">Feb 3</span><a href="#">2027 NHL All-Star Weekend: Canada win</a></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+  <div class="end"></div>
+</main>
+</body>
+</html>
