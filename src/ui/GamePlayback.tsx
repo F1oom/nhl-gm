@@ -20,6 +20,7 @@ import { eventShots } from "../engine/season/boxscore.ts";
 import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim/shotLoc.ts";
 import { NET_LABEL } from "../engine/sim/net.ts";
 import { saveStorage } from "./saveStore.ts";
+import { useArenaSound, useSoundPref } from "./arenaSound.ts";
 
 
 export default function GamePlayback({ result, live, onBreak, aside, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false }: {
@@ -77,6 +78,10 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
     return { period: state.period, remaining: Math.max(0, len - state.periodElapsed), shots: { home, away }, pp, so: state.shootout };
   })();
   const view = tab === "watch" || boxLocked ? "watch" : "box";
+  // the building's sound (crowd, horn, whistle, shots), for the game as it's watched
+  const [sound, setSound] = useSoundPref();
+  useArenaSound({ revealed: state.revealed, running: state.running, done: state.done, speed: state.speed, period: state.period, periodElapsed: state.periodElapsed,
+    homeGoals: state.homeGoals, awayGoals: state.awayGoals, pp: !!bug.pp }, homeTri, sound && view === "watch");
 
   return (
     <div className="stack">
@@ -93,6 +98,7 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
         </div>
         <button className="btn btn-quiet" onClick={controls.skipToEnd} disabled={state.done} title={live ? "Plays out the rest of the game with things as they are" : undefined}>{live ? "Sim to the end" : "Skip to the end"}</button>
         <span className="spacer" />
+        <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => setSound(!sound)} title="The crowd, the goal horn, the whistle and the shots">{sound ? "Sound on" : "Sound off"}</button>
         <div className="seg" role="radiogroup" aria-label="Show">
           <button type="button" role="radio" aria-checked={view === "watch" && dim === "2d"} onClick={() => { setTab("watch"); setDim("2d"); }}>Rink 2D</button>
           {clubs && <button type="button" role="radio" aria-checked={view === "watch" && dim === "3d"} onClick={() => { setTab("watch"); setDim("3d"); }}>3D</button>}

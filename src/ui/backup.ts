@@ -30,7 +30,7 @@ export interface BackupFile {
 }
 
 /** What's in a backup, to say before you load it. */
-export interface BackupSummary { club: string | null; season: string | null; savedAt: string }
+export interface BackupSummary { tri: string | null; club: string | null; season: string | null; savedAt: string }
 
 const ourKeys = (st: Store) => {
   const out: string[] = [];
@@ -47,13 +47,14 @@ export function makeBackup(st: Store, now = new Date()): BackupFile {
 const seasonLabel = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
 
 export function summarize(b: BackupFile): BackupSummary {
-  let club: string | null = null, season: string | null = null;
+  let tri: string | null = null, club: string | null = null, season: string | null = null;
   try {
     const st = JSON.parse(b.keys[MAIN_KEY]).state as { teamTri?: string | null; seasonYear?: number };
+    tri = st.teamTri ?? null;
     club = st.teamTri ? teamByTri(st.teamTri)?.name ?? st.teamTri : null;
     season = typeof st.seasonYear === "number" ? seasonLabel(st.seasonYear) : null;
   } catch { /* summarized as far as it goes */ }
-  return { club, season, savedAt: b.savedAt };
+  return { tri, club, season, savedAt: b.savedAt };
 }
 
 export function backupFileName(b: BackupFile): string {

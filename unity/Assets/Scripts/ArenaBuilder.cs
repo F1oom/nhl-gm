@@ -22,6 +22,9 @@ namespace Nhl3D
         public ReflectionProbe reflection;
         public Material ribbonMat; public Texture ribbonIdle, ribbonGoal;
         public Material[] screenMats = new Material[0];
+        /// The goal lights on the glass behind each net (0: the left net, 1: the right), and the red they throw.
+        public Material[] goalLamps = new Material[2];
+        public Light[] goalGlow = new Light[2];
         List<(Vector2 p, Vector2 n)> outline;
 
         public Transform Build(ArenaData a, ClubData home, ClubData away, MonoBehaviour host)
@@ -150,6 +153,18 @@ namespace Nhl3D
                 MeshKit.Prim(PrimitiveType.Cylinder, "Bar", net, new Vector3(0, 4, 0), new Vector3(0.2f, 3, 0.2f), red, Quaternion.Euler(90, 0, 0));
                 MeshKit.Prim(PrimitiveType.Cube, "Mesh", net, new Vector3(1.5f * s, 2, 0), new Vector3(3, 4, 6), mesh);
                 MeshKit.Prim(PrimitiveType.Cube, "Base", net, new Vector3(1.6f * s, 0.05f, 0), new Vector3(3.3f, 0.1f, 6.2f), Mats.Lit(Color.white));
+                // the goal light, on top of the glass behind the net: a red dome on a black housing
+                int k = s > 0 ? 1 : 0;
+                var lampAt = new Vector3(HL * s + 0.5f * s, 11.5f, 0);
+                MeshKit.Prim(PrimitiveType.Cube, "LampBase", root, lampAt + new Vector3(0, 0.35f, 0), new Vector3(1.3f, 0.7f, 1.3f), Mats.Lit(new Color(0.06f, 0.06f, 0.07f), 0.5f));
+                goalLamps[k] = Mats.Glow(new Color(0.35f, 0.04f, 0.04f), new Color(0.12f, 0.01f, 0.01f));
+                MeshKit.Prim(PrimitiveType.Sphere, "GoalLight", root, lampAt + new Vector3(0, 1.05f, 0), new Vector3(1.1f, 1.1f, 1.1f), goalLamps[k]);
+                var glow = new GameObject("GoalGlow").AddComponent<Light>();
+                glow.transform.SetParent(root, false);
+                glow.transform.localPosition = lampAt + new Vector3(-4f * s, 2f, 0);
+                glow.type = LightType.Point; glow.color = new Color(1f, 0.1f, 0.06f); glow.range = 30f; glow.intensity = 0f;
+                glow.shadows = LightShadows.None; glow.enabled = false;
+                goalGlow[k] = glow;
             }
         }
 

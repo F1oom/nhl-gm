@@ -571,6 +571,7 @@ interface GmState {
   room: RoomState; // the locker room: moods by week, grievances, promises, ripples
   onboarding: Onboarding; // first-week checklist and page tips
   milestonesSeen?: string[]; // GM milestones already announced (milestones.ts); left out on a save from before them
+  seasonCopyYear?: number; // the season a copy of this career was last kept for (careers.ts)
   combine?: { year: number } | null; // the draft class whose combine results you have (combineOffice.ts)
   difficulty?: Difficulty; // how hard the job is (Settings); left out = normal. Kept through a new career.
   setDifficulty: (patch: Partial<Difficulty>) => void;

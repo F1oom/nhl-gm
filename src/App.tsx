@@ -45,6 +45,7 @@ import { ensurePreview } from "./ui/rankingsOffice.ts";
 import { startInbox } from "./ui/inbox.ts";
 import { ensureCombine } from "./ui/combineOffice.ts";
 import { ensureMilestones } from "./ui/milestones.ts";
+import { ensureSeasonCopy } from "./ui/careers.ts";
 
 startInbox(); // events (offers, injuries, the owner...) become inbox messages
 startNews(); // league-wide events from the inbox also make the news
@@ -89,7 +90,7 @@ export default function App() {
   }, [teamTri]);
   useSeasonTick((t) => t.n); // every sim redraws the page you're on
   // the draft combine is held once the regular season is over
-  useEffect(() => { ensureCombine(); ensureMilestones(); });
+  useEffect(() => { ensureCombine(); ensureMilestones(); ensureSeasonCopy(); });
   // the first-week checklist ticks off the pages you've opened
   useEffect(() => { if (teamTri) useGm.getState().onboard({ step: `visit:${view}` }); }, [view, teamTri]);
 

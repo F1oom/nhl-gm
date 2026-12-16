@@ -4,7 +4,7 @@
 //   PushFrames(json)  the next chunk of the position timeline
 //   SetClock("t|speed|paused")  where the app's playback is: game-second, game-seconds per real second, paused (0/1)
 //   SetCamera(mode)   broadcast, director or ice
-//   Hold(kind)        play has stopped for a goal ("goal") or resumes ("")
+//   Hold(kind)        play has stopped for a goal ("goal") or resumes (""): the goal light goes on behind the net it went in
 //   Replay(json)      replays to play at set times on the show's clock (a goal's, a period's highlights)
 // It tells the app it's ready through the NhlReady() plugin (Plugins/WebGL/Bridge.jslib).
 using System.Collections.Generic;
@@ -41,6 +41,7 @@ namespace Nhl3D
         int homeGoals, awayGoals;
         float homeCheerUntil, awayCheerUntil; // real time: the building after a goal
         float fightUntil; // real time: the whole building on its feet for a fight
+        float lampUntil; int lampNet = -1; // real time: the goal light behind the net the puck went in (0 left, 1 right)
         readonly HashSet<int> seen = new HashSet<int>(); // roles that have been on the ice (dressed tonight)
         readonly List<(ReplayClip c, Timeline tl)> replays = new List<(ReplayClip, Timeline)>();
         bool wasReplay;
@@ -199,7 +200,27 @@ namespace Nhl3D
             }
         }
 
-        public void Hold(string kind) { hold = kind; }
+        public void Hold(string kind)
+        {
+            // the goal light, behind whichever net the puck is in (it goes off as play resumes, or after a while)
+            if (kind == "goal" && hold != "goal" && puck != null) { lampNet = puck.position.x >= 0 ? 1 : 0; lampUntil = Time.time + 6f; }
+            hold = kind;
+        }
+
+        /// The goal lights: the one that's on turns over between bright and brighter, the way the real ones spin.
+        void GoalLights()
+        {
+            if (arena == null) return;
+            for (int k = 0; k < 2; k++)
+            {
+                var m = arena.goalLamps[k]; var l = arena.goalGlow[k];
+                if (m == null) continue;
+                bool on = k == lampNet && Time.time < lampUntil;
+                float spin = 0.75f + 0.25f * Mathf.Sin(Time.time * 14f);
+                m.SetColor("_Emission", on ? new Color(4.5f, 0.35f, 0.2f) * spin : new Color(0.12f, 0.01f, 0.01f));
+                if (l) { l.enabled = on; l.intensity = on ? 3.5f * spin : 0f; }
+            }
+        }
 
         public void SetScore(string msg)
         {
@@ -345,6 +366,7 @@ namespace Nhl3D
                 if (p.act == Act.Celebrate && !inReplay) rig.Cue("goal", new Vector3(p.pos.x, 0, p.pos.y), Mathf.Sign(p.pos.x) >= 0 ? 1f : -1f);
             }
             CarrierTag(carrier, dt);
+            GoalLights();
             // the building: the home fans up for a home goal, the visitors' fans for theirs; clapping when play is near a net
             if (homeCheer) homeCheerUntil = Time.time + 4.5f;
             if (awayCheer) awayCheerUntil = Time.time + 4.5f;

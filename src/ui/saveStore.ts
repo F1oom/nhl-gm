@@ -14,11 +14,15 @@
  *    it), the save stays in localStorage, as before.
  *  - If a save ever fails, the game says so (saveProblem), rather than carrying on as if
  *    your career were safe.
+ *  - A second table (the shelf) keeps what isn't being played: your other careers and the
+ *    copies taken as each season starts (careers.ts). It's read only when asked for.
  */
 import type { PersistStorage, StorageValue } from "zustand/middleware";
 
 const DB_NAME = "nhl-gm";
 const TABLE = "save";
+const SHELF = "shelf";
+const DB_VERSION = 2; // 2: the shelf
 const PREFIX = "nhl-gm-";
 const WRITE_DELAY = 600; // ms after the last change
 
@@ -27,6 +31,8 @@ const mem = new Map<string, Value>();
 const dirty = new Set<string>();
 let db: IDBDatabase | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
+let stale = false; // another tab updated the database: this one stops writing
+let sealed = false; // the save was replaced and the page is about to reload: nothing more is written
 
 // --- trouble, for the page to show ---
 let problem: string | null = null;
@@ -50,8 +56,12 @@ export async function openSave(): Promise<void> {
   if (typeof indexedDB === "undefined") return;
   try {
     const d = await new Promise<IDBDatabase>((res, rej) => {
-      const r = indexedDB.open(DB_NAME, 1);
-      r.onupgradeneeded = () => r.result.createObjectStore(TABLE);
+      const r = indexedDB.open(DB_NAME, DB_VERSION);
+      r.onupgradeneeded = () => {
+        const names = r.result.objectStoreNames;
+        if (!names.contains(TABLE)) r.result.createObjectStore(TABLE);
+        if (!names.contains(SHELF)) r.result.createObjectStore(SHELF);
+      };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
       r.onblocked = () => rej(new Error("blocked"));
@@ -74,7 +84,12 @@ export async function openSave(): Promise<void> {
       for (const [k] of old) ls!.removeItem(k);
     }
     db = d;
-    d.onversionchange = () => { flushSave(); d.close(); db = null; };
+    // a newer copy of the game opened in another tab: save what's here, then stop, so
+    // the two never write over each other
+    d.onversionchange = () => {
+      void flushSave(); d.close(); db = null; stale = true;
+      setProblem("The game was updated in another tab. Reload this tab to keep saving here.");
+    };
     // once it's ours, ask the browser to keep it even when space runs low
     navigator.storage?.persist?.().catch(() => {});
     if (typeof document !== "undefined") {
@@ -114,8 +129,13 @@ function changed(k: string) {
   if (!timer) timer = setTimeout(() => { timer = null; void flushSave(); }, WRITE_DELAY);
 }
 
+/** Stop writing the save (it's just been replaced, and the page reloads next). */
+export function sealSave(on = true): void { sealed = on; }
+
 function setValue(k: string, v: Value) {
+  if (sealed) return;
   if (db) { mem.set(k, v); changed(k); return; }
+  if (stale) { mem.set(k, v); return; }
   const ls = local();
   if (!ls) { mem.set(k, v); return; }
   try { ls.setItem(k, typeof v === "string" ? v : v()); setProblem(null); }
@@ -129,7 +149,9 @@ export const saveStorage = {
   getItem(k: string): string | null { return db ? text(k) : local()?.getItem(k) ?? text(k); },
   setItem(k: string, v: string): void { setValue(k, v); },
   removeItem(k: string): void {
+    if (sealed) return;
     if (db) { mem.delete(k); changed(k); return; }
+    if (stale) { mem.delete(k); return; }
     try { local()?.removeItem(k); } catch { /* ignore */ }
     mem.delete(k);
   },
@@ -145,4 +167,30 @@ export function persistStorage<S>(): PersistStorage<S> {
     setItem: (name, value) => setValue(name, () => JSON.stringify(value)),
     removeItem: (name) => saveStorage.removeItem(name),
   };
+}
+
+// --- the shelf: other careers and season copies, read and written only when asked ---
+const shelfMem = new Map<string, string>(); // where there's no database (the checks)
+function shelfTx<T>(mode: IDBTransactionMode, run: (st: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+  return new Promise((res, rej) => {
+    const tx = db!.transaction(SHELF, mode);
+    const r = run(tx.objectStore(SHELF));
+    tx.oncomplete = () => res(r ? r.result : undefined);
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error);
+  });
+}
+/** Whether the shelf outlasts this page (it does wherever the save is in the database). */
+export const shelfKept = () => !!db;
+export async function shelfGet(k: string): Promise<string | null> {
+  if (!db) return shelfMem.get(k) ?? null;
+  return ((await shelfTx("readonly", (st) => st.get(k) as IDBRequest<string | undefined>)) ?? null) as string | null;
+}
+export async function shelfPut(k: string, v: string): Promise<void> {
+  if (!db) { shelfMem.set(k, v); return; }
+  await shelfTx("readwrite", (st) => { st.put(v, k); });
+}
+export async function shelfDelete(k: string): Promise<void> {
+  if (!db) { shelfMem.delete(k); return; }
+  await shelfTx("readwrite", (st) => { st.delete(k); });
 }
