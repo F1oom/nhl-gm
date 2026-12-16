@@ -152,21 +152,38 @@ def along(co, a, b):
 
 
 def bake_in_place(body):
-    """Apply MPFB's shaping (its targets, as shape keys) and the helper mask to the body itself."""
+    """Apply MPFB's shaping (its targets, as shape keys) and the helper mask to the body itself. Returns where
+    MPFB's joint markers sit (the mouth, the jaw: helper cubes the mask takes away), by name."""
     bpy.context.view_layer.objects.active = body
     for o in bpy.context.selected_objects: o.select_set(False)
     body.select_set(True)
     if body.data.shape_keys:
         bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
+    joints = {}
+    for g in body.vertex_groups:
+        if g.name.startswith("joint-"):
+            pts = [body.matrix_world @ v.co for v in body.data.vertices if any(x.group == g.index and x.weight > 0.5 for x in v.groups)]
+            if pts: joints[g.name] = sum(pts, Vector()) / len(pts)
     for m in list(body.modifiers):
         if m.type == "MASK":
             bpy.ops.object.modifier_apply(modifier=m.name)
+    return joints
 
 
-def make_skater_gear(body, arm, goalie=False, official=False):
+def make_skater_gear(body, arm, goalie=False, official=False, look=None):
+    """The gear, and (look) what shows of the man under it: {"hair": None, "short" or "flow", "beard": None,
+    "short" or "full", "color": "rrggbb"}."""
     L = landmarks(arm)
     parts = {}
-    bake_in_place(body)
+    J = bake_in_place(body)
+    look = look or {}
+    for key, make in (("beard", lambda: beard(body, L, J, look["beard"], look.get("color", "3b2a20"))),
+                      ("hair", lambda: hair_under_helmet(body, L, look["hair"], look.get("color", "3b2a20")))):
+        if not look.get(key): continue
+        ob = make()
+        print(f"LOOK {key} {look[key]}: {len(ob.data.polygons)} faces")
+        if ob.data.polygons: parts[key] = ob
+        else: bpy.data.objects.remove(ob)
 
     # --- the jersey: a loose shell over the torso (and the shoulder pads) and one down each arm, hanging over the breezers
     pad = 1.0 if official else (1.5 if goalie else 1.0)
@@ -341,6 +358,51 @@ def make_skater_gear(body, arm, goalie=False, official=False):
     # --- the body: only the head and neck show
     keep_only(body, lambda i, co, w: wsum(w, "head", "neck") > 0.25 and co.z > L["neck"] - 0.06)
     return parts
+
+
+def beard(body, L, J, kind, color):
+    """A beard: the skin of the jaw, the chin and the upper lip lifted a few millimetres into a shell that keeps the
+    skin's weights. "full" is a playoff beard up the cheeks and down the throat; "short" is trimmed to the jaw."""
+    full = kind == "full"
+    # the lips meet about 2.4 cm under the tip of the nose, the face's most forward point between the jaw and the
+    # eyes (MPFB's mouth marker sits up at the nose)
+    jaw = J.get("joint-jaw"); eye = J.get("joint-l-eye")
+    w = weights(body)
+    mid = [v.co for v, vw in zip(body.data.vertices, w) if wsum(vw, "head") > 0.5 and abs(v.co.x) < 0.01
+           and (jaw is None or jaw.z < v.co.z) and (eye is None or v.co.z < eye.z)]
+    mouth_z = min(mid, key=lambda c: c.y).z - 0.024
+    b = baked_copy(body, "Beard")
+
+    def keep(i, co, w):
+        if wsum(w, "head", "neck") < 0.5 or co.y > L["head_y"] - 0.01: return False  # the face side of the ears
+        dz = co.z - mouth_z
+        if abs(co.x) < 0.029 and -0.016 < dz < 0.009: return False  # the lips
+        side = max(0.0, abs(co.x) - 0.03)
+        top = (0.017 + side * 0.55) if full else ((0.015 if abs(co.x) < 0.026 else -0.01) + side * 0.45)
+        return dz < top and dz > (-0.095 if full else -0.07)
+    keep_only(b, keep)
+    push(b, lambda co, w: 0.0065 if full else 0.003)
+    folds(b, 0.0025 if full else 0.001, stretch=(2, 2, 1))
+    material(b, f"Beard_{color}", (0.2, 0.15, 0.1))
+    return b
+
+
+def hair_under_helmet(body, L, kind, color):
+    """The hair that shows below the back of the helmet: trimmed at the nape ("short"), or the flow down to the
+    collar ("flow"), lifted off the skin and streaked like hair."""
+    flow = kind == "flow"
+    rim = L["brow"] - 0.01 - 0.085  # where the helmet ends at the back (the cut in make_skater_gear)
+    h = baked_copy(body, "Hair")
+    low = L["neck"] + 0.012 if flow else rim - 0.035
+
+    def keep(i, co, w):
+        return wsum(w, "head", "neck") > 0.4 and co.y > L["head_y"] - 0.005 and low < co.z < rim + 0.025
+    keep_only(h, keep)
+    # the flow stands off the neck more the lower it hangs (out over the collar), and ends in a ragged edge
+    push(h, lambda co, w: (0.012 + max(0.0, rim - co.z) * 0.75) if flow else 0.004)
+    folds(h, 0.004, stretch=(4, 4, 0.5), hem=low if flow else None)
+    material(h, f"Hair_{color}", (0.2, 0.15, 0.1))
+    return h
 
 
 def bone_box(arm, name, bone, center, size, weights_to=None, bevel=0.02):

@@ -86,6 +86,8 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
           <div className="actions"><button className="btn" onClick={close}>{sim.done ? "Back to the schedule" : "Leave (sim the rest)"}</button></div>
         </header>
 
+        <GamePlayback live={sim} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone
+          aside={<BenchPanel game={game} redraw={redraw} />} notice={!sim.done && (breakCard || review || late === "open") ? <>
         {breakCard && !sim.done && (
           <section className="sheet live-break" aria-live="polite">
             <div className="sheet-head"><h2>{breakName(breakCard.period)}</h2><span className="note">{teamByTri(yourTri)?.short} {you === "home" ? sim.scoreNow.home : sim.scoreNow.away}, {teamByTri(oppTri)?.short} {you === "home" ? sim.scoreNow.away : sim.scoreNow.home}. Shots {sim.bench(you).shots}-{sim.bench(opp).shots}</span></div>
@@ -120,9 +122,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
             </div>
           </section>
         )}
-
-        <GamePlayback live={sim} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone
-          aside={<BenchPanel game={game} redraw={redraw} />} />
+        </> : undefined} />
       </div>
     </div>
   );

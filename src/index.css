@@ -841,3 +841,28 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 0 5px; border: 1px sol
 .match3d-cams.seg, .match3d-cams .seg { border-color: var(--tv-ring); background: var(--tv-panel-soft); }
 .match3d-cams button { color: var(--tv-ink-2); border-right-color: var(--tv-line); }
 .match3d-cams button:hover { color: var(--tv-ink); background: var(--tv-line); }
+/* full screen for the 3D view (GamePlayback): the picture, the playback controls under it, and the bench (or the
+   play-by-play) in a panel beside it that you can hide; a card to answer (an intermission, a challenge) over the picture */
+.gp-notice:empty { display: none; }
+.gp-theatre { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto; gap: 0; background: var(--tv-bg); }
+.gp-theatre .gp-score, .gp-theatre .gp-show, .gp-theatre .gp-ends, .gp-theatre .gp-pbp, .gp-theatre .gp-aside-hidden { display: none; }
+.gp-theatre .gp-watch, .gp-theatre .gp-watch > .stack { display: contents; }
+.gp-theatre .gp-rinksheet { grid-column: 1; grid-row: 1; display: flex; padding: 0; border: 0; background: var(--tv-bg); overflow: hidden; }
+.gp-theatre .rink-wrap { flex: 1; display: flex; min-width: 0; }
+.gp-theatre .match3d { aspect-ratio: auto; height: 100%; border-top: 0; }
+.gp-theatre .gp-controls { grid-column: 1; grid-row: 2; padding: var(--sp-2) var(--sp-3); background: var(--tv-panel); border-top: 1px solid var(--tv-line); }
+.gp-theatre .gp-controls .btn { color: var(--tv-ink-2); border-color: var(--tv-ring); }
+.gp-theatre .gp-controls .btn:hover { color: var(--tv-ink); background: var(--tv-line); border-color: var(--tv-ink-3); }
+.gp-theatre .gp-controls .btn-quiet { border-color: transparent; }
+.gp-theatre .gp-controls .btn-primary { color: var(--on-accent); border-color: var(--accent); }
+.gp-theatre .gp-controls .seg { border-color: var(--tv-ring); background: var(--tv-panel-soft); }
+.gp-theatre .gp-controls .seg button { color: var(--tv-ink-2); border-right-color: var(--tv-line); }
+.gp-theatre .gp-controls .seg button:hover { color: var(--tv-ink); background: var(--tv-line); }
+.gp-theatre .gp-controls .seg button[aria-checked="true"] { background: var(--accent-fill); color: var(--on-accent); }
+.gp-theatre .gp-aside { grid-column: 2; grid-row: 1 / span 2; width: min(380px, 40vw); overflow-y: auto; background: var(--desk); border-left: 1px solid var(--tv-line); }
+.gp-theatre .gp-notice { position: absolute; z-index: 2; top: 64px; left: var(--sp-4); width: min(560px, calc(100% - 2 * var(--sp-4))); max-height: 70vh; overflow-y: auto; }
+.gp-theatre .gp-notice .live-break { margin-bottom: 0; }
+@media (max-width: 760px) {
+  .gp-theatre { grid-template-columns: minmax(0, 1fr); }
+  .gp-theatre .gp-aside { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; width: auto; max-height: 55vh; border-left: 0; border-top: 1px solid var(--tv-line); }
+}

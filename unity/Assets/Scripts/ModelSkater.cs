@@ -83,8 +83,11 @@ namespace Nhl3D
         public static ModelSkater TryMake(Transform parent, RoleData role, bool home, Color primary, Color secondary, Font font, string tri = "")
         {
             bool goalie = role.kind == "G", official = role.kind == "ref" || role.kind == "lines";
-            string variant = goalie ? "goalie_a" : official ? "official_a" : "skater_" + "abcd"[Mathf.Abs(role.id * 7919) % 4];
+            // a body for him, the same every game (by his id): eight skaters, two goalies, two officials
+            string kind = goalie ? "goalie_" : official ? "official_" : "skater_", letters = goalie || official ? "ab" : "abcdefgh";
+            string variant = kind + letters[Mathf.Abs(role.id * 7919) % letters.Length];
             var prefab = Resources.Load<GameObject>("Players/" + variant);
+            if (prefab == null) { variant = kind + "a"; prefab = Resources.Load<GameObject>("Players/" + variant); } // (a build from before the others)
             if (prefab == null) return null;
             var go = new GameObject($"{role.kind} {role.name}");
             go.transform.SetParent(parent, false);
@@ -224,9 +227,10 @@ namespace Nhl3D
             {
                 string mn = mats[i] ? mats[i].name : "";
                 Material m;
-                if (mn.StartsWith("Skin")) m = Mats.Lit(Color.white, 0.32f, 0, Resources.Load<Texture2D>($"Players/{variant}_skin"));
+                if (mn.StartsWith("Skin")) m = Mats.Lit(Color.white, 0.32f, 0, SkinTexture(mn, variant));
                 else if (mn.StartsWith("Eyes")) m = Mats.Lit(Color.white, 0.8f, 0, Resources.Load<Texture2D>("Players/eyes"));
-                else if (mn.StartsWith("Eyebrows")) m = Mats.Unlit(Resources.Load<Texture2D>($"Players/{variant}_brows"), new Color(0.25f, 0.18f, 0.12f, 0.9f));
+                else if (mn.StartsWith("Eyebrows")) { var c = HairColor(mn, new Color(0.25f, 0.18f, 0.12f)); c.a = 0.9f; m = Mats.Unlit(Resources.Load<Texture2D>($"Players/{variant}_brows"), c); }
+                else if (mn.StartsWith("Beard") || mn.StartsWith("Hair")) m = Mats.Lit(HairColor(mn, new Color(0.23f, 0.16f, 0.12f)), 0.12f);
                 else if (mn.StartsWith("Jersey"))
                 {
                     m = Kit(baseC, stripe, stripe2, new Vector4(0.06f, 0.13f, 0.17f, 0.2f), new Vector4(0.13f, 0.17f, 0, 0), official);
@@ -260,6 +264,24 @@ namespace Nhl3D
                 outMats[i] = m;
             }
             smr.sharedMaterials = outMats;
+        }
+
+        /// The skin texture the material names ("Skin_young_african_male": Players/skin_young_african_male, shared by the
+        /// players who have that skin), or one beside the model (a build from before).
+        static Texture2D SkinTexture(string materialName, string variant)
+        {
+            string skin = materialName.Length > 5 ? materialName.Substring(5) : "";
+            int dot = skin.IndexOf('.'); if (dot >= 0) skin = skin.Substring(0, dot); // (Blender's ".001")
+            var t = skin.Length > 0 ? Resources.Load<Texture2D>("Players/skin_" + skin) : null;
+            return t ? t : Resources.Load<Texture2D>($"Players/{variant}_skin");
+        }
+
+        /// The colour make_players.py writes into the name of a hair material ("Beard_6a3a22", "Hair_a3814f.001").
+        static Color HairColor(string materialName, Color fallback)
+        {
+            int u = materialName.IndexOf('_');
+            if (u < 0 || materialName.Length < u + 7) return fallback;
+            return ColorUtility.TryParseHtmlString("#" + materialName.Substring(u + 1, 6), out var c) ? c : fallback;
         }
 
         static Material Kit(Color b, Color s1, Color s2, Vector4 bandsA, Vector4 bandsB, bool vstripes)

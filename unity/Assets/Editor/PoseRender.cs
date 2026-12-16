@@ -2,6 +2,8 @@
 //   Unity.exe -batchmode -quit -projectPath unity -executeMethod Nhl3D.PoseRender.Run -logFile Logs/poses.log
 // (not -nographics: it renders). Writes unity/Logs/poses.png: a wrist shot and a slap shot, frame by frame,
 // from the side and from in front.
+// Nhl3D.PoseRender.Lineup writes unity/Logs/lineup.png instead: every body (eight skaters, two goalies, two
+// officials) dressed by the game, the head and shoulders from in front and from behind.
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -27,6 +29,51 @@ namespace Nhl3D
             cam.Render();
             smr.enabled = true;
             Object.DestroyImmediate(go); Object.DestroyImmediate(mesh);
+        }
+
+        /// Every body make_players.py writes, dressed as the game dresses it (the face, the beard and hair in their colours).
+        public static void Lineup()
+        {
+            var cam = new GameObject("Cam").AddComponent<Camera>();
+            cam.backgroundColor = new Color(0.82f, 0.86f, 0.9f); cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.fieldOfView = 22f;
+            var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.2f;
+            sun.transform.rotation = Quaternion.Euler(35, -60, 0);
+            RenderSettings.ambientLight = new Color(0.6f, 0.6f, 0.65f);
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var bodies = new (string kind, int count)[] { ("F", 8), ("G", 2), ("ref", 2) };
+            int n = 12;
+            var sheet = new Texture2D(W * n, H * 2, TextureFormat.RGB24, false);
+            var rt = new RenderTexture(W, H, 24); cam.targetTexture = rt;
+            var shot = new Texture2D(W, H, TextureFormat.RGB24, false);
+            int col = 0;
+            foreach (var (kind, count) in bodies)
+                for (int k = 0; k < count; k++)
+                {
+                    int id = 1; while (Mathf.Abs(id * 7919) % count != k) id++; // the id that draws this body (ModelSkater.TryMake)
+                    var role = new RoleData { id = id, team = "home", kind = kind, number = 10 + col, name = "Test Player" };
+                    var s = ModelSkater.TryMake(null, role, col % 2 == 0, new Color(0.05f, 0.15f, 0.45f), Color.white, font, "TOR");
+                    if (s == null) { Debug.LogError("LINEUP: no model for " + kind + " " + k); EditorApplication.Exit(1); return; }
+                    for (int i = 0; i < 30; i++) s.Pose(Vector2.zero, 0f, Act.Glide, kind == "F", new Vector3(1.6f, 0.08f, 0f), 1f / 30f);
+                    var head = System.Array.Find(s.GetComponentsInChildren<Transform>(), t => t.name == "head").position + Vector3.up * 0.25f; // his head, wherever his height puts it
+                    for (int view = 0; view < 2; view++)
+                    {
+                        // he faces +x: in front from there and a little to his left, then from behind
+                        cam.transform.position = head + (view == 0 ? new Vector3(5f, 0.3f, 1.8f) : new Vector3(-5f, 0.5f, -1.5f));
+                        cam.transform.LookAt(head + Vector3.down * 0.35f);
+                        Baked(s, cam);
+                        RenderTexture.active = rt;
+                        shot.ReadPixels(new Rect(0, 0, W, H), 0, 0); shot.Apply();
+                        RenderTexture.active = null;
+                        sheet.SetPixels(col * W, (1 - view) * H, W, H, shot.GetPixels());
+                    }
+                    Object.DestroyImmediate(s.gameObject);
+                    col++;
+                }
+            sheet.Apply();
+            var path = Path.Combine(Directory.GetCurrentDirectory(), "Logs", "lineup.png");
+            File.WriteAllBytes(path, sheet.EncodeToPNG());
+            Debug.Log("LINEUP written to " + path);
         }
 
         public static void Run()

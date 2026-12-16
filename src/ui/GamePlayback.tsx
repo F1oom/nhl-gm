@@ -23,11 +23,12 @@ import { saveStorage } from "./saveStore.ts";
 import { useArenaSound, useSoundPref } from "./arenaSound.ts";
 
 
-export default function GamePlayback({ result, live, onBreak, aside, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false }: {
+export default function GamePlayback({ result, live, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false }: {
   result?: SimResult;
   live?: GameSim; // a game being coached: simmed as it's watched
   onBreak?: () => void; // a live game reached an intermission
   aside?: ReactNode; // shown beside the rink (the coaching panel)
+  notice?: ReactNode; // a card to answer (an intermission, a challenge): above the game, and over it in full screen
   onControls?: (c: { play: () => void; pause: () => void; running: boolean; clock: number; period: number; periodElapsed: number }) => void;
   homeTri: string;
   awayTri: string;
@@ -80,14 +81,53 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
   const view = tab === "watch" || boxLocked ? "watch" : "box";
   // the building's sound (crowd, horn, whistle, shots), for the game as it's watched
   const [sound, setSound] = useSoundPref();
+
+  // full screen for the 3D view: the same elements laid out over the picture (so the 3D view keeps running), with
+  // the playback controls along the bottom and the bench (or the play-by-play) in a panel you can hide. The
+  // browser's own full screen where it has one; otherwise it fills the window.
+  const root = useRef<HTMLDivElement>(null);
+  const [theatre, setTheatre] = useState(false);
+  const [panel, setPanel] = useState(!!aside); // the bench starts open; the play-by-play starts hidden
+  const leftAt = useRef(0);
+  const theatreOn = theatre && dim === "3d" && clubs && view === "watch";
+  const enterTheatre = () => {
+    setTheatre(true);
+    root.current?.requestFullscreen?.().catch(() => { /* not allowed here: it fills the window */ });
+  };
+  const exitTheatre = () => {
+    setTheatre(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
+  useEffect(() => {
+    if (!theatreOn) return;
+    // the browser leaving full screen (its Esc, or its own controls) leaves the layout too
+    const onChange = () => { if (!document.fullscreenElement) { leftAt.current = Date.now(); setTheatre(false); } };
+    // Esc leaves full screen, and only that (a live game closes on Esc otherwise)
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); exitTheatre(); } };
+    document.addEventListener("fullscreenchange", onChange);
+    window.addEventListener("keydown", onKey, true);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("fullscreenchange", onChange); window.removeEventListener("keydown", onKey, true); document.body.style.overflow = overflow; };
+  }, [theatreOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // the Esc that took the browser out of full screen can still arrive after it: don't let it close the game
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && Date.now() - leftAt.current < 600) e.stopImmediatePropagation(); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+  useEffect(() => { if (theatre && !theatreOn) exitTheatre(); }, [theatre, theatreOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a card that asks for your changes (an intermission) brings the bench back if you'd hidden it
+  useEffect(() => { if (notice && aside) setPanel(true); }, [!!notice]); // eslint-disable-line react-hooks/exhaustive-deps
   useArenaSound({ revealed: state.revealed, running: state.running, done: state.done, speed: state.speed, period: state.period, periodElapsed: state.periodElapsed,
     homeGoals: state.homeGoals, awayGoals: state.awayGoals, pp: !!bug.pp }, homeTri, sound && view === "watch");
 
   return (
-    <div className="stack">
-      <Scoreboard home={{ tri: homeTri, name: homeMeta.name }} away={{ tri: awayTri, name: awayMeta.name }} homeColor={hb} awayColor={ab} state={state} otLength={otLength} />
+    <div ref={root} className={theatreOn ? "stack gp-theatre" : "stack"}>
+      {notice && <div className="gp-notice">{notice}</div>}
+      <div className="gp-score"><Scoreboard home={{ tri: homeTri, name: homeMeta.name }} away={{ tri: awayTri, name: awayMeta.name }} homeColor={hb} awayColor={ab} state={state} otLength={otLength} /></div>
 
-      <div className="row-wrap">
+      <div className="row-wrap gp-controls">
         {state.running
           ? <button className="btn" onClick={controls.pause}>Pause</button>
           : live && state.done ? <span className="badge">Final</span>
@@ -99,7 +139,11 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
         <button className="btn btn-quiet" onClick={controls.skipToEnd} disabled={state.done} title={live ? "Plays out the rest of the game with things as they are" : undefined}>{live ? "Sim to the end" : "Skip to the end"}</button>
         <span className="spacer" />
         <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => setSound(!sound)} title="The crowd, the goal horn, the whistle and the shots">{sound ? "Sound on" : "Sound off"}</button>
-        <div className="seg" role="radiogroup" aria-label="Show">
+        {theatreOn && <button type="button" className="btn btn-quiet" aria-pressed={panel} onClick={() => setPanel(!panel)}>{aside ? (panel ? "Hide the bench" : "Show the bench") : (panel ? "Hide play by play" : "Play by play")}</button>}
+        {dim === "3d" && clubs && view === "watch" && (theatreOn
+          ? <button type="button" className="btn" onClick={exitTheatre} title="Esc also leaves full screen">Exit full screen</button>
+          : <button type="button" className="btn btn-quiet" onClick={enterTheatre} title="The 3D view on the whole screen, with these controls and your bench over it">Full screen</button>)}
+        <div className="seg gp-show" role="radiogroup" aria-label="Show">
           <button type="button" role="radio" aria-checked={view === "watch" && dim === "2d"} onClick={() => { setTab("watch"); setDim("2d"); }}>Rink 2D</button>
           {clubs && <button type="button" role="radio" aria-checked={view === "watch" && dim === "3d"} onClick={() => { setTab("watch"); setDim("3d"); }}>3D</button>}
           <button type="button" role="radio" aria-checked={view === "box"} disabled={boxLocked} title={boxLocked ? "Available at the final horn" : undefined} onClick={() => setTab("box")}>Box score</button>
@@ -107,9 +151,9 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
       </div>
 
       {view === "watch" ? (
-        <div className="cols cols-main">
+        <div className="cols cols-main gp-watch">
           <div className="stack">
-            <section className="sheet sheet-pad">
+            <section className="sheet sheet-pad gp-rinksheet">
               <div className="rink-wrap">
                 {dim === "3d" && clubs
                   ? <Match3D events={events} homeTri={homeTri} awayTri={awayTri} show={state.show} speed={state.speed} running={state.running} held={!!state.goal && !state.stoppage} stoppage={state.stoppage} homeGoals={state.homeGoals} awayGoals={state.awayGoals} bug={bug} />
@@ -131,16 +175,18 @@ export default function GamePlayback({ result, live, onBreak, aside, onControls,
                   );
                 })()}
               </div>
-              <div className="row small muted" style={{ justifyContent: "space-between", marginTop: "var(--sp-2)" }}>
+              <div className="row small muted gp-ends" style={{ justifyContent: "space-between", marginTop: "var(--sp-2)" }}>
                 {/* the 2D rink always has the home side going right; in 3D the clubs switch ends each period (a shootout is shot at the third period's ends) */}
                 {dim !== "3d" || state.shootout || state.period % 2 === 1
                   ? <><span>{awayMeta.short} attack left</span><span>{homeMeta.short} attack right</span></>
                   : <><span>{homeMeta.short} attack left</span><span>{awayMeta.short} attack right</span></>}
               </div>
             </section>
-            {aside && <PlayByPlay revealed={state.revealed} periodStartClocks={periodStartClocks} nameOf={nameOf} homeTri={homeTri} homeColor={hb} awayColor={ab} otLength={otLength} />}
+            {aside && <div className="gp-pbp"><PlayByPlay revealed={state.revealed} periodStartClocks={periodStartClocks} nameOf={nameOf} homeTri={homeTri} homeColor={hb} awayColor={ab} otLength={otLength} /></div>}
           </div>
-          {aside ?? <PlayByPlay revealed={state.revealed} periodStartClocks={periodStartClocks} nameOf={nameOf} homeTri={homeTri} homeColor={hb} awayColor={ab} otLength={otLength} />}
+          <div className={theatreOn && !panel ? "gp-aside gp-aside-hidden" : "gp-aside"}>
+            {aside ?? <PlayByPlay revealed={state.revealed} periodStartClocks={periodStartClocks} nameOf={nameOf} homeTri={homeTri} homeColor={hb} awayColor={ab} otLength={otLength} />}
+          </div>
         </div>
       ) : final ? (
         <div className="stack">

@@ -32,7 +32,7 @@ namespace Nhl3D
         {
             if (!Ours) return;
             var t = (TextureImporter)assetImporter;
-            t.maxTextureSize = assetPath.Contains("_skin") ? 1024 : 512;
+            t.maxTextureSize = assetPath.Contains("skin_") || assetPath.Contains("_skin") ? 1024 : 512;
             t.alphaIsTransparency = assetPath.Contains("_brows");
             t.mipmapEnabled = true;
         }
