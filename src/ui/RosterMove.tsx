@@ -78,6 +78,7 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
   const blocked = (p: LeaguePlayer): string | null => {
     if (mode === "up") {
       if (hurt.has(p.id)) return "Injured players can’t be sent down";
+      if (p.contract?.clause === "NMC") return "No-move clause: he can’t be sent down";
       if (p.pos === "G" && subject.pos !== "G" && goalies <= 2) return "You need two goalies";
     } else {
       if (hurt.has(p.id)) return "Injured: he can come up once he’s healthy";
@@ -93,9 +94,9 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
     ? `Nobody: there’s an open spot (${nhl.length} of ${NHL_ROSTER_MAX} now)`
     : waiversOn ? `Nobody: carry ${after}` : "Let the coach fill the spot";
 
-  const hurtUp = mode === "up" && hurt.has(subject.id);
+  const hurtUp = (mode === "up" && hurt.has(subject.id)) || (mode === "down" && subject.contract?.clause === "NMC");
   const confirm = () => {
-    if (hurtUp) { setErr(`${subject.name} is injured. Call him up once he’s healthy.`); return; }
+    if (hurtUp) { setErr(mode === "down" ? `${subject.name} has a no-move clause: he can’t be sent to the minors or put on waivers.` : `${subject.name} is injured. Call him up once he’s healthy.`); return; }
     if (pick === undefined) { setErr(mode === "up" ? "Pick who goes down, or nobody if there’s room." : "Pick who comes up, or nobody."); return; }
     const why = gm.rosterMove({ up: up?.id ?? null, down: down?.id ?? null, day, waivers: waiversOn, downNeedsWaivers: !!downWaives, emergency });
     if (why) setErr(why); else close();
@@ -114,7 +115,7 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
         <ModalClose label="Close">Close</ModalClose>
       </div>
       <div className="dialog-body stack" style={{ gap: "var(--sp-3)" }}>
-        {hurtUp && <div className="callout bad"><span>{subject.name} is injured. Call him up once he’s healthy.</span></div>}
+        {hurtUp && <div className="callout bad"><span>{mode === "down" ? `${subject.name} has a no-move clause: he can’t be sent to the minors or put on waivers.` : `${subject.name} is injured. Call him up once he’s healthy.`}</span></div>}
         {offseason || preseason
           ? <div className="callout"><span>{offseason ? "The offseason" : "Training camp"}: no waivers until the first game of the season, so anyone can go down freely. The status column shows who will need them once it starts.</span></div>
           : waiversOn && mode === "down" && downStatus?.kind === "needs"

@@ -9,7 +9,7 @@
 export type OwnerGoal =
   | { kind: "playoffRounds"; rounds: number; text: string } // win N playoff rounds (0 = make the playoffs)
   | { kind: "points"; points: number; text: string }
-  | { kind: "payroll"; max: number; text: string }
+  | { kind: "payroll"; max: number; min?: number; text: string } // min: the salary floor (goals set before it counted have none)
   | { kind: "youth"; players: number; age: number; games: number; text: string };
 
 export interface OwnerGoals { year: number; team: string; tier: Tier; goals: OwnerGoal[]; staffBudget?: number }
@@ -30,7 +30,7 @@ export interface SeasonResult {
 }
 
 export interface GoalOutcome { text: string; met: boolean; detail: string; delta: number }
-export interface OwnerReview { year: number; team: string; outcomes: GoalOutcome[]; cupBonus: number; trustBefore: number; trustAfter: number; verdict: string }
+export interface OwnerReview { year: number; team: string; outcomes: GoalOutcome[]; cupBonus: number; trustBefore: number; trustAfter: number; verdict: string; midSeason?: boolean }
 
 export const START_TRUST = 60;
 export const HOT_SEAT = 40;
@@ -44,7 +44,7 @@ const money = (n: number) => `$${(n / 1e6).toFixed(1)}M`;
  * `committed` is the payroll already on the books (a budget below it would be unfair) and
  * `young` how many players aged 23 or under the club has, NHL and minors.
  */
-export function ownerGoals(year: number, team: string, rank: number, teams: number, cap: number, committed = 0, young = 3): OwnerGoals {
+export function ownerGoals(year: number, team: string, rank: number, teams: number, cap: number, committed = 0, young = 3, floor = 0): OwnerGoals {
   const pct = teams > 1 ? rank / (teams - 1) : 0.5;
   const tier: Tier = pct <= 0.15 ? "contender" : pct <= 0.45 ? "playoff" : pct <= 0.7 ? "bubble" : "rebuild";
   const compete: OwnerGoal =
@@ -57,7 +57,10 @@ export function ownerGoals(year: number, team: string, rank: number, teams: numb
   // ...but never less than what's already committed plus a little room to work
   const budget = tier === "rebuild" ? cap * 0.9 : tier === "bubble" ? cap * 0.96 : cap;
   const max = Math.min(cap, Math.ceil(Math.max(budget, committed + 1e6) / 1e5) * 1e5);
-  const payroll: OwnerGoal = { kind: "payroll", max, text: max >= cap ? "Stay under the salary cap" : `Keep payroll at or under ${money(max)}` };
+  // and never below the floor: a club that won't spend is breaking the CBA, and the owner pays for it
+  const payroll: OwnerGoal = floor > 0
+    ? { kind: "payroll", max, min: floor, text: max >= cap ? `Keep payroll between the ${money(floor)} floor and the cap` : `Keep payroll between ${money(floor)} and ${money(max)}` }
+    : { kind: "payroll", max, text: max >= cap ? "Stay under the salary cap" : `Keep payroll at or under ${money(max)}` };
   const rebuilding = tier === "rebuild" || tier === "bubble";
   const n = Math.max(1, Math.min(rebuilding ? 3 : 2, young));
   const games = rebuilding ? 50 : 40;
@@ -94,8 +97,8 @@ export function judge(g: OwnerGoal, r: SeasonResult): GoalOutcome {
     detail = `${r.points} points`;
     if (met) return { text: g.text, met, detail, delta: win + (r.madePlayoffs ? 8 : 0) };
   } else if (g.kind === "payroll") {
-    met = r.payroll <= g.max;
-    detail = `Payroll ${money(r.payroll)}`;
+    met = r.payroll <= g.max && r.payroll >= (g.min ?? 0);
+    detail = r.payroll < (g.min ?? 0) ? `Payroll ${money(r.payroll)}, under the ${money(g.min!)} floor` : `Payroll ${money(r.payroll)}`;
   } else {
     met = r.youthWithGames >= g.players;
     detail = `${r.youthWithGames} young player${r.youthWithGames === 1 ? "" : "s"} reached ${g.games} games`;
@@ -152,8 +155,9 @@ export function goalStatus(g: OwnerGoal, s: LiveState): { status: GoalStatus; no
     return { status: pace >= g.points ? "on track" : "at risk", note: `On pace for ${pace}` };
   }
   if (g.kind === "payroll") {
-    const ok = s.payroll <= g.max;
-    return { status: s.phase === "complete" ? (ok ? "met" : "missed") : ok ? "on track" : "at risk", note: `Payroll ${money(s.payroll)} of ${money(g.max)}` };
+    const under = s.payroll < (g.min ?? 0);
+    const ok = s.payroll <= g.max && !under;
+    return { status: s.phase === "complete" ? (ok ? "met" : "missed") : ok ? "on track" : "at risk", note: under ? `Payroll ${money(s.payroll)}, under the ${money(g.min!)} floor` : `Payroll ${money(s.payroll)} of ${money(g.max)}` };
   }
   // youth: project each young player's games over the full season
   const reached = s.youthGames.filter((n) => n >= g.games).length;
@@ -162,6 +166,26 @@ export function goalStatus(g: OwnerGoal, s: LiveState): { status: GoalStatus; no
   if (s.gamesPlayed === 0) return { status: "pending", note: "Season hasn't started" };
   const projected = s.youthGames.filter((n) => n + (n / Math.max(1, s.gamesPlayed)) * left >= g.games).length;
   return { status: projected >= g.players ? "on track" : "at risk", note: `${projected} on pace for ${g.games} games` };
+}
+
+/**
+ * The owner checks in a third and two-thirds of the way through the season:
+ * results against what was expected (the points pace a playoff run needs, or
+ * the points goal) and how the fans feel. Losing badly costs trust now, not
+ * only at season's end, so a GM can be fired before the season is out.
+ * Returns the change before the owner's patience scales the losses.
+ */
+export const CHECK_INS = [1 / 3, 2 / 3];
+export function checkIn(goals: OwnerGoals, s: LiveState, fans: number | null): { delta: number; note: string } {
+  const compete = goals.goals.find((g) => g.kind === "playoffRounds" || g.kind === "points");
+  const target = !compete ? 90 : compete.kind === "points" ? compete.points : 90 + 4 * compete.rounds;
+  const pace = s.gamesPlayed ? Math.round((s.points / s.gamesPlayed) * SEASON_GAMES) : target;
+  const diff = pace - target;
+  let delta = diff >= 0 ? Math.min(3, Math.floor(diff / 6)) : Math.max(-12, Math.round(diff / 4));
+  const parts = [`On pace for ${pace} points; the owner expected about ${target}.`];
+  if (fans != null && fans < 20) { delta -= 4; parts.push("The fans are in open revolt."); }
+  else if (fans != null && fans < 35) { delta -= 2; parts.push("The fans are restless."); }
+  return { delta, note: parts.join(" ") };
 }
 
 /** How safe your job is at a given trust level. */

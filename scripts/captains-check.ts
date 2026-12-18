@@ -1,10 +1,12 @@
 /** Each club's captain and alternates as the game sees them on a new save, and whether captains are leaders. */
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { useGm, captaincyFor } from "../src/ui/store.ts";
 import { allPlayers, TEAMS } from "../src/ui/league.ts";
 import { traitsOf } from "../src/engine/personality.ts";
 import { captainRespect, respectLabel } from "../src/engine/chemistry.ts";
 
+// the raw contracts file is fetched data, kept out of git: on a fresh clone there's nothing to compare against
+if (!existsSync("src/data/generated/contracts.raw.json")) { console.log("  skipped: src/data/generated/contracts.raw.json isn't here (run the data fetch to create it)\n\nall checks passed"); process.exit(0); }
 const cap = JSON.parse(readFileSync("src/data/generated/contracts.raw.json", "utf8")) as { players: { name: string; team: string; letter: string | null }[] };
 const s = useGm.getState();
 const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired });

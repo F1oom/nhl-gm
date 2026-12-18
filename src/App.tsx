@@ -17,6 +17,7 @@ import ClubPage from "./ui/ClubPage.tsx";
 import OwnerPage from "./ui/OwnerPage.tsx";
 import FiredScreen from "./ui/FiredScreen.tsx";
 import { ensureOwnerGoals, runOwnerReview } from "./ui/ownerOffice.ts";
+import { ensurePipeline } from "./ui/prospectOffice.ts";
 import InboxPage from "./ui/InboxPage.tsx";
 import StaffPage from "./ui/StaffPage.tsx";
 import TrainingPage from "./ui/TrainingPage.tsx";
@@ -80,7 +81,7 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   useSearchHotkey(useCallback(() => setSearchOpen(true), []));
   // the owner sets goals as each season opens, and reviews you when it ends
-  useEffect(() => { ensureOwnerGoals(); runOwnerReview(); ensurePreview(); ensureMediaDay(); }, [teamTri, seasonYear, draftActive, faActive]);
+  useEffect(() => { ensureOwnerGoals(); runOwnerReview(); ensurePreview(); ensureMediaDay(); if (teamTri) ensurePipeline(); }, [teamTri, seasonYear, draftActive, faActive]);
   // AI clubs get cap-compliant before each season (the first one included)
   useEffect(() => { useGm.getState().ensureCapCompliance(); }, [seasonYear, capChecked]);
   // the offseason trade market opens when the draft / free agency does

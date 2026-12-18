@@ -64,6 +64,15 @@ export function backupFileName(b: BackupFile): string {
   return ["nhl-gm", tri, s.season, b.savedAt.slice(0, 10)].filter(Boolean).join("-") + ".json";
 }
 
+/** What's wrong with a saved front office, or null: a club that exists (or none yet), a season in range, and the parts every career has. */
+export function saveProblem(st: Record<string, unknown> | undefined): string | null {
+  if (!st || typeof st !== "object") return "the front office is empty.";
+  if (st.teamTri != null && (typeof st.teamTri !== "string" || !teamByTri(st.teamTri))) return "its club isn’t one in this league.";
+  if (st.seasonYear != null && (typeof st.seasonYear !== "number" || st.seasonYear < 2025 || st.seasonYear > 2200)) return "its season is out of range.";
+  if (st.rosters != null && typeof st.rosters !== "object") return "its rosters can’t be read.";
+  return null;
+}
+
 /** A backup file's text, checked; a reason in plain words when it can't be loaded. */
 export function readBackup(text: string): { ok: true; backup: BackupFile } | { ok: false; why: string } {
   let b: unknown;
@@ -75,7 +84,10 @@ export function readBackup(text: string): { ok: true; backup: BackupFile } | { o
   const entries = Object.entries(f.keys);
   if (entries.some(([k, v]) => !k.startsWith(PREFIX) || typeof v !== "string")) return { ok: false, why: "That backup is damaged: it holds something other than this game’s save." };
   if (typeof f.keys[MAIN_KEY] !== "string") return { ok: false, why: "That backup is damaged: the front office is missing from it." };
-  try { JSON.parse(f.keys[MAIN_KEY]); } catch { return { ok: false, why: "That backup is damaged: the front office can’t be read." }; }
+  let main: { state?: Record<string, unknown> };
+  try { main = JSON.parse(f.keys[MAIN_KEY]); } catch { return { ok: false, why: "That backup is damaged: the front office can’t be read." }; }
+  const why = saveProblem(main?.state);
+  if (why) return { ok: false, why: `That backup is damaged: ${why}` };
   return { ok: true, backup: { app: "nhl-gm", format: 1, savedAt: typeof f.savedAt === "string" ? f.savedAt : "", keys: f.keys as Record<string, string> } };
 }
 

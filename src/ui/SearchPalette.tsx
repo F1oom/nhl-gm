@@ -22,6 +22,23 @@ const PAGES: { v: View; label: string; words?: string }[] = [
   { v: "match", label: "Exhibition game" },
 ];
 
+/**
+ * How well an entry matches what's typed: the start of a name or word beats
+ * the middle of one, and nothing else counts (cmdk's own fuzzy match let
+ * "Trades" find 80 players). Pages edge out players and teams on an equal match.
+ */
+function matchScore(value: string, search: string, keywords?: string[]): number {
+  const q = search.trim().toLowerCase();
+  if (!q) return 1;
+  let best = 0;
+  for (const h of [value, ...(keywords ?? [])].map((x) => x.toLowerCase())) {
+    if (h.startsWith(q)) best = Math.max(best, 1);
+    else if (h.split(/[\s.'-]+/).some((w) => w.startsWith(q))) best = Math.max(best, 0.8);
+    else if (q.length >= 3 && h.includes(q)) best = Math.max(best, 0.5);
+  }
+  return best && (value.endsWith(" page") ? best : best * 0.9);
+}
+
 /** Opens on Ctrl/⌘ K anywhere, or "/" outside a text field. */
 export function useSearchHotkey(open: () => void) {
   useEffect(() => {
@@ -53,7 +70,7 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
 
   return (
     <Modal open={open} onClose={onClose} title="Search players, teams and pages" className="dialog palette" focusFirst>
-      <Command label="Search" loop>
+      <Command label="Search" loop filter={matchScore}>
         <Command.Input className="palette-input" placeholder="Search players, teams, pages…" value={q} onValueChange={setQ} autoFocus />
         <Command.List className="palette-list">
           <Command.Empty className="palette-empty">Nothing matches "{q}".</Command.Empty>
@@ -61,6 +78,13 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
             {TEAMS.map((t) => (
               <Command.Item key={t.tri} value={t.name} keywords={[t.name, t.short, t.tri]} onSelect={() => pick(() => openClub(t.tri))}>
                 <span className="palette-main">{t.name}</span><span className="palette-meta">{t.division}</span>
+              </Command.Item>
+            ))}
+          </Command.Group>
+          <Command.Group heading="Pages">
+            {PAGES.filter((pg) => (pg.v !== "break" || breakHappened) && (pg.v !== "wjc" || hasWjc) && (pg.v !== "deadline" || deskOn)).map((pg) => (
+              <Command.Item key={pg.v} value={`${pg.label} page`} keywords={[pg.label, ...(pg.words?.split(" ") ?? [])]} onSelect={() => pick(() => go(pg.v))}>
+                <span className="palette-main">{pg.label}</span>
               </Command.Item>
             ))}
           </Command.Group>
@@ -74,13 +98,6 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
               ))}
             </Command.Group>
           )}
-          <Command.Group heading="Pages">
-            {PAGES.filter((pg) => (pg.v !== "break" || breakHappened) && (pg.v !== "wjc" || hasWjc) && (pg.v !== "deadline" || deskOn)).map((pg) => (
-              <Command.Item key={pg.v} value={`${pg.label} page`} keywords={[pg.label, ...(pg.words?.split(" ") ?? [])]} onSelect={() => pick(() => go(pg.v))}>
-                <span className="palette-main">{pg.label}</span>
-              </Command.Item>
-            ))}
-          </Command.Group>
         </Command.List>
         <div className="palette-foot">↑↓ to move, Enter to open, Esc to close</div>
       </Command>

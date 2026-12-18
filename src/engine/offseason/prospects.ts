@@ -9,6 +9,8 @@ import type { LeaguePlayer } from "../roster.ts";
 import type { Position, SkaterAttributes, GoalieAttributes } from "../types.ts";
 import { generateContract } from "../contracts.ts";
 import { Rng } from "../sim/rng.ts";
+import { hashNation, nameFor } from "../nations.ts";
+import leagueData from "../../data/generated/league.json";
 
 const FIRST = ["Liam", "Noah", "Ethan", "Lucas", "Mason", "Owen", "Nathan", "Carter", "Jack", "Cole", "Ryan", "Dylan", "Tyler", "Brady", "Hunter", "Connor", "Logan", "Nolan", "Easton", "Aiden", "Felix", "Anton", "Viktor", "Elias", "Lukas", "Matteo", "Nikita", "Pavel", "Dmitri", "Jesper", "Oliver", "Emil", "Rasmus", "Leo", "Henrik", "Adam", "Samuel", "Gabriel", "Zachary", "Beckett"];
 const LAST = ["Anderson", "Boucher", "Chara", "Dubois", "Eriksson", "Forsberg", "Gauthier", "Hughes", "Ivanov", "Johansson", "Kowalski", "Larsson", "MacGregor", "Novak", "Okafor", "Petrov", "Quinn", "Ricci", "Soderberg", "Tremblay", "Virtanen", "Walsh", "Yakovlev", "Zima", "Beaulieu", "Carlsson", "Делов", "Fiala", "Gallagher", "Holm", "Ingram", "Jokinen", "Kallio", "Lindgren", "Markov", "Nystrom", "Olofsson", "Paquette", "Reinhart", "Suzuki"].filter((n) => /^[A-Za-z]/.test(n));
@@ -98,6 +100,16 @@ export function goalieAttrs(ovr: number, rng: Rng): GoalieAttributes {
 /** Ids for generated journeymen (below the draft classes' 9,000,000 + year * 1000 range). */
 export const JOURNEYMAN_ID = 8_900_000;
 
+const REAL_NAMES = new Set((leagueData as unknown as { players: { name: string }[] }).players.map((p) => p.name));
+/** An invented player's name: one that fits his nation (nations.ts), never a real player's. Still takes the two draws the old
+ * names did, so the rest of a class (ratings, positions) comes out as before. */
+function inventedName(id: number, rng: Rng, used: Set<string>): string {
+  rng.int(0, FIRST.length - 1); rng.int(0, LAST.length - 1);
+  const name = nameFor(id, hashNation(id), { has: (n: string) => REAL_NAMES.has(n) || used.has(n) } as ReadonlySet<string>);
+  used.add(name);
+  return name;
+}
+
 /**
  * Unsigned veterans for a career's first season: the real data starts with every player under
  * contract, so without these nobody would be on the in-season market until the first summer has
@@ -105,13 +117,14 @@ export const JOURNEYMAN_ID = 8_900_000;
  */
 export function generateJourneymen(year: number): LeaguePlayer[] {
   const rng = new Rng(year * 4271 + 77);
+  const used = new Set<string>();
   const plan: Position[] = ["C", "C", "C", "C", "C", "LW", "LW", "LW", "LW", "LW", "RW", "RW", "RW", "RW", "RW", "D", "D", "D", "D", "D", "D", "D", "D", "D", "G", "G", "G", "G"];
   return plan.map((pos, i) => {
     const id = JOURNEYMAN_ID + (year % 1000) * 100 + i;
     const age = 27 + Math.floor(rng.next() * rng.next() * 9);
     const overall = Math.round(56 + rng.next() * 9 + (rng.next() < 0.2 ? 5 : 0));
     return {
-      id, name: `${FIRST[rng.int(0, FIRST.length - 1)]} ${LAST[rng.int(0, LAST.length - 1)]}`,
+      id, name: inventedName(id, rng, used),
       team: "FA", pos, shoots: rng.next() < 0.6 ? "L" : "R", age, overall, potential: overall, source: "journeyman",
       contract: { capHit: 0, yearsTotal: 0, yearsRemaining: 0, clause: "none", entryLevel: false, expiryStatus: "UFA" },
       skater: pos === "G" ? null : skaterAttrs(overall, pos, rng),
@@ -123,6 +136,7 @@ export function generateJourneymen(year: number): LeaguePlayer[] {
 export function generateProspectClass(year: number, count = 240, seed = year): LeaguePlayer[] {
   const rng = new Rng(seed * 7919 + 13);
   const players: LeaguePlayer[] = [];
+  const used = new Set<string>(); // no two in a class share a name
   for (let i = 0; i < count; i++) {
     const pos = pickPos(rng);
     const overall = Math.max(45, tierOverall(i, rng));
@@ -131,7 +145,7 @@ export function generateProspectClass(year: number, count = 240, seed = year): L
     const age = rng.next() < 0.8 ? 18 : 19;
     players.push({
       id,
-      name: `${FIRST[rng.int(0, FIRST.length - 1)]} ${LAST[rng.int(0, LAST.length - 1)]}`,
+      name: inventedName(id, rng, used),
       team: "", // undrafted
       pos,
       shoots: rng.next() < 0.6 ? "L" : "R",

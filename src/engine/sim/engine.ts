@@ -62,6 +62,8 @@ export interface SimTeam {
   specialTeams?: number;
   /** Training load: multiplier on the team's injury rate. */
   injuryRisk?: number;
+  /** The coach's lineup (no saved one of yours): the roster it's built from, so it can be rebuilt around whoever's hurt tonight. */
+  coachFrom?: import("../lineup.ts").RosterPlayer[];
   /** Game plans by opponent (your club): style/forecheck overrides and line matching. */
   plans?: Record<TeamId, GamePlan>;
   /** AI clubs counter-plan against each opponent's roster. */
@@ -165,7 +167,7 @@ export function makeSimTeam(
 /** Outdoors, per unit of ice short of perfect (about 0.05 on a good night, 0.3 on a slushy one). */
 const ICE = { attempt: 0.3, miss: 0.2, goal: 0.15, rebound: 2 };
 
-const CONFIG = {
+export const CONFIG = {
   periodLength: 1200, // seconds (20 min)
   otLength: 300,
   fwdShift: 45,
@@ -184,11 +186,12 @@ const CONFIG = {
   rushBase: 0.32, // how often a possession won in open play becomes a rush (more against a pinching, forechecking side; faster legs help)
   rushGoal: 1.15, // a rush chance goes in more often: the goalie is moving and the defence isn't set
   missBase: 0.293,
-  goalBase: 0.0856, // shooting % on net for an average shooter vs an average goalie (before video review takes back about 2%)
-  shooterSkill: 1 / 380, // per point of finishing above/below SHOOTER_AVG
+  goalBase: 0.0915, // shooting % on net for an average shooter vs an average goalie (before video review takes back about 2%)
+  // per point of finishing above/below SHOOTER_AVG: kept modest, so elite finishers score 40 to 50 a season rather than 60 (scoring-check)
+  shooterSkill: 0.0011,
   goalieSkill: 1 / 850, // per point of goalie quality above/below GOALIE_AVG
   goalPerDiff: 1 / 2200,
-  dangerPerDiff: 0.007, // how much a better unit's chances are more dangerous
+  dangerPerDiff: 0.008, // how much a better unit's chances are more dangerous
   // how much more often a chance goes in by danger grade (inner slot and crease vs the outer slot and circles vs the point and the perimeter),
   // before where exactly it came from (shotLoc.spotFactor): as in the NHL, a high-danger chance goes in about five times as often as a low one
   gradeGoal: { low: 0.41, med: 0.885, high: 1.98 } as Record<"low" | "med" | "high", number>,
@@ -210,7 +213,7 @@ const CONFIG = {
   pkGoalPenalty: 0.015,
   // Who gets the puck: star shooters/playmakers get a disproportionate share
   // (exponents > 1 concentrate scoring at the top, like the real league).
-  shooterExp: 2.3,
+  shooterExp: 1.3, // (2.3 gave a dozen 50-goal scorers a season)
   passerExp: 3.3,
   assist1: 0.92, // share of goals with at least one assist
   // Pulled goalie: the extra attacker adds push; the empty net is a big target.

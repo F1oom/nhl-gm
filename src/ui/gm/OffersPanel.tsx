@@ -6,6 +6,11 @@ import type { LeaguePlayer } from "../../engine/roster.ts";
 import PlayerLink from "../PlayerLink.tsx";
 import TeamLink from "../TeamLink.tsx";
 import { hourLabel } from "../../engine/season/deadlineDesk.ts";
+import { clauseBlock, contractBurden } from "../../engine/tradeMarket.ts";
+import { marketNow } from "../tradeOffice.ts";
+import { peekSeason } from "../season/seasonSession.ts";
+import { capYear } from "../store.ts";
+import { LEAGUE } from "../league.ts";
 
 const pickLabel = (id: string) => {
   const [team, year, r] = id.split("-");
@@ -23,6 +28,12 @@ export default function OffersPanel() {
   if (locked || !offers.length) return null;
 
   const byId = new Map(allPlayers(pool).map((p) => [p.id, p]));
+  const gm = useGm.getState();
+  const you = gm.teamTri ?? "";
+  const contenders = [...marketNow(gm, peekSeason()).plans].filter(([, pl]) => pl === "contender").map(([t]) => t);
+  const allTris = LEAGUE.teams.map((t) => t.tri);
+  const termYear = capYear(gm);
+  const worth = (p: LeaguePlayer | undefined) => (p ? valueOfPlayer(p) + contractBurden(p, termYear) : 0);
   const line = (p: LeaguePlayer | undefined) => p && (
     <div key={p.id} style={{ padding: "2px 0" }}>
       <PlayerLink id={p.id} name={p.name} bold />{" "}
@@ -42,10 +53,12 @@ export default function OffersPanel() {
         {offers.map((o) => {
           const send = o.youSend.map((id) => byId.get(id));
           const recv = o.youReceive.map((id) => byId.get(id));
-          const sendV = send.reduce((s, p) => s + (p ? valueOfPlayer(p) : 0), 0) + o.sendPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
-          const recvV = recv.reduce((s, p) => s + (p ? valueOfPlayer(p) : 0), 0) + o.recvPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
+          const sendV = send.reduce((s, p) => s + worth(p), 0) + o.sendPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
+          const recvV = recv.reduce((s, p) => s + worth(p), 0) + o.recvPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
           // salary retained on a player in the deal: whoever keeps it carries that share
           const kept = (p: LeaguePlayer | undefined) => (p && o.retained?.id === p.id ? (p.contract?.capHit ?? 0) * o.retained.pct : 0);
+          // a player with a clause has to agree to where he goes
+          const blocked = [...send.map((p) => p && clauseBlock(p, o.from, contenders, allTris, gm.holdouts?.[p.id]?.approved)), ...recv.map((p) => p && clauseBlock(p, you, contenders, allTris))].find(Boolean) ?? null;
           const capDelta = recv.reduce((s, p) => s + (p?.contract?.capHit ?? 0) - kept(p), 0) - send.reduce((s, p) => s + (p?.contract?.capHit ?? 0) - kept(p), 0);
           return (
             <div key={o.id} style={{ padding: "var(--sp-3) 0" }}>
@@ -75,7 +88,8 @@ export default function OffersPanel() {
                   {" "}Payroll {capDelta > 0 ? "up" : capDelta < 0 ? "down" : "unchanged"}{capDelta !== 0 ? ` ${formatCap(Math.abs(capDelta))}` : ""}.
                 </span>
                 <span className="spacer" />
-                <button className="btn btn-primary btn-sm" onClick={() => acceptOffer(o.id)}>Accept</button>
+                {blocked && <span className="small warn-t">{blocked}</span>}
+                <button className="btn btn-primary btn-sm" onClick={() => acceptOffer(o.id)} disabled={!!blocked} title={blocked ?? undefined}>Accept</button>
                 <button className="btn btn-sm" onClick={() => declineOffer(o.id)}>Decline</button>
               </div>
             </div>

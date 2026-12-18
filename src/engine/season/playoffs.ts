@@ -7,6 +7,7 @@ import { teamsForGame, afterGame } from "./matchday.ts";
 import type { TeamId } from "../types.ts";
 import { simulateGame, PLAYOFF_OT, type SimTeam } from "../sim/engine.ts";
 import { compactBox } from "./boxscore.ts";
+import { coachLines } from "../roster.ts";
 import type { GameResult } from "./types.ts";
 import { conferenceField, compareRecords } from "./standings.ts";
 import { accumulate, gameIntensity, playerSafety, type Season } from "./season.ts";
@@ -113,7 +114,7 @@ export function prepareSeriesGame(season: Season, s: Series, roundIdx: number, s
   const homeTri = homeOrder[g];
   const awayTri = homeTri === s.high ? s.low : s.high;
   const seed = (Math.imul(season.seed ^ 0x51ed, 2654435761) + roundIdx * 100003 + seriesIdx * 1009 + g * 17) >>> 0;
-  const [home, away] = teamsForGame(season, season.simTeams.get(homeTri)!, season.simTeams.get(awayTri)!);
+  const [home, away] = teamsForGame(season, coachLines(season.simTeams.get(homeTri)!, hurt), coachLines(season.simTeams.get(awayTri)!, hurt));
   return { s, roundIdx, seriesIdx, g, homeTri, awayTri, home, away, seed, hurt, intensity: gameIntensity(season, homeTri, awayTri) };
 }
 

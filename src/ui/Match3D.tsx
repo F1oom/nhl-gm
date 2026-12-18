@@ -47,7 +47,7 @@ declare global { interface Window { createUnityInstance?: (canvas: HTMLCanvasEle
 const BASE = import.meta.env.BASE_URL;
 const AHEAD = 30; // show-seconds of timeline kept ahead of the clock
 export type Camera3D = "broadcast" | "director" | "ice" | "close";
-const CAMS: { v: Camera3D; label: string }[] = [{ v: "broadcast", label: "Broadcast" }, { v: "director", label: "Director" }, { v: "ice", label: "Ice level" }, { v: "close", label: "Close" }];
+const CAMS: { v: Camera3D; label: string }[] = [{ v: "broadcast", label: "Broadcast" }, { v: "director", label: "Director" }, { v: "ice", label: "Ice level" }, { v: "close", label: "Close-up" }];
 
 const scripts = new Map<string, Promise<void>>();
 /** Load a script once (the same promise for every caller, so a second mount waits for the first load). */

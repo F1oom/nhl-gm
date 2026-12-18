@@ -4,6 +4,7 @@
  * reports they've brought back. Your scouting director can run it for you.
  */
 import { useEffect, useMemo, useState } from "react";
+import { whenLabel } from "../engine/season/calendar.ts";
 import { useGm, draftClassYear, FRESH_SCOUT_DESK } from "./store.ts";
 import { REGION, REGIONS, type RegionId, type Scout } from "../engine/scoutTrips.ts";
 import { consensusValue, SCOUT_LEVEL_LABEL } from "../engine/offseason/scouting.ts";
@@ -136,7 +137,7 @@ export default function ScoutingPage() {
           <div className="sheet-body stack" style={{ gap: "var(--sp-3)" }}>
             {desk.log.slice(0, 12).map((l, i) => (
               <div key={i}>
-                <div className="small"><strong>{l.title}</strong> <span className="faint">{l.when}</span></div>
+                <div className="small"><strong>{l.title}</strong> <span className="faint">{whenLabel(l.when, l.year)}</span></div>
                 <p className="small muted" style={{ margin: "2px 0 0" }}>{l.body}</p>
               </div>
             ))}

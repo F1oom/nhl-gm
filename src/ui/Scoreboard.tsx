@@ -15,10 +15,10 @@ function Side({ tri, name, color, goals, align }: { tri: string; name: string; c
   return (
     <div className="row" style={{ gap: "var(--sp-3)", flexDirection: align === "right" ? "row-reverse" : "row", minWidth: 0 }}>
       <span style={{ width: 6, alignSelf: "stretch", borderRadius: 3, background: color }} />
-      <TeamLogo tri={tri} size={56} />
+      <span className="gsb-logo"><TeamLogo tri={tri} size={56} /></span>
       <div style={{ textAlign: align, minWidth: 0 }}>
-        <div className="muted" style={{ fontFamily: "var(--cond)", fontWeight: 600, fontSize: "var(--fs-md)" }}>{name}</div>
-        <div className="num" style={{ fontFamily: "var(--mono)", fontWeight: 500, fontSize: 48, color: "var(--ink)", lineHeight: 1 }}>{goals}</div>
+        <div className="muted gsb-name" style={{ fontFamily: "var(--cond)", fontWeight: 600, fontSize: "var(--fs-md)" }}><span className="gsb-full">{name}</span><span className="gsb-tri">{tri}</span></div>
+        <div className="num gsb-goals" style={{ fontFamily: "var(--mono)", fontWeight: 500, fontSize: 48, color: "var(--ink)", lineHeight: 1 }}>{goals}</div>
       </div>
     </div>
   );
@@ -41,7 +41,7 @@ export default function Scoreboard({ home, away, homeColor, awayColor, state, ot
   const sub = state.done ? (so ? "Shootout" : "") : so ? (so.current ? `Round ${so.current.round}` : so.phase === "intro" ? "About to begin" : "") : `${periodLabel(state.period)} period`;
 
   return (
-    <section className="sheet sheet-pad" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: "var(--sp-4)" }}>
+    <section className="sheet sheet-pad gsb" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)", alignItems: "center", gap: "var(--sp-4)" }}>
       <Side tri={away.tri} name={away.name} color={awayColor} goals={state.awayGoals} align="left" />
       <div style={{ textAlign: "center", minWidth: 140 }}>
         <div className="num" style={{ fontFamily: "var(--mono)", fontWeight: 500, fontSize: "var(--fs-2xl)", lineHeight: 1 }}>

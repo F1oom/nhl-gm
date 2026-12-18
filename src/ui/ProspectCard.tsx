@@ -7,6 +7,7 @@
  * the selections list or your scouting list.
  */
 import { useMemo } from "react";
+import { whenLabel } from "../engine/season/calendar.ts";
 import Modal from "./Modal.tsx";
 import { useProspectModal } from "./prospectModal.ts";
 import { useGm, draftClassYear } from "./store.ts";
@@ -172,7 +173,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
             {notes.length > 0 && (
               <section>
                 <h3 className="gp-h">From your scouts’ reports</h3>
-                {notes.map((n, i) => <p key={i} className="small" style={{ marginBottom: 6 }}><strong>{n.scout}</strong>, {n.title.toLowerCase()} <span className="faint">({n.when})</span></p>)}
+                {notes.map((n, i) => <p key={i} className="small" style={{ marginBottom: 6 }}><strong>{n.scout}</strong>, {n.title.toLowerCase()} <span className="faint">({whenLabel(n.when, n.year)})</span></p>)}
               </section>
             )}
           </div>

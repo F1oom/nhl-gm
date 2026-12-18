@@ -187,7 +187,7 @@ export type CareerRow = [number, string, number, number, number, number, number,
 export interface ScoutingState { year: number; levels: Record<number, number> }
 
 /** A dead-money charge carried by a team after buying out a contract. */
-export interface DeadCapCharge { id: number; name: string; annual: number; years: number; retained?: boolean }
+export interface DeadCapCharge { id: number; name: string; annual: number; years: number; retained?: boolean; floor?: boolean /* a salary-floor shortfall, paid as a league penalty */ }
 /** Contracts a club is retaining salary on right now (the CBA allows three). */
 export const retainedCount = (charges?: DeadCapCharge[]) => (charges ?? []).filter((c) => c.retained && c.years > 0).length;
 /** Keep `pct` of a traded player's cap hit with `by`: his deal gets cheaper, and the club carries the rest as dead cap for its remaining years. */
@@ -350,7 +350,7 @@ export type AhlRow = [number, string, number, number, number, number, number, nu
 export interface Onboarding { done: string[]; hidden: boolean; tipsSeen: string[]; tipsOff: boolean }
 export const FRESH_ONBOARDING: Onboarding = { done: [], hidden: false, tipsSeen: [], tipsOff: false };
 /** One of your trades: who went where (the season it counts for: an offseason trade counts for the coming one). */
-export interface YourTrade { year: number; day?: number; offseason: boolean; partner: string; sent: string[]; received: string[]; picksSent: number; picksReceived: number }
+export interface YourTrade { year: number; day?: number; offseason: boolean; team?: string /* the club you ran when you made it */; partner: string; sent: string[]; received: string[]; picksSent: number; picksReceived: number }
 /** A Calder Cup: who won, who they beat, and how your affiliate did. */
 export interface AhlCupRecord { year: number; champion: string; finalist: string; yours?: string }
 export const FRESH_ARCS: ArcState = { log: [], history: {}, mid: { year: 0, done: 0 } };
@@ -504,7 +504,9 @@ export interface OwnerState {
   reviews: OwnerReview[]; // every season-end review of your career, oldest first
   fired: OwnerReview | null; // set when the owner lets you go; cleared when you take a new job
   jobs: { team: string; year: number }[]; // clubs you've run, and the season you started
+  checkIns?: OwnerCheckIn[]; // the owner's in-season check-ins (a third and two-thirds of the way in)
 }
+export interface OwnerCheckIn { year: number; team: string; mark: number; delta: number; trustAfter: number; note: string }
 
 const freshOwner = (team: string | null, year: number, reviews: OwnerReview[] = [], jobs: OwnerState["jobs"] = []): OwnerState =>
   ({ trust: START_TRUST, goals: null, reviews, fired: null, jobs: team ? [...jobs, { team, year }] : jobs });
@@ -678,6 +680,10 @@ export interface GmState {
   markRead: (id: string | "all") => void;
   setOwnerGoals: (goals: OwnerGoals) => void;
   applyOwnerReview: (review: OwnerReview) => void;
+  /** An in-season check-in: trust moves now, and if it's gone, so are you (`fired` is the send-off). */
+  ownerCheckIn: (c: OwnerCheckIn, fired: OwnerReview | null) => void;
+  /** Opening night with payroll under the salary floor: the shortfall is paid as a league penalty and counts on the cap. */
+  payFloorShortfall: (amount: number) => void;
   takeJob: (tri: string) => void;
   setLineup: (tri: string, lineup: Lineup) => void;
   clearLineup: (tri: string) => void;
@@ -1396,6 +1402,7 @@ export const useGm = create<GmState>()(
         const nhl = new Set(split.nhl.map((p) => p.id));
         if (up && nhl.has(up.id)) return `${up.name} is already on the NHL roster.`;
         if (down && !nhl.has(down.id)) return `${down.name} is already in the minors.`;
+        if (down && down.contract?.clause === "NMC") return `${down.name} has a no-move clause: he can’t be sent to the minors or put on waivers.`;
         const after = split.nhl.length + (up ? 1 : 0) - (down ? 1 : 0);
         if (after > NHL_ROSTER_MAX) return `That makes ${after} on the NHL roster; the limit is ${NHL_ROSTER_MAX}. Pick someone to send down.`;
         if (m.waivers && after < NHL_ROSTER_MIN) return `You must carry at least ${NHL_ROSTER_MIN} on the NHL roster.`;
@@ -1625,6 +1632,15 @@ export const useGm = create<GmState>()(
         ? { teamTri: tri, owner: freshOwner(tri, s.seasonYear, s.owner?.reviews, s.owner?.jobs), assignments: {}, rosterLock: null, tradeBlock: [], room: FRESH_ROOM, tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 }, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal" as Intensity, focus: {} }, press: FRESH_PRESS, fans: { year: s.seasonYear, value: 55, day: 0 }, headlines: [] }
         : { teamTri: tri })),
       setOwnerGoals: (goals) => set((s) => ({ owner: { ...s.owner, goals } })),
+      ownerCheckIn: (c, fired) => set((s) => {
+        if ((s.owner.checkIns ?? []).some((x) => x.year === c.year && x.team === c.team && x.mark === c.mark)) return {};
+        return { owner: { ...s.owner, trust: c.trustAfter, checkIns: [...(s.owner.checkIns ?? []), c].slice(-12), fired: fired ?? s.owner.fired } };
+      }),
+      payFloorShortfall: (amount) => set((s) => {
+        const tri = s.teamTri;
+        if (!tri || amount <= 0 || (s.deadCap[tri] ?? []).some((c) => c.floor && c.years > 0)) return {};
+        return { deadCap: { ...s.deadCap, [tri]: [...(s.deadCap[tri] ?? []), { id: -s.seasonYear, name: "Salary floor shortfall (league penalty)", annual: amount, years: 1, floor: true }] } };
+      }),
       applyOwnerReview: (review) => set((s) => {
         if (s.owner.reviews.some((r) => r.year === review.year && r.team === review.team)) return {}; // once per season
         const fired = review.trustAfter < FIRED_BELOW;
@@ -1752,7 +1768,7 @@ export const useGm = create<GmState>()(
             rosters, pickOwners, lineups, assignments, contracts, deadCap,
             tradeBlock: s.tradeBlock.filter((pid) => !moved.has(pid)),
             // your trades, for the season's story
-            yourTrades: [...(s.yourTrades ?? []), { year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: o.from,
+            yourTrades: [...(s.yourTrades ?? []), { team: s.teamTri ?? undefined, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: o.from,
               sent: o.youSend.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), received: o.youReceive.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), picksSent: o.sendPicks.length, picksReceived: o.recvPicks.length }].slice(-60),
             // other offers built around the same players are off the table
             tradeOffers: remaining.filter((x) => ![...x.youSend, ...x.youReceive].some((pid) => moved.has(pid))),
@@ -1858,7 +1874,7 @@ export const useGm = create<GmState>()(
         // your trades, for the season's story
         const pool = allPlayers(poolOf(s));
         const names = (ids: number[]) => ids.map((id) => pool.find((x) => x.id === id)?.name ?? `#${id}`);
-        const log: YourTrade = { year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: t.partner, sent: names(t.sendPlayers), received: names(t.recvPlayers), picksSent: t.sendPicks.length, picksReceived: t.recvPicks.length };
+        const log: YourTrade = { team: t.you, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: t.partner, sent: names(t.sendPlayers), received: names(t.recvPlayers), picksSent: t.sendPicks.length, picksReceived: t.recvPicks.length };
         return { rosters, pickOwners, lineups, contracts, deadCap, yourTrades: [...(s.yourTrades ?? []), log].slice(-60) };
       }),
 
@@ -2535,6 +2551,7 @@ export const useGm = create<GmState>()(
       merge: (persisted, current) => {
         const p = { ...(persisted as Partial<GmState>) };
         const fill = (tri: string, st: Staff): Staff => (MEDICAL_ROLES.some((r) => !(r in st)) ? { ...Object.fromEntries(MEDICAL_ROLES.map((r) => [r, defaultStaff(tri)[r]])), ...st } : st);
+        if (p.teamTri && !teamByTri(p.teamTri)) p.teamTri = null; // a damaged save: pick a club again rather than crash
         if (!p.onboarding && p.teamTri) p.onboarding = { ...FRESH_ONBOARDING, hidden: true };
         if (!p.medicalStaffAdded) {
           if (p.staff && p.teamTri) p.staff = fill(p.teamTri, p.staff);

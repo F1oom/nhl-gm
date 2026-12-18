@@ -8,8 +8,8 @@ import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
 import type { Season } from "../engine/season/season.ts";
 import { conferenceField } from "../engine/season/standings.ts";
 import { teamStrength } from "../engine/aiCoach.ts";
-import { capForYear } from "../engine/contracts.ts";
-import { ownerGoals, review, type GoalOutcome, type LiveState, type OwnerGoal, type SeasonResult } from "../engine/owner.ts";
+import { capForYear, capFloorForYear } from "../engine/contracts.ts";
+import { ownerGoals, review, checkIn, CHECK_INS, SEASON_GAMES, FIRED_BELOW, type OwnerReview, type GoalOutcome, type LiveState, type OwnerGoal, type SeasonResult } from "../engine/owner.ts";
 import { fanVerdict, promiseVerdict } from "../engine/press.ts";
 import { useGm, capUsedFor } from "./store.ts";
 import { allPlayers } from "./league.ts";
@@ -39,7 +39,7 @@ export function ensureOwnerGoals() {
   if (season && season.year === gm.seasonYear && season.phase !== "regular") return; // too late in the year to set goals
   const players = poolOf(gm);
   const young = players.filter((p) => p.team === tri && (p.age ?? 99) <= 23).length;
-  gm.setOwnerGoals(ownerGoals(gm.seasonYear, tri, strengthRank(tri, players), LEAGUE.teams.length, capForYear(gm.seasonYear), payrollOf(gm, players), young));
+  gm.setOwnerGoals(ownerGoals(gm.seasonYear, tri, strengthRank(tri, players), LEAGUE.teams.length, capForYear(gm.seasonYear), payrollOf(gm, players), young, capFloorForYear(gm.seasonYear)));
 }
 
 export function playoffRun(season: Season, tri: string) {
@@ -65,8 +65,60 @@ function youthGames(season: Season, tri: string, players: LeaguePlayer[], g: Own
     .map((st) => st.gp);
 }
 
-function payrollOf(gm: Gm, players: LeaguePlayer[]) {
-  return gm.teamTri ? capUsedFor(gm.teamTri, players, gm.assignments, gm.teamTri, gm.deadCap) : 0;
+/** What you're spending (a floor penalty is money paid, not payroll: it doesn't count toward the floor goal). */
+export function payrollOf(gm: Gm, players: LeaguePlayer[]) {
+  if (!gm.teamTri) return 0;
+  const penalty = (gm.deadCap[gm.teamTri] ?? []).filter((c) => c.floor && c.years > 0).reduce((s, c) => s + c.annual, 0);
+  return capUsedFor(gm.teamTri, players, gm.assignments, gm.teamTri, gm.deadCap) - penalty;
+}
+
+/** Opening night is close and payroll is under the floor: how far under (0 when it's fine, or the penalty is already paid). */
+export function floorShortfall(gm: Gm = useGm.getState()): number {
+  if (!gm.teamTri || gm.draft || gm.fa) return 0;
+  if ((gm.deadCap[gm.teamTri] ?? []).some((c) => c.floor && c.years > 0)) return 0;
+  return Math.max(0, capFloorForYear(gm.seasonYear) - payrollOf(gm, poolOf(gm)));
+}
+
+/**
+ * The owner's in-season check-ins: a third and two-thirds of the way through
+ * the regular season. Trust moves on the results so far and the fans' mood;
+ * a GM whose trust runs out is fired on the spot.
+ */
+export function runOwnerCheckIn(season: Season | null = peekSeason()) {
+  const gm = useGm.getState();
+  const tri = gm.teamTri;
+  const goals = gm.owner.goals;
+  if (!season || season.phase !== "regular" || !tri || !goals || gm.owner.fired) return;
+  if (goals.year !== season.year || goals.team !== tri || season.year !== gm.seasonYear) return;
+  const gp = season.records[tri]?.gp ?? 0;
+  CHECK_INS.forEach((frac, i) => {
+    const mark = i + 1;
+    const now = useGm.getState();
+    if (now.owner.fired || gp < Math.round(SEASON_GAMES * frac)) return;
+    if ((now.owner.checkIns ?? []).some((c) => c.year === season.year && c.team === tri && c.mark === mark)) return;
+    const st = liveState(season);
+    if (!st) return;
+    const fans = now.fans?.year === season.year ? now.fans.value : null;
+    const raw = checkIn(goals, st, fans);
+    const delta = raw.delta < 0 ? Math.round(raw.delta * ownerLossScale(now.difficulty?.owner ?? "normal")) : raw.delta;
+    const trustBefore = now.owner.trust;
+    const trustAfter = Math.max(0, Math.min(100, trustBefore + delta));
+    const rec = season.records[tri];
+    const record = `${rec.w}-${rec.l}-${rec.otl}`;
+    const fired: OwnerReview | null = trustAfter < FIRED_BELOW ? {
+      year: season.year, team: tri, cupBonus: 0, trustBefore, trustAfter, midSeason: true,
+      outcomes: [{ text: `The owner's ${mark === 1 ? "first" : "second"} check-in`, met: false, detail: `${record}. ${raw.note}`, delta }],
+      verdict: "The owner has seen enough and isn't waiting for the season to end.",
+    } : null;
+    now.ownerCheckIn({ year: season.year, team: tri, mark, delta, trustAfter, note: raw.note }, fired);
+    const tone = delta > 0 ? "good" : delta <= -6 ? "bad" : delta < 0 ? "warn" : undefined;
+    now.postMessages([{
+      id: `owner-checkin-${season.year}-${tri}-${mark}`, kind: "owner", year: season.year, when: `${rec.gp} games in`, tone, read: false,
+      title: fired ? "You’ve been fired" : delta < 0 ? "The owner isn’t happy" : delta > 0 ? "The owner likes what they see" : "The owner checks in",
+      body: `${record} after ${rec.gp} games. ${raw.note} Trust ${delta >= 0 ? "went" : "fell"} from ${trustBefore} to ${trustAfter}${fired ? ", and they’ve made a change." : trustAfter < 40 ? ": you’re on the hot seat." : "."}`,
+      links: [{ label: "Owner", view: "owner" }],
+    }]);
+  });
 }
 
 /** Progress so far this season, for the owner's office. */
@@ -129,7 +181,8 @@ export function runOwnerReview(season: Season | null = peekSeason()) {
   const promise = gm.press?.promise?.year === season.year ? gm.press.promise : null;
   if (promise) {
     const v = promiseVerdict(promise.kind, { madePlayoffs: run.made, champion: run.champion });
-    extras.push({ text: v.text, met: v.met, detail: v.met ? "Promise kept" : "Promise broken", delta: v.trust });
+    const scaled = v.trust < 0 ? Math.round(v.trust * ownerLossScale(gm.difficulty?.owner ?? "normal")) : v.trust;
+    extras.push({ text: v.text, met: v.met, detail: v.met ? "Promise kept" : "Promise broken", delta: scaled });
     if (fans != null) gm.setFans(fans + v.fans, gm.fans.day, season.year);
   }
   gm.applyOwnerReview(review(goals, result, gm.owner.trust, extras, ownerLossScale(gm.difficulty?.owner ?? "normal")));

@@ -33,7 +33,7 @@ import { aiTacticsMap } from "../../engine/aiCoach.ts";
 import type { SimContext } from "../../engine/season/season.ts";
 import { wantsTrade, type Morale } from "../../engine/morale.ts";
 import { teamMorale, moraleAdjustments } from "../morale.ts";
-import { ensureOwnerGoals, runOwnerReview } from "../ownerOffice.ts";
+import { ensureOwnerGoals, runOwnerReview, runOwnerCheckIn } from "../ownerOffice.ts";
 import { snapshot, afterSim } from "../inbox.ts";
 import { updateRankings } from "../rankingsOffice.ts";
 import { afterPress } from "../pressOffice.ts";
@@ -342,10 +342,25 @@ export function playPlayoffNight(): { res: SimResult; key: string; home: string;
   return captured;
 }
 
+/**
+ * A live game's seed: the first time it's the game's own; started again (the
+ * page was reloaded mid-game) it's a different one, so reloading can't replay
+ * a game you didn't like event for event. The count is saved with the season.
+ */
+function reseed<T extends { seed: number }>(s: Season, key: string, setup: T): T {
+  const n = s.liveTries?.[key] ?? 0;
+  s.liveTries = { ...(s.liveTries ?? {}), [key]: n + 1 };
+  return n === 0 ? setup : { ...setup, seed: (Math.imul(setup.seed ^ 0x2f6b9a1d, 2654435761) + n * 97) >>> 0 };
+}
+
 /** A game of yours being coached live: the league has played up to it, and it's held open until it ends. */
 export interface LiveGame { sim: GameSim; home: string; away: string; you: CoachSide; label: string; playoff: boolean; record: (s: Season) => void }
 let live: LiveGame | null = null;
 export const liveGame = () => live;
+// leaving the page mid-game loses it: the browser asks first (not the desktop app, where this would silently stop the window closing)
+if (typeof window !== "undefined" && !(window as { nhlDesktop?: unknown }).nhlDesktop) {
+  window.addEventListener("beforeunload", (e) => { if (live && !live.sim.done) { e.preventDefault(); e.returnValue = ""; } });
+}
 
 /**
  * Coach one of your scheduled games live: play the league up to that night
@@ -361,7 +376,7 @@ export function startLiveGame(gameId: number, label: string): LiveGame | null {
     while (s.phase === "regular" && currentDay(s) < game.day) simDay(s);
     if (s.phase !== "regular") return;
     for (let i = s.nextGame; i < s.schedule.length && s.schedule[i].day === game.day; i++) if (s.schedule[i] !== game) simScheduledGame(s, s.schedule[i]);
-    const setup = prepareGame(s, game);
+    const setup = reseed(s, `g${game.id}`, prepareGame(s, game));
     const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, undefined, setup.cond);
     sim.holdAtBreaks();
     sim.coachChallenges(game.homeTri === you ? "home" : "away"); // challenges against you are your call
@@ -378,8 +393,9 @@ export function startLivePlayoff(): LiveGame | null {
   const you = useGm.getState().teamTri;
   if (!you) return null;
   simWith((s) => {
-    const setup = simPlayoffNightExcept(s, you);
-    if (!setup) { finishPlayoffNight(s); return; }
+    const night = simPlayoffNightExcept(s, you);
+    if (!night) { finishPlayoffNight(s); return; }
+    const setup = reseed(s, `p${night.roundIdx}-${night.seriesIdx}-${night.g}`, night);
     const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, PLAYOFF_OT);
     sim.holdAtBreaks();
     sim.coachChallenges(setup.homeTri === you ? "home" : "away");
@@ -436,6 +452,7 @@ export function simWith(fn: (s: Season) => void) {
   afterDesk(season); // the trade deadline: rumours and early deals, deadline day opens on the morning, or plays out if simmed past
   saveSeason();
   closeSeason(season); // season over: awards, the record book, career lines
+  runOwnerCheckIn(season); // a third and two-thirds of the way in: the owner weighs the results so far (and can fire you)
   runOwnerReview(season); // season over: the owner reviews your year
   afterReview(season); // your career: the job market if you're out, a contract extension, other clubs calling
   refreshTradeOffers();

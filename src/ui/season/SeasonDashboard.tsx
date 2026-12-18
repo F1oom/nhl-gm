@@ -54,7 +54,10 @@ export default function SeasonDashboard() {
 
   // sync rosters/tactics, sim, run the deadline if passed, save, let the league move
   const run = (fn: (s: Season) => void) => { simWith(fn); force(); };
-  const newSeason = () => { freshSeason(seasonEpoch, seasonYear); force(); };
+  const newSeason = () => {
+    if (!confirm("Replay the season from opening night?\n\nEvery result, stat, injury and standing so far is erased and the schedule starts over. Your trades, signings and roster moves stay as they are. This can’t be undone.")) return;
+    freshSeason(seasonEpoch, seasonYear); force();
+  };
   const goOffseason = () => startOffseason(season);
 
   // playoff-cut highlighting

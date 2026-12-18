@@ -95,5 +95,29 @@ console.log(`  return for value: deadline day ${ratio(day).toFixed(2)}, the week
   console.log(`  a contender pays ${before.toFixed(2)}x the price a month out, ${mid.toFixed(2)}x on deadline day, ${late.toFixed(2)}x in its last hours; a bubble club ${bubble.toFixed(2)}x`);
   check(mid > before && late > mid && bubble > before && bubble < mid, "sellers get more on deadline day than in the weeks before, and most in its last hours");
 }
+
+// ---- contracts and clauses (beta review B-01, B-02) ----
+console.log("\nContracts and clauses");
+{
+  const { contractBurden, clauseBlock } = await import("../src/engine/tradeMarket.ts");
+  const { evaluateTrade, valueOfPlayer } = await import("../src/engine/trades.ts");
+  const all = pool().filter((p) => p.team && p.team !== "FA" && p.contract && !p.contract.unsigned);
+  const dead = all.filter((p) => !p.contract!.entryLevel).sort((a, b) => contractBurden(a, G().seasonYear) - contractBurden(b, G().seasonYear))[0];
+  const depth = all.filter((p) => p.team !== dead.team && p.overall >= 70 && p.overall <= 74 && (p.contract?.capHit ?? 9e6) <= 1.5e6)[0];
+  const deadV = marketValue("bubble", dead, 0, "in", { year: G().seasonYear });
+  const depthV = marketValue("bubble", depth, 0, "out", { year: G().seasonYear });
+  console.log(`  worst contract: ${dead.name} (${dead.age}, ${dead.overall}, ${formatM(dead.contract!.capHit)} x${dead.contract!.yearsRemaining}): rating value ${f1(valueOfPlayer(dead))}, with his contract ${f1(deadV)}; ${depth.name} ${f1(depthV)}`);
+  const v = evaluateTrade({ youSend: [dead], youReceive: [depth], youSendValue: deadV, youReceiveValue: depthV, yourCapBefore: 80e6, partnerCapBefore: 70e6, cap: 104e6 });
+  check(deadV < 0 && !v.accept, "an overpaid veteran on a long deal can't be dumped for a cheap depth player");
+  const fair = all.find((p) => p.overall >= 85 && (p.age ?? 30) <= 28 && contractBurden(p, G().seasonYear) === 0)!;
+  check(marketValue("bubble", fair, 0, "in", { year: G().seasonYear }) === marketValue("bubble", fair, 0, "in"), `a fairly paid player is valued as before (${fair.name})`);
+  const hurt = all.find((p) => contractBurden(p, G().seasonYear) < 0 && (p.contract?.capHit ?? 0) > 5e6)!;
+  check(contractBurden(hurt, G().seasonYear, 0.8) < contractBurden(hurt, G().seasonYear), "the season he'll miss hurt makes his contract a bigger burden");
+  const nmc = all.find((p) => p.contract!.clause === "NMC")!;
+  const tris = LEAGUE.teams.map((t) => t.tri);
+  const blockedTo = tris.filter((t) => t !== nmc.team && clauseBlock(nmc, t, [], tris));
+  console.log(`  ${nmc.name} (no-move) would refuse ${blockedTo.length} of ${tris.length - 1} clubs`);
+  check(blockedTo.length >= 20 && !!clauseBlock(nmc, blockedTo[0], [], tris) && clauseBlock({ ...nmc, contract: { ...nmc.contract!, clause: "none" } }, blockedTo[0], [], tris) === null, "a no-move clause blocks most destinations; without one he goes anywhere");
+}
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
 function formatM(x: number) { return `$${(x / 1e6).toFixed(2)}M`; }

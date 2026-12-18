@@ -270,7 +270,7 @@ function ClubsTable({ teamAdv, records, you, sort, onSort }: { teamAdv: Record<s
   const cf = rows.reduce((t, r) => t + r.a.cf, 0), xgf = rows.reduce((t, r) => t + r.a.xgf, 0), toi = rows.reduce((t, r) => t + r.a.toi, 0);
   return (
     <section className="sheet">
-      <div className="sheet-head"><h2>Clubs</h2><span className="note">regular season, at 5-on-5 unless noted</span></div>
+      <div className="sheet-head"><h2>Clubs</h2><span className="note">regular season: the shares and rates are at 5-on-5; xGF, GF, xGA and GA count every strength</span></div>
       {rows.length === 0 ? <div className="empty">No games played yet this season.</div> : (
         <div className="tbl-wrap">
           <table className="tbl">

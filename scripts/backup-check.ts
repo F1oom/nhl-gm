@@ -43,6 +43,8 @@ const bad: [string, string][] = [
   ["another app's file", JSON.stringify({ ...b, app: "other" })],
   ["a newer format", JSON.stringify({ ...b, format: 2 })],
   ["no front office", JSON.stringify({ ...b, keys: { "nhl-gm-rink-dim": "3d" } })],
+  ["a club that doesn't exist (B-04)", (() => { const m = JSON.parse(b.keys[MAIN_KEY]); m.state.teamTri = "ZZZ"; return JSON.stringify({ ...b, keys: { ...b.keys, [MAIN_KEY]: JSON.stringify(m) } }); })()],
+  ["a season out of range", (() => { const m = JSON.parse(b.keys[MAIN_KEY]); m.state.seasonYear = -4; return JSON.stringify({ ...b, keys: { ...b.keys, [MAIN_KEY]: JSON.stringify(m) } }); })()],
   ["a key that isn't ours", JSON.stringify({ ...b, keys: { ...b.keys, "evil": "x" } })],
   ["an unreadable front office", JSON.stringify({ ...b, keys: { ...b.keys, [MAIN_KEY]: "{oops" } })],
 ];

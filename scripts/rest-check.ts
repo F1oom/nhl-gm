@@ -15,7 +15,7 @@ const mem = new Map<string, string>();
 const { LEAGUE } = await import("../src/ui/league.ts");
 const { generateSchedule } = await import("../src/engine/season/schedule.ts");
 const { useGm, SEASON_SAVE_KEY } = await import("../src/ui/store.ts");
-const { getSeason, simWith, saveSeason, setGoalieCall } = await import("../src/ui/season/seasonSession.ts");
+const { getSeason, newSeason, simWith, saveSeason, setGoalieCall } = await import("../src/ui/season/seasonSession.ts");
 const { simDay, tonightsGoalies, prepareGame } = await import("../src/engine/season/season.ts");
 const { restBefore, goalieFatigue } = await import("../src/engine/season/rest.ts");
 type Res = import("../src/engine/sim/events.ts").SimResult;
@@ -63,7 +63,7 @@ check((first.homeTri === "TOR" ? setup.home : setup.away).lineup.starter === bac
 interface Row { game: Game; res: Res; b2b: [boolean, boolean]; rested: [boolean, boolean]; starter: [number, number]; startedYesterday: [boolean, boolean]; previewOk: boolean }
 const rows: Row[] = [];
 let previewMiss = 0;
-simWith((s) => {
+const collect: Parameters<typeof simWith>[0] = (s) => {
   while (s.phase === "regular") {
     const day = s.schedule[s.nextGame]?.day;
     // before the night: each game's rest and the goalies the coaches will pick
@@ -83,7 +83,8 @@ simWith((s) => {
       rows.push({ game: g, res, b2b: x.b2b, rested: x.rested, starter, startedYesterday: x.yest, previewOk: ok });
     });
   }
-});
+};
+simWith(collect);
 check(previewMiss === 0, `the goalie shown before a game is the one who starts it (${rows.length - previewMiss} of ${rows.length})`);
 
 // tired clubs against rested ones
@@ -98,19 +99,6 @@ for (const r of rows) for (const side of [0, 1] as const) {
 console.log(`  on the second night of a back-to-back against a rested club: ${n} games, won ${f1(pct(w, n))}%, ${f1(pct(xf, xf + xa))}% of the expected goals at 5-on-5`);
 check(n > 200 && pct(w, n) >= 39 && pct(w, n) <= 48 && pct(xf, xf + xa) < 49.5, "tired clubs lose more than they win, as in the NHL (about 45%), and get fewer of the chances");
 
-// goalies who start both nights
-let svB = 0, saB = 0, svR = 0, saR = 0, b2bNights = 0, backupGot = 0;
-for (const r of rows) for (const side of [0, 1] as const) {
-  const box = side ? r.res.away : r.res.home;
-  const g = box.goalies.find((q) => q.id === r.starter[side]);
-  if (!g) continue;
-  if (r.startedYesterday[side]) { svB += g.saves; saB += g.shotsAgainst; } else { svR += g.saves; saR += g.shotsAgainst; }
-  if (r.b2b[side]) { b2bNights++; if (!r.startedYesterday[side]) backupGot++; }
-}
-const svPctB = svB / saB, svPctR = svR / saR;
-console.log(`  save percentage: ${svPctB.toFixed(3)} for goalies starting both nights (${saB} shots), ${svPctR.toFixed(3)} otherwise`);
-check(svPctR - svPctB >= 0.005, "a goalie who started last night stops fewer pucks");
-check(b2bNights > 300 && pct(backupGot, b2bNights) >= 55, `most second nights go to a fresh goalie (${f1(pct(backupGot, b2bNights))}% of ${b2bNights})`);
 
 // starts by workload
 const starts = season.startCount ?? {};
@@ -134,4 +122,29 @@ check(raw.nights === 2 && raw.starts && raw.startCount && raw.goalieRun, "the sa
 getSeason(G().seasonEpoch + 1, G().seasonYear); // drop the season in memory...
 const back = getSeason(G().seasonEpoch, G().seasonYear); // ...and load the saved one
 check(back.nights === 2 && JSON.stringify(back.startCount) === JSON.stringify(season.startCount) && back.schedule.every((g, i) => g.day === season.schedule[i].day), "and loading it brings back the same dates and starts");
+// a second season, for the goalies: one season's shots are too few to see a few points of save percentage
+const firstSeason = rows.length;
+const again = newSeason(G().seasonEpoch, G().seasonYear);
+again.seed = (again.seed ^ 0x5eed) >>> 0;
+simWith(collect);
+console.log(`  (and a second season for the goalies: ${rows.length - firstSeason} more games)`);
+// goalies who start both nights
+let svB = 0, saB = 0, svR = 0, saR = 0, b2bNights = 0, backupGot = 0;
+const both: { id: number; sv: number; sa: number }[] = [], fresh: typeof both = [];
+for (const r of rows) for (const side of [0, 1] as const) {
+  const box = side ? r.res.away : r.res.home;
+  const g = box.goalies.find((q) => q.id === r.starter[side]);
+  if (!g) continue;
+  (r.startedYesterday[side] ? both : fresh).push({ id: g.id, sv: g.saves, sa: g.shotsAgainst });
+  if (r.b2b[side]) { b2bNights++; if (!r.startedYesterday[side]) backupGot++; }
+}
+// the same goalies on both kinds of night (against everyone else it would mix in the backups, who are worse anyway)
+const twice = new Set(both.map((x) => x.id));
+for (const x of both) { svB += x.sv; saB += x.sa; }
+for (const x of fresh) if (twice.has(x.id)) { svR += x.sv; saR += x.sa; }
+const svPctB = svB / saB, svPctR = svR / saR;
+console.log(`  save percentage: ${svPctB.toFixed(3)} for goalies starting both nights (${saB} shots), ${svPctR.toFixed(3)} for the same goalies otherwise (${saR})`);
+check(svPctR - svPctB >= 0.005, "a goalie who started last night stops fewer pucks");
+check(b2bNights > 600 && pct(backupGot, b2bNights) >= 55, `most second nights go to a fresh goalie (${f1(pct(backupGot, b2bNights))}% of ${b2bNights})`);
+
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlayerPool, useGm } from "../store.ts";
-import { allPlayers, playerById, teamByTri } from "../league.ts";
+import { allPlayers, playerById, teamByTri, shortNames } from "../league.ts";
 import { finishLiveGame, type LiveGame as Live } from "./seasonSession.ts";
 import { aiAtBreak, benchRead } from "../../engine/liveCoach.ts";
 import { TACTIC_LABELS, type Style, type Forecheck, type Deployment } from "../../engine/tactics.ts";
@@ -22,10 +22,13 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const pool = usePlayerPool();
   const prospects = useGm((s) => s.prospects);
   const lastNames = useMemo(() => {
+    const everyone = [...allPlayers(pool), ...prospects];
     const m = new Map<number, string>();
-    for (const p of [...allPlayers(pool), ...prospects]) m.set(p.id, p.name.split(" ").slice(1).join(" ") || p.name);
+    for (const p of everyone) m.set(p.id, p.name.split(" ").slice(1).join(" ") || p.name);
+    // tonight's two clubs: a shared surname gets an initial
+    for (const [id, n] of shortNames(everyone.filter((p) => p.team === home || p.team === away))) m.set(id, n);
     return m;
-  }, [pool, prospects]);
+  }, [pool, prospects, home, away]);
   const nameOf = (id: number) => lastNames.get(id) ?? playerById(id)?.name ?? `#${id}`;
   const [, setTick] = useState(0);
   const redraw = () => setTick((t) => t + 1);

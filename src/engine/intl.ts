@@ -28,6 +28,7 @@
 import type { LeaguePlayer } from "./roster.ts";
 import type { Position } from "./types.ts";
 import { Rng } from "./sim/rng.ts";
+import { hashNation } from "./nations.ts";
 import { skaterAttrs, goalieAttrs } from "./offseason/prospects.ts";
 
 export type BreakKind = "allstar" | "fournations" | "olympics" | "worldcup";
@@ -109,11 +110,7 @@ export const WORLD_CUP_GROUP_CITY: Record<string, string> = { A: "Calgary", B: "
 
 /** A player's national team. Players the data doesn't cover (drafted in this league) get one by the league's mix. */
 export function nationOf(id: number, table: Record<string, string>): string {
-  const t = table[id];
-  if (t) return t;
-  const r = ((Math.imul(id ^ 0x9e3779b9, 2654435761) >>> 0) % 1000) / 1000;
-  const mix: [number, string][] = [[0.4, "CAN"], [0.66, "USA"], [0.76, "SWE"], [0.82, "FIN"], [0.88, "RUS"], [0.91, "CZE"], [0.93, "SUI"], [0.95, "SVK"], [0.97, "GER"], [0.98, "LAT"], [0.99, "DEN"], [1.01, "NOR"]];
-  return mix.find(([p]) => r < p)![1];
+  return table[id] ?? hashNation(id);
 }
 
 // ---- rosters ------------------------------------------------------------

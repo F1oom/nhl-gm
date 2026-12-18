@@ -11,7 +11,7 @@ import { rank } from "../engine/season/standings.ts";
 import { computeAwards, computeConnSmythe, type SeasonAwards } from "../engine/season/awards.ts";
 import { awardContext, isRookie } from "./awardsOffice.ts";
 import { baseDraftOrder } from "../engine/offseason/draft.ts";
-import { fmtDay } from "../engine/season/calendar.ts";
+import { fmtDay, whenLabel } from "../engine/season/calendar.ts";
 import { deskFor } from "./deskOffice.ts";
 import { affiliateOf, ahlClub, rankAhl, divisionClubs } from "../engine/ahl.ts";
 import { KIND_LABEL, GOOD_KINDS } from "../engine/arcs.ts";
@@ -127,7 +127,8 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
   if (bl && bl.m <= -4) add(bl.g.day, day(bl.g.day), "The worst night", `Beaten by ${-bl.m}: ${score(bl.g).replace(/^(\d+)-(\d+) over/, "$1-$2 against").replace(" at the", " at the")}.`, "bad");
 
   // your trades
-  for (const t of (gm.yourTrades ?? []).filter((x) => x.year === season.year)) {
+  // (only this club's: a GM who changed jobs mid-year made the others for somebody else; trades logged before clubs were noted count as this one's)
+  for (const t of (gm.yourTrades ?? []).filter((x) => x.year === season.year && (x.team ?? tri) === tri && x.partner !== tri)) {
     const got = [...t.received, ...(t.picksReceived ? [`${t.picksReceived} pick${t.picksReceived > 1 ? "s" : ""}`] : [])].join(", ") || "nothing";
     const gave = [...t.sent, ...(t.picksSent ? [`${t.picksSent} pick${t.picksSent > 1 ? "s" : ""}`] : [])].join(", ") || "nothing";
     add(t.offseason ? -0.5 : t.day ?? season.totalDays * 0.5, t.offseason ? "Summer" : t.day != null ? day(t.day) : "In season", `Trade with the ${teamByTri(t.partner)?.short}`, `Got ${got} for ${gave}.`);
@@ -146,12 +147,14 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
   }
   // development turns during the season
   for (const e of (gm.arcs?.log ?? []).filter((x) => x.team === tri && x.year === season.year && x.when !== "Offseason")) {
-    add(Number(e.when.replace(/\D/g, "")) || 100, e.when, `${KIND_LABEL[e.kind]}: ${e.name}`, e.d > 0 ? `His rating climbed to ${e.ovr}${e.ahl ? ` while tearing up the AHL` : ""}.` : `His rating slipped to ${e.ovr}.`, GOOD_KINDS.includes(e.kind) ? "good" : "bad");
+    add(Number(e.when.replace(/\D/g, "")) || 100, whenLabel(e.when, season.year), `${KIND_LABEL[e.kind]}: ${e.name}`, e.d > 0 ? `His rating climbed to ${e.ovr}${e.ahl ? ` while tearing up the AHL` : ""}.` : `His rating slipped to ${e.ovr}.`, GOOD_KINDS.includes(e.kind) ? "good" : "bad");
   }
   // milestones from the inbox: each player's biggest, the four biggest names
+  const newHere = gm.owner.jobs.length > 1 && gm.owner.jobs[gm.owner.jobs.length - 1].team === tri && gm.owner.jobs[gm.owner.jobs.length - 1].year === season.year;
   const ms = new Map<string, { m: (typeof gm.inbox)[number]; size: number }>();
   for (const m of gm.inbox.filter((x) => x.kind === "milestone" && x.year === season.year && x.id.startsWith(`ms-${season.year}-`))) {
     const pid = m.id.split("-")[2];
+    if (newHere && players.get(Number(pid))?.team !== tri) continue; // you took this job mid-year: the old club's milestones aren't this one's
     const size = Number(m.id.split("-")[3]?.replace(/\D/g, "")) * (m.id.endsWith("g" + m.id.split("-")[3]?.replace(/\D/g, "")) ? 2 : 1) || 0;
     if (!ms.has(pid) || ms.get(pid)!.size < size) ms.set(pid, { m, size });
   }

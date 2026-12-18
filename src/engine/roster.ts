@@ -65,7 +65,23 @@ export function buildSimTeam(
   const custom = sanitizeLineup(override, roster);
   // older custom lineups have no second units: borrow the auto lineup's
   const lineup = custom ? withCoachUnits(custom, auto) : auto;
-  return makeSimTeam(team.tri, team.name, all, lineup, tactics, reserveIds, ratingAdj);
+  const sim = makeSimTeam(team.tri, team.name, all, lineup, tactics, reserveIds, ratingAdj);
+  return custom ? sim : { ...sim, coachFrom: forLineup };
+}
+
+/**
+ * The coach's lineup on game night: with someone hurt or suspended, the lines
+ * are rebuilt from the healthy players, so the best move up and the extra
+ * dresses at the bottom (not in the star's spot on the top line). A lineup you
+ * saved is yours: it's left alone, and depth fills the holes as you set them.
+ */
+export function coachLines(team: SimTeam, out: ReadonlySet<number>): SimTeam {
+  if (!team.coachFrom || !out.size) return team;
+  const l = team.lineup;
+  const dressed = [...l.forwardLines.flat(), ...l.defensePairs.flat()];
+  if (!dressed.some((id) => id != null && out.has(id))) return team;
+  const lineup = buildAutoLineup(team.coachFrom.filter((p) => !out.has(p.id)));
+  return { ...team, lineup: { ...lineup, starter: l.starter, backup: l.backup } };
 }
 
 /** A saved lineup with the coach's units in any it doesn't have yet (older saves predate the second and odd-man units). */

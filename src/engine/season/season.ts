@@ -4,7 +4,7 @@
  * reused for every game (lineups only change on GM actions).
  */
 import type { TeamId } from "../types.ts";
-import { buildSimTeam, type LeaguePlayer, type LeagueTeam } from "../roster.ts";
+import { buildSimTeam, coachLines, type LeaguePlayer, type LeagueTeam } from "../roster.ts";
 import { simulateGame, type SimTeam, type GameConditions } from "../sim/engine.ts";
 import { conditionsFor, marqueeFor, weatherFor, type MarqueeGame } from "../marquee.ts";
 import { emptyOnIce, addOnIce, type TeamBox, type SimResult, type OnIce } from "../sim/events.ts";
@@ -34,6 +34,7 @@ export interface Season {
   goalieCall?: { game: number; id: number }; // your pick in goal for a coming game
   year: number;
   seed: number;
+  liveTries?: Record<string, number>; // live games started, by game: a game restarted after a reload gets a new seed (saved)
   marquee?: MarqueeGame[]; // the season's outdoor games and Global Series (saved; seasons saved before them have none)
   marqueeFrom?: number; // a season already under way when they came in: only games from this night on moved for them (saved)
   teams: LeagueTeam[];
@@ -203,7 +204,7 @@ export interface GameSetup { home: SimTeam; away: SimTeam; seed: number; hurt: S
 export function prepareGame(season: Season, game: ScheduledGame): GameSetup {
   const hurt = injuredSet(season, game.day);
   const gRng = new Rng((gameSeed(season, game.id) ^ 0x60a1e5) >>> 0);
-  const [home, away] = teamsForGame(season, readyForTonight(season, season.simTeams.get(game.homeTri)!, game, hurt, gRng), readyForTonight(season, season.simTeams.get(game.awayTri)!, game, hurt, gRng));
+  const [home, away] = teamsForGame(season, readyForTonight(season, coachLines(season.simTeams.get(game.homeTri)!, hurt), game, hurt, gRng), readyForTonight(season, coachLines(season.simTeams.get(game.awayTri)!, hurt), game, hurt, gRng));
   return { home, away, seed: gameSeed(season, game.id), hurt, intensity: gameIntensity(season, game.homeTri, game.awayTri), cond: gameConditions(season, game) };
 }
 

@@ -984,3 +984,13 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 }
 @media (prefers-reduced-motion: reduce) { .mm-item[aria-current="true"] { transform: none; } }
 
+
+/* the game scoreboard: on a phone, club abbreviations and no logos, so the clock never runs into the names */
+.gsb .gsb-tri { display: none; }
+.gsb .gsb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) {
+  .gsb { gap: var(--sp-2) !important; }
+  .gsb .gsb-full, .gsb .gsb-logo { display: none; }
+  .gsb .gsb-tri { display: inline; }
+  .gsb .gsb-goals { font-size: 36px !important; }
+}

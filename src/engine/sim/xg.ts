@@ -25,11 +25,11 @@ export const XG_SITUATIONS: XgSituation[] = ["EV", "EVO", "PP", "PK"];
 export const XG_TYPES: ShotType[] = ["snap", "slap", "backhand", "tip", "deflected", "wrap"]; // wrist shots are the baseline
 export function xgFeatures(sp: { x: number; y: number; type: ShotType }, sit: XgSituation, flags: ShotFlags = {}): number[] {
   const d = shotDistance(sp), a = Math.min(100, shotAngle(sp));
-  return [...XG_SITUATIONS.map((s) => (s === sit ? 1 : 0)), d / 10, Math.min(d, 15) / 10, a / 30, ...XG_TYPES.map((t) => (t === sp.type ? 1 : 0)), flags.rebound ? 1 : 0, flags.rush ? 1 : 0];
+  return [...XG_SITUATIONS.map((s) => (s === sit ? 1 : 0)), d / 10, Math.min(d, 10) / 10, Math.min(d, 25) / 10, a / 30, ...XG_TYPES.map((t) => (t === sp.type ? 1 : 0)), flags.rebound ? 1 : 0, flags.rush ? 1 : 0];
 }
 
 /** Fitted coefficients, in xgFeatures order (scripts/fit-xg.ts prints them). */
-export const XG_COEF: number[] = [-1.0167, -0.7936, -0.1599, -0.9552, -0.4911, 0.0709, -0.5365, 0.0918, 0.1356, -0.1625, 0.4107, 0.3507, -0.3686, 0.2728, 0.19];
+export const XG_COEF: number[] = [-0.9109, -0.7754, -0.1018, -0.9271, -0.5232, -0.1331, 0.1237, -0.5391, 0.1092, 0.1313, -0.1785, 0.377, 0.1205, -0.3104, 0.3314, 0.1533];
 
 /** When on, every unblocked attempt is recorded (features and whether it went in): how the fit and the check measure the model. */
 export const XG_TALLY: { on: boolean; rows: { f: number[]; g: 0 | 1; sit: XgSituation; d: number; type: ShotType; danger: Danger; rebound?: boolean; rush?: boolean }[] } = { on: false, rows: [] };

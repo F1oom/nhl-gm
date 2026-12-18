@@ -240,8 +240,9 @@ export function fanVerdict(value: number): { met: boolean; delta: number; detail
 
 /** A media-day promise, judged at season's end. */
 export function promiseVerdict(kind: "cup" | "playoffs", r: { madePlayoffs: boolean; champion: boolean }): { met: boolean; trust: number; fans: number; text: string } {
-  if (kind === "cup") return r.champion ? { met: true, trust: 6, fans: 6, text: "Deliver the Cup you promised" } : { met: false, trust: r.madePlayoffs ? -4 : -8, fans: r.madePlayoffs ? -6 : -12, text: "Deliver the Cup you promised" };
-  return r.madePlayoffs ? { met: true, trust: 3, fans: 3, text: "Make the playoffs, as you guaranteed" } : { met: false, trust: -6, fans: -8, text: "Make the playoffs, as you guaranteed" };
+  // a broken promise costs far more than a kept one earns: bold words are a real bet
+  if (kind === "cup") return r.champion ? { met: true, trust: 6, fans: 6, text: "Deliver the Cup you promised" } : { met: false, trust: r.madePlayoffs ? -10 : -16, fans: r.madePlayoffs ? -8 : -14, text: "Deliver the Cup you promised" };
+  return r.madePlayoffs ? { met: true, trust: 3, fans: 3, text: "Make the playoffs, as you guaranteed" } : { met: false, trust: -12, fans: -10, text: "Make the playoffs, as you guaranteed" };
 }
 
 export const FAN_LABELS: [number, string][] = [[80, "Electric"], [65, "Buzzing"], [50, "Hopeful"], [35, "Restless"], [20, "Angry"], [0, "Mutinous"]];

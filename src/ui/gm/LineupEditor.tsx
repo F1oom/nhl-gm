@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useGm, usePlayerPool } from "../store.ts";
 import { useNav } from "../nav.ts";
-import { rosterOf, effectivePlayers, playerById } from "../league.ts";
+import { rosterOf, effectivePlayers, playerById, shortNames } from "../league.ts";
 import { autoLineupFor, withCoachUnits } from "../../engine/roster.ts";
 import { skaterOffense, skaterDefense } from "../../engine/playerPower.ts";
 import type { Lineup, PlayerId, LineF, PairD, SkaterAttributes, ExtraUnit } from "../../engine/types.ts";
@@ -23,17 +23,17 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
   const fullRoster = rosterOf(tri, pool);
   const minors = new Set(splitRoster(fullRoster, assignments).minors.map((p) => p.id));
   const roster = fullRoster.filter((p) => !minors.has(p.id)); // only the NHL roster dresses
-  const auto = autoLineupFor(effectivePlayers(pool), tri, minors);
+  // Injured players (from the season in progress) are flagged. The coach's own lineup is built around them; yours, depth fills their spots.
+  const season = peekSeason();
+  const hurt = season && season.phase !== "complete" ? injuredSet(season, currentDay(season)) : new Set<number>();
+  const banned = season && season.phase !== "complete" ? suspendedIds(season.suspensions) : new Set<number>();
+  const auto = autoLineupFor(effectivePlayers(pool), tri, new Set([...minors, ...hurt, ...banned]));
   const saved = lineups[tri];
   // older saved lineups lack the second and odd-man units: show (and save) the coach's
   const lineup: Lineup = saved ? withCoachUnits(saved, auto) : auto;
   const skaters = roster.filter((p) => p.skater).sort((a, b) => b.overall - a.overall);
   const goalies = roster.filter((p) => p.goalie).sort((a, b) => b.overall - a.overall);
 
-  // Injured players (from the season in progress) are flagged; the coach dresses depth in their place.
-  const season = peekSeason();
-  const hurt = season && season.phase !== "complete" ? injuredSet(season, currentDay(season)) : new Set<number>();
-  const banned = season && season.phase !== "complete" ? suspendedIds(season.suspensions) : new Set<number>();
   // what a line or pair has done together at 5-on-5 this season
   const together = (kind: "F" | "D", ids: (PlayerId | null)[]): OnIce | undefined =>
     season && ids.every((x) => x != null) ? season.unitAdv?.[unitKey(kind, ids as PlayerId[])] : undefined;
@@ -74,7 +74,8 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
       commit({ defensePairs: unflattenD(arr) });
     }
   };
-  const last = (id: number) => byId.get(id)?.name.split(" ").slice(-1)[0] ?? `#${id}`;
+  const shortById = shortNames(fullRoster);
+  const last = (id: number) => shortById.get(id) ?? byId.get(id)?.name.split(" ").slice(-1)[0] ?? `#${id}`;
   const usedIds = new Set([...lineup.forwardLines.flat(), ...lineup.defensePairs.flat(), lineup.starter]);
   const hurtInLineup = roster.filter((p) => hurt.has(p.id) && usedIds.has(p.id));
 

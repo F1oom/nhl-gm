@@ -1,0 +1,75 @@
+/**
+ * The owner during the season (beta review B-08) and the salary floor (B-05):
+ * in-season check-ins that move trust and can fire you, broken media-day
+ * promises that cost real trust, a payroll goal that fails under the floor,
+ * and the opening-night task that holds a club under the floor.
+ *
+ * Run:  node --import tsx scripts/owner-check.ts
+ */
+const mem = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
+  clear: () => mem.clear(), key: () => null, length: 0,
+};
+const { useGm } = await import("../src/ui/store.ts");
+const { getSeason } = await import("../src/ui/season/seasonSession.ts");
+const { checkIn, judge, ownerGoals, SEASON_GAMES } = await import("../src/engine/owner.ts");
+const { promiseVerdict } = await import("../src/engine/press.ts");
+const { runOwnerCheckIn, ensureOwnerGoals, floorShortfall, payrollOf } = await import("../src/ui/ownerOffice.ts");
+const { tasksFor, simTask } = await import("../src/ui/tasks.ts");
+const { capFloorForYear } = await import("../src/engine/contracts.ts");
+const { allPlayers } = await import("../src/ui/league.ts");
+
+const G = () => useGm.getState();
+let fails = 0;
+const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
+
+console.log("Check-ins and promises (engine)");
+const goals = ownerGoals(2026, "CHI", 2, 32, 95.5e6, 80e6, 4, 70.6e6);
+const live = (gp: number, pts: number) => ({ phase: "regular" as const, points: pts, gamesPlayed: gp, inPlayoffSpot: false, madePlayoffs: false, roundsWon: 0, eliminated: false, payroll: 80e6, youthGames: [] });
+const awful = checkIn(goals, live(28, 8), 10);
+const good = checkIn(goals, live(28, 40), 70);
+console.log(`  a 3-win start with mutinous fans: ${awful.delta} (${awful.note}); a hot start: ${good.delta}`);
+check(awful.delta <= -14 && good.delta > 0 && good.delta <= 3, "a collapse costs a lot of trust at a check-in; a hot start earns a little");
+const cup = promiseVerdict("cup", { madePlayoffs: true, champion: false });
+check(cup.trust <= -10 && promiseVerdict("cup", { madePlayoffs: false, champion: false }).trust <= -15, `a broken Cup promise costs ${cup.trust} even with a playoff run`);
+const pay = goals.goals.find((g) => g.kind === "payroll")!;
+const under = judge(pay, { points: 90, gamesPlayed: 84, madePlayoffs: true, roundsWon: 0, champion: false, payroll: 58.5e6, youthWithGames: 0 });
+check(!under.met && under.delta < 0 && /floor/.test(under.detail), `the payroll goal fails under the floor: "${pay.text}" → ${under.detail}`);
+
+console.log("\nIn the store");
+G().setTeam("CHI");
+const season = getSeason(G().seasonEpoch, G().seasonYear);
+ensureOwnerGoals();
+// the floor: strip payroll well under it and opening night has a task waiting
+const floor = capFloorForYear(G().seasonYear);
+const pool = () => allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir });
+const mine = pool().filter((p) => p.team === "CHI" && p.contract).sort((a, b) => b.contract!.capHit - a.contract!.capHit);
+const rosters = { ...G().rosters };
+for (const p of mine) { if (payrollOf(G(), pool()) < floor - 15e6) break; rosters[p.id] = "FA"; useGm.setState({ rosters: { ...rosters } }); }
+const short = floorShortfall();
+const t = tasksFor(G()).find((x) => x.kind === "floor");
+console.log(`  payroll ${(payrollOf(G(), pool()) / 1e6).toFixed(1)}M against a ${(floor / 1e6).toFixed(1)}M floor: ${t?.title}`);
+check(short > 0 && !!t, "a club under the floor has a task waiting before opening night");
+simTask(t!);
+check(floorShortfall() === 0 && !tasksFor(G()).some((x) => x.kind === "floor") && (G().deadCap.CHI ?? []).some((c) => c.floor), "simming it pays the gap as a penalty, and the task clears");
+check(payrollOf(G(), pool()) < floor, "the penalty doesn't count as payroll for the owner's floor goal");
+
+// a collapse: the first check-in comes a third of the way in
+useGm.setState((s) => ({ owner: { ...s.owner, trust: 50 }, fans: { year: s.seasonYear, value: 8, day: 0 } }));
+const third = Math.round(SEASON_GAMES / 3);
+season.records.CHI = { ...season.records.CHI, gp: third, w: 3, l: third - 5, otl: 2, pts: 8 };
+runOwnerCheckIn(season);
+const c1 = G().owner.checkIns?.at(-1);
+console.log(`  after ${third} games at 3-${third - 5}-2: trust 50 → ${G().owner.trust} (${c1?.note})`);
+check(!!c1 && c1.mark === 1 && G().owner.trust <= 36 && !G().owner.fired, "the first check-in costs trust, but one bad third isn't a firing from 50");
+runOwnerCheckIn(season);
+check((G().owner.checkIns ?? []).length === 1, "each check-in runs once");
+check(G().inbox.some((m) => m.id.startsWith("owner-checkin-")), "and it lands in your inbox");
+season.records.CHI = { ...season.records.CHI, gp: Math.round(SEASON_GAMES * 2 / 3), w: 7, l: 45, otl: 4, pts: 18 };
+runOwnerCheckIn(season);
+console.log(`  two-thirds in at 7-45-4: trust ${G().owner.trust}; fired: ${!!G().owner.fired}`);
+check(!!G().owner.fired && G().owner.fired!.midSeason === true, "a second collapse gets you fired mid-season");
+
+console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
+if (fails) process.exit(1);

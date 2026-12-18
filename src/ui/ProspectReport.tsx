@@ -4,6 +4,7 @@
  * NHL and how far away he is, and their dated updates on him.
  */
 import { useGm, staffFor, FRESH_FARM } from "./store.ts";
+import { whenLabel } from "../engine/season/calendar.ts";
 import { farmPlayers, paceOf } from "./farmOffice.ts";
 import { projection, eta } from "../engine/farmReport.ts";
 import { curveDelta, arcOf } from "../engine/arcs.ts";
@@ -41,7 +42,7 @@ export default function ProspectReport({ id }: { id: number }) {
       {notes.length === 0 ? <p className="small muted" style={{ margin: 0 }}>No updates yet: the staff writes about him each month of the season.</p> : (
         <ul className="small" style={{ margin: 0, paddingLeft: "1.1em", display: "grid", gap: 4 }}>
           {[...notes].reverse().slice(0, 12).map((n, i) => (
-            <li key={i}><span className="faint">{n.when}{n.year !== gm.seasonYear ? ` ${n.year}` : ""}:</span> <span className={n.tone === "good" ? "good-t" : n.tone === "bad" ? "warn-t" : ""}>{n.text}</span></li>
+            <li key={i}><span className="faint">{whenLabel(n.when, n.year)}{n.year !== gm.seasonYear ? ` ${n.year}` : ""}:</span> <span className={n.tone === "good" ? "good-t" : n.tone === "bad" ? "warn-t" : ""}>{n.text}</span></li>
           ))}
         </ul>
       )}

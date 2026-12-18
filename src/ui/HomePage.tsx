@@ -7,6 +7,7 @@
  */
 import { FirstWeek } from "./Onboarding.tsx";
 import { useGm, usePlayerPool, capUsedFor, currentCap } from "./store.ts";
+import { minorsSet } from "../engine/minors.ts";
 import { allPlayers, teamByTri, LEAGUE } from "./league.ts";
 import { getSeason, useSeasonTick } from "./season/seasonSession.ts";
 import { activeInjuries, currentDay } from "../engine/season/season.ts";
@@ -71,6 +72,8 @@ export default function HomePage() {
   const rep = myReputation(gm);
   const hurt = activeInjuries(season).filter((i) => i.team === you);
   const pipe = Object.values(gm.pipeline?.players ?? {}).filter((p) => p.team === you).sort((a, b) => b.pot - a.pot);
+  const minorIds = minorsSet(players, gm.assignments, you);
+  const youngPros = players.filter((p) => p.team === you && minorIds.has(p.id) && (p.age ?? 30) <= 23).length;
   const inbox = gm.inbox.slice(0, 7);
   const stories = (gm.news ?? []).slice(0, 4);
   const board = next ?? last;
@@ -115,7 +118,7 @@ export default function HomePage() {
           <Figure k="Reputation" v={`${rep.score}`} s={rep.label} to="career" />
           <Figure k="Trade calls" v={`${gm.tradeOffers.length}`} s={gm.tradeOffers.length ? `from the ${[...new Set(gm.tradeOffers.map((o) => teamByTri(o.from)?.short))].slice(0, 2).join(" and ")}` : "none waiting"} to="trades" />
           <Figure k="Injuries" v={`${hurt.length}`} s={hurt.length ? hurt.slice(0, 2).map((h) => h.name.split(" ").slice(-1)[0]).join(" and ") : "everyone’s healthy"} to="team" tone={hurt.length >= 3 ? "warn" : ""} />
-          <Figure k="Prospects" v={`${pipe.length}`} s={pipe[0] ? `best: ${pipe[0].name}` : "none in the system"} to="prospects" />
+          <Figure k="Prospects" v={`${pipe.length + youngPros}`} s={pipe[0] ? `best: ${pipe[0].name}` : youngPros ? `${youngPros} young pro${youngPros === 1 ? "" : "s"} in the minors` : "none in the system"} to="prospects" />
         </div>
 
         <Tile printed title="Team leaders" to="stats" open="League stats">

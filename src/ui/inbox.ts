@@ -279,11 +279,12 @@ export interface SimSnapshot {
 export function snapshot(season: Season): SimSnapshot | null {
   const you = useGm.getState().teamTri;
   if (!you) return null;
+  const mineNow = yourPlayers(useGm.getState(), you);
   const stats = new Map<number, { g: number; p: number; so: number; w: number }>();
   for (const st of Object.values(season.playerStats)) if (st.team === you) stats.set(st.id, { g: st.g, p: st.p, so: st.shutouts, w: st.gWins });
   return {
     phase: season.phase,
-    injured: new Set(activeInjuries(season).filter((i) => i.team === you).map((i) => i.playerId)),
+    injured: new Set(activeInjuries(season).filter((i) => mineNow.has(i.playerId)).map((i) => i.playerId)),
     stats,
     streak: season.records[you]?.streak ?? 0,
     seriesWinners: seriesOf(season, you).map((x) => x.winner ?? ""),
@@ -302,17 +303,24 @@ const GOALS = [20, 30, 40, 50, 60, 70];
 const POINTS = [50, 75, 100, 125, 150];
 const WINS = [20, 30, 40];
 
+/** Who's on your club right now (an injury keeps the club he was hurt with, so a player traded since doesn't count). */
+function yourPlayers(gm: ReturnType<typeof useGm.getState>, you: string | null): Set<number> {
+  if (!you) return new Set();
+  return new Set(allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir }).filter((p) => p.team === you).map((p) => p.id));
+}
+
 export function afterSim(before: SimSnapshot | null, season: Season) {
   const gm = useGm.getState();
   const you = gm.teamTri;
   if (!before || !you) return;
+  const mine = yourPlayers(gm, you);
   const y = season.year;
   // a sim that ran past the end of the regular season can't date what happened in it precisely
   const at = before.phase === "regular" && season.phase !== "regular" ? "Late regular season" : when(gm, season);
   const out: Draft[] = [];
 
   // injuries and returns
-  const now = activeInjuries(season).filter((i) => i.team === you);
+  const now = activeInjuries(season).filter((i) => mine.has(i.playerId));
   for (const i of now) {
     if (before.injured.has(i.playerId)) continue;
     const days = i.returnDay - i.day;
@@ -323,7 +331,7 @@ export function afterSim(before: SimSnapshot | null, season: Season) {
   }
   const stillOut = new Set(now.map((i) => i.playerId));
   for (const id of before.injured) {
-    if (stillOut.has(id)) continue;
+    if (stillOut.has(id) || !mine.has(id)) continue; // traded away since: his return isn't your news
     const inj = season.injuries[id];
     if (!inj || inj.returnDay - inj.day < MIN_INJURY_DAYS) continue;
     out.push({ id: `fit-${y}-${id}-${inj.day}`, kind: "injury", year: y, when: at, tone: "good", title: `${inj.name} is back`,
