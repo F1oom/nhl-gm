@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Main menu B: the broadcast open</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · mockup · theme: Almanac's broadcast half (the --tv tokens of the 3D view, by request) · shape: app screen, console title · signature: the panel beside the menu shows what each choice opens, your club's next game first */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, it borrows the console title-screen pattern; the preview panel is what makes it this game's */
+:root {
+  --tv-bg: oklch(13% 0.006 260);
+  --tv-panel: oklch(17% 0.008 260);
+  --tv-panel-2: oklch(21% 0.01 260);
+  --tv-ink: oklch(96% 0.004 260);
+  --tv-ink-2: oklch(84% 0.008 260);
+  --tv-ink-3: oklch(68% 0.012 260);
+  --tv-line: oklch(99% 0.004 260 / 0.1);
+  --accent-fill: oklch(45% 0.12 252); /* Winnipeg, lifted for the dark */
+  --accent: oklch(78% 0.09 245);
+  --on-accent: oklch(98% 0.004 245);
+  --focus: oklch(78% 0.12 245);
+  --display: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --body: "Newsreader", ui-serif, Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; min-height: 100vh; background: var(--tv-bg); color: var(--tv-ink-2); font: 400 17px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 600; color: var(--tv-ink); letter-spacing: -0.025em; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 56px; min-height: 100vh; display: grid; grid-template-rows: auto 1fr auto; }
+.top { display: flex; align-items: baseline; justify-content: space-between; padding: 40px 0 0; }
+.top h1 { font-size: 32px; letter-spacing: -0.03em; }
+.top span { font-size: 15px; color: var(--tv-ink-3); }
+
+.stage { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; align-items: center; padding: 48px 0; }
+
+.menu ol { list-style: none; margin: 0; padding: 0; }
+.menu button { position: relative; display: block; width: 100%; padding: 10px 0 10px 28px; border: 0; background: none; text-align: left; cursor: pointer; font: 600 clamp(30px, 3.4vw, 44px)/1.1 var(--display); letter-spacing: -0.03em; color: var(--tv-ink-3); transition: color 140ms ease, transform 180ms cubic-bezier(.2,.7,.2,1); }
+.menu button::before { content: ""; position: absolute; left: 0; top: 18%; bottom: 18%; width: 6px; background: var(--accent-fill); transform: scaleY(0); transition: transform 180ms cubic-bezier(.2,.7,.2,1); }
+.menu button:hover, .menu button[aria-current="true"] { color: var(--tv-ink); transform: translateX(6px); }
+.menu button[aria-current="true"]::before { transform: scaleY(1); }
+.menu button:active { color: var(--accent); }
+.menu .quiet button { font-size: 22px; padding-top: 6px; padding-bottom: 6px; }
+.menu .gap { height: 20px; }
+
+.preview { background: var(--tv-panel); border-top: 6px solid var(--accent-fill); min-height: 440px; padding: 40px 44px; }
+.pane[hidden] { display: none; }
+.pane h2 { font-size: 40px; line-height: 1.05; }
+.pane p { margin: 12px 0 0; max-width: 44ch; color: var(--tv-ink-2); }
+.club-row { display: flex; gap: 28px; align-items: center; }
+.club-row img { width: 112px; height: 112px; object-fit: contain; }
+.club-row .sub { margin-top: 6px; color: var(--tv-ink-3); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 36px; border-top: 1px solid var(--tv-line); }
+.facts div { padding: 18px 0 0; }
+.facts b { display: block; font: 500 30px/1 var(--mono); color: var(--tv-ink); }
+.facts span { font-size: 14px; color: var(--tv-ink-3); }
+.next { margin-top: 28px; padding: 18px 20px; background: var(--tv-panel-2); display: flex; align-items: center; gap: 16px; }
+.next img { width: 40px; height: 40px; object-fit: contain; }
+.next span { color: var(--tv-ink-2); }
+.press { margin-top: 32px; font: 500 15px var(--display); color: var(--tv-ink-3); }
+.press kbd { font: 500 13px var(--mono); padding: 2px 7px; border: 1px solid var(--tv-line); border-radius: 2px; color: var(--tv-ink-2); }
+
+.logos { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 18px; margin-top: 32px; }
+.logos img { width: 100%; aspect-ratio: 1; object-fit: contain; }
+.careers { margin-top: 28px; border-top: 1px solid var(--tv-line); }
+.careers div { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--tv-line); }
+.careers img { width: 36px; height: 36px; object-fit: contain; }
+.careers b { font: 600 19px var(--display); color: var(--tv-ink); }
+.careers span { margin-left: auto; font-size: 15px; color: var(--tv-ink-3); }
+
+.foot { display: flex; justify-content: space-between; padding: 0 0 32px; font-size: 14px; color: var(--tv-ink-3); }
+
+@media (max-width: 900px) { .stage { grid-template-columns: minmax(0, 1fr); } .wrap { padding: 0 20px; } }
+@media (prefers-reduced-motion: reduce) { .menu button, .menu button::before { transition: none; } .menu button:hover, .menu button[aria-current="true"] { transform: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><h1>NHL GM</h1><span>Season 2026-27</span></header>
+
+  <main class="stage">
+    <nav class="menu" aria-label="Main menu">
+      <ol>
+        <li><button data-pane="continue" aria-current="true" autofocus>Continue</button></li>
+        <li><button data-pane="new">New career</button></li>
+        <li><button data-pane="load">Load career</button></li>
+        <li><button data-pane="exhibition">Exhibition game</button></li>
+      </ol>
+      <div class="gap"></div>
+      <ol class="quiet">
+        <li><button data-pane="settings">Settings</button></li>
+        <li><button data-pane="help">How to play</button></li>
+        <li><button data-pane="quit">Quit</button></li>
+      </ol>
+    </nav>
+
+    <section class="preview" aria-live="polite">
+      <div class="pane" data-for="continue">
+        <div class="club-row">
+          <img src="../../public/logos/WPG.png" alt="" />
+          <div><h2>Winnipeg Jets</h2><div class="sub">2026-27, Monday, February 8</div></div>
+        </div>
+        <div class="facts">
+          <div><b>15-33-7</b><span>8th in the Central</span></div>
+          <div><b>$9.18M</b><span>Cap space</span></div>
+          <div><b>41</b><span>Unread in the inbox</span></div>
+        </div>
+        <div class="next"><img src="../../public/logos/PHI.png" alt="" /><span>Next: the Flyers, at home</span></div>
+        <div class="press"><kbd>Enter</kbd> back to the office</div>
+      </div>
+      <div class="pane" data-for="new" hidden>
+        <h2>Take over a club</h2>
+        <p>Any of the 32, at its real roster and cap. Your other careers stay saved.</p>
+        <div class="logos">
+          <img src="../../public/logos/BOS.png" alt=""><img src="../../public/logos/TOR.png" alt=""><img src="../../public/logos/MTL.png" alt=""><img src="../../public/logos/EDM.png" alt="">
+          <img src="../../public/logos/COL.png" alt=""><img src="../../public/logos/NYR.png" alt=""><img src="../../public/logos/VGK.png" alt=""><img src="../../public/logos/SEA.png" alt="">
+          <img src="../../public/logos/CHI.png" alt=""><img src="../../public/logos/DET.png" alt=""><img src="../../public/logos/TBL.png" alt=""><img src="../../public/logos/UTA.png" alt="">
+          <img src="../../public/logos/VAN.png" alt=""><img src="../../public/logos/PIT.png" alt=""><img src="../../public/logos/DAL.png" alt=""><img src="../../public/logos/FLA.png" alt="">
+        </div>
+      </div>
+      <div class="pane" data-for="load" hidden>
+        <h2>Your other careers</h2>
+        <div class="careers">
+          <div><img src="../../public/logos/SEA.png" alt=""><b>Seattle Kraken</b><span>2029-30, played Dec 2</span></div>
+          <div><img src="../../public/logos/BUF.png" alt=""><b>Buffalo Sabres</b><span>2026-27, played Nov 14</span></div>
+        </div>
+        <p>Or load a backup file from another computer.</p>
+      </div>
+      <div class="pane" data-for="exhibition" hidden>
+        <h2>One game, any two clubs</h2>
+        <p>Watch it on the 2D rink or in 3D, or coach it from the bench. Nothing counts.</p>
+      </div>
+      <div class="pane" data-for="settings" hidden><h2>Settings</h2><p>Difficulty, the scouting director, sound, the 3D camera and backups.</p></div>
+      <div class="pane" data-for="help" hidden><h2>How to play</h2><p>Your first week as GM, a page at a time.</p></div>
+      <div class="pane" data-for="quit" hidden><h2>Quit</h2><p>Your career is saved. It waits for you here.</p></div>
+    </section>
+  </main>
+
+  <footer class="foot"><span>Version 0.0.1</span><span>Arrow keys and Enter work too.</span></footer>
+</div>
+<script>
+  const btns = [...document.querySelectorAll(".menu button")];
+  const show = (b) => {
+    btns.forEach((x) => x.setAttribute("aria-current", x === b ? "true" : "false"));
+    document.querySelectorAll(".pane").forEach((p) => (p.hidden = p.dataset.for !== b.dataset.pane));
+  };
+  btns.forEach((b, i) => {
+    b.addEventListener("mouseenter", () => show(b));
+    b.addEventListener("focus", () => show(b));
+    b.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") { e.preventDefault(); btns[(i + 1) % btns.length].focus(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); btns[(i - 1 + btns.length) % btns.length].focus(); }
+    });
+  });
+</script>
+</body>
+</html>

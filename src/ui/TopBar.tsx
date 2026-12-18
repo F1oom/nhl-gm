@@ -94,7 +94,7 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
   return (
     <header className="topbar" ref={barRef}>
       <div className="topbar-main">
-        <button className="club-mark" onClick={() => pick(team ? "home" : "team")} title={team ? `${team.name}: home` : "Pick your club"}>
+        <button className="club-mark" onClick={() => (team ? pick("home") : useNav.getState().openMenu())} title={team ? `${team.name}: home` : "Main menu"}>
           <span className="stripe" />
           {team && <TeamLogo tri={team.tri} size={34} />}
           <span className="tri">{team?.tri ?? "GM"}</span>
@@ -116,6 +116,7 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
                       {s.items.filter((i) => shown(i.v)).map((i) => (
                         <button key={i.v} role="menuitem" aria-current={view === i.v ? "page" : undefined} onClick={() => pick(i.v)}>{i.label}<Badge b={badge(i.v)} label="new" /></button>
                       ))}
+                      {s.id === "office" && <button role="menuitem" className="menu-sep" onClick={() => { setOpen(null); useNav.getState().openMenu(); }}>Main menu</button>}
                     </div>
                   )}
                 </div>
