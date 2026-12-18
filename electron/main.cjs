@@ -2,7 +2,8 @@
  * The desktop app: the built game (dist/) in its own window. The game is served from a private
  * app:// address rather than from files, so it behaves as it does in a browser: the career is
  * saved in the window's own storage (kept in the app's user-data folder between launches), and
- * the 3D view loads. Closing the window waits for the career to finish saving.
+ * the 3D view loads. Closing the window waits for the career to finish saving. The installed
+ * game updates itself (update.cjs), and keeps a backup of the career before a new version opens it.
  *
  * NHL_GM_DEV_URL=http://localhost:5173 opens a running dev server instead of dist/, and
  * NHL_GM_USER_DATA=<folder> keeps the save somewhere else (a test copy).
@@ -10,6 +11,7 @@
 const { app, BrowserWindow, Menu, ipcMain, protocol, shell, screen } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
+const { setupUpdates } = require("./update.cjs");
 
 const SCHEME = "app";
 const HOST = "nhl-gm";
@@ -61,6 +63,38 @@ function keepBounds(win) {
   try { fs.writeFileSync(boundsFile(), JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() })); } catch (e) { console.error("window size not kept:", e); }
 }
 
+// ---- a backup of the career, the first time each new version opens it ----
+const BACKUPS_KEPT = 10;
+const backupDir = () => (process.env.NHL_GM_USER_DATA ? path.join(app.getPath("userData"), "backups") : path.join(app.getPath("documents"), "NHL GM Backups"));
+const versionFile = () => path.join(app.getPath("userData"), "last-version.txt");
+function newVersion() {
+  try { return fs.readFileSync(versionFile(), "utf8") !== app.getVersion(); } catch { return true; }
+}
+/** `json` is a backup the game can load (Settings, Load a backup), or null when there's no career yet. */
+async function keepBackup(json) {
+  if (json) {
+    const dir = backupDir();
+    await fs.promises.mkdir(dir, { recursive: true });
+    const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, "-");
+    await fs.promises.writeFile(path.join(dir, `before-update-${stamp}-v${app.getVersion()}.json`), json);
+    const old = (await fs.promises.readdir(dir)).filter((f) => f.startsWith("before-update-")).sort().slice(0, -BACKUPS_KEPT);
+    for (const f of old) await fs.promises.unlink(path.join(dir, f)).catch(() => {});
+  }
+  // only once the backup is written: if it failed, the next launch tries again
+  await fs.promises.writeFile(versionFile(), app.getVersion());
+}
+
+/** Ask the game to write the career now, and wait for it (a few seconds at most). */
+function saveNow(win) {
+  return new Promise((resolve) => {
+    if (win.isDestroyed()) return resolve();
+    const done = () => { clearTimeout(timer); ipcMain.removeListener("nhl:saved", done); resolve(); };
+    const timer = setTimeout(done, 4000);
+    ipcMain.on("nhl:saved", done);
+    win.webContents.send("nhl:before-close");
+  });
+}
+
 function createWindow() {
   const b = savedBounds();
   const win = new BrowserWindow({
@@ -79,25 +113,22 @@ function createWindow() {
     if (!ours) { e.preventDefault(); if (/^https?:/.test(url)) void shell.openExternal(url); }
   });
 
-  // closing: let the game finish writing the career first (a few seconds at most)
+  // closing: let the game finish writing the career first
   let closing = false;
   win.on("close", (e) => {
-    if (process.env.NHL_GM_USER_DATA) console.log("closing; saving first:", !closing);
+    if (process.env.NHL_GM_USER_DATA) console.log("closing; saving first:", !closing && !win.readyToClose);
     keepBounds(win);
-    if (closing) return;
+    if (closing || win.readyToClose) return;
     e.preventDefault();
     closing = true;
-    const done = () => { if (!win.isDestroyed()) win.destroy(); };
-    ipcMain.once("nhl:saved", done);
-    setTimeout(done, 4000);
-    win.webContents.send("nhl:before-close");
+    void saveNow(win).then(() => { if (!win.isDestroyed()) win.destroy(); });
   });
 
   void win.loadURL(DEV_URL || `${SCHEME}://${HOST}/`);
   return win;
 }
 
-function buildMenu() {
+function buildMenu(checkForUpdates) {
   const template = [
     { label: "Game", submenu: [{ role: "reload", label: "Reload" }, { type: "separator" }, { role: "quit", label: "Quit NHL GM" }] },
     { label: "View", submenu: [
@@ -105,15 +136,23 @@ function buildMenu() {
       { role: "zoomIn", label: "Bigger text" }, { role: "zoomOut", label: "Smaller text" }, { role: "resetZoom", label: "Normal size" },
       { type: "separator" }, { role: "toggleDevTools", label: "Developer tools" },
     ] },
-    { label: "Help", submenu: [{ label: "Open the save folder", click: () => void shell.openPath(app.getPath("userData")) }] },
+    { label: "Help", submenu: [
+      { label: "Open the save folder", click: () => void shell.openPath(app.getPath("userData")) },
+      { label: "Open the backup folder", click: () => { fs.mkdirSync(backupDir(), { recursive: true }); void shell.openPath(backupDir()); } },
+      { type: "separator" },
+      { label: "Check for updates", click: () => void checkForUpdates() },
+      { label: `Version ${app.getVersion()}`, enabled: false },
+    ] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serve);
-  buildMenu();
+  ipcMain.handle("nhl:new-version", () => newVersion());
+  ipcMain.handle("nhl:keep-backup", (_e, json) => keepBackup(json));
   const win = createWindow();
+  buildMenu(setupUpdates(win, () => saveNow(win)));
   app.on("second-instance", () => { if (win.isDestroyed()) return; if (win.isMinimized()) win.restore(); win.focus(); });
 });
 app.on("window-all-closed", () => app.quit());

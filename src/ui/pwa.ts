@@ -6,7 +6,12 @@
 import { useSyncExternalStore } from "react";
 
 /** What the desktop app (electron/preload.cjs) hands the game. */
-export interface DesktopBridge { desktop: true; onBeforeClose: (fn: () => Promise<void>) => void }
+export interface DesktopBridge {
+  desktop: true;
+  onBeforeClose: (fn: () => Promise<void>) => void;
+  isNewVersion: () => Promise<boolean>; // not yet backed up for this version of the app
+  keepBackup: (json: string | null) => Promise<void>;
+}
 export const desktopApp = (): DesktopBridge | null => (typeof window !== "undefined" ? (window as { nhlDesktop?: DesktopBridge }).nhlDesktop ?? null : null);
 
 interface InstallPrompt extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> }

@@ -35,6 +35,12 @@ Run the installer to install it (it asks where; no admin rights needed). The ins
 
 The desktop app keeps its own career, apart from the browser's (in `%APPDATA%\NHL GM`, opened from Help, Open the save folder). To bring a career over, download a backup in the browser's Settings and load it in the app's. Closing the window waits for the career to finish saving. `NHL_GM_DEV_URL=http://localhost:5173 npx electron .` opens a running dev server in the desktop window instead, and `NHL_GM_USER_DATA=<folder>` keeps a test save somewhere else.
 
+#### Releasing an update
+
+The installed game looks for a newer release on GitHub when it opens (and from Help, Check for updates), downloads it, and installs it without the setup screens. Your career stays where it is, and the first time a new version opens it, a copy is kept in `Documents\NHL GM Backups` (the last 10; load one in Settings).
+
+To publish one, on `master` with everything committed, run `node scripts/release.mjs`. It runs the checks, raises the version, pushes the tag, builds the installer and uploads it. It needs a `GH_TOKEN` environment variable holding a GitHub token with read and write access to this repository's contents. The first version with updating has to be installed by hand, from `release/`.
+
 Checks: every system has a headless check script (`scripts/*-check.ts`) that plays it out and tests the rules. Run them all at once (a few at a time, about half a minute), or only some by name:
 
 ```bash
