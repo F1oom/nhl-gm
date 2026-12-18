@@ -118,3 +118,18 @@ export function barColor(tri: string): string {
   for (let i = 0; i < 16 && contrast(luminance(c), bg) < 4.5; i++) c = darken(c, 0.1);
   return c;
 }
+
+/** The broadcast's background (index.css --tv-bg), for a club's colour on the dark main menu. */
+const TV_BG = "#0b0c0f";
+function lighten(hex: string, amt: number): string {
+  const h = hex.replace("#", "");
+  const v = [0, 2, 4].map((i) => { const c = parseInt(h.slice(i, i + 2), 16); return Math.round(c + (255 - c) * amt); });
+  return "#" + v.map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+/** A club's primary colour made to show on the dark broadcast surfaces: navies and blacks are lifted toward white until they reach 3:1 against the background. */
+export function darkAccent(tri: string): string {
+  let c = teamColor(tri).primary;
+  const bg = luminance(TV_BG);
+  for (let i = 0; i < 16 && contrast(luminance(c), bg) < 3; i++) c = lighten(c, 0.08);
+  return c;
+}

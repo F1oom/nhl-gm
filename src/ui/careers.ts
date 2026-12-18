@@ -18,6 +18,7 @@ import { saveSeason } from "./season/seasonSession.ts";
 import { teamByTri } from "./league.ts";
 import { saveStorage, flushSave, sealSave, shelfGet, shelfPut, shelfDelete } from "./saveStore.ts";
 import { PREFIX, summarize, type BackupFile, type Store } from "./backup.ts";
+import { skipMenuOnce } from "./nav.ts";
 
 /** Your view settings: kept when you switch careers. */
 export const VIEW_KEYS = ["nhl-gm-rink-dim", "nhl-gm-3d-cam", "nhl-gm-pbp-shots", "nhl-gm-playback-speed", "nhl-gm-sound"];
@@ -93,8 +94,9 @@ async function putAway(c: Careers, now = new Date()): Promise<void> {
   c.list = c.list.map((e) => (e.id === c.active ? { ...describeActive(e.id, e), savedAt: now.toISOString() } : e));
 }
 
-/** Write the save and stop writing, so nothing from the page as it was lands after it. */
+/** Write the save and stop writing, so nothing from the page as it was lands after it. The page then reloads into the career, past the main menu. */
 async function settle(): Promise<void> {
+  skipMenuOnce();
   const done = flushSave();
   sealSave();
   await done;

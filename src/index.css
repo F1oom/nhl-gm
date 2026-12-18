@@ -71,6 +71,8 @@
   --tv-shade: oklch(9% 0.006 260 / 0.35);
   --tv-stripe: oklch(18% 0.006 260);
   --tv-white: oklch(99% 0.004 260);
+  --accent-tv: oklch(58% 0.11 252); /* your club's colour on the broadcast (set at runtime, lifted to show on the dark) */
+  --tv-bad: oklch(72% 0.15 27);
   --tv-black: oklch(9% 0.006 260);
 
   /* type */
@@ -903,3 +905,82 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
   .gp-theatre { grid-template-columns: minmax(0, 1fr); }
   .gp-theatre .gp-aside { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; width: auto; max-height: 55vh; border-left: 0; border-top: 1px solid var(--tv-line); }
 }
+
+/* The main menu (MainMenu.tsx): the game opens on it. The broadcast's dark, your club's colour (lifted to show on it)
+   marks the choice you're on; the panel beside the choices shows what that one opens. */
+.menu .menu-sep { margin-top: var(--sp-1); border-top: 1px solid var(--rule); }
+.mm { min-height: 100vh; background: var(--tv-bg); color: var(--tv-ink-2); display: grid; grid-template-rows: auto 1fr auto; padding: 0 max(56px, calc((100% - 1208px) / 2)); }
+.mm ::selection { background: color-mix(in oklab, var(--accent-tv) 45%, transparent); color: var(--tv-white); }
+.mm h1, .mm h2 { color: var(--tv-ink); }
+.mm :focus-visible { outline-color: var(--tv-ink); }
+.mm-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-4); padding-top: 40px; }
+.mm-top h1 { font-size: var(--fs-xl); letter-spacing: -0.03em; }
+.mm-top span { font-size: 15px; color: var(--tv-ink-3); }
+.mm-stage { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; align-items: center; padding: 48px 0; }
+
+.mm-menu ul { list-style: none; margin: 0; padding: 0; }
+.mm-menu .mm-quiet { margin-top: 20px; }
+.mm-item { position: relative; display: block; width: 100%; padding: 8px 0 8px 28px; border: 0; background: none; text-align: left; cursor: pointer; font-family: var(--display); font-weight: 600; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.12; letter-spacing: -0.03em; color: var(--tv-ink-3); transition: color 140ms ease, transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.mm-quiet .mm-item { font-size: 22px; padding-top: 4px; padding-bottom: 4px; }
+.mm-item::before { content: ""; position: absolute; left: 0; top: 20%; bottom: 20%; width: 6px; background: var(--accent-tv); transform: scaleY(0); transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.mm-item[aria-current="true"] { color: var(--tv-ink); transform: translateX(6px); }
+.mm-item[aria-current="true"]::before { transform: scaleY(1); }
+.mm-item:hover { color: var(--tv-ink); }
+.mm-item:active { color: var(--tv-ink-2); }
+.mm-item:focus-visible { outline: 2px solid var(--tv-ring); outline-offset: 4px; }
+.mm-item:disabled { cursor: progress; color: var(--tv-ink-4); }
+.mm-item:disabled::before { background: var(--tv-ink-4); }
+
+.mm-panel { background: var(--tv-panel); border-top: 6px solid var(--accent-tv); min-height: 460px; padding: 40px 44px; }
+.mm-pane { animation: mm-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+@keyframes mm-in { from { opacity: 0; transform: translateY(6px); } }
+.mm-pane h2 { font-size: var(--fs-2xl); line-height: 1.05; }
+.mm-lede { margin: var(--sp-3) 0 0; max-width: 46ch; color: var(--tv-ink-2); }
+.mm-club { display: flex; align-items: center; gap: 28px; }
+.mm-club img { width: 112px; height: 112px; object-fit: contain; flex: none; }
+.mm-club p { margin: 4px 0 0; color: var(--tv-ink-3); }
+.mm-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); margin: 36px 0 0; padding-top: var(--sp-4); border-top: 1px solid var(--tv-line); }
+.mm-facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.mm-facts dd { margin: 0; font-family: var(--mono); font-weight: 500; font-size: var(--fs-xl); line-height: 1.1; color: var(--tv-ink); }
+.mm-facts dd.bad { color: var(--tv-bad); }
+.mm-facts dt { margin-top: 4px; font-size: var(--fs-sm); color: var(--tv-ink-3); }
+.mm-next { display: flex; align-items: center; gap: var(--sp-4); margin-top: 28px; padding: var(--sp-4) 20px; background: var(--tv-line); }
+.mm-next img { width: 40px; height: 40px; object-fit: contain; }
+.mm-hint { margin: 32px 0 0; font-family: var(--display); font-weight: 500; font-size: 15px; color: var(--tv-ink-3); }
+.mm-hint kbd { font-family: var(--mono); font-size: var(--fs-xs); padding: 2px 8px; border: 1px solid var(--tv-ring); border-radius: var(--r-ctl); background: var(--tv-line); color: var(--tv-ink); margin-right: 4px; }
+.mm-busy { margin: 0; font-family: var(--display); font-weight: 600; font-size: var(--fs-lg); color: var(--tv-ink); }
+.mm-error { margin: var(--sp-4) 0 0; color: var(--tv-bad); }
+
+.mm-league { display: grid; gap: var(--sp-3); margin-top: 28px; }
+.mm-division { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--sp-3); }
+.mm-division img { width: 100%; max-width: 44px; height: auto; aspect-ratio: 1; object-fit: contain; }
+
+.mm-careers { list-style: none; margin: 24px 0 0; padding: 0; border-top: 1px solid var(--tv-line); }
+.mm-careers button { display: flex; align-items: center; gap: var(--sp-4); width: 100%; padding: var(--sp-3) var(--sp-2); border: 0; border-bottom: 1px solid var(--tv-line); background: none; color: var(--tv-ink-2); font-family: var(--body); font-size: var(--fs-base); text-align: left; cursor: pointer; transition: background-color 120ms ease; }
+.mm-careers button:hover { background: var(--tv-line); }
+.mm-careers button:active { background: var(--tv-ring); }
+.mm-careers img, .mm-nologo { width: 36px; height: 36px; object-fit: contain; flex: none; }
+.mm-careers b { font-family: var(--display); font-weight: 600; font-size: 19px; color: var(--tv-ink); }
+.mm-careers span:last-child { margin-left: auto; font-size: 15px; color: var(--tv-ink-3); }
+
+.mm-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-5); }
+.mm-btn { height: 40px; padding: 0 var(--sp-4); border: 1px solid var(--tv-ring); border-radius: var(--r-ctl); background: none; color: var(--tv-ink); font-family: var(--display); font-weight: 600; font-size: 15px; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; }
+.mm-btn:hover { background: var(--tv-line); border-color: var(--tv-ink-3); }
+.mm-btn:active { background: var(--tv-ring); }
+.mm-btn:disabled { cursor: not-allowed; color: var(--tv-ink-4); border-color: var(--tv-line); background: none; }
+.mm-btn-go { background: var(--tv-ink); border-color: var(--tv-ink); color: var(--tv-bg); }
+.mm-btn-go:hover { background: var(--tv-white); border-color: var(--tv-white); }
+.mm-btn-danger { border-color: var(--tv-bad); color: var(--tv-bad); }
+.mm-btn-danger:hover { background: color-mix(in oklab, var(--tv-bad) 16%, transparent); border-color: var(--tv-bad); }
+
+.mm-foot { display: flex; justify-content: space-between; gap: var(--sp-4); padding-bottom: 32px; font-size: var(--fs-sm); color: var(--tv-ink-3); }
+
+@media (max-width: 900px) {
+  .mm { padding: 0 20px; }
+  .mm-stage { grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 32px 0; }
+  .mm-panel { min-height: 0; padding: 28px 24px; }
+  .mm-club img { width: 72px; height: 72px; }
+  .mm-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .mm-item[aria-current="true"] { transform: none; } }
+

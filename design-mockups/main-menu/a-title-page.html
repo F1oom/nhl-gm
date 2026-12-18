@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Main menu A: the title page</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · mockup · theme: Almanac (by request: the app's own) · shape: app screen, title page · signature: the career you left, printed as the first line of the contents */
+/* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V4 · weakest: E, a contents page is calm by design; the club colour carries the only weight */
+:root {
+  --desk: oklch(84% 0.012 245);
+  --sheet: oklch(93.5% 0.008 245);
+  --sheet-2: oklch(90% 0.01 245);
+  --rule: oklch(83% 0.011 245);
+  --rule-desk: oklch(73% 0.013 240);
+  --rule-strong: oklch(32% 0.018 240);
+  --ink: oklch(16% 0.02 245);
+  --ink-2: oklch(30% 0.018 245);
+  --ink-3: oklch(40% 0.016 245);
+  --accent-fill: oklch(24% 0.075 258); /* Winnipeg navy */
+  --on-accent: oklch(97% 0.006 245);
+  --accent: oklch(32% 0.08 255);
+  --accent-wash: color-mix(in oklab, var(--accent-fill) 10%, var(--sheet));
+  --focus: oklch(46% 0.15 255);
+  --display: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --body: "Newsreader", ui-serif, Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; min-height: 100vh; background: var(--desk); color: var(--ink-2); font: 400 17px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
+h1, h2 { margin: 0; font-family: var(--display); font-weight: 600; color: var(--ink); letter-spacing: -0.03em; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 48px; min-height: 100vh; display: grid; grid-template-rows: 1fr auto; }
+.stage { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; align-items: center; padding: 64px 0 40px; }
+
+.mast h1 { font-size: clamp(64px, 9vw, 128px); line-height: 0.9; letter-spacing: -0.045em; }
+.mast p { margin: 24px 0 0; max-width: 30ch; font-size: 20px; color: var(--ink-2); }
+.mast .rule { margin-top: 32px; height: 2px; width: 96px; background: var(--rule-strong); }
+
+.menu { background: var(--sheet); border-top: 2px solid var(--rule-strong); }
+.menu ol { list-style: none; margin: 0; padding: 0; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 16px; width: 100%; padding: 18px 28px; border: 0; border-bottom: 1px solid var(--rule); background: none; text-align: left; color: inherit; font: inherit; cursor: pointer; transition: background-color var(--dur, 120ms) ease; }
+.item:hover { background: var(--sheet-2); }
+.item:active { background: var(--rule); }
+.item .name { font: 600 22px/1.2 var(--display); color: var(--ink); letter-spacing: -0.015em; }
+.item .what { font-size: 15px; color: var(--ink-3); }
+.item .key { font: 500 13px var(--mono); color: var(--ink-3); }
+
+/* the career you left: the first line, set bigger, in your colour */
+.resume { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 24px; align-items: center; padding: 28px; background: var(--accent-wash); border-bottom: 1px solid var(--rule); cursor: pointer; width: 100%; border-left: 0; border-right: 0; border-top: 0; text-align: left; font: inherit; color: inherit; transition: background-color 120ms ease; }
+.resume:hover { background: color-mix(in oklab, var(--accent-fill) 16%, var(--sheet)); }
+.resume img { width: 72px; height: 72px; object-fit: contain; }
+.resume .lead { font: 600 30px/1.1 var(--display); color: var(--ink); letter-spacing: -0.02em; }
+.resume .club { margin-top: 6px; font-size: 17px; color: var(--ink-2); }
+.resume .rec { text-align: right; }
+.resume .rec b { display: block; font: 500 28px/1 var(--mono); color: var(--ink); }
+.resume .rec span { font-size: 14px; color: var(--ink-3); }
+.go { display: inline-block; margin-top: 14px; padding: 10px 20px; background: var(--accent-fill); color: var(--on-accent); font: 600 16px var(--display); border-radius: 2px; }
+
+.foot { display: flex; justify-content: space-between; gap: 24px; padding: 20px 0 28px; border-top: 1px solid var(--rule-desk); font-size: 14px; color: var(--ink-3); }
+
+@media (max-width: 900px) { .stage { grid-template-columns: minmax(0, 1fr); gap: 40px; } .wrap { padding: 0 20px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <main class="stage">
+    <div class="mast">
+      <h1>NHL GM</h1>
+      <p>Run a club from the draft table to the Cup.</p>
+      <div class="rule"></div>
+    </div>
+
+    <nav class="menu" aria-label="Main menu">
+      <button class="resume" autofocus>
+        <img src="../../public/logos/WPG.png" alt="" />
+        <span>
+          <span class="lead">Continue</span>
+          <span class="club" style="display:block">Winnipeg Jets, 2026-27. Mon, Feb 8, the Flyers next.</span>
+          <span class="go">Back to the office</span>
+        </span>
+        <span class="rec"><b>15-33-7</b><span>8th in the Central</span></span>
+      </button>
+      <ol>
+        <li><button class="item"><span><span class="name">New career</span><br><span class="what">Pick any of the 32 clubs and set the difficulty.</span></span><span class="key">N</span></button></li>
+        <li><button class="item"><span><span class="name">Load career</span><br><span class="what">Two others saved here, or a backup file.</span></span><span class="key">L</span></button></li>
+        <li><button class="item"><span><span class="name">Exhibition game</span><br><span class="what">Any two clubs, one game, no career.</span></span><span class="key">E</span></button></li>
+        <li><button class="item"><span><span class="name">Settings</span></span><span class="key">S</span></button></li>
+        <li><button class="item"><span><span class="name">How to play</span></span><span class="key">H</span></button></li>
+        <li><button class="item"><span><span class="name">Quit</span></span><span class="key">Q</span></button></li>
+      </ol>
+    </nav>
+  </main>
+  <footer class="foot"><span>Version 0.0.1</span><span>Your careers are saved on this computer.</span></footer>
+</div>
+</body>
+</html>

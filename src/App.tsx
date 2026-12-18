@@ -54,11 +54,12 @@ startNews(); // league-wide events from the inbox also make the news
 import { useNav } from "./ui/nav.ts";
 import { useGm } from "./ui/store.ts";
 import { refreshTradeOffers, useSeasonTick } from "./ui/season/seasonSession.ts";
-import { clubAccent } from "./ui/teamColors.ts";
+import { clubAccent, darkAccent } from "./ui/teamColors.ts";
 import { setScoutFog } from "./engine/offseason/scouting.ts";
 import { scoutFog } from "./engine/difficulty.ts";
 import TopBar from "./ui/TopBar.tsx";
 import HomePage from "./ui/HomePage.tsx";
+import MainMenu from "./ui/MainMenu.tsx";
 import ErrorBoundary from "./ui/ErrorBoundary.tsx";
 
 export type { View } from "./ui/nav.ts";
@@ -67,6 +68,7 @@ export default function App() {
   const view = useNav((s) => s.view);
   const setView = useNav((s) => s.go);
   const club = useNav((s) => s.club);
+  const menu = useNav((s) => s.menu);
   const teamTri = useGm((s) => s.teamTri);
   const draftActive = useGm((s) => !!s.draft);
   const faActive = useGm((s) => !!s.fa);
@@ -87,14 +89,16 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement.style;
     const a = teamTri ? clubAccent(teamTri) : null;
-    if (a) { root.setProperty("--accent-fill", a.fill); root.setProperty("--on-accent", a.on); root.setProperty("--accent", a.text); }
-    else for (const k of ["--accent-fill", "--on-accent", "--accent"]) root.removeProperty(k);
+    if (a) { root.setProperty("--accent-fill", a.fill); root.setProperty("--on-accent", a.on); root.setProperty("--accent", a.text); root.setProperty("--accent-tv", darkAccent(teamTri!)); }
+    else for (const k of ["--accent-fill", "--on-accent", "--accent", "--accent-tv"]) root.removeProperty(k);
   }, [teamTri]);
   useSeasonTick((t) => t.n); // every sim redraws the page you're on
   // the draft combine is held once the regular season is over
   useEffect(() => { ensureCombine(); ensureMilestones(); ensureSeasonCopy(); });
-  // the first-week checklist ticks off the pages you've opened
-  useEffect(() => { if (teamTri) useGm.getState().onboard({ step: `visit:${view}` }); }, [view, teamTri]);
+  // the first-week checklist ticks off the pages you've opened (not while the main menu is up)
+  useEffect(() => { if (teamTri && !menu) useGm.getState().onboard({ step: `visit:${view}` }); }, [view, teamTri, menu]);
+
+  if (menu) return <ErrorBoundary resetKey="menu"><MainMenu /></ErrorBoundary>;
 
   return (
     <div className="shell">

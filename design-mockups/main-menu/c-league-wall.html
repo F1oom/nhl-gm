@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Main menu C: the league wall</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · mockup · theme: Almanac (by request: the app's own) · shape: app screen, menu and club picker as one · signature: the whole league, four divisions of eight, is the New career button */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: H, two kinds of action on one screen; Continue sits above the wall to keep the order clear */
+:root {
+  --desk: oklch(84% 0.012 245);
+  --sheet: oklch(93.5% 0.008 245);
+  --sheet-2: oklch(90% 0.01 245);
+  --rule: oklch(83% 0.011 245);
+  --rule-desk: oklch(73% 0.013 240);
+  --rule-strong: oklch(32% 0.018 240);
+  --ink: oklch(16% 0.02 245);
+  --ink-2: oklch(30% 0.018 245);
+  --ink-3: oklch(40% 0.016 245);
+  --accent-fill: oklch(24% 0.075 258);
+  --on-accent: oklch(97% 0.006 245);
+  --accent-wash: color-mix(in oklab, var(--accent-fill) 12%, var(--sheet));
+  --focus: oklch(46% 0.15 255);
+  --display: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --body: "Newsreader", ui-serif, Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; min-height: 100vh; background: var(--desk); color: var(--ink-2); font: 400 17px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 600; color: var(--ink); letter-spacing: -0.025em; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 48px; }
+.top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 32px; padding: 44px 0 24px; border-bottom: 2px solid var(--rule-strong); }
+.top h1 { font-size: 72px; line-height: 0.92; letter-spacing: -0.045em; }
+.side { display: flex; gap: 6px; }
+.side button { border: 1px solid var(--rule-desk); background: none; padding: 9px 16px; border-radius: 2px; font: 600 15px var(--display); color: var(--ink); transition: background-color 120ms ease; }
+.side button:hover { background: var(--sheet-2); }
+.side button:active { background: var(--rule); }
+
+.resume { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 24px; align-items: center; margin-top: 28px; padding: 20px 28px; background: var(--accent-wash); border-top: 2px solid var(--accent-fill); }
+.resume img { width: 56px; height: 56px; object-fit: contain; }
+.resume h2 { font-size: 26px; }
+.resume p { margin: 2px 0 0; color: var(--ink-3); font-size: 16px; }
+.resume .rec { font: 500 24px var(--mono); color: var(--ink); }
+.btn-go { border: 0; background: var(--accent-fill); color: var(--on-accent); padding: 13px 26px; border-radius: 2px; font: 600 17px var(--display); transition: filter 120ms ease; }
+.btn-go:hover { filter: brightness(1.25); }
+.btn-go:active { filter: brightness(0.9); }
+.also { font-size: 15px; color: var(--ink-3); margin: 0; }
+.also button { border: 0; background: none; padding: 0; text-decoration: underline; text-decoration-color: var(--accent-fill); text-underline-offset: 0.15em; font-size: 15px; color: var(--ink); }
+
+.wall-head { display: flex; justify-content: space-between; align-items: baseline; margin: 40px 0 14px; }
+.wall-head h2 { font-size: 28px; }
+.wall-head span { font-size: 15px; color: var(--ink-3); }
+.wall { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--sheet); border-top: 2px solid var(--rule-strong); }
+.div { padding: 16px 18px 20px; border-right: 1px solid var(--rule); }
+.div:last-child { border-right: 0; }
+.div h3 { font-size: 16px; color: var(--ink-2); font-weight: 600; margin-bottom: 10px; }
+.clubs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.clubs button { border: 1px solid transparent; background: none; padding: 16px 4px 12px; border-radius: 2px; display: grid; justify-items: center; gap: 4px; transition: background-color 120ms ease, border-color 120ms ease; }
+.clubs button:hover { background: var(--sheet-2); border-color: var(--rule); }
+.clubs button:active { background: var(--rule); }
+.clubs img { width: 64px; height: 64px; object-fit: contain; }
+.clubs span { font: 500 13px var(--mono); color: var(--ink-3); }
+.clubs .yours { background: var(--accent-wash); border-color: var(--accent-fill); }
+
+.foot { display: flex; justify-content: space-between; padding: 24px 0 32px; font-size: 14px; color: var(--ink-3); }
+
+@media (max-width: 1000px) { .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wrap { padding: 0 20px; } .top { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>NHL GM</h1>
+    <nav class="side" aria-label="More">
+      <button>Load career</button><button>Exhibition game</button><button>Settings</button><button>How to play</button><button>Quit</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="resume" aria-label="Continue">
+      <img src="../../public/logos/WPG.png" alt="" />
+      <div><h2>Winnipeg Jets, 2026-27</h2><p>Mon, Feb 8. The Flyers are next, at home.</p></div>
+      <span class="rec">15-33-7</span>
+      <button class="btn-go" autofocus>Continue</button>
+    </section>
+
+    <div class="wall-head"><h2>Or start a new career</h2><span>Pick a club to run.</span></div>
+    <section class="wall" aria-label="Every club">
+      <div class="div"><h3>Atlantic</h3><div class="clubs">
+        <button><img src="../../public/logos/BOS.png" alt=""><span>BOS</span></button><button><img src="../../public/logos/BUF.png" alt=""><span>BUF</span></button><button><img src="../../public/logos/DET.png" alt=""><span>DET</span></button><button><img src="../../public/logos/FLA.png" alt=""><span>FLA</span></button>
+        <button><img src="../../public/logos/MTL.png" alt=""><span>MTL</span></button><button><img src="../../public/logos/OTT.png" alt=""><span>OTT</span></button><button><img src="../../public/logos/TBL.png" alt=""><span>TBL</span></button><button><img src="../../public/logos/TOR.png" alt=""><span>TOR</span></button>
+      </div></div>
+      <div class="div"><h3>Metropolitan</h3><div class="clubs">
+        <button><img src="../../public/logos/CAR.png" alt=""><span>CAR</span></button><button><img src="../../public/logos/CBJ.png" alt=""><span>CBJ</span></button><button><img src="../../public/logos/NJD.png" alt=""><span>NJD</span></button><button><img src="../../public/logos/NYI.png" alt=""><span>NYI</span></button>
+        <button><img src="../../public/logos/NYR.png" alt=""><span>NYR</span></button><button><img src="../../public/logos/PHI.png" alt=""><span>PHI</span></button><button><img src="../../public/logos/PIT.png" alt=""><span>PIT</span></button><button><img src="../../public/logos/WSH.png" alt=""><span>WSH</span></button>
+      </div></div>
+      <div class="div"><h3>Central</h3><div class="clubs">
+        <button><img src="../../public/logos/CHI.png" alt=""><span>CHI</span></button><button><img src="../../public/logos/COL.png" alt=""><span>COL</span></button><button><img src="../../public/logos/DAL.png" alt=""><span>DAL</span></button><button><img src="../../public/logos/MIN.png" alt=""><span>MIN</span></button>
+        <button><img src="../../public/logos/NSH.png" alt=""><span>NSH</span></button><button><img src="../../public/logos/STL.png" alt=""><span>STL</span></button><button><img src="../../public/logos/UTA.png" alt=""><span>UTA</span></button><button class="yours" title="Your current career"><img src="../../public/logos/WPG.png" alt=""><span>WPG</span></button>
+      </div></div>
+      <div class="div"><h3>Pacific</h3><div class="clubs">
+        <button><img src="../../public/logos/ANA.png" alt=""><span>ANA</span></button><button><img src="../../public/logos/CGY.png" alt=""><span>CGY</span></button><button><img src="../../public/logos/EDM.png" alt=""><span>EDM</span></button><button><img src="../../public/logos/LAK.png" alt=""><span>LAK</span></button>
+        <button><img src="../../public/logos/SJS.png" alt=""><span>SJS</span></button><button><img src="../../public/logos/SEA.png" alt=""><span>SEA</span></button><button><img src="../../public/logos/VAN.png" alt=""><span>VAN</span></button><button><img src="../../public/logos/VGK.png" alt=""><span>VGK</span></button>
+      </div></div>
+    </section>
+  </main>
+
+  <footer class="foot"><span>Version 0.0.1</span><span>Starting a new career keeps this one saved.</span></footer>
+</div>
+</body>
+</html>
