@@ -58,6 +58,7 @@ export default function WaiverWire() {
                 <tr key={w.playerId} className={mine || w.userClaim ? "mine" : undefined}>
                   <td className="l" style={{ whiteSpace: "normal" }}>
                     <PlayerLink id={p.id} name={p.name} bold /> <span className="faint small">{p.pos}, {p.overall} overall, age {p.age}</span>
+                    {mine && w.replacement != null && byId.get(w.replacement) && <div className="small muted">{byId.get(w.replacement)!.name} comes up once he’s gone, cleared or claimed</div>}
                     {!mine && worst && <div className={`small ${upgrade > 0 ? "good-t" : "muted"}`}>{upgrade > 0 ? `${upgrade} better than your worst ${GROUP_NAME[groupOf(p.pos)]} (${worst.name}, ${worst.overall})` : `No better than your worst ${GROUP_NAME[groupOf(p.pos)]}`}</div>}
                   </td>
                   <td className="l">{mine ? <span className="muted">You</span> : <TeamLink tri={w.from} />}</td>

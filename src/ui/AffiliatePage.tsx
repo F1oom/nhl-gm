@@ -5,6 +5,7 @@
  */
 import { useMemo, useState } from "react";
 import { useGm } from "./store.ts";
+import { useRosterMove } from "./RosterMove.tsx";
 import { teamByTri } from "./league.ts";
 import { getSeason, useSeasonTick } from "./season/seasonSession.ts";
 import { getAhl, ahlRosters, type AhlSeason, type AhlStat } from "./ahlSession.ts";
@@ -56,7 +57,9 @@ function Club({ ahl, clubId, setClubId, mineId }: { ahl: AhlSeason; clubId: stri
   const goalies = roster.filter((p) => p.pos === "G").sort((a, b) => (st(b.id)?.gp ?? 0) - (st(a.id)?.gp ?? 0));
   const status = (p: LeaguePlayer) => (isDepthPlayer(p.id) ? "AHL deal" : p.contract ? "NHL deal" : "Prospect");
   const form = (id: number) => { const f = ahl.recent[id] ?? []; return f.length ? f.reduce((a, b) => a + b, 0) : null; };
-  const callUp = (p: LeaguePlayer) => yours && !isDepthPlayer(p.id) && !!p.contract;
+  const openMove = useRosterMove((s) => s.open);
+  const coming = new Set(gm.waivers.filter((w) => w.replacement != null).map((w) => w.replacement!));
+  const callUp = (p: LeaguePlayer) => yours && !isDepthPlayer(p.id) && !!p.contract && !coming.has(p.id);
   const vs = (g: (typeof games)[number]) => (g.home === clubId ? `vs ${ahlClub(g.away)?.short}` : `at ${ahlClub(g.home)?.short}`);
   return (
     <div className="stack">
@@ -95,7 +98,7 @@ function Club({ ahl, clubId, setClubId, mineId }: { ahl: AhlSeason; clubId: stri
               <td className="l">{isDepthPlayer(p.id) ? p.name : <PlayerLink id={p.id} name={p.name} />} <span className="faint small">{p.pos}</span></td>
               <td>{p.age}</td><td className="strong">{p.overall}</td><td className="l small dim">{status(p)}</td>
               <Line s={s} /><td className={(form(p.id) ?? 0) >= 8 ? "good-t strong" : "dim"}>{form(p.id) ?? "-"}</td>
-              {yours && <td>{callUp(p) && <button className="btn btn-sm" onClick={() => gm.assignPlayer(p.id, "NHL")}>Call up</button>}</td>}
+              {yours && <td>{callUp(p) && <button className="btn btn-sm" onClick={() => openMove("up", p.id)}>Call up</button>}</td>}
             </tr>
           ); })}</tbody>
           <thead><tr><th className="l">Goalie</th><th>Age</th><th>OVR</th><th className="l">Deal</th><th>GP</th><th>W</th><th>L</th><th>OTL</th><th>SV%</th><th>GAA</th><th title="Goals against in his last ten games">Last 10</th>{yours && <th />}</tr></thead>
@@ -104,7 +107,7 @@ function Club({ ahl, clubId, setClubId, mineId }: { ahl: AhlSeason; clubId: stri
               <td className="l">{isDepthPlayer(p.id) ? p.name : <PlayerLink id={p.id} name={p.name} />}</td>
               <td>{p.age}</td><td className="strong">{p.overall}</td><td className="l small dim">{status(p)}</td>
               <td>{s?.gp ?? 0}</td><td>{s?.w ?? 0}</td><td>{s?.l ?? 0}</td><td>{s?.otl ?? 0}</td><td>{pct(s?.sv ?? 0, s?.sa ?? 0)}</td><td>{s?.gp ? (s.ga / s.gp).toFixed(2) : "-"}</td><td className="dim">{form(p.id) ?? "-"}</td>
-              {yours && <td>{callUp(p) && <button className="btn btn-sm" onClick={() => gm.assignPlayer(p.id, "NHL")}>Call up</button>}</td>}
+              {yours && <td>{callUp(p) && <button className="btn btn-sm" onClick={() => openMove("up", p.id)}>Call up</button>}</td>}
             </tr>
           ); })}</tbody>
         </table></div>

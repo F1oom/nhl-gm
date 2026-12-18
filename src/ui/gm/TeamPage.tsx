@@ -1,11 +1,12 @@
 import { useState } from "react";
 
 type RosterKey = "name" | "pos" | "age" | "ovr" | "pot" | "morale" | "cap" | "years";
-import { useGm, usePlayerPool, deadCapTotal, currentCap, capYear, needsWaivers, staffFor } from "../store.ts";
+import { useGm, usePlayerPool, deadCapTotal, currentCap, capYear, waiverStatusFor, staffFor } from "../store.ts";
+import { useRosterMove } from "../RosterMove.tsx";
 import { currentDay } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
-import { splitRoster, dressedSet, capCharge, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
+import { splitRoster, dressedSet, capCharge, teamCapCharge, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
 import { ahlLine, ahlForm } from "../ahlSession.ts";
 import { TEAMS, LEAGUE, rosterOf, teamByTri, allPlayers } from "../league.ts";
 import { formatCap, buyoutTerms } from "../../engine/contracts.ts";
@@ -82,7 +83,8 @@ export default function TeamPage() {
   const deadCap = useGm((s) => s.deadCap);
   const assignments = useGm((s) => s.assignments);
   const assignPlayer = useGm((s) => s.assignPlayer);
-  const waivePlayer = useGm((s) => s.waivePlayer);
+  const openMove = useRosterMove((s) => s.open);
+  const rosterLock = useGm((s) => s.rosterLock);
   const waivers = useGm((s) => s.waivers);
   const clearedWaivers = useGm((s) => s.clearedWaivers);
   const careers = useGm((s) => s.careers);
@@ -111,10 +113,10 @@ export default function TeamPage() {
   const dressed = dressedSet(split.nhl);
   const nhlRoster = roster.filter((p) => !minorIds.has(p.id));
   const minorsRoster = roster.filter((p) => minorIds.has(p.id));
-  const pinnedNhl = roster.filter((p) => assignments[p.id] === "NHL").length;
+  const waiting = new Set(waivers.filter((w) => w.from === teamTri && w.replacement != null).map((w) => w.replacement!));
   const charge = (p: typeof roster[number]) => capCharge(p.contract?.capHit ?? 0, minorIds.has(p.id));
   const buriedRelief = minorsRoster.reduce((s, p) => s + (p.contract?.capHit ?? 0) - charge(p), 0);
-  const capUsed = roster.reduce((s, p) => s + charge(p), 0) + dead;
+  const capUsed = teamCapCharge(roster, minorIds) + dead; // LTIR relief included, as everywhere else
   const morale = myTeamMorale(peekSeason());
   const moods = morale ? roster.map((p) => morale.get(p.id)!).filter(Boolean) : [];
   const avgMood = moods.length ? Math.round(moods.reduce((s, m) => s + m.score, 0) / moods.length) : null;
@@ -156,8 +158,10 @@ export default function TeamPage() {
   const openExtend = (p: typeof roster[number]) => { setConfirmBuyout(null); setExtendId(p.id); };
 
   const season = peekSeason();
-  // waivers apply in the regular season (training camp included), not in the offseason
-  const waiverSeason = !offseasonNow && !!season && season.year === seasonYear && season.phase === "regular";
+  // waivers apply once the regular season is under way, not in training camp or the offseason
+  const waiverSeason = !offseasonNow && !!season && season.year === seasonYear && season.phase === "regular" && season.nextGame > 0;
+  const locked = rosterLock?.year === seasonYear && !offseasonNow;
+  const today = season && season.year === seasonYear ? currentDay(season) : 0;
   const onWire = new Set(waivers.filter((w) => w.from === teamTri).map((w) => w.playerId));
   const letters = captaincyFor(useGm.getState(), teamTri, roster);
   const chem = useGm.getState().chemistry;
@@ -180,7 +184,7 @@ export default function TeamPage() {
             <PlayerLink id={p.id} name={p.name} />
             {letters.captain === p.id && <span className="badge accent" title="Captain">C</span>}
             {letters.alternates.includes(p.id) && <span className="badge" title="Alternate captain">A</span>}
-            {assignments[p.id] && <button className="link xs" onClick={() => assignPlayer(p.id, null)} title="You placed this player. Click to let the coach decide.">pinned</button>}
+            {assignments[p.id] && !locked && <button className="link xs" onClick={() => assignPlayer(p.id, null)} title="You placed this player. Click to let the coach decide.">pinned</button>}
             {dev && <span className={`badge ${dev.tone}`} title={dev.tip}>{dev.text}</span>}
             <Traits p={p} />
             {holdouts[p.id] ? <span className="badge bad" title="See Standoffs above">{holdouts[p.id].kind === "suspended" ? "Suspended" : holdouts[p.id].kind === "rfa" ? "Unsigned" : holdouts[p.id].kind === "ineligible" ? "Out for season" : "Holding out"}</span>
@@ -215,13 +219,11 @@ export default function TeamPage() {
         <td>
           <span className={`row row-actions ${extendId === p.id || confirmBuyout === p.id ? "on" : ""}`} style={{ justifyContent: "flex-end", gap: 2 }}>
             {inMinors
-              ? <button className="btn btn-sm btn-quiet" onClick={() => assignPlayer(p.id, "NHL")} disabled={pinnedNhl >= NHL_ROSTER_MAX} title="Call up to the NHL roster (the coach sends down the 23rd man)">Call up</button>
+              ? (waiting.has(p.id) ? <span className="faint xs" title="He comes up once the player you put on waivers is gone">Coming up</span>
+                : <button className="btn btn-sm btn-quiet" onClick={() => openMove("up", p.id)} title="Call up to the NHL roster: you pick who goes down">Call up</button>)
               : onWire.has(p.id) ? null
-              : waiverSeason && needsWaivers({ careers, clearedWaivers, seasonYear }, p)
-                ? <button className="btn btn-sm btn-quiet" title="He has to clear waivers to go down: any team can claim him for a day" onClick={() => {
-                    if (confirm(`${p.name} must clear waivers to go to the minors. For one day any team can claim him, contract and all. Place him on waivers?`)) waivePlayer(p.id, currentDay(season!));
-                  }}>Waive</button>
-                : <button className="btn btn-sm btn-quiet" onClick={() => assignPlayer(p.id, "AHL")} title="Send to the minors (the coach calls up the best minor-leaguer)">Send down</button>}
+              : (() => { const st = waiverStatusFor({ careers, clearedWaivers, seasonYear }, p, statOf(p.id)?.gp ?? 0, today); const waive = waiverSeason && st.kind === "needs";
+                  return <button className="btn btn-sm btn-quiet" onClick={() => openMove("down", p.id)} title={`${waiverSeason ? st.tip : "No waivers until the first game."} You pick who comes up.`}>{waive ? "Waive" : "Send down"}</button>; })()}
             {!!p.contract && p.contract.yearsRemaining <= 2 && (
               <button className="btn btn-sm btn-quiet" aria-pressed={extendId === p.id} onClick={() => (extendId === p.id ? setExtendId(null) : openExtend(p))} title="Negotiate a contract extension">Extend</button>
             )}

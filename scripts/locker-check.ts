@@ -13,6 +13,7 @@ const mem = new Map<string, string>();
   clear: () => mem.clear(), key: () => null, length: 0,
 };
 const L = await import("../src/engine/locker.ts");
+const { splitRoster, NHL_ROSTER_MAX } = await import("../src/engine/minors.ts");
 let fails = 0;
 const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
 
@@ -71,7 +72,11 @@ for (let w = 0; w < 13; w++) {
   const open = (id: number) => ["simmering", "requested"].includes(r.grievances[id]?.stage ?? "");
   if (open(promised.id) && !roleMet) {
     roleMet = !meetPlayer(season, promised.id, "role");
-    G().assignPlayer(promised.id, "NHL");
+    // in season the roster is set: someone goes down to make room (the weakest forward)
+    const nhl = splitRoster(tor(), G().assignments).nhl;
+    const out = nhl.filter((p) => p.pos !== "D" && p.pos !== "G" && p.id !== promised.id).sort((a, b) => a.overall - b.overall)[0];
+    const moved = G().rosterMove({ up: promised.id, down: nhl.length >= NHL_ROSTER_MAX ? out.id : null, day: currentDay(season), waivers: false, downNeedsWaivers: false, emergency: false });
+    if (moved) console.log("  call-up refused: " + moved);
     useGm.setState((st) => ({ lineups: { ...st.lineups, TOR: undefined as never } })); // the coach puts him back in his role
   }
   if (open(broken.id)) meetPlayer(season, broken.id, "trade");

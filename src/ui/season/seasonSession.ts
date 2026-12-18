@@ -417,11 +417,13 @@ export function simWith(fn: (s: Season) => void) {
   syncSeason(season);
   const before = snapshot(season);
   const wasRegular = season.phase === "regular";
+  // the puck drops: from here your roster only changes when you move someone (and waivers apply)
+  if (wasRegular) useGm.getState().lockRoster();
   // simming on from the morning of deadline day: the rest of the day plays out first
   if (wasRegular && currentDay(season) === deadlineDay(season.year)) finishDeadline(season);
   fn(season);
   // the waiver wire: claims settle and AI clubs waive players as the days pass
-  if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records });
+  if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records, gpOf: (id) => season.playerStats[id]?.gp ?? 0 });
   // the free-agent market stays open: AI clubs riddled with injuries sign someone to fill in
   if (wasRegular && season.phase === "regular") useGm.getState().ensureFreeAgents();
   if (wasRegular && season.phase === "regular") useGm.getState().aiInSeasonSignings({ day: currentDay(season), out: injuredSet(season, currentDay(season)), seasonLeft: seasonLeftOf(season) });

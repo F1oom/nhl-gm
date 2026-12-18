@@ -14,6 +14,7 @@ const mem = new Map<string, string>();
 const { LEAGUE, allPlayers } = await import("../src/ui/league.ts");
 const { AHL_CLUBS, AHL_DIVS, affiliateOf, divisionClubs, playoffSpots, isDepthPlayer } = await import("../src/engine/ahl.ts");
 const { useGm } = await import("../src/ui/store.ts");
+const { splitRoster, NHL_ROSTER_MAX } = await import("../src/engine/minors.ts");
 const { getSeason, simWith } = await import("../src/ui/season/seasonSession.ts");
 const { simDay, currentDay } = await import("../src/engine/season/season.ts");
 const { simPlayoffs } = await import("../src/engine/season/playoffs.ts");
@@ -60,7 +61,12 @@ while (season.phase === "regular") {
   if (called === null && s.next > 300) {
     const best = torMinors.filter((p) => p.pos !== "G").sort((x, y) => (s.stats[y.id]?.p ?? 0) - (s.stats[x.id]?.p ?? 0))[0];
     called = best.id; calledGp = s.stats[best.id]?.gp ?? 0;
-    G().assignPlayer(best.id, "NHL");
+    // in season the roster is set: the weakest forward goes down to make room
+    const tor = allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir }).filter((p) => p.team === "TOR");
+    const nhl = splitRoster(tor, G().assignments).nhl;
+    const out = nhl.filter((p) => p.pos !== "D" && p.pos !== "G").sort((x, y) => x.overall - y.overall)[0];
+    const why = G().rosterMove({ up: best.id, down: nhl.length >= NHL_ROSTER_MAX ? out.id : null, day: nhlDay, waivers: false, downNeedsWaivers: false, emergency: false });
+    if (why) console.log("  call-up refused: " + why);
     console.log(`  calling up ${best.name} (${s.stats[best.id]?.p ?? 0} points in ${calledGp} AHL games)`);
   }
 }

@@ -12,6 +12,7 @@ import FreeAgency from "./ui/gm/FreeAgency.tsx";
 import History from "./ui/History.tsx";
 import PlayerCard from "./ui/PlayerCard.tsx";
 import ProspectCard from "./ui/ProspectCard.tsx";
+import RosterMove from "./ui/RosterMove.tsx";
 import ClubPage from "./ui/ClubPage.tsx";
 import OwnerPage from "./ui/OwnerPage.tsx";
 import FiredScreen from "./ui/FiredScreen.tsx";
@@ -107,6 +108,7 @@ export default function App() {
       </main>
       <PlayerCard />
       <ProspectCard />
+      <RosterMove />
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <TooltipLayer />
     </div>

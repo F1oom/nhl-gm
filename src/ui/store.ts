@@ -31,7 +31,8 @@ import { nationOf as nationFor } from "../engine/intl.ts";
 import nationsTable from "../data/generated/nations.json";
 import { FRESH_RIVALRY, coolOff, type RivalryState } from "../engine/rivalry.ts";
 import { defaultGm, newGm, pickCoach, summerCalls, type Gm, type FrontOfficeMove } from "../engine/frontOffice.ts";
-import { waiverExempt, claimChance, claimWinner, aiWaiverCandidate, USER_WAIVER_DAYS, AI_WAIVER_DAYS, type WaiverEntry, type WaiverResult } from "../engine/waivers.ts";
+import { claimChance, claimWinner, aiWaiverCandidate, clearMarkOf, USER_WAIVER_DAYS, AI_WAIVER_DAYS, DEADLINE_RECALLS, NHL_ROSTER_MIN, type WaiverEntry, type WaiverResult, type ClearMark, type WaiverStatus } from "../engine/waivers.ts";
+import { waiverStatusOf, exemptOf } from "./waiverInfo.ts";
 import { defaultStaff, coachMarket, devChance, staffPayroll, extensionSalary, ROLES, MEDICAL_ROLES, type Coach, type Staff, type StaffRole } from "../engine/coaches.ts";
 import { DEFAULT_STAFF_BUDGET } from "../engine/owner.ts";
 import { persist } from "zustand/middleware";
@@ -249,9 +250,27 @@ export const severanceFor = (s: Pick<GmState, "staffSeverance" | "seasonYear">) 
 export function careerGames(s: Pick<GmState, "careers">, id: number): number {
   return (s.careers[id] ?? []).reduce((n, r) => n + r[2], 0);
 }
+/** Can this player go down without waivers right now (exempt, cleared or not)? */
+export function waiverStatusFor(s: Pick<GmState, "careers" | "clearedWaivers" | "seasonYear">, p: Pick<LeaguePlayer, "id" | "age" | "pos" | "contract">, gpNow = 0, today = 0): WaiverStatus {
+  return waiverStatusOf(s, p, gpNow, today);
+}
 /** Does sending this player down need waivers right now? */
-export function needsWaivers(s: Pick<GmState, "careers" | "clearedWaivers" | "seasonYear">, p: Pick<LeaguePlayer, "id" | "age" | "overall">): boolean {
-  return !waiverExempt(p, careerGames(s, p.id)) && s.clearedWaivers[p.id] !== s.seasonYear;
+export function needsWaivers(s: Pick<GmState, "careers" | "clearedWaivers" | "seasonYear">, p: Pick<LeaguePlayer, "id" | "age" | "pos" | "contract">, gpNow = 0, today = 0): boolean {
+  return waiverStatusOf(s, p, gpNow, today).kind === "needs";
+}
+/** One roster move: who comes up, who goes down (either may be missing). */
+export interface RosterMove {
+  up: number | null;
+  down: number | null;
+  day: number; // season day
+  waivers: boolean; // the regular season is under way: waivers apply
+  downNeedsWaivers: boolean; // the player going down isn't exempt and hasn't cleared
+  emergency: boolean; // short of 12 F / 6 D / 2 G healthy: doesn't use a post-deadline recall
+}
+/** Regular recalls you have left after the trade deadline (null before it). */
+export function recallsLeft(s: Pick<GmState, "recalls" | "seasonYear" | "tradeDeadline">): number | null {
+  if (!(s.tradeDeadline.passed && s.tradeDeadline.year === s.seasonYear)) return null;
+  return Math.max(0, DEADLINE_RECALLS - (s.recalls?.year === s.seasonYear ? s.recalls.used : 0));
 }
 /** Chance per AI club per day of waiving a veteran it's sending down. */
 const AI_WAIVE_PER_DAY = 0.05;
@@ -532,7 +551,9 @@ export interface GmState {
   staffSeverance: { year: number; amount: number }; // paid this season to coaches you let go
   waivers: WaiverEntry[]; // players on the waiver wire right now
   waiverLog: WaiverResult[]; // how recent waivers went, latest last
-  clearedWaivers: Record<number, number>; // player -> season he cleared (free to go up and down)
+  clearedWaivers: Record<number, number | ClearMark>; // player -> when he cleared this season (free to go up and down for a while)
+  rosterLock: { year: number; auto: number[] } | null; // your roster froze at the first game (auto: the pins that made); moves after that are yours
+  recalls: { year: number; used: number }; // regular recalls made after the trade deadline
   waiverClock: { year: number; day: number }; // last time the wire was processed
   talks: Record<number, Talk>; // contract negotiations, by player
   captaincy: Captaincy | null; // your letters (null: the club's own picks)
@@ -593,7 +614,9 @@ export interface GmState {
   hireCoach: (coachId: string) => string | null; // null on success, else why not
   fireCoach: (role: StaffRole) => void;
   extendCoach: (role: StaffRole, years: number) => string | null;
-  waivePlayer: (playerId: number, day: number) => void;
+  waivePlayer: (playerId: number, day: number, replacement?: number) => void;
+  rosterMove: (m: RosterMove) => string | null; // null on success, else why not
+  lockRoster: () => void; // the first game: the coach stops moving players up and down on his own
   startTalks: (playerId: number, kind: TalkKind, moodMult?: number, years?: number) => string | null;
   talkOffer: (playerId: number, terms: Terms) => string | null;
   submitQualifyingOffers: (qualify: number[]) => void;
@@ -650,7 +673,7 @@ export interface GmState {
   pushRankings: (year: number, week: { week: number; day: number; lines: RankLine[] }) => void;
   updateChemistry: (o: { year: number; day: number; lineup: LineupT; nhlIds: number[]; ptsPct: number | null; avgMorale: number | null }) => void;
   claimWaiver: (playerId: number) => string | null; // toggles your claim; null on success, else why not
-  processWaivers: (p: { day: number; records: Record<string, TeamRecord> }) => void;
+  processWaivers: (p: { day: number; records: Record<string, TeamRecord>; gpOf?: (id: number) => number }) => void;
   postMessages: (msgs: InboxMessage[]) => void;
   markRead: (id: string | "all") => void;
   setOwnerGoals: (goals: OwnerGoals) => void;
@@ -734,6 +757,8 @@ export const useGm = create<GmState>()(
       waivers: [],
       waiverLog: [],
       clearedWaivers: {},
+      rosterLock: null,
+      recalls: { year: 0, used: 0 },
       waiverClock: { year: 0, day: 0 },
       talks: {},
       captaincy: null,
@@ -852,7 +877,7 @@ export const useGm = create<GmState>()(
         return {
           teamTri: offer.tri, owner, gms, frontOffice: { ...fo, moves: moves.slice(0, 80) },
           career: { ...c, market: null, deal: { years: offer.years, salary: offer.salary, since: year, team: offer.tri }, departures: old && old !== offer.tri ? [...c.departures, { year: s.seasonYear, team: old, how }] : c.departures },
-          assignments: {}, tradeBlock: [], room: FRESH_ROOM, tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 }, lineups: { ...s.lineups, ...(old ? { [old]: undefined as unknown as Lineup } : {}) },
+          assignments: {}, rosterLock: null, tradeBlock: [], room: FRESH_ROOM, tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 }, lineups: { ...s.lineups, ...(old ? { [old]: undefined as unknown as Lineup } : {}) },
           captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal" as Intensity, focus: {} }, talks: {},
         };
       }),
@@ -1350,9 +1375,67 @@ export const useGm = create<GmState>()(
         return { rosters: { ...s.rosters, [playerId]: FA_TEAM }, lineups, fa: { ...fa, rfa: done("walked") } };
       }),
 
-      waivePlayer: (playerId, day) => set((s) => {
+      waivePlayer: (playerId, day, replacement) => set((s) => {
         if (!s.teamTri || s.waivers.some((w) => w.playerId === playerId)) return {};
-        return { waivers: [...s.waivers, { playerId, from: s.teamTri, year: s.seasonYear, placed: day, resolves: day + USER_WAIVER_DAYS, userClaim: false }] };
+        return { waivers: [...s.waivers, { playerId, from: s.teamTri, year: s.seasonYear, placed: day, resolves: day + USER_WAIVER_DAYS, userClaim: false, ...(replacement != null ? { replacement } : {}) }] };
+      }),
+      rosterMove: (m) => {
+        const s = get();
+        const you = s.teamTri;
+        if (!you) return "Pick a team first.";
+        const players = allPlayers(poolOf(s));
+        const mine = players.filter((p) => p.team === you);
+        const byId = new Map(mine.map((p) => [p.id, p]));
+        const up = m.up != null ? byId.get(m.up) : undefined;
+        const down = m.down != null ? byId.get(m.down) : undefined;
+        if ((m.up != null && !up) || (m.down != null && !down)) return "He isn’t in your organization.";
+        if (!up && !down) return null;
+        if (down && s.waivers.some((w) => w.playerId === down.id)) return `${down.name} is already on waivers.`;
+        if (up && s.waivers.some((w) => w.replacement === up.id)) return `${up.name} is already coming up when a player on waivers is gone.`;
+        const split = splitRoster(mine, s.assignments);
+        const nhl = new Set(split.nhl.map((p) => p.id));
+        if (up && nhl.has(up.id)) return `${up.name} is already on the NHL roster.`;
+        if (down && !nhl.has(down.id)) return `${down.name} is already in the minors.`;
+        const after = split.nhl.length + (up ? 1 : 0) - (down ? 1 : 0);
+        if (after > NHL_ROSTER_MAX) return `That makes ${after} on the NHL roster; the limit is ${NHL_ROSTER_MAX}. Pick someone to send down.`;
+        if (m.waivers && after < NHL_ROSTER_MIN) return `You must carry at least ${NHL_ROSTER_MIN} on the NHL roster.`;
+        const goalies = split.nhl.filter((p) => p.pos === "G").length + (up?.pos === "G" ? 1 : 0) - (down?.pos === "G" ? 1 : 0);
+        if (goalies < 2) return "You need two goalies on the NHL roster.";
+        const left = recallsLeft(s);
+        const usesRecall = !!up && m.waivers && left != null && !m.emergency;
+        if (usesRecall && left === 0) return `You’ve used your ${DEADLINE_RECALLS} recalls since the trade deadline. Only an emergency (fewer than 12 healthy forwards, 6 defensemen or 2 goalies) allows another.`;
+        const recalls = usesRecall ? { year: s.seasonYear, used: (s.recalls?.year === s.seasonYear ? s.recalls.used : 0) + 1 } : s.recalls;
+
+        // he must clear first: he goes on the wire, and the call-up waits until he's gone
+        if (down && m.waivers && m.downNeedsWaivers) {
+          set({ waivers: [...s.waivers, { playerId: down.id, from: you, year: s.seasonYear, placed: m.day, resolves: m.day + USER_WAIVER_DAYS, userClaim: false, ...(up ? { replacement: up.id } : {}) }], recalls });
+          return null;
+        }
+        const assignments = { ...s.assignments };
+        const cleared = { ...s.clearedWaivers };
+        if (down) {
+          assignments[down.id] = "AHL";
+          const mk = clearMarkOf(cleared[down.id], s.seasonYear);
+          if (mk && mk.upFrom != null) cleared[down.id] = { ...mk, upDays: mk.upDays + Math.max(0, m.day - mk.upFrom), upFrom: undefined }; // his days up count toward the 30
+        }
+        if (up) {
+          assignments[up.id] = "NHL";
+          const mk = clearMarkOf(cleared[up.id], s.seasonYear);
+          if (mk && m.waivers) cleared[up.id] = { ...mk, upFrom: m.day };
+        }
+        const lock = s.rosterLock?.year === s.seasonYear ? { ...s.rosterLock, auto: [...new Set([...s.rosterLock.auto, ...[up?.id, down?.id].filter((x): x is number => x != null)])] } : s.rosterLock;
+        set({ assignments, clearedWaivers: cleared, recalls, rosterLock: lock });
+        return null;
+      },
+      lockRoster: () => set((s) => {
+        if (!s.teamTri || s.rosterLock?.year === s.seasonYear) return {};
+        const mine = allPlayers(poolOf(s)).filter((p) => p.team === s.teamTri);
+        const split = splitRoster(mine, s.assignments);
+        const assignments = { ...s.assignments };
+        const auto: number[] = [];
+        for (const p of split.nhl) if (!assignments[p.id]) { assignments[p.id] = "NHL"; auto.push(p.id); }
+        for (const p of split.minors) if (!assignments[p.id]) { assignments[p.id] = "AHL"; auto.push(p.id); }
+        return { assignments, rosterLock: { year: s.seasonYear, auto } };
       }),
       claimWaiver: (playerId) => {
         const s = get();
@@ -1365,7 +1448,7 @@ export const useGm = create<GmState>()(
         set({ waivers: s.waivers.map((x) => (x.playerId === playerId ? { ...x, userClaim: !x.userClaim } : x)) });
         return null;
       },
-      processWaivers: ({ day, records }) => set((s) => {
+      processWaivers: ({ day, records, gpOf }) => set((s) => {
         const year = s.seasonYear;
         const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
         const byId = new Map(players.map((p) => [p.id, p]));
@@ -1399,6 +1482,9 @@ export const useGm = create<GmState>()(
           const userIn = w.userClaim && s.teamTri && w.from !== s.teamTri && !userClaimProblem(s, p.id);
           if (userIn) claimants.push(s.teamTri!);
           const to = claimWinner(claimants, pct);
+          // your call-up waiting on him comes up either way
+          const rep = w.replacement != null ? byId.get(w.replacement) : undefined;
+          if (rep && rep.team === s.teamTri && w.from === s.teamTri) assignments[rep.id] = "NHL";
           if (to) {
             rosters[p.id] = to;
             delete assignments[p.id];
@@ -1412,7 +1498,7 @@ export const useGm = create<GmState>()(
             byTeam[w.from] = (byTeam[w.from] ?? []).filter((x) => x.id !== p.id);
             (byTeam[to] ??= []).push({ ...p, team: to });
           } else {
-            cleared[p.id] = year;
+            cleared[p.id] = { year, gp: gpOf?.(p.id) ?? 0, day, upDays: 0 };
             if (w.from === s.teamTri) assignments[p.id] = "AHL";
           }
           log.push({ playerId: p.id, name: p.name, from: w.from, to, year, day, userClaimed: !!w.userClaim });
@@ -1427,7 +1513,7 @@ export const useGm = create<GmState>()(
             if (tri === s.teamTri || !rng.chance(chance)) continue;
             const roster = byTeam[tri];
             const minors = splitRoster(roster, aiAssignments(roster)).minors;
-            const pick = aiWaiverCandidate(minors, (x) => waiverExempt(x, careerGames(s, x.id)), (id) => cleared[id] === year || onWire.has(id));
+            const pick = aiWaiverCandidate(minors, (x) => exemptOf(s, x), (id) => !!clearMarkOf(cleared[id], year) || onWire.has(id));
             if (!pick) continue;
             still.push({ playerId: pick.id, from: tri, year, placed: day, resolves: day + AI_WAIVER_DAYS, userClaim: false });
             onWire.add(pick.id);
@@ -1536,7 +1622,7 @@ export const useGm = create<GmState>()(
 
       // a new club is a new job: a fresh start with a new owner
       setTeam: (tri) => set((s) => (tri && tri !== s.teamTri
-        ? { teamTri: tri, owner: freshOwner(tri, s.seasonYear, s.owner?.reviews, s.owner?.jobs), assignments: {}, tradeBlock: [], room: FRESH_ROOM, tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 }, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal" as Intensity, focus: {} }, press: FRESH_PRESS, fans: { year: s.seasonYear, value: 55, day: 0 }, headlines: [] }
+        ? { teamTri: tri, owner: freshOwner(tri, s.seasonYear, s.owner?.reviews, s.owner?.jobs), assignments: {}, rosterLock: null, tradeBlock: [], room: FRESH_ROOM, tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 }, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal" as Intensity, focus: {} }, press: FRESH_PRESS, fans: { year: s.seasonYear, value: 55, day: 0 }, headlines: [] }
         : { teamTri: tri })),
       setOwnerGoals: (goals) => set((s) => ({ owner: { ...s.owner, goals } })),
       applyOwnerReview: (review) => set((s) => {
@@ -1546,7 +1632,7 @@ export const useGm = create<GmState>()(
       }),
       takeJob: (tri) => set((s) => ({
         teamTri: tri, owner: freshOwner(tri, s.seasonYear, s.owner.reviews, s.owner.jobs),
-        assignments: {}, tradeBlock: [], room: FRESH_ROOM, tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 },
+        assignments: {}, rosterLock: null, tradeBlock: [], room: FRESH_ROOM, tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 },
         captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} },
       })),
       setLineup: (tri, lineup) => set((s) => ({ lineups: { ...s.lineups, [tri]: lineup } })),
@@ -2416,6 +2502,7 @@ export const useGm = create<GmState>()(
         const havePro = new Set(s.prospects.map((p) => p.id));
         const joined = pipe.turnedPro.filter((p) => !havePro.has(p.id)).map((p) => prospectToPlayer(p, year));
         const assignments = { ...s.assignments };
+        for (const id of s.rosterLock?.auto ?? []) delete assignments[id];
         for (const p of pipe.turnedPro) if (p.team === s.teamTri) assignments[p.id] = "AHL";
         const yours = (xs: Prospect[]) => xs.filter((p) => p.team === s.teamTri);
         const pipeMsgs: InboxMessage[] = [];
@@ -2432,12 +2519,12 @@ export const useGm = create<GmState>()(
         const career = s.career?.market?.reason === "approach" ? { ...s.career, market: null } : s.career ?? FRESH_CAREER;
         const holdouts = Object.fromEntries(Object.entries(s.holdouts ?? {}).filter(([, h]) => h.year >= year && h.kind === "rfa"));
         const demands = {};
-        return { holdouts, demands, career, pipeline: { year, players: pipe.players, exception: pipe.exception }, prospects: [...s.prospects, ...joined], assignments, inbox: pipeInbox, rivalry, staff, waivers: [], talks: {}, capCheckedYear: year, capReport: { year, released: capCuts.length }, rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1, tradeDeadline: { year, passed: false, report: [] }, tradeOffers: [] };
+        return { holdouts, demands, career, pipeline: { year, players: pipe.players, exception: pipe.exception }, prospects: [...s.prospects, ...joined], assignments, rosterLock: null, inbox: pipeInbox, rivalry, staff, waivers: [], talks: {}, capCheckedYear: year, capReport: { year, released: capCuts.length }, rosters, contracts, retired, draft: null, fa: null, seasonYear: year, seasonEpoch: s.seasonEpoch + 1, tradeDeadline: { year, passed: false, report: [] }, tradeOffers: [] };
       }),
 
       resetFranchise: () => set(() => {
         saveStorage.removeItem(SEASON_SAVE_KEY);
-        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
+        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, rosterLock: null, recalls: { year: 0, used: 0 }, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
       }),
     }),
     {
