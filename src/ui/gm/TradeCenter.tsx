@@ -49,7 +49,7 @@ export default function TradeCenter() {
   const market = useMemo(() => marketNow(useGm.getState(), peekSeason()), [pool, deadCap, pickOwners]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!teamTri) {
-    return <><PageHead title="Trades" /><section className="sheet"><div className="empty">Pick your franchise under Roster & lines to start making trades.</div></section></>;
+    return <><PageHead title="Trades" /><section className="sheet"><div className="empty">Pick your franchise under Roster & Lines to start making trades.</div></section></>;
   }
 
   const you = teamTri;

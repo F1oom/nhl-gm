@@ -274,7 +274,7 @@ export function nextLeague(p: Prospect, seasonYear: number, rng: Rng): { league:
 
 // ---- clubs, for prospects drafted in this league ---------------------------
 
-const CLUBS: Record<string, string[]> = {
+export const CLUBS: Record<string, string[]> = {
   OHL: ["London Knights", "Erie Otters", "Kitchener Rangers", "Ottawa 67's", "Saginaw Spirit", "Windsor Spitfires", "Oshawa Generals", "Sault Ste. Marie Greyhounds", "Brampton Steelheads", "Barrie Colts", "Owen Sound Attack", "Sudbury Wolves", "Guelph Storm", "Kingston Frontenacs", "Niagara IceDogs", "Peterborough Petes"],
   WHL: ["Medicine Hat Tigers", "Everett Silvertips", "Calgary Hitmen", "Prince George Cougars", "Portland Winterhawks", "Kelowna Rockets", "Saskatoon Blades", "Spokane Chiefs", "Brandon Wheat Kings", "Lethbridge Hurricanes", "Moose Jaw Warriors", "Red Deer Rebels", "Edmonton Oil Kings", "Victoria Royals", "Kamloops Blazers", "Regina Pats"],
   QMJHL: ["Moncton Wildcats", "Rimouski Océanic", "Saint John Sea Dogs", "Drummondville Voltigeurs", "Baie-Comeau Drakkar", "Sherbrooke Phoenix", "Chicoutimi Saguenéens", "Halifax Mooseheads", "Rouyn-Noranda Huskies", "Blainville-Boisbriand Armada", "Québec Remparts", "Gatineau Olympiques"],

@@ -137,7 +137,7 @@ export default function SeasonDashboard() {
         {(draftActive || faActive) && <div className="callout">The offseason is under way. Continue in {draftIncomplete ? "Draft & scouting" : "Free agency"}.</div>}
         {overCapAtOpening && (
           <div className="callout bad">
-            <span><strong>You’re {formatCap(myCap - cap)} over the {seasonLabel(season.year)} cap</strong> ({formatCap(myCap)} of {formatCap(cap)}). Every team must be under the cap by opening night. Trade salary, buy out a contract, or send players to the minors from Roster & lines.</span>
+            <span><strong>You’re {formatCap(myCap - cap)} over the {seasonLabel(season.year)} cap</strong> ({formatCap(myCap)} of {formatCap(cap)}). Every team must be under the cap by opening night. Trade salary, buy out a contract, or send players to the minors from Roster & Lines.</span>
           </div>
         )}
         {capReport && capReport.year === season.year && capReport.released > 0 && season.nextGame === 0 && (

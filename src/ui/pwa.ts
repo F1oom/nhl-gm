@@ -5,6 +5,10 @@
  */
 import { useSyncExternalStore } from "react";
 
+/** What the desktop app (electron/preload.cjs) hands the game. */
+export interface DesktopBridge { desktop: true; onBeforeClose: (fn: () => Promise<void>) => void }
+export const desktopApp = (): DesktopBridge | null => (typeof window !== "undefined" ? (window as { nhlDesktop?: DesktopBridge }).nhlDesktop ?? null : null);
+
 interface InstallPrompt extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> }
 
 interface PwaState {
@@ -12,9 +16,10 @@ interface PwaState {
   update: boolean; // a new version is ready to switch to
   canInstall: boolean; // the browser will install it from a button (Chrome, Edge)
   installed: boolean; // running as an installed app
+  desktop: boolean; // running in the desktop app (everything it needs is on the computer already)
 }
 
-let state: PwaState = { offline: "none", update: false, canInstall: false, installed: false };
+let state: PwaState = { offline: "none", update: false, canInstall: false, installed: false, desktop: false };
 let waiting: ServiceWorker | null = null;
 let prompt: InstallPrompt | null = null;
 const subs = new Set<() => void>();
@@ -26,6 +31,8 @@ export function usePwa(): PwaState {
 
 export function registerOfflineCopy(): void {
   if (typeof window === "undefined") return;
+  // the desktop app has the whole game on disk: no offline copy to keep, nothing to install
+  if (desktopApp()) { set({ desktop: true, installed: true }); return; }
   const standalone = () => window.matchMedia?.("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
   set({ installed: standalone() });
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); prompt = e as InstallPrompt; set({ canInstall: true }); });

@@ -145,6 +145,11 @@ export interface DealContext {
   day: number;
 }
 
+/** What a buyer pays over the price: contenders a premium on deadline day (more in its last two hours), bubble clubs a little; nothing in the weeks before. */
+export function deadlinePremium(stance: string, hour: number): number {
+  return 1 + (hour > 0 ? (stance === "buyer" ? 0.12 : 0.05) + (hour >= CLOSE_HOUR - 2 ? 0.06 : 0) : 0);
+}
+
 const ROUND = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th"];
 type Asset = { kind: "pick"; pick: DraftPickAsset; v: number } | { kind: "player"; p: LeaguePlayer; v: number } | { kind: "prospect"; q: DeskProspect; v: number };
 
@@ -224,8 +229,7 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
       }
       const keptShare = retained + (broker ? broker.share : 0);
       if (ctx.capAfter && ctx.capAfter(b.tri, { p, hit: hit * (1 - keptShare) }, back.flatMap((a) => (a.kind === "player" ? [a.p.id] : []))) > ctx.cap + 1) continue;
-      // contenders pay a premium on deadline day (more in its last two hours); bubble clubs a little
-      const premium = 1 + (hour > 0 ? (b.stance === "buyer" ? 0.12 : 0.05) + (hour >= CLOSE_HOUR - 2 ? 0.06 : 0) : 0);
+      const premium = deadlinePremium(b.stance, hour);
       const price = (forced ? valueOfPlayer(p) * 0.8 : deadlinePrice(chip) * premium) * (opts?.discount ?? 1) * (1 + retained * 0.4) - back.reduce((s, a) => s + a.v, 0); // retained salary costs extra
       const pool: Asset[] = [];
       for (const pk of ctx.picks) if (pk.round <= 5 && pk.id !== broker?.pick?.id && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri) pool.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });

@@ -724,6 +724,43 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 kbd { font-family: var(--mono); font-size: 12px; padding: 0 5px; border: 1px solid var(--rule-desk); border-radius: var(--r-chip); background: var(--sheet-2); }
 
 /* line chemistry: combinations that have worked */
+/* tasks waiting on you (the inbox, and the sim button while they wait) */
+.task-list { list-style: none; margin: 0; padding: var(--sp-2) var(--sp-4) var(--sp-3); display: grid; gap: 6px; }
+.task-list li { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.task-list li:last-child { border-bottom: 0; }
+.task-list .grow { flex: 1; min-width: 220px; }
+.sim-wrap .btn-go.tasks { background: var(--warn-wash); color: var(--ink); border-color: var(--warn); }
+.sim-wrap .btn-go.tasks:hover { background: color-mix(in oklab, var(--warn-wash) 80%, var(--ink)); }
+/* a prospect's profile */
+ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
+.prospect-bio .v { font-size: var(--fs-lg, 20px); }
+/* the draft's pick clock */
+.draft-clock-box { align-items: center; }
+.draft-clock { min-width: 84px; padding: 4px 10px; border: 1px solid var(--rule-strong); border-radius: var(--r-ctl); background: var(--sheet-2); text-align: center; }
+.draft-clock .num { font-family: var(--mono); font-size: var(--fs-xl); font-weight: 600; }
+.draft-clock.low { border-color: var(--bad); color: var(--bad); }
+.draft-clock.off { color: var(--ink-3); }
+.draft-clock-who { display: grid; gap: 2px; }
+/* the lines editor: who's scratched and who's out, and quick swap's player chips */
+.scratch-box { padding: var(--sp-2) var(--sp-5) var(--sp-3); border-top: 1px solid var(--rule); display: grid; gap: 6px; }
+.scratch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sp-2); }
+.scratch-k { font-size: var(--fs-sm); font-weight: 600; min-width: 76px; }
+.qs-help { padding: var(--sp-2) var(--sp-4) 0; }
+.qs-chip { display: inline-flex; align-items: baseline; gap: 6px; width: 100%; min-height: 28px; padding: 3px 8px; border: 1px solid var(--ink-3); border-radius: var(--r-ctl); background: var(--sheet); color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: grab; }
+.scratch-row .qs-chip { width: auto; }
+.qs-chip:hover { border-color: var(--ink); background: var(--sheet-2); }
+.qs-chip:active { cursor: grabbing; }
+.qs-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.qs-chip.picked { background: var(--accent-fill); border-color: var(--accent); color: var(--on-accent); }
+.qs-chip.scratch { border-style: dashed; }
+.qs-chip.out .qs-meta { color: var(--bad); }
+.qs-chip.picked .qs-meta { color: inherit; }
+.qs-chip { touch-action: none; user-select: none; }
+.qs-chip.drop { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.qs-chip.lifted { opacity: 0.45; }
+.qs-ghost { position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; padding: 4px 10px; border: 1px solid var(--accent); border-radius: var(--r-ctl); background: var(--accent-fill); color: var(--on-accent); font-size: var(--fs-sm); font-weight: 600; }
+.qs-name { font-weight: 600; }
+.qs-meta { color: var(--ink-3); font-size: 0.92em; white-space: nowrap; }
 .chem-suggest { padding: var(--sp-3) var(--sp-5) var(--sp-4); border-top: 1px solid var(--rule); }
 .chem-suggest h3 { font-size: var(--fs-sm); margin-bottom: 2px; }
 .chem-suggest ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; gap: 6px; }

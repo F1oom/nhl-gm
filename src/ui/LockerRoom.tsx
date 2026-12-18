@@ -47,7 +47,7 @@ export default function LockerRoom() {
         <div><span className="k">Unhappy</span><span className="v">{scores.filter((s) => s < 50).length}</span><span className="s dim">of {players.length}</span></div>
         <div><span className="k">Open situations</span><span className="v">{open.length}</span><span className="s dim">{open.filter((g) => g.stage === "public").length} public</span></div>
         <div><span className="k">Leaders</span><span className="v">{leaders.length}</span><span className="s dim">{leaders.slice(0, 3).map((p) => p.name.split(" ").slice(-1)[0]).join(", ") || "none"}</span></div>
-        <div><span className="k">Chemistry</span><span className="v">{gm.chemistry?.year === season.year ? Math.round(gm.chemistry.value) : "-"}</span><span className="s dim">see Roster & lines</span></div>
+        <div><span className="k">Chemistry</span><span className="v">{gm.chemistry?.year === season.year ? Math.round(gm.chemistry.value) : "-"}</span><span className="s dim">see Roster & Lines</span></div>
       </section>
 
       <section className="sheet" style={{ marginTop: "var(--sp-4)" }}>
@@ -74,7 +74,7 @@ export default function LockerRoom() {
             );
           })}</div>
         )}
-        <div className="sheet-foot small muted">A role promise is kept once he’s in the role his game deserves (Roster & lines). A trade promise, once he’s moved. An extension, once he signs (talks start from his player card). Break one and he goes public, furious, and the room trusts your word less. A public request costs you leverage: other clubs pay about 15% less for him.</div>
+        <div className="sheet-foot small muted">A role promise is kept once he’s in the role his game deserves (Roster & Lines). A trade promise, once he’s moved. An extension, once he signs (talks start from his player card). Break one and he goes public, furious, and the room trusts your word less. A public request costs you leverage: other clubs pay about 15% less for him.</div>
       </section>
 
       <div className="cols cols-main" style={{ marginTop: "var(--sp-4)" }}>

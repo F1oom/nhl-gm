@@ -83,6 +83,17 @@ export function faAsk(p: LeaguePlayer, year: number, maxYears = MAX_TERM_OWN): C
   };
 }
 
+/**
+ * What an unsigned free agent takes once the season is under way: a one-year deal for the rest of
+ * it, at about three-quarters of his summer price (and the less of the season left, the cheaper),
+ * never under the league minimum.
+ */
+export function inSeasonAsk(p: LeaguePlayer, year: number, seasonLeft = 1): Contract {
+  const base = faAsk(p, year, 1);
+  const aav = Math.max(Math.round((LEAGUE_MIN * salaryScale(year)) / 25_000) * 25_000, Math.round((base.capHit * 0.75 * (0.4 + 0.6 * Math.max(0, Math.min(1, seasonLeft)))) / 25_000) * 25_000);
+  return { ...base, capHit: aav, yearsTotal: 1, yearsRemaining: 1, clause: "none", expiryStatus: expiryFor(p.age ?? 27, 1) };
+}
+
 /** The longest extension a player will sign, by age — veterans want shorter deals. */
 export function maxExtensionYears(age: number): number {
   return age >= 34 ? 3 : age >= 31 ? 5 : MAX_TERM_OWN;

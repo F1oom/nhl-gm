@@ -15,6 +15,20 @@ import Traits from "../Traits.tsx";
 import { traitsOf } from "../../engine/personality.ts";
 import { combineClass, combineResults, showResult, testField, rankIn, TESTS, COMBINE_INVITES, type TestKey } from "../../engine/offseason/combine.ts";
 import { combineHeld } from "../combineOffice.ts";
+import { saveStorage } from "../saveStore.ts";
+import { ProspectName } from "../ProspectCard.tsx";
+
+/** Time on the clock for each pick: the NHL gives a club three minutes to make its selection. */
+const PICK_SECONDS = 180;
+const CLOCK_KEY = "nhl-gm-draft-clock";
+type ClockPref = "real" | "fast" | "off";
+
+/** A draft class by id (generated the same way the draft's pool is), kept for the year in view. */
+let classMemo: { year: number; byId: Map<number, LeaguePlayer> } | null = null;
+function classById(year: number): Map<number, LeaguePlayer> {
+  if (classMemo?.year !== year) classMemo = { year, byId: new Map(generateProspectClass(year, 240, year).map((p) => [p.id, p])) };
+  return classMemo.byId;
+}
 
 const COMBINE_COLS: TestKey[] = ["sprint", "agility", "strength", "endurance", "shot", "reaction"];
 const SHORT: Record<TestKey, string> = { sprint: "Sprint", agility: "Agility", strength: "Bench", endurance: "VO2", shot: "Shot", reaction: "Reaction" };
@@ -101,7 +115,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
             {rows.map(({ p, r }) => showCombine ? (
               <tr key={p.id}>
                 <td className="l dim">{consensusRank.get(p.id)}</td>
-                <td className="l">{p.name}</td>
+                <td className="l"><ProspectName p={p} /></td>
                 <td className="l dim">{p.pos}</td>
                 {COMBINE_COLS.map((k) => {
                   const v = combineResults(p)[k];
@@ -115,7 +129,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
             ) : (
               <tr key={p.id}>
                 <td className="l dim">{consensusRank.get(p.id)}</td>
-                <td className="l"><span className="row" style={{ gap: 6 }}>{p.name}{invited?.has(p.id) && <Traits p={p} />}</span></td>
+                <td className="l"><span className="row" style={{ gap: 6 }}><ProspectName p={p} />{invited?.has(p.id) && <Traits p={p} />}</span></td>
                 <td className="l dim">{p.pos}</td>
                 <td>{p.age}</td>
                 <td className="l small muted">{REGION[prospectRegionOf(p)].name}</td>
@@ -160,6 +174,11 @@ export default function DraftRoom({ go }: { go?: (v: View) => void }) {
   const draftSelect = useGm((s) => s.draftSelect);
   const draftAutoTo = useGm((s) => s.draftAutoTo);
   const draftSimRest = useGm((s) => s.draftSimRest);
+  const draftAdvance = useGm((s) => s.draftAdvance);
+  const [watching, setWatching] = useState(false); // the other clubs pick on their own, one after another
+  const [clockPref, setClockPrefState] = useState<ClockPref>(() => { try { const v = saveStorage.getItem(CLOCK_KEY); return v === "fast" || v === "off" ? v : "real"; } catch { return "real"; } });
+  const setClockPref = (v: ClockPref) => { setClockPrefState(v); try { saveStorage.setItem(CLOCK_KEY, v); } catch { /* not saved: fine */ } };
+  const [timedOut, setTimedOut] = useState<string | null>(null);
   const upcoming = useMemo(() => (draft ? [] : generateProspectClass(classYear, 240, classYear)), [draft, classYear]);
 
   if (!draft) {
@@ -184,8 +203,9 @@ export default function DraftRoom({ go }: { go?: (v: View) => void }) {
   const onClockTeam = draft.order[draft.onClock];
   const yourPick = onClockTeam === you;
   const yourRemaining = draft.order.slice(draft.onClock).filter((t) => t === you).length;
-  const pick = (id: number) => { draftSelect(id); if (you) draftAutoTo(you); };
+  const pick = (id: number) => draftSelect(id); // then the next club goes on the clock
   const myPicks = draft.picks.filter((p) => p.team === you);
+  const classOf = classById(draft.year); // the drafted too, for their profiles
 
   return (
     <>
@@ -193,19 +213,35 @@ export default function DraftRoom({ go }: { go?: (v: View) => void }) {
         title={`${draft.year} NHL draft`}
         sub={complete ? "The draft is complete." : `Pick ${draft.onClock + 1} of ${draft.order.length}, round ${Math.floor(draft.onClock / 32) + 1}.`}
         actions={<>
-          {!complete && !yourPick && <button className="btn btn-primary" onClick={() => you && draftAutoTo(you)}>Skip to my pick</button>}
+          {!complete && !yourPick && <button className="btn btn-primary" onClick={draftAdvance} title="The club on the clock makes its pick">Advance a pick</button>}
+          {!complete && !yourPick && <button className="btn" onClick={() => you && draftAutoTo(you)}>Skip to my pick</button>}
           {!complete && <button className="btn" onClick={draftSimRest} title="Your picks come from your scouting board">Sim the rest of the draft</button>}
           {complete && <button className="btn btn-primary" onClick={() => go?.("freeagency")}>Go to free agency</button>}
         </>}
       />
 
       {!complete && (
-        <div className={`callout ${yourPick ? "good" : ""}`} style={{ marginBottom: "var(--sp-4)" }}>
-          <TeamTag tri={onClockTeam} label={<strong>{teamByTri(onClockTeam)?.name ?? onClockTeam}</strong>} />
-          <span className="muted">{yourPick ? "You’re on the clock. Pick a prospect below." : "on the clock"}</span>
-          {!yourPick && you && <span className="actions small muted">Your next pick is {yourRemaining === 0 ? "not in this draft" : `${draft.order.slice(draft.onClock).indexOf(you)} selections away`}</span>}
+        <div className={`callout draft-clock-box ${yourPick ? "good" : ""}`} style={{ marginBottom: "var(--sp-4)" }}>
+          <DraftClock key={draft.onClock} yours={yourPick} pref={clockPref} watching={watching && !yourPick}
+            onExpire={() => {
+              if (yourPick) {
+                draftAdvance();
+                setTimedOut(`Your time ran out on pick ${draft.onClock + 1}: your scouting staff made the call from your board.`);
+              } else draftAdvance();
+            }} />
+          <div className="draft-clock-who">
+            <TeamTag tri={onClockTeam} label={<strong>{teamByTri(onClockTeam)?.name ?? onClockTeam}</strong>} />
+            <span className="muted">{yourPick ? "You’re on the clock. Pick a prospect below." : "on the clock"}</span>
+            {draft.picks.length > 0 && (() => { const l = draft.picks[draft.picks.length - 1]; return <span className="small">Last pick: {l.overall}, {teamByTri(l.team)?.short ?? l.team} took <strong>{l.playerName}</strong></span>; })()}
+          </div>
+          <span className="actions">
+            {!yourPick && <button type="button" className="btn btn-sm" aria-pressed={watching} onClick={() => setWatching(!watching)} title="The clubs ahead of you pick on their own, one after another, stopping when you’re on the clock">{watching ? "Pause" : "Watch the picks"}</button>}
+            <Seg label="Your clock" value={clockPref} onChange={setClockPref} options={[{ v: "real", label: "3:00" }, { v: "fast", label: "1:00" }, { v: "off", label: "No clock" }]} />
+          </span>
+          {!yourPick && you && <span className="small muted" style={{ flexBasis: "100%" }}>Your next pick is {yourRemaining === 0 ? "not in this draft" : `${draft.order.slice(draft.onClock).indexOf(you)} selection${draft.order.slice(draft.onClock).indexOf(you) === 1 ? "" : "s"} away`}</span>}
         </div>
       )}
+      {timedOut && <div className="callout warn" role="status" style={{ marginBottom: "var(--sp-4)" }}><span>{timedOut}</span><span className="actions"><button className="btn btn-sm btn-quiet" onClick={() => setTimedOut(null)}>Dismiss</button></span></div>}
       {complete && (
         <div className="callout good" style={{ marginBottom: "var(--sp-4)" }}>
           <span>Your class: {myPicks.map((p) => p.playerName).join(", ") || "no picks"}. They report to their junior, college or European clubs: sign them from your Prospects page.</span>
@@ -224,7 +260,7 @@ export default function DraftRoom({ go }: { go?: (v: View) => void }) {
                     <tr key={p.overall} className={p.team === you ? "mine" : undefined}>
                       <td className="l dim" style={{ width: 44 }}>{p.overall}</td>
                       <td className="l" style={{ width: 70 }}><TeamTag tri={p.team} /></td>
-                      <td className="l">{p.playerName}</td>
+                      <td className="l">{(() => { const pl = classOf.get(p.playerId); return pl ? <ProspectName p={pl} /> : p.playerName; })()}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -234,6 +270,37 @@ export default function DraftRoom({ go }: { go?: (v: View) => void }) {
         </section>
       </div>
     </>
+  );
+}
+
+/**
+ * The pick clock. Yours runs in real time (three minutes, or one); when it hits zero your
+ * scouting staff picks from your board. The other clubs' clocks run only while you watch the picks,
+ * fast (each takes a little of its three minutes before it calls a name).
+ */
+function DraftClock({ yours, pref, watching, onExpire }: { yours: boolean; pref: ClockPref; watching: boolean; onExpire: () => void }) {
+  const total = yours && pref === "fast" ? 60 : PICK_SECONDS;
+  const [left, setLeft] = useState(total);
+  // how long an AI club takes: most call a name within the first minute
+  const [uses] = useState(() => 20 + Math.round(Math.random() * Math.random() * 140));
+  const runs = yours ? pref !== "off" : watching;
+  useEffect(() => { setLeft(total); }, [total]);
+  useEffect(() => {
+    if (!runs) return;
+    const step = yours ? 1 : 6; // the others' clocks run 30 times faster: a pick every few seconds
+    const t = window.setInterval(() => setLeft((v) => Math.max(0, v - step)), yours ? 1000 : 200);
+    return () => window.clearInterval(t);
+  }, [runs, yours]);
+  useEffect(() => {
+    if (!runs) return;
+    if (left <= 0 || (!yours && total - left >= uses)) onExpire();
+  }, [left]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = !yours && !watching ? total : left;
+  const low = yours && runs && left <= 30;
+  return (
+    <div className={`draft-clock${low ? " low" : ""}${!runs && yours ? " off" : ""}`} role="timer" aria-label={yours && pref === "off" ? "No pick clock" : `${Math.floor(shown / 60)} minutes ${shown % 60} seconds left`}>
+      <span className="num">{yours && pref === "off" ? "--:--" : `${Math.floor(shown / 60)}:${String(shown % 60).padStart(2, "0")}`}</span>
+    </div>
   );
 }
 

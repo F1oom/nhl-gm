@@ -20,7 +20,7 @@ export default function StaffPage() {
   const go = useNav((s) => s.go);
   const [role, setRole] = useState<StaffRole | "all">("all");
   const [note, setNote] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
-  if (!tri) return <PageHead title="Coaching staff" sub="Pick a team on Roster & lines first." />;
+  if (!tri) return <PageHead title="Coaching staff" sub="Pick a team on Roster & Lines first." />;
 
   const staff = staffFor(gm, tri);
   const style = (gm.tactics[tri] ?? DEFAULT_TACTICS).style;

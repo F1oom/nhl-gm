@@ -29,3 +29,6 @@ public/unity/
 unity/Assets/Resources/Players/
 unity/Assets/Resources/Crowd/
 scripts/blender/__pycache__/
+
+# the desktop app's installer (npm run desktop:dist)
+release/

@@ -26,7 +26,7 @@ export default function OwnerPage() {
   usePlayerPool(); // re-render when rosters / payroll change
   useEffect(() => { ensureOwnerGoals(); }, [tri, seasonYear, offseason]);
 
-  if (!tri) return <PageHead title="Owner" sub="Pick a team on Roster & lines first." />;
+  if (!tri) return <PageHead title="Owner" sub="Pick a team on Roster & Lines first." />;
   const team = teamByTri(tri);
   const season = peekSeason();
   const live = liveState(season);

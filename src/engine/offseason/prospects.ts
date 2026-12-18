@@ -95,6 +95,31 @@ export function goalieAttrs(ovr: number, rng: Rng): GoalieAttributes {
   return fromProfile<GoalieAttributes>(ovr, GOALIE_PROFILE, rng);
 }
 
+/** Ids for generated journeymen (below the draft classes' 9,000,000 + year * 1000 range). */
+export const JOURNEYMAN_ID = 8_900_000;
+
+/**
+ * Unsigned veterans for a career's first season: the real data starts with every player under
+ * contract, so without these nobody would be on the in-season market until the first summer has
+ * left some unsigned. Depth players: 27 to 35, rated about 56 to 70, at every position.
+ */
+export function generateJourneymen(year: number): LeaguePlayer[] {
+  const rng = new Rng(year * 4271 + 77);
+  const plan: Position[] = ["C", "C", "C", "C", "C", "LW", "LW", "LW", "LW", "LW", "RW", "RW", "RW", "RW", "RW", "D", "D", "D", "D", "D", "D", "D", "D", "D", "G", "G", "G", "G"];
+  return plan.map((pos, i) => {
+    const id = JOURNEYMAN_ID + (year % 1000) * 100 + i;
+    const age = 27 + Math.floor(rng.next() * rng.next() * 9);
+    const overall = Math.round(56 + rng.next() * 9 + (rng.next() < 0.2 ? 5 : 0));
+    return {
+      id, name: `${FIRST[rng.int(0, FIRST.length - 1)]} ${LAST[rng.int(0, LAST.length - 1)]}`,
+      team: "FA", pos, shoots: rng.next() < 0.6 ? "L" : "R", age, overall, potential: overall, source: "journeyman",
+      contract: { capHit: 0, yearsTotal: 0, yearsRemaining: 0, clause: "none", entryLevel: false, expiryStatus: "UFA" },
+      skater: pos === "G" ? null : skaterAttrs(overall, pos, rng),
+      goalie: pos === "G" ? goalieAttrs(overall, rng) : null,
+    } as LeaguePlayer;
+  });
+}
+
 export function generateProspectClass(year: number, count = 240, seed = year): LeaguePlayer[] {
   const rng = new Rng(seed * 7919 + 13);
   const players: LeaguePlayer[] = [];

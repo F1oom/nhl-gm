@@ -16,7 +16,7 @@ import { placeMarquee } from "../../engine/season/schedule.ts";
 import leagueData from "../../data/generated/league.json";
 import { create } from "zustand";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
-import { createSeason, refreshSimTeams, currentDay, simDay, simScheduledGame, prepareGame, recordGame, marqueeOf, type Season } from "../../engine/season/season.ts";
+import { createSeason, refreshSimTeams, currentDay, injuredSet, simDay, simScheduledGame, prepareGame, recordGame, marqueeOf, type Season } from "../../engine/season/season.ts";
 import { startGame, PLAYOFF_OT, type GameSim, type CoachSide } from "../../engine/sim/engine.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
 import type { GameResult } from "../../engine/season/types.ts";
@@ -403,6 +403,9 @@ export function finishLiveGame() {
  * around it: apply the latest roster/lineup/tactics, trigger the trade deadline
  * if we've passed it, save, and let the league make its moves and calls.
  */
+/** How much of the regular season is still to play (1 on opening night, 0 at the end). */
+export const seasonLeftOf = (s: Season) => (s.totalDays ? Math.max(0, 1 - currentDay(s) / s.totalDays) : 1);
+
 /** Bumps after every sim, so any screen showing the season (the top bar, Home) redraws. */
 export const useSeasonTick = create<{ n: number }>(() => ({ n: 0 }));
 
@@ -419,6 +422,9 @@ export function simWith(fn: (s: Season) => void) {
   fn(season);
   // the waiver wire: claims settle and AI clubs waive players as the days pass
   if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records });
+  // the free-agent market stays open: AI clubs riddled with injuries sign someone to fill in
+  if (wasRegular && season.phase === "regular") useGm.getState().ensureFreeAgents();
+  if (wasRegular && season.phase === "regular") useGm.getState().aiInSeasonSignings({ day: currentDay(season), out: injuredSet(season, currentDay(season)), seasonLeft: seasonLeftOf(season) });
   afterScouting(season); // pro scouting: reports that are due come in
   afterMedical(season); // injuries: LTIR placements and returns, setbacks
   afterRoom(season, myTeamMorale(season)); // the locker room: grievances escalate, promises come due, departures ripple

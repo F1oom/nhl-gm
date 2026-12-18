@@ -19,13 +19,14 @@ import { capForYear, DATA_SEASON, OPENING_GRACE } from "../engine/contracts.ts";
 import { jobStatus } from "../engine/owner.ts";
 import { barColor } from "./teamColors.ts";
 import TeamLogo from "./TeamLogo.tsx";
+import { tasksFor, simAllTasks } from "./tasks.ts";
 
 export interface NavItem { v: View; label: string }
 export interface NavSection { id: string; label: string; items: NavItem[] }
 
 export const SECTIONS: NavSection[] = [
   { id: "home", label: "Home", items: [{ v: "home", label: "Home" }] },
-  { id: "club", label: "Club", items: [{ v: "team", label: "Roster & lines" }, { v: "gameplan", label: "Game plan" }, { v: "locker", label: "Locker room" }, { v: "affiliate", label: "AHL affiliate" }, { v: "prospects", label: "Prospects" }, { v: "staff", label: "Coaching staff" }, { v: "medical", label: "Medical room" }, { v: "training", label: "Training" }, { v: "owner", label: "Owner" }, { v: "career", label: "Your career" }] },
+  { id: "club", label: "Club", items: [{ v: "team", label: "Roster & Lines" }, { v: "gameplan", label: "Game plan" }, { v: "locker", label: "Locker room" }, { v: "affiliate", label: "AHL affiliate" }, { v: "prospects", label: "Prospects" }, { v: "staff", label: "Coaching staff" }, { v: "medical", label: "Medical room" }, { v: "training", label: "Training" }, { v: "owner", label: "Owner" }, { v: "career", label: "Your career" }] },
   { id: "office", label: "Office", items: [{ v: "inbox", label: "Inbox" }, { v: "players", label: "Player database" }, { v: "trades", label: "Trades" }, { v: "deadline", label: "Deadline desk" }, { v: "freeagency", label: "Free agency" }, { v: "scouting", label: "Scouting" }, { v: "draft", label: "Draft" }, { v: "press", label: "Press room" }, { v: "settings", label: "Settings" }] },
   { id: "league", label: "League", items: [{ v: "season", label: "Standings" }, { v: "review", label: "Season review" }, { v: "preview", label: "Season preview" }, { v: "schedule", label: "Schedule" }, { v: "stats", label: "League stats" }, { v: "rankings", label: "Power rankings" }, { v: "news", label: "Around the league" }, { v: "wjc", label: "World Juniors" }, { v: "break", label: "Midseason break" }, { v: "hall", label: "Hall of Fame" }, { v: "history", label: "Record book" }, { v: "match", label: "Exhibition game" }] },
 ];
@@ -172,7 +173,17 @@ export function lastGameOf(season: Season, you: string) {
   return null;
 }
 
-interface Step { label: string; sub?: string; run?: (s: Season) => void; to?: View }
+interface Step { label: string; sub?: string; run?: (s: Season) => void; to?: View; act?: () => void }
+
+/** Sim day by day (each a full day: the press, the room, the wire) until something needs you, or up to a day. */
+function simUntilTask(until: number) {
+  for (let i = 0; i < 120; i++) {
+    const s = peekSeason();
+    if (!s || s.phase !== "regular" || currentDay(s) >= until) return;
+    simWith(simDay);
+    if (tasksFor(useGm.getState()).length) return;
+  }
+}
 
 /** The next sensible steps for the season as it stands. */
 export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, you: string): { main: Step; more: Step[]; blocked?: string } {
@@ -192,6 +203,9 @@ export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, 
     ? { label: "Sim to the playoffs", run: (s) => simRegularSeason(s) }
     : { label: stop === dl ? "Sim to the deadline" : "Sim to the break", sub: stop === dl ? `Trade deadline, ${fmtDay(season.year, dl, true)}` : `${breakInfo(season.year).title}, ${fmtDay(season.year, br, true)}`, run: (s) => { while (s.phase === "regular" && currentDay(s) < stop) simDay(s); } };
   const week: Step = { label: "Sim a week", sub: "Stops at the deadline and the break", run: (s) => { const end = Math.min(stop, currentDay(s) + 7); while (s.phase === "regular" && currentDay(s) < end) simDay(s); } };
+  // on until something needs you: a press conference, a trade offer, or the morning of your next game
+  const untilEnd = Math.min(stop, mineFromDay(season, you, day + 1)?.day ?? stop);
+  const untilTask: Step = { label: "Sim until a task", sub: "Stops for a press conference, a trade offer or your next game", act: () => simUntilTask(untilEnd) };
   // to your next game: stop on the morning of it, so you can watch it or sim it (if you play today, that's today's game and on to the next one)
   let nextGame: Step | null = null;
   const mineFrom = (fromDay: number) => season.schedule.find((g, i) => i >= season.nextGame && !g.result && g.day >= fromDay && (g.homeTri === you || g.awayTri === you));
@@ -204,22 +218,35 @@ export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, 
       sub: end < target.day ? `Stops at the ${end === dl ? "deadline" : "break"} first` : `${playsToday ? "Plays today’s game, then stops" : "Stops"} before ${target.homeTri === you ? "hosting" : "visiting"} ${teamByTri(opp)?.short ?? opp}, ${fmtDay(season.year, target.day, true)}`,
       run: (s) => { while (s.phase === "regular" && currentDay(s) < end) simDay(s); } };
   }
-  const more = (...steps: (Step | null)[]) => steps.filter((x): x is Step => !!x);
+  const more = (...steps: (Step | null)[]) => [...steps.filter((x): x is Step => !!x), untilTask];
   if (day === dl && !(gm.tradeDeadline.passed && gm.tradeDeadline.year === season.year))
     return { main: { label: "Deadline desk", sub: "The phones are open until 3 p.m.", to: "deadline" }, more: more({ label: "Sim a day", sub: "Plays the rest of deadline day out", run: simDay }, nextGame, week, toStop) };
   return { main: { label: "Sim a day", run: simDay }, more: more(nextGame, week, toStop), blocked: over ? "Get under the salary cap before opening night" : undefined };
+}
+
+function mineFromDay(season: Season, you: string, fromDay: number) {
+  return season.schedule.find((g, i) => i >= season.nextGame && !g.result && g.day >= fromDay && (g.homeTri === you || g.awayTri === you));
 }
 
 function SimControl({ you, open, setOpen }: { you: string; open: boolean; setOpen: (o: boolean) => void }) {
   const go = useNav((s) => s.go);
   const gm = useGm();
   const season = getSeason(gm.seasonEpoch, gm.seasonYear);
-  const { main, more, blocked } = stepsFor(season, gm, you);
-  const doStep = (s: Step) => { setOpen(false); if (s.to) go(s.to); else if (s.run) simWith(s.run); };
-  const item = (s: Step): ReactNode => <button key={s.label} role="menuitem" disabled={!!blocked && !!s.run} onClick={() => doStep(s)}><span>{s.label}{s.sub && <span className="sub">{s.sub}</span>}</span></button>;
+  const steps = stepsFor(season, gm, you);
+  const { blocked } = steps;
+  let { main, more } = steps;
+  // tasks waiting on you hold the sim, as in a football manager: deal with them, or sim them and go on
+  const tasks = main.run && !gm.draft && !gm.fa ? tasksFor(gm) : [];
+  if (tasks.length) {
+    const first = main;
+    more = [{ label: `Sim the task${tasks.length === 1 ? "" : "s"}, then ${first.label.toLowerCase().replace(/^sim /, "")}`, sub: tasks.length === 1 ? tasks[0].simLabel : "Press conferences go to your assistant; offers are turned down", act: () => { simAllTasks(); if (first.run) simWith(first.run); } }, first, ...more.filter((s) => s.label !== "Sim until a task")];
+    main = { label: tasks.length === 1 ? "1 task waiting" : `${tasks.length} tasks waiting`, sub: tasks[0].title, to: "inbox" };
+  }
+  const doStep = (s: Step) => { setOpen(false); if (s.to) go(s.to); else if (s.act) s.act(); else if (s.run) simWith(s.run); };
+  const item = (s: Step): ReactNode => <button key={s.label} role="menuitem" disabled={!!blocked && !!(s.run || s.act)} onClick={() => doStep(s)}><span>{s.label}{s.sub && <span className="sub">{s.sub}</span>}</span></button>;
   return (
     <div className="sim-wrap">
-      <button className="btn-go" disabled={!!blocked && !!main.run} title={blocked ?? main.sub} onClick={() => doStep(main)}>{main.label}</button>
+      <button className={`btn-go${tasks.length ? " tasks" : ""}`} disabled={!!blocked && !!main.run} title={blocked ?? main.sub} onClick={() => doStep(main)}>{main.label}</button>
       {more.length > 0 && <button className="btn-more" aria-label="More ways to sim" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>▾</button>}
       {open && <div className="menu" role="menu">{more.map(item)}</div>}
     </div>

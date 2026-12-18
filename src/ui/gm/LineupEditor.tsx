@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useGm, usePlayerPool } from "../store.ts";
+import { useNav } from "../nav.ts";
 import { rosterOf, effectivePlayers, playerById } from "../league.ts";
 import { autoLineupFor, withCoachUnits } from "../../engine/roster.ts";
 import { skaterOffense, skaterDefense } from "../../engine/playerPower.ts";
@@ -93,6 +95,95 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
     return next;
   };
 
+  // where each dressed player is now ("L2 RW", "P1 left", "Starter"), and who's scratched
+  const spotOf = new Map<PlayerId, string>();
+  fwd.forEach((id, i) => { if (id != null) spotOf.set(id, `L${Math.floor(i / 3) + 1} ${["LW", "C", "RW"][i % 3]}`); });
+  def.forEach((id, i) => { if (id != null) spotOf.set(id, `P${Math.floor(i / 2) + 1} ${i % 2 ? "RD" : "LD"}`); });
+  if (lineup.starter != null) spotOf.set(lineup.starter, "Starter");
+  if (lineup.backup != null) spotOf.set(lineup.backup, "Backup");
+  const isOut = (id: PlayerId) => hurt.has(id) || banned.has(id);
+  const scratched = skaters.filter((p) => !spotOf.has(p.id) && !isOut(p.id));
+  const scratchedG = goalies.filter((p) => !spotOf.has(p.id) && !isOut(p.id));
+  const outOfLineup = [...skaters, ...goalies].filter((p) => !spotOf.has(p.id) && isOut(p.id));
+
+  /** Best lines: the coach's lineup from your healthy players, saved as yours so you can change any of it. */
+  const bestLines = () => {
+    const skip = new Set([...minors, ...hurt, ...banned]);
+    setLineup(tri, autoLineupFor(effectivePlayers(pool), tri, skip));
+  };
+
+  // quick swap: drag a player onto another spot (or onto a scratched player) and they trade places;
+  // or click one, then the other
+  type Ref = { k: "F"; i: number } | { k: "D"; i: number } | { k: "G"; i: 0 | 1 } | { k: "X"; id: PlayerId };
+  const [quick, setQuick] = useState(false);
+  const [picked, setPicked] = useState<Ref | null>(null);
+  // a drag with the mouse, a trackpad or a finger: the chip follows the pointer and drops on whatever spot is under it
+  const [drag, setDrag] = useState<{ r: Ref; name: string; x: number; y: number; sx: number; sy: number; moved: boolean; over: string | null } | null>(null);
+  const dragEnded = useRef(0); // when the last drag dropped: the click a drag ends with isn't a pick
+  const dragRef = useRef(drag); dragRef.current = drag;
+  const refUnder = (x: number, y: number): string | null => (document.elementFromPoint(x, y)?.closest("[data-qs]") as HTMLElement | null)?.dataset.qs ?? null;
+  useEffect(() => {
+    if (!drag) return;
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current; if (!d) return;
+      const moved = d.moved || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6;
+      setDrag({ ...d, x: e.clientX, y: e.clientY, moved, over: moved ? refUnder(e.clientX, e.clientY) : null });
+    };
+    const up = (e: PointerEvent) => {
+      const d = dragRef.current; setDrag(null);
+      if (!d?.moved) return; // a click: picked below
+      dragEnded.current = Date.now();
+      const target = refUnder(e.clientX, e.clientY);
+      if (target) swapRefs(d.r, JSON.parse(target) as Ref);
+    };
+    const cancel = () => setDrag(null);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", cancel); };
+  }, [!!drag]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!picked) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPicked(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [picked]);
+  const sameRef = (a: Ref, b: Ref) => a.k === b.k && (a.k === "X" ? a.id === (b as { id: PlayerId }).id : a.i === (b as { i: number }).i);
+  const idAt = (r: Ref): PlayerId | null => r.k === "F" ? fwd[r.i] : r.k === "D" ? def[r.i] : r.k === "G" ? (r.i ? lineup.backup : lineup.starter) : r.id;
+  const swapRefs = (a: Ref, b: Ref) => {
+    setPicked(null);
+    if (sameRef(a, b) || (a.k === "X" && b.k === "X")) return;
+    const goalie = (r: Ref) => r.k === "G" || (r.k === "X" && goalies.some((g) => g.id === (r as { id: PlayerId }).id));
+    if (goalie(a) !== goalie(b)) return; // goalies trade places only with goalies
+    const va = idAt(a), vb = idAt(b);
+    const f = [...fwd], d = [...def];
+    let starter = lineup.starter, backup = lineup.backup;
+    const put = (r: Ref, id: PlayerId | null) => {
+      if (r.k === "F") f[r.i] = id; else if (r.k === "D") d[r.i] = id;
+      else if (r.k === "G") { if (r.i) backup = id; else starter = id; }
+    };
+    put(a, vb); put(b, va); // a scratched player taking a spot sends that spot's player to the press box
+    commit({ forwardLines: unflattenF(f), defensePairs: unflattenD(d), starter, backup });
+  };
+  const nameOf = (id: PlayerId | null) => { const p = id == null ? undefined : byId.get(id); return p ? (p.name.split(" ").slice(1).join(" ") || p.name) : "Empty"; };
+  const chip = (r: Ref, label: string) => {
+    const id = idAt(r);
+    const p = id == null ? undefined : byId.get(id);
+    const on = picked != null && sameRef(picked, r);
+    return (
+      <button type="button" key={JSON.stringify(r)} data-qs={JSON.stringify(r)}
+        className={`qs-chip${on ? " picked" : ""}${r.k === "X" ? " scratch" : ""}${id != null && isOut(id) ? " out" : ""}${drag?.moved && drag.over === JSON.stringify(r) && !sameRef(drag.r, r) ? " drop" : ""}${drag?.moved && sameRef(drag.r, r) ? " lifted" : ""}`}
+        aria-label={`${label}: ${nameOf(id)}${on ? ", picked: choose where he goes" : ""}`} aria-pressed={on}
+        onPointerDown={(e: ReactPointerEvent) => { if (e.button !== 0 || id == null) return; setDrag({ r, name: nameOf(id), x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, over: null }); }}
+        onClick={() => { if (Date.now() - dragEnded.current < 400) return; if (picked) swapRefs(picked, r); else setPicked(r); }}>
+        <span className="qs-name">{nameOf(id)}</span>{p && <span className="qs-meta">{p.overall} {p.pos}{isOut(p.id) ? (banned.has(p.id) ? ", suspended" : ", out") : ""}</span>}
+      </button>
+    );
+  };
+
+  const go = useNav((st) => st.go);
+  const empties = [...fwd, ...def].filter((x) => x == null).length + (lineup.starter == null ? 1 : 0);
+
   const setF = (i: number, id: PlayerId) => commit({ forwardLines: unflattenF(swapInto(fwd, i, id)) });
   const setD = (i: number, id: PlayerId) => commit({ defensePairs: unflattenD(swapInto(def, i, id)) });
   type UnitKey = "powerPlay1" | "powerPlay2" | "penaltyKill1" | "penaltyKill2" | ExtraUnit;
@@ -101,12 +192,27 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
     commit({ [key]: n } as Partial<Lineup>);
   };
 
-  const Slot = ({ value, onChange, pool, label }: { value: PlayerId | null; onChange: (id: PlayerId) => void; pool: typeof skaters; label: string }) => (
-    <select className="field compact" aria-label={label} value={value ?? ""} onChange={(e) => onChange(Number(e.target.value))}>
-      {value == null && <option value="">Empty</option>}
-      {pool.map((p) => <option key={p.id} value={p.id}>{p.name.split(" ").slice(1).join(" ") || p.name} ({p.overall} {p.pos}){banned.has(p.id) ? ", suspended" : hurt.has(p.id) ? ", out" : ""}</option>)}
-    </select>
-  );
+  const short = (p: (typeof skaters)[number]) => `${p.name.split(" ").slice(1).join(" ") || p.name} (${p.overall} ${p.pos})`;
+  const Slot = ({ value, onChange, pool, label, grouped }: { value: PlayerId | null; onChange: (id: PlayerId) => void; pool: typeof skaters; label: string; grouped?: boolean }) => {
+    const opt = (p: (typeof skaters)[number], note: string) => <option key={p.id} value={p.id}>{short(p)}{note}</option>;
+    if (!grouped) return (
+      <select className="field compact" aria-label={label} value={value ?? ""} onChange={(e) => onChange(Number(e.target.value))}>
+        {value == null && <option value="">Empty</option>}
+        {pool.map((p) => opt(p, banned.has(p.id) ? ", suspended" : hurt.has(p.id) ? ", out" : ""))}
+      </select>
+    );
+    const free = pool.filter((p) => !spotOf.has(p.id) && !isOut(p.id));
+    const dressed = pool.filter((p) => spotOf.has(p.id));
+    const out = pool.filter((p) => !spotOf.has(p.id) && isOut(p.id));
+    return (
+      <select className="field compact" aria-label={label} value={value ?? ""} onChange={(e) => onChange(Number(e.target.value))}>
+        {value == null && <option value="">Empty</option>}
+        {free.length > 0 && <optgroup label="Scratched: puts him in, the player here comes out">{free.map((p) => opt(p, " +"))}</optgroup>}
+        <optgroup label="In the lineup: the two trade places">{dressed.map((p) => opt(p, p.id === value ? (isOut(p.id) ? ", out" : "") : `, now ${spotOf.get(p.id)}${isOut(p.id) ? ", out" : ""}`))}</optgroup>
+        {out.length > 0 && <optgroup label="Out">{out.map((p) => opt(p, banned.has(p.id) ? ", suspended" : ", injured"))}</optgroup>}
+      </select>
+    );
+  };
 
   const rosterById = new Map(roster.map((p) => [p.id, p]));
   const attrsOf = (ids: (PlayerId | null)[]): SkaterAttributes[] =>
@@ -168,13 +274,25 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
       <div className="sheet-head">
         <h2>Lines</h2>
         <span className="note">{lineups[tri] ? "Your lineup" : "Coach’s lineup"}</span>
-        <div className="tools"><button className="btn btn-sm" onClick={() => clearLineup(tri)} disabled={!lineups[tri]}>Let the coach set it</button></div>
+        <div className="tools">
+          <button type="button" className="btn btn-sm" aria-pressed={quick} onClick={() => { setQuick(!quick); setPicked(null); }} title="Drag a player onto another spot and the two trade places, or click one and then the other">{quick ? "Done swapping" : "Quick swap"}</button>
+          <button type="button" className="btn btn-sm" onClick={bestLines} title="Fills every line, pair, goalie and special-teams unit with your best healthy players. You can still change any of it">Best lines</button>
+          <button className="btn btn-sm" onClick={() => clearLineup(tri)} disabled={!lineups[tri]} title="The coach keeps the lineup up to date as players get hurt or come back">Let the coach set it</button>
+        </div>
       </div>
       {hurtInLineup.length > 0 && (
         <div className="callout warn" style={{ margin: "var(--sp-3) var(--sp-4) 0" }}>
           <span>{hurtInLineup.map((p) => `${p.name}${banned.has(p.id) ? " (suspended)" : ""}`).join(", ")} {hurtInLineup.length === 1 ? "is" : "are"} out. Depth players dress in {hurtInLineup.length === 1 ? "that spot" : "those spots"} until you change it.</span>
         </div>
       )}
+      {drag?.moved && <div className="qs-ghost" aria-hidden style={{ transform: `translate(${drag.x + 10}px, ${drag.y + 8}px)` }}>{drag.name}</div>}
+      {empties > 0 && (
+        <div className="callout" style={{ margin: "var(--sp-3) var(--sp-4) 0" }}>
+          <span>{empties === 1 ? "One spot is" : `${empties} spots are`} empty: you haven’t enough healthy players on your NHL roster. The coach dresses someone from depth on game night, or call a player up from your AHL affiliate, or sign a free agent.</span>
+          <span className="actions"><button className="btn btn-sm" onClick={() => go("affiliate")}>AHL affiliate</button><button className="btn btn-sm" onClick={() => go("freeagency")}>Free agency</button></span>
+        </div>
+      )}
+      {quick && <p className="small muted qs-help">{picked ? `${nameOf(idAt(picked))} picked: click where he goes (Esc cancels).` : "Drag a player onto another spot, or onto a scratched player, and the two trade places. Or click one, then the other."}</p>}
       <div className="tbl-wrap" style={{ padding: "0 var(--sp-2) var(--sp-2)" }}>
         <table className="tbl compact">
           <thead>
@@ -186,7 +304,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
               return (
                 <tr key={l}>
                   <td className="l dim">Line {l + 1}</td>
-                  {[0, 1, 2].map((k) => <td key={k} className="l"><Slot label={`Line ${l + 1} ${["left wing", "center", "right wing"][k]}`} value={ids[k]} pool={skaters} onChange={(id) => setF(l * 3 + k, id)} /></td>)}
+                  {[0, 1, 2].map((k) => { const label = `Line ${l + 1} ${["left wing", "center", "right wing"][k]}`; return <td key={k} className="l">{quick ? chip({ k: "F", i: l * 3 + k }, label) : <Slot grouped label={label} value={ids[k]} pool={skaters} onChange={(id) => setF(l * 3 + k, id)} />}</td>; })}
                   <td className="l"><Together o={together("F", ids)} /></td>
                   <td><Chem c={chemFor("F", ids)} /></td>
                   <td className="dim">{lineOff(ids)}</td>
@@ -203,7 +321,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
               return (
                 <tr key={pr}>
                   <td className="l dim">Pair {pr + 1}</td>
-                  {[0, 1].map((k) => <td key={k} className="l"><Slot label={`Pair ${pr + 1} ${k ? "right" : "left"}`} value={ids[k]} pool={skaters} onChange={(id) => setD(pr * 2 + k, id)} /></td>)}
+                  {[0, 1].map((k) => { const label = `Pair ${pr + 1} ${k ? "right" : "left"}`; return <td key={k} className="l">{quick ? chip({ k: "D", i: pr * 2 + k }, label) : <Slot grouped label={label} value={ids[k]} pool={skaters} onChange={(id) => setD(pr * 2 + k, id)} />}</td>; })}
                   <td /><td className="l"><Together o={together("D", ids)} /></td>
                   <td><Chem c={chemFor("D", ids)} /></td>
                   <td className="dim">{pairDef(ids)}</td>
@@ -217,12 +335,27 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
           <tbody>
             <tr>
               <td className="l dim">Net</td>
-              <td className="l"><Slot label="Starting goalie" value={lineup.starter} pool={goalies} onChange={(id) => commit({ starter: id })} /></td>
-              <td className="l"><Slot label="Backup goalie" value={lineup.backup} pool={goalies} onChange={(id) => commit({ backup: id })} /></td>
+              <td className="l">{quick ? chip({ k: "G", i: 0 }, "Starting goalie") : <Slot grouped label="Starting goalie" value={lineup.starter} pool={goalies} onChange={(id) => commit(id === lineup.backup ? { starter: id, backup: lineup.starter } : { starter: id })} />}</td>
+              <td className="l">{quick ? chip({ k: "G", i: 1 }, "Backup goalie") : <Slot grouped label="Backup goalie" value={lineup.backup} pool={goalies} onChange={(id) => commit(id === lineup.starter ? { backup: id, starter: lineup.backup } : { backup: id })} />}</td>
               <td /><td /><td /><td />
             </tr>
           </tbody>
         </table>
+      </div>
+      <div className="scratch-box">
+        <div className="scratch-row">
+          <span className="scratch-k">Scratched</span>
+          {scratched.length + scratchedG.length === 0 ? <span className="small faint">nobody: everyone healthy is dressed</span>
+            : quick ? [...scratched, ...scratchedG].map((p) => chip({ k: "X", id: p.id }, "Scratched"))
+            : <span className="small">{[...scratched, ...scratchedG].map((p) => short(p)).join(", ")}</span>}
+        </div>
+        {outOfLineup.length > 0 && (
+          <div className="scratch-row">
+            <span className="scratch-k">Out</span>
+            <span className="small bad-t">{outOfLineup.map((p) => `${short(p)}, ${banned.has(p.id) ? "suspended" : "injured"}`).join("; ")}</span>
+          </div>
+        )}
+        {!quick && <p className="small faint">In each spot’s list, scratched players come first, marked +. Choosing one puts him in and sends the player there to the press box; choosing a dressed player swaps the two.</p>}
       </div>
       {suggestions.length > 0 && (
         <div className="chem-suggest">

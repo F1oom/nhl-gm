@@ -20,7 +20,7 @@ export default function TrainingPage() {
   const setFocus = useGm((s) => s.setFocus);
   const setIntensity = useGm((s) => s.setIntensity);
   const pool = usePlayerPool();
-  if (!tri) return <PageHead title="Training" sub="Pick a team on Roster & lines first." />;
+  if (!tri) return <PageHead title="Training" sub="Pick a team on Roster & Lines first." />;
 
   const roster = rosterOf(tri, pool).sort((a, b) => (a.age ?? 27) - (b.age ?? 27) || b.overall - a.overall);
   const vets = roster.filter((p) => (p.age ?? 27) >= 30).length;

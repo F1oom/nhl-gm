@@ -140,7 +140,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
     const rec = s.capReport && s.capReport.year === y ? ` To get under the cap, AI teams released ${s.capReport.released} contract${s.capReport.released === 1 ? "" : "s"}.` : "";
     out.push({ id: `season-${y}`, kind: "season", year: y, when: "Preseason", title: `Training camp opens for ${seasonLabel(y)}`,
       body: `A new season begins. You have ${players.filter((p) => p.team === you).length} players under contract.${rec} Set your lines and make sure you’re under the cap before opening night.`,
-      links: [{ label: "Roster & lines", view: "team" }, { label: "Standings", view: "season" }] });
+      links: [{ label: "Roster & Lines", view: "team" }, { label: "Standings", view: "season" }] });
   }
 
   // coaches whose contracts ran out at the start of the season
@@ -164,7 +164,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
       out.push({ id: `captain-gone-${y}-${c}`, kind: "player", year: y, when: at, tone: "warn", title: `Your captain is gone`,
         body: `${now.name} wore the C, and he’s no longer with the club${now.team && now.team !== "FA" ? ` (now with the ${short(now.team)})` : ""}. ${s.captaincy
           ? "Until you name a new captain the room is without one, which costs morale."
-          : (() => { const next = captaincyFor(s, you, poolOf(s).filter((p) => p.team === you)).captain; const n = next != null ? poolOf(s).find((p) => p.id === next)?.name : null; return n ? `The C passes to ${n} for now. You can name your own captain on Lines & tactics.` : "Name a new captain on Lines & tactics."; })()}`,
+          : (() => { const next = captaincyFor(s, you, poolOf(s).filter((p) => p.team === you)).captain; const n = next != null ? poolOf(s).find((p) => p.id === next)?.name : null; return n ? `The C passes to ${n} for now. You can name your own captain on Lines & Tactics.` : "Name a new captain on Lines & Tactics."; })()}`,
         links: [{ label: "Name a captain", view: "team" }] });
     }
   }
@@ -199,12 +199,12 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
         out.push({ id, kind: "player", year: r.year, when: `Day ${r.day}`, tone: r.to ? "warn" : undefined,
           title: r.to ? `${r.name} claimed by the ${short(r.to)}` : `${r.name} cleared waivers`,
           body: r.to ? `The ${full(r.to)} claimed ${r.name} off waivers. His contract goes with him.` : `Nobody claimed ${r.name}, so he’s gone to the minors. He can be called up and sent down freely for the rest of the season.`,
-          links: [{ label: "Roster & lines", view: "team" }] });
+          links: [{ label: "Roster & Lines", view: "team" }] });
       } else if (r.userClaimed) {
         out.push({ id, kind: "trade", year: r.year, when: `Day ${r.day}`, tone: r.to === you ? "good" : "warn",
           title: r.to === you ? `You claimed ${r.name}` : `Your claim on ${r.name} failed`,
           body: r.to === you ? `${r.name} is yours, off waivers from the ${full(r.from)}. He joins your NHL roster.` : r.to ? `The ${full(r.to)} also claimed ${r.name} and were lower in the standings, so they got him.` : `${r.name} cleared waivers, but your claim couldn’t go through (check your cap room and contract count).`,
-          links: r.to === you ? [{ label: "Roster & lines", view: "team" }, { label: "Player profile", playerId: r.playerId }] : [{ label: "Waiver wire", view: "trades" }] });
+          links: r.to === you ? [{ label: "Roster & Lines", view: "team" }, { label: "Player profile", playerId: r.playerId }] : [{ label: "Waiver wire", view: "trades" }] });
       }
     }
   }

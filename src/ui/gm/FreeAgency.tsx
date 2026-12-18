@@ -12,6 +12,7 @@ import { awardPremium } from "../../engine/season/awards.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { View } from "../../App.tsx";
 import PlayerLink from "../PlayerLink.tsx";
+import InSeasonMarket from "./InSeasonMarket.tsx";
 import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "../kit.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
@@ -39,14 +40,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     if (fa && !fa.trimmed) openFreeAgency();
   }, [fa, openFreeAgency]);
 
-  if (!fa) {
-    return (
-      <>
-        <PageHead title="Free agency" />
-        <section className="sheet"><div className="empty">The market is closed. It opens after the draft, once you’ve finished a season and started the offseason.</div></section>
-      </>
-    );
-  }
+  if (!fa) return <InSeasonMarket />; // the season is on (or the market is closed)
 
   const everyone = allPlayers(pool);
   const roster = you ? rosterOf(you, pool) : [];

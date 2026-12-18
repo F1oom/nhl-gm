@@ -11,6 +11,7 @@ import { KNOWLEDGE_LABEL } from "../engine/proScouting.ts";
 import { deskOf, runScouting, sendScout, canSend, setAutoScouting, targetsIn, draftClass, prospectRegionOf, knower } from "./scoutingOffice.ts";
 import { allPlayers } from "./league.ts";
 import PlayerLink from "./PlayerLink.tsx";
+import { ProspectName } from "./ProspectCard.tsx";
 import { PageHead } from "./kit.tsx";
 
 const stars = (r: number) => "★".repeat(Math.max(1, Math.round((r - 40) / 10))).padEnd(5, "☆");
@@ -44,11 +45,11 @@ export default function ScoutingPage() {
   const know = knower(gm, pool);
   const listRows = desk.watch.map((id) => {
     const pr = cls.find((p) => p.id === id);
-    if (pr) { const lv = Math.floor((levels[id] ?? 0) + 1e-9); return { id, name: pr.name, what: `${pr.pos}, ${pr.age}, draft prospect (consensus #${consRank.get(id)})`, region: REGION[prospectRegionOf(pr)].name, report: SCOUT_LEVEL_LABEL[lv], progress: levels[id] ?? 0 }; }
+    if (pr) { const lv = Math.floor((levels[id] ?? 0) + 1e-9); return { id, name: pr.name, prospect: pr, what: `${pr.pos}, ${pr.age}, draft prospect (consensus #${consRank.get(id)})`, region: REGION[prospectRegionOf(pr)].name, report: SCOUT_LEVEL_LABEL[lv], progress: levels[id] ?? 0 }; }
     const p = pool.find((x) => x.id === id);
     if (!p) return null;
     const k = know(p).known;
-    return { id, name: p.name, what: `${p.pos}, ${p.age}, ${p.team && p.team !== "FA" ? p.team : "free agent"}`, region: "", report: KNOWLEDGE_LABEL[k.level], progress: Math.max(k.level, proScout?.known[id] ?? 0) };
+    return { id, name: p.name, prospect: null, what: `${p.pos}, ${p.age}, ${p.team && p.team !== "FA" ? p.team : "free agent"}`, region: "", report: KNOWLEDGE_LABEL[k.level], progress: Math.max(k.level, proScout?.known[id] ?? 0) };
   }).filter((x): x is NonNullable<typeof x> => !!x);
 
   const send = (s: Scout, region: RegionId) => setNote(sendScout(s.id, region) ?? `${s.name} is on his way to ${REGION[region].name}.`);
@@ -86,7 +87,7 @@ export default function ScoutingPage() {
               {regions.filter((x) => x.r.kind === "amateur").map(({ r, n, started, listed, top }) => (
                 <tr key={r.id}>
                   <td className="l strong">{r.name}</td><td className="l small muted">{r.where}</td><td>{n}</td><td>{started}</td><td>{listed || <span className="faint">0</span>}</td>
-                  <td className="l small">{top.map((p) => `${p.name} (#${consRank.get(p.id)})`).join(", ")}</td>
+                  <td className="l small">{top.map((p, i) => <span key={p.id}>{i > 0 && ", "}<ProspectName p={p} /> (#{consRank.get(p.id)})</span>)}</td>
                 </tr>
               ))}
             </tbody>
@@ -119,7 +120,7 @@ export default function ScoutingPage() {
             <tbody>
               {listRows.map((x) => (
                 <tr key={x.id}>
-                  <td className="l"><PlayerLink id={x.id} name={x.name} /></td><td className="l small muted">{x.what}</td><td className="l small">{x.region}</td>
+                  <td className="l">{x.prospect ? <ProspectName p={x.prospect} /> : <PlayerLink id={x.id} name={x.name} />}</td><td className="l small muted">{x.what}</td><td className="l small">{x.region}</td>
                   <td className="l"><span className="meter" style={{ display: "inline-block", width: 60, marginRight: 6, verticalAlign: "middle" }}><span style={{ width: `${Math.min(100, (x.progress / 3) * 100)}%` }} /></span><span className="small">{x.report}</span></td>
                   <td><button className="btn btn-sm btn-quiet" onClick={() => toggleWatch(x.id)}>Remove</button></td>
                 </tr>

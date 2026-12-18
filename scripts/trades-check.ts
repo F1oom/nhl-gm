@@ -17,7 +17,7 @@ const { useGm, capUsedFor, currentCap, retainedCount } = await import("../src/ui
 const { getSeason, simWith } = await import("../src/ui/season/seasonSession.ts");
 const { simDay, currentDay } = await import("../src/engine/season/season.ts");
 const { deadlineStop, deadlineDay, deskFor, advanceDeadlineHour } = await import("../src/ui/deskOffice.ts");
-const { dealLine, CLOSE_HOUR, makeDeadlineDeal } = await import("../src/engine/season/deadlineDesk.ts");
+const { dealLine, CLOSE_HOUR, makeDeadlineDeal, deadlinePremium } = await import("../src/engine/season/deadlineDesk.ts");
 const { Rng } = await import("../src/engine/sim/rng.ts");
 const { generatePicks } = await import("../src/engine/trades.ts");
 const { deadlineDemand, marketValue, pickMarket, findBroker, retentionCost } = await import("../src/engine/tradeMarket.ts");
@@ -89,6 +89,11 @@ check(threeWay.every((d) => (G().deadCap[d.broker!.tri] ?? []).some((c) => c.id 
 const day = desk.deals.filter((d) => d.hour > 0), early = desk.deals.filter((d) => d.hour === 0);
 const ratio = (ds: typeof day) => ds.reduce((s, d) => s + d.value.got, 0) / Math.max(1, ds.reduce((s, d) => s + d.value.sent, 0));
 console.log(`  return for value: deadline day ${ratio(day).toFixed(2)}, the weeks before ${ratio(early).toFixed(2)}`);
-check(ratio(day) > ratio(early) || early.length < 3, "sellers get more on deadline day than in the weeks before");
+// the premium itself (a season's few, varied deals, each paid in whole picks and prospects, are too coarse to show it)
+{
+  const [before, mid, late, bubble] = [deadlinePremium("buyer", 0), deadlinePremium("buyer", 10), deadlinePremium("buyer", CLOSE_HOUR - 1), deadlinePremium("bubble", 10)];
+  console.log(`  a contender pays ${before.toFixed(2)}x the price a month out, ${mid.toFixed(2)}x on deadline day, ${late.toFixed(2)}x in its last hours; a bubble club ${bubble.toFixed(2)}x`);
+  check(mid > before && late > mid && bubble > before && bubble < mid, "sellers get more on deadline day than in the weeks before, and most in its last hours");
+}
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
 function formatM(x: number) { return `$${(x / 1e6).toFixed(2)}M`; }

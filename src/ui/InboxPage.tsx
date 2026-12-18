@@ -9,6 +9,7 @@ import { usePlayerModal } from "./playerModal.ts";
 import { PageHead, Seg, seasonLabel } from "./kit.tsx";
 import { whenLabel } from "../engine/season/calendar.ts";
 import type { InboxKind, InboxLink, InboxMessage } from "./inboxTypes.ts";
+import { tasksFor, simTask, simAllTasks } from "./tasks.ts";
 
 type Filter = "all" | "unread" | "owner" | "trade" | "team" | "league";
 const GROUP: Record<InboxKind, Filter> = { owner: "owner", trade: "trade", injury: "team", player: "team", milestone: "team", season: "league", league: "league", media: "team" };
@@ -23,6 +24,9 @@ export default function InboxPage() {
   const shown = inbox.filter((m) => filter === "all" ? true : filter === "unread" ? !m.read : GROUP[m.kind] === filter);
   const unread = inbox.filter((m) => !m.read).length;
   const open = inbox.find((m) => m.id === openId) ?? null;
+  const gm = useGm();
+  const tasks = tasksFor(gm);
+  const go = useNav((s) => s.go);
   const select = (m: InboxMessage) => { setOpenId(m.id); if (!m.read) markRead(m.id); };
 
   return (
@@ -32,6 +36,24 @@ export default function InboxPage() {
         sub={inbox.length === 0 ? "Nothing yet. Messages arrive as the season goes on." : unread ? `${unread} unread of ${inbox.length}.` : `All ${inbox.length} messages read.`}
         actions={unread > 0 && <button className="btn" onClick={() => markRead("all")}>Mark all as read</button>}
       />
+      {tasks.length > 0 && (
+        <section className="sheet tasks" aria-label="Waiting on you" style={{ marginBottom: "var(--sp-4)" }}>
+          <div className="sheet-head">
+            <h2>Waiting on you</h2>
+            <span className="note">the sim waits for these: do them yourself, or sim them</span>
+            {tasks.length > 1 && <div className="tools"><button className="btn btn-sm" onClick={simAllTasks} title="Press conferences go to your assistant; offers are turned down">Sim all</button></div>}
+          </div>
+          <ul className="task-list">
+            {tasks.map((t) => (
+              <li key={t.id}>
+                <span className="grow"><strong>{t.title}</strong><span className="small muted"> {t.sub}</span></span>
+                <button className="btn btn-sm btn-primary" onClick={() => go(t.view)}>{t.kind === "press" ? "Face the media" : "Answer it"}</button>
+                <button className="btn btn-sm btn-quiet" onClick={() => simTask(t)} title={t.simLabel}>Sim it</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div style={{ marginBottom: "var(--sp-3)", overflowX: "auto" }}>
         <Seg label="Show" value={filter} onChange={(v) => { setFilter(v); setOpenId(null); }} options={[
           { v: "all", label: "All" }, { v: "unread", label: `Unread${unread ? ` (${unread})` : ""}` }, { v: "owner", label: "Owner" },

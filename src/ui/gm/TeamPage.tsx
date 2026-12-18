@@ -250,7 +250,7 @@ export default function TeamPage() {
           {coach && <div><dt>Head coach</dt><dd>{coach.name}</dd></div>}
         </dl>
         <div className="club-tools">
-          <Seg label="View" value={tab} onChange={setTab} options={[{ v: "roster", label: "Roster" }, { v: "lines", label: "Lines & tactics" }, { v: "history", label: "History" }]} />
+          <Seg label="View" value={tab} onChange={setTab} options={[{ v: "roster", label: "Roster" }, { v: "lines", label: "Lines & Tactics" }, { v: "history", label: "History" }]} />
           <button className="btn btn-quiet" onClick={() => setTeam("")}>Change team</button>
         </div>
       </section>
@@ -287,7 +287,7 @@ export default function TeamPage() {
               <table className="tbl">
                 <thead>
                   <tr>
-                    <th className="l" title="His place in your lineup (set it under Lines & tactics)">Role</th>
+                    <th className="l" title="His place in your lineup (set it under Lines & Tactics)">Role</th>
                     {([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true]] as [RosterKey, string, string, boolean][]).map(([k, label, cls, firstDesc]) => (
                       <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} title={sort.key === k ? "Click again to flip; a third click returns to lineup order" : undefined} />
                     ))}
@@ -321,7 +321,7 @@ export default function TeamPage() {
             </div>
             <div className="figure static"><span className="k">NHL roster</span><span className="v">{nhlRoster.length}<span className="faint" style={{ fontSize: 18 }}>/{NHL_ROSTER_MAX}</span></span><span className="s">{minorsRoster.length} in the minors</span></div>
             <div className="figure static" title={unhappy ? "Hover a player’s morale for the reasons" : undefined}><span className="k">Room morale</span><span className="v">{avgMood ?? "-"}</span><span className="s">{unhappy ? `${unhappy} unhappy` : "no complaints"}</span></div>
-            <div className="figure static" title="See Lines & tactics for what’s driving it"><span className="k">Chemistry</span><span className="v">{Math.round(chemValue)}</span><span className="s">{chemistryLabel(chemValue)}</span></div>
+            <div className="figure static" title="See Lines & Tactics for what’s driving it"><span className="k">Chemistry</span><span className="v">{Math.round(chemValue)}</span><span className="s">{chemistryLabel(chemValue)}</span></div>
             <div className="figure static"><span className="k">Injuries</span><span className={`v ${hurt.length >= 3 ? "warn-t" : ""}`}>{hurt.length}</span><span className="s">{hurt.length ? hurt.slice(0, 3).map((i) => i.name.split(" ").slice(-1)[0]).join(", ") : "everyone’s healthy"}</span></div>
             <div className="figure static"><span className="k">Contracts ending</span><span className="v">{expiring.length}</span><span className="s">{expiring.length ? `${expiring.filter((p) => p.contract!.expiryStatus === "UFA").length} UFA, ${expiring.filter((p) => p.contract!.expiryStatus === "RFA").length} RFA` : "none this summer"}</span></div>
           </div>

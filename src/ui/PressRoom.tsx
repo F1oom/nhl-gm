@@ -19,7 +19,7 @@ export default function PressRoom() {
   const seasonYear = useGm((s) => s.seasonYear);
   const [filter, setFilter] = useState<"all" | "press" | "game">("all");
   const [recent, setRecent] = useState<string[]>([]); // finished this visit: kept on screen so you see what it did
-  if (!tri) return <PageHead title="Press room" sub="Pick a team on Roster & lines first." />;
+  if (!tri) return <PageHead title="Press room" sub="Pick a team on Roster & Lines first." />;
 
   const fv = Math.round(fans?.value ?? 55);
   const promise = press?.promise && press.promise.year === seasonYear ? press.promise : null;
@@ -96,6 +96,7 @@ function Effects({ a }: { a: PressApplied | null }) {
 
 function Conference({ p, onFinish, onClose }: { p: AnsweredPresser; onFinish: () => void; onClose: () => void }) {
   const answerPress = useGm((s) => s.answerPress);
+  const simPress = useGm((s) => s.simPress);
   const next = p.answers.findIndex((a) => a == null);
   const answer = (id: string, i: number, j: number) => { if (p.answers.filter((a) => a == null).length === 1) onFinish(); answerPress(id, i, j); };
   return (
@@ -103,7 +104,8 @@ function Conference({ p, onFinish, onClose }: { p: AnsweredPresser; onFinish: ()
       <div className="sheet-head">
         <h2>{p.title}</h2>
         <span className="note">{next < 0 ? `${whenLabel(p.when, p.year)}. On the record.` : `${whenLabel(p.when, p.year)}. Answer within ${PRESS_EXPIRES} days or the papers will say you ducked them.`}</span>
-        {next < 0 && <div className="tools"><button className="btn btn-sm" onClick={onClose}>Done</button></div>}
+        {next < 0 ? <div className="tools"><button className="btn btn-sm" onClick={onClose}>Done</button></div>
+          : <div className="tools"><button className="btn btn-sm btn-quiet" onClick={() => { onFinish(); simPress(p.id); }} title="Stock answers: no promises, and nothing that moves the fans, the owner or the room much">Send your assistant</button></div>}
       </div>
       <div className="sheet-pad">
         <p className="small" style={{ marginBottom: "var(--sp-3)" }}>{p.setup}</p>

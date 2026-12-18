@@ -4,7 +4,7 @@ import { useGm } from "./store.ts";
 import TeamLogo from "./TeamLogo.tsx";
 
 /**
- * A team name that opens its club page (your own team goes to Roster & lines).
+ * A team name that opens its club page (your own team goes to Roster & Lines).
  * Shows the team color marker unless `bare`. Stops the click so it doesn't also
  * select a table row.
  */

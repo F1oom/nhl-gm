@@ -146,6 +146,8 @@ function injuryOf(c: CapRec | undefined): "IR" | "LTIR" | "OUT" | null {
   return null;
 }
 const normPos = (p: string) => (p === "L" ? "LW" : p === "R" ? "RW" : p);
+// where the NHL's listing is wrong for how he plays (Palmieri is a right wing the roster lists at centre)
+const POSITION_FIX: Record<number, string> = { 8475151: "RW" };
 const leagueBundle = {
   teams: nhl.teams.map((t: any) => ({
     tri: t.tricode, name: t.fullName, short: t.commonName,
@@ -155,7 +157,7 @@ const leagueBundle = {
     const age = ageFrom(x.nhl.birthDate, ASOF);
     return {
       id: x.nhl.id, name: `${x.nhl.firstName} ${x.nhl.lastName}`, team: x.nhl.teamTricode,
-      pos: normPos(x.nhl.positionCode), shoots: x.nhl.shoots, jersey: x.nhl.sweaterNumber ?? null,
+      pos: POSITION_FIX[x.nhl.id] ?? normPos(x.nhl.positionCode), shoots: x.nhl.shoots, jersey: x.nhl.sweaterNumber ?? null,
       birthDate: x.nhl.birthDate, age: Math.floor(age),
       overall: x.r.overall, potential: x.r.potential, source: x.r.source,
       contract: x.nhl.cap ? realContract(x.nhl.cap, age) : generateContract(x.nhl.id, x.r.overall, age),

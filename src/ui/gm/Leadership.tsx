@@ -1,5 +1,5 @@
 /**
- * Captaincy and chemistry panels for the Lines & tactics tab: name your captain
+ * Captaincy and chemistry panels for the Lines & Tactics tab: name your captain
  * and alternates (with how the room would take each choice), and see where
  * team chemistry stands and what's moving it.
  */
