@@ -7,7 +7,7 @@ import { useRosterMove } from "../RosterMove.tsx";
 import { currentDay, injuredSet } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
-import { splitRoster, dressedSet, capCharge, teamCapCharge, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
+import { splitRoster, dressedSet, capCharge, teamCapCharge, onLtir, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
 import { ahlLine, ahlForm } from "../ahlSession.ts";
 import { TEAMS, LEAGUE, rosterOf, teamByTri, allPlayers } from "../league.ts";
 import { formatCap, buyoutTerms } from "../../engine/contracts.ts";
@@ -115,7 +115,8 @@ export default function TeamPage() {
   const nhlRoster = roster.filter((p) => !minorIds.has(p.id));
   const minorsRoster = roster.filter((p) => minorIds.has(p.id));
   const waiting = new Set(waivers.filter((w) => w.from === teamTri && w.replacement != null).map((w) => w.replacement!));
-  const charge = (p: typeof roster[number]) => capCharge(p.contract?.capHit ?? 0, minorIds.has(p.id));
+  // what he counts against the cap, by the same rule as the team total (teamCapCharge): LTIR relief first, then the buried part
+  const charge = (p: typeof roster[number]) => (p.ltirRelief != null ? Math.max(0, (p.contract?.capHit ?? 0) - p.ltirRelief) : onLtir(p) ? 0 : capCharge(p.contract?.capHit ?? 0, minorIds.has(p.id)));
   const buriedRelief = minorsRoster.reduce((s, p) => s + (p.contract?.capHit ?? 0) - charge(p), 0);
   const capUsed = teamCapCharge(roster, minorIds) + dead; // LTIR relief included, as everywhere else
   const morale = myTeamMorale(peekSeason());
@@ -215,7 +216,7 @@ export default function TeamPage() {
         <td title={moodTip} style={{ cursor: mo ? "help" : undefined }}>{mo ? <span className={MOOD_TONE[mo.mood]}>{mo.score}</span> : <span className="dim">-</span>}</td>
         <td>
           {p.contract ? formatCap(p.contract.capHit) : "-"}
-          {inMinors && p.contract && charge(p) > 0 && charge(p) !== p.contract.capHit && <div className="xs accent-t" title="Buried in the minors: only the part above the allowance counts against the cap">counts {formatCap(charge(p))}</div>}
+          {p.contract && charge(p) !== p.contract.capHit && <div className="xs accent-t" title={p.ltirRelief != null || onLtir(p) ? "On long-term injured reserve: the relief comes off his cap hit" : "Buried in the minors: only the part above the allowance counts against the cap"}>counts {formatCap(charge(p))}</div>}
         </td>
         <td>{p.contract?.yearsRemaining ?? "-"}</td>
         <td className="dim">{p.contract?.expiryStatus ?? ""}</td>

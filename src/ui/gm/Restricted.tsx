@@ -17,7 +17,8 @@ import TeamLink from "../TeamLink.tsx";
 import Traits from "../Traits.tsx";
 
 const clubName = (tri: string) => teamByTri(tri)?.name ?? tri;
-const toM = (n: number) => Math.round(n / 5e4) * 0.05;
+const toM = (n: number) => (Math.round(n / 5e4) * 5) / 100; // to the nearest $0.05M (in whole cents: 19 * 0.05 isn't 0.95 in floating point)
+const floorM = (n: number) => Math.ceil(n / 1e4) / 100; // a floor in $M, never below the figure itself (his qualifying offer)
 const picksText = (picks: { year: number; round: number }[]) => describeComp(picks);
 
 /** Before the market opens: tender (or don't) a qualifying offer to each of your RFAs. */
@@ -125,7 +126,7 @@ function Hearing({ p, r, players }: { p: LeaguePlayer; r: YourRfa; players: Leag
   const comps = comparables(p, players.filter((x) => x.team !== "FA"));
   const value = arbValue(p, comps, fa.year, r.qo);
   const theirs = playerFiling(p, value, fa.year);
-  const [mine, setMine] = useState(() => toM(Math.max(r.qo, value * 0.78)));
+  const [mine, setMine] = useState(() => Math.max(floorM(r.qo), toM(Math.max(r.qo, value * 0.78))));
   const [years, setYears] = useState<1 | 2>(1);
   const walk = walkAwayThreshold(fa.year);
   const h = r.hearing;
@@ -152,7 +153,7 @@ function Hearing({ p, r, players }: { p: LeaguePlayer; r: YourRfa; players: Leag
           )}
           <div className="row-wrap" style={{ alignItems: "end" }}>
             <label className="small">Your filing ($M)<br />
-              <input className="field" type="number" step={0.05} min={toM(r.qo)} value={mine.toFixed(2)} onChange={(e) => setMine(Math.max(toM(r.qo), Number(e.target.value) || 0))} style={{ width: 110 }} />
+              <input className="field" type="number" step={0.01} min={floorM(r.qo)} value={mine.toFixed(2)} onChange={(e) => setMine(Math.max(floorM(r.qo), Number(e.target.value) || 0))} style={{ width: 110 }} />
             </label>
             <label className="small">Term<br />
               <select className="field" value={years} onChange={(e) => setYears(Number(e.target.value) as 1 | 2)}>
@@ -255,7 +256,7 @@ function SheetForm({ p, onClose }: { p: LeaguePlayer; onClose: () => void }) {
         ) : <>
           <div className="row-wrap" style={{ alignItems: "end" }}>
             <label className="small">Salary per season ($M)<br />
-              <input className="field" type="number" step={0.05} min={toM(entry.qo)} value={aav.toFixed(2)} onChange={(e) => setAav(Math.max(toM(entry.qo), Number(e.target.value) || 0))} style={{ width: 110 }} />
+              <input className="field" type="number" step={0.01} min={floorM(entry.qo)} value={aav.toFixed(2)} onChange={(e) => setAav(Math.max(floorM(entry.qo), Number(e.target.value) || 0))} style={{ width: 110 }} />
             </label>
             <label className="small">Years<br />
               <select className="field" value={years} onChange={(e) => setYears(Number(e.target.value))}>

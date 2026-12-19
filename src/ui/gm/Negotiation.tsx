@@ -79,7 +79,7 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
         {has(traitsOf(p), "mercenary") && <p className="small warn-t" style={{ marginBottom: "var(--sp-2)" }}>He’s a mercenary: he’s asking for more, and other clubs' interest pushes his price up.</p>}
         {honours.why.length > 0 && <p className="small warn-t" style={{ marginBottom: "var(--sp-2)" }}>Coming off {honours.why.join(", ")}: his agent has priced that in (+{Math.round((honours.mult - 1) * 100)}%).</p>}
         {talk.rfa && <p className="small" style={{ marginBottom: "var(--sp-2)" }}>
-          He’s a restricted free agent, so he can’t sign anywhere else. If talks break down {talk.rfa.arb ? "he’ll go to salary arbitration" : `he’ll sign his qualifying offer (${formatCap(talk.rfa.qo)} for one year), and he’ll resent it`}.
+          He’s a restricted free agent, so he can’t sign anywhere else. {talk.rfa.filed ? "He’s filed for salary arbitration: settle here, or the arbitrator decides at the hearing." : talk.rfa.arb ? "If talks break down he’ll file for salary arbitration." : `If talks break down he’ll sign his qualifying offer (${formatCap(talk.rfa.qo)} for one year), and he’ll resent it.`}
         </p>}
         {talk.rivals.length > 0 && <p className="small warn-t" style={{ marginBottom: "var(--sp-2)" }}>
           {talk.rivals.length} other club{talk.rivals.length === 1 ? " is" : "s are"} interested ({talk.rivals.map((t) => teamByTri(t)?.short ?? t).join(", ")}), so he won’t come down far{kind === "fa" ? ", and he could sign elsewhere while you haggle" : ""}.

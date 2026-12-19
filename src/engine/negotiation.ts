@@ -38,7 +38,7 @@ export interface Talk {
   lostTo?: string;
   agent?: Pick<Agent, "name" | "agency" | "style">; // who you're really talking to
   /** A restricted free agent: he can't leave. If talks break down he files for arbitration (if eligible) or signs his qualifying offer. */
-  rfa?: { arb: boolean; qo: number };
+  rfa?: { arb: boolean; qo: number; filed?: boolean };
 }
 
 const MIN_SALARY = 775_000;
@@ -64,7 +64,7 @@ export const askFor = (prefAav: number, years: number, prefYears: number, age: n
  */
 export function openTalk(o: {
   playerId: number; kind: TalkKind; year: number; age: number; askAav: number; askYears: number; maxYears: number;
-  moodMult: number; rivals: string[]; traits?: readonly Trait[]; rfa?: { arb: boolean; qo: number }; agent?: Agent;
+  moodMult: number; rivals: string[]; traits?: readonly Trait[]; rfa?: { arb: boolean; qo: number; filed?: boolean }; agent?: Agent;
 }): Talk {
   const pt = talkTraits(o.traits ?? [], o.kind !== "fa");
   const am = o.agent ? agentTalkMods(o.agent.style, o.kind !== "fa") : { askMult: 1, floorShift: 0, patience: 0, rivalWeight: 1 };

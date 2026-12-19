@@ -131,7 +131,8 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                   {expiring.map((p) => {
                     const { mo, mult, ask: rawAsk } = resignAsk(p);
                     const r = rfa[p.id];
-                    const ask = rawAsk && r ? { ...rawAsk, capHit: Math.max(rawAsk.capHit, r.qo) } : rawAsk;
+                    const live = talkFor(gmState, p.id, "resign"); // once you're talking, show where his agent is now
+                    const ask = rawAsk && live?.status === "open" ? { ...rawAsk, capHit: live.ask.aav, yearsTotal: live.ask.years } : rawAsk && r ? { ...rawAsk, capHit: Math.max(rawAsk.capHit, r.qo) } : rawAsk;
                     const ok = !!ask && canAfford(ask.capHit);
                     const rfaWait = !!r && !r.done && (!fa.qoDone || !!r.sheet);
                     return (

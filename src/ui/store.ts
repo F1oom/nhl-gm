@@ -1063,7 +1063,7 @@ export const useGm = create<GmState>()(
         // recent trophies and All-Star nods put his price up
         const askAav = Math.max(base.capHit * moodMult * awardPremium(s.history, playerId, year).mult, r?.qo ?? 0);
         // clubs with room that would want him (none during the season: extensions are just between you and him; an RFA can't leave)
-        const rfa = r && r.qualified && !r.done ? { arb: r.arb, qo: r.qo } : undefined;
+        const rfa = r && r.qualified && !r.done ? { arb: r.arb, qo: r.qo, ...(r.filed ? { filed: true } : {}) } : undefined;
         const rivals = kind === "extend" || rfa ? [] : suitors(s, players, p, askAav).slice(0, 3);
         const agent = agentFor(p.id, p.overall);
         // where a free agent wants to be: veterans want a contender, money-first agents like the tax-free markets
