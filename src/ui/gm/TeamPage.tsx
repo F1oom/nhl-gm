@@ -228,7 +228,8 @@ export default function TeamPage() {
               : (() => { const st = waiverStatusFor({ careers, clearedWaivers, seasonYear }, p, statOf(p.id)?.gp ?? 0, today); const waive = waiverSeason && st.kind === "needs";
                   if (hurtIds.has(p.id)) return <span className="faint xs" title="An injured player can’t be sent to the minors or waived. The medical room can put him on injured reserve.">Injured</span>;
                   return <button className="btn btn-sm btn-quiet" onClick={() => openMove("down", p.id)} title={`${waiverSeason ? st.tip : "No waivers until the first game."} You pick who comes up.`}>{waive ? "Waive" : "Send down"}</button>; })()}
-            {!!p.contract && p.contract.yearsRemaining <= 2 && (
+            {/* the CBA allows an extension only in the last year of a deal (from July 1) */}
+            {!!p.contract && p.contract.yearsRemaining === 1 && !p.contract.unsigned && (
               <button className="btn btn-sm btn-quiet" aria-pressed={extendId === p.id} onClick={() => (extendId === p.id ? setExtendId(null) : openExtend(p))} title="Negotiate a contract extension">Extend</button>
             )}
             {canBuyout && (

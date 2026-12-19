@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { publicRequests } from "../roomOffice.ts";
 import { PUBLIC_DISCOUNT } from "../../engine/locker.ts";
-import { useGm, usePlayerPool, capUsedFor, tradablePickYear, currentCap, retainedCount } from "../store.ts";
+import { useGm, usePlayerPool, capUsedFor, capAfterTrade, tradablePickYear, currentCap, retainedCount } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { formatCap } from "../../engine/contracts.ts";
 import { generatePicks, pickValue, valueOfPlayer, evaluateTrade, playerTradeValue } from "../../engine/trades.ts";
@@ -15,7 +15,7 @@ import TeamLink from "../TeamLink.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import { knower, rangeText } from "../scoutingOffice.ts";
 import { marketNow, tradeTerms, PLAN_WORDS } from "../tradeOffice.ts";
-import { marketValue, pickMarket, retentionCost, findBroker, contractBurden, BROKER_SHARE } from "../../engine/tradeMarket.ts";
+import { marketValue, pickMarket, retentionCost, findBroker, contractBurden, packageWorth, BROKER_SHARE } from "../../engine/tradeMarket.ts";
 import { peekSeason } from "../season/seasonSession.ts";
 import { tradeTolerance } from "../../engine/difficulty.ts";
 
@@ -104,7 +104,8 @@ export default function TradeCenter() {
   // the other club's view: its plan, and the deadline market (contenders pay for help now, more as the deadline nears)
   const plan = market.plans.get(partner) ?? "bubble";
   const yearsSent = (id: number) => sentPlayers.find((p) => p.id === id)?.contract?.yearsRemaining ?? 1;
-  const theyGet = sentPlayers.reduce((s, p) => s + (marketValue(plan, p, market.demand, "in") * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p))), 0) + sentPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand), 0) + (retained ? retentionCost(retainedHit, yearsSent(retained.id)) : 0);
+  // several players for fewer: the extra ones are worth less to them (packageWorth)
+  const theyGet = packageWorth(sentPlayers.map((p) => marketValue(plan, p, market.demand, "in") * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p))), recvdPlayers.length) + sentPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand), 0) + (retained ? retentionCost(retainedHit, yearsSent(retained.id)) : 0);
   const theyGive = recvdPlayers.reduce((s, p) => s + marketValue(plan, p, market.demand, "out", terms(p)), 0) + recvdPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand), 0) + (theirs ? retentionCost(theirKept, yearsOf(theirs.id)) : 0);
   const see = knower(useGm.getState(), [...yourPlayers, ...partnerPlayers]);
   const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p) * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p)), 0) + sentPicks.reduce((s, p) => s + pickValue(p.round), 0) + (retainedHit / 1_000_000) * 1.5;
@@ -119,6 +120,7 @@ export default function TradeCenter() {
     partnerCapBefore: capUsedFor(partner, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
     cap: SALARY_CAP,
     tolerance: tradeTolerance(tradeLevel, theyGive),
+    capAfter: capAfterTrade([...yourPlayers, ...partnerPlayers], you, partner, sentForCap, recvForCap, assignments, deadCap, { you: retainedHit, partner: theirKept }),
   });
 
   const nothingSelected = sentPlayers.length + recvdPlayers.length + sentPicks.length + recvdPicks.length === 0;
@@ -152,7 +154,7 @@ export default function TradeCenter() {
               return (
                 <tr key={p.id} className={on ? "mine" : undefined} onClick={() => tog(p.id)} style={{ cursor: "pointer" }}>
                   <td className="c"><input type="checkbox" readOnly checked={on} aria-label={`Include ${p.name}`} /></td>
-                  <td className="l"><PlayerLink id={p.id} name={p.name} /></td>
+                  <td className="l"><PlayerLink id={p.id} name={p.name} />{missOf(p) > 0 && <span className="bad-t xs" title={`Injured: out for about ${Math.round(missOf(p) * 100)}% of what's left of the season. The time he misses is priced into his value.`}> injured</span>}</td>
                   <td className="l dim">{p.pos}</td>
                   {(() => { const { known, report: r } = see(p); const sure = known.level >= 3; return <>
                     <td className="strong">{known.ovrExact ? p.overall : <span className="range" title="Your scouts' range">{rangeText(r.ovrLo, r.ovrHi)}</span>}</td>
@@ -203,7 +205,7 @@ export default function TradeCenter() {
 
       <section className={`sheet sheet-pad ${nothingSelected ? "" : "dock"}`}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
-          <div className="stat"><div className="v">{sendValue.toFixed(0)}</div><div className="k">value you give, {formatCap(sendCap)} in salary</div></div>
+          <div className="stat"><div className="v">{sendValue.toFixed(0)}</div><div className="k">value you give, {formatCap(sendCap)} in salary{sentPlayers.length > Math.max(1, recvdPlayers.length) && <span title="Quantity doesn’t buy quality: past as many players as they send back, each extra one is a roster spot they have to clear, so it counts for less with them.">. Extra players count for less with them</span>}</div></div>
           <div className="stat"><div className="v">{estimated ? "~" : ""}{recvShown.toFixed(0)}</div><div className="k">value you get{estimated ? " (your scouts' estimate)" : ""}, {formatCap(recvCap)} in salary</div></div>
           <div className="stat">
             <div className={`v ${Math.abs(balance) < 4 ? "good-t" : balance > 0 ? "warn-t" : "accent-t"}`}>{Math.abs(balance) < 4 ? "Even" : balance > 0 ? `−${balance.toFixed(0)}` : `+${(-balance).toFixed(0)}`}</div>

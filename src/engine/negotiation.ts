@@ -120,7 +120,7 @@ export function respond(talk: Talk, offer: Terms, teamName: (tri: string) => str
   // counter: come down part of the way, never below the floor, at the term you offered
   const prefAsk = askValue - (askValue - value) * (insulted ? 0.1 : 0.35);
   const newPref = Math.max(talk.floor * 1.01, prefAsk);
-  const ask = { aav: askFor(newPref, offer.years, talk.prefYears, talk.age), years: offer.years };
+  const ask = insulted ? talk.ask : { aav: askFor(newPref, offer.years, talk.prefYears, talk.age), years: offer.years }; // an insult doesn't move him
   const line = insulted
     ? `${agent} calls that insulting. He's still at ${money(ask.aav)} for ${ask.years} year${ask.years === 1 ? "" : "s"}.`
     : `${talk.agent ? `${agent}: "` : ""}We're getting closer.${talk.agent ? '"' : ""} He'd sign for ${money(ask.aav)} a season over ${ask.years} year${ask.years === 1 ? "" : "s"}.`;

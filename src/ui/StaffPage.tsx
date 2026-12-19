@@ -116,6 +116,7 @@ function MarketRow({ c, current, room, onHire }: { c: Coach; current?: Coach; ro
   const diff = c.rating - (current?.rating ?? 30);
   // the old coach comes off the books but is owed half his salary
   const affordable = room - c.salary + (current ? current.salary * (1 - SEVERANCE_SHARE) : 0) >= 0;
+  const [asking, setAsking] = useState(false); // replacing someone costs money: say so before it happens
   return (
     <tr>
       <td className="l"><strong>{c.name}</strong>{c.system && <span className="faint small"> {STYLE_LABEL[c.system]} system</span>}
@@ -124,7 +125,10 @@ function MarketRow({ c, current, room, onHire }: { c: Coach; current?: Coach; ro
       <td className="dim">{c.age}</td>
       <td className="dim">{formatCap(c.salary)}</td>
       <td className={diff > 0 ? "good-t" : diff < 0 ? "bad-t" : "dim"}>{diff > 0 ? "+" : diff < 0 ? "−" : "±"}{Math.abs(diff)}</td>
-      <td><button className="btn btn-sm" disabled={!affordable} title={affordable ? undefined : "Not enough room in the staff budget"} onClick={onHire}>Hire</button></td>
+      <td>{asking && current
+        ? <span className="row" style={{ gap: 4, justifyContent: "flex-end", alignItems: "center" }}><span className="xs">Replace {current.name}? He’s owed {formatCap(current.salary * SEVERANCE_SHARE)}.</span>
+            <button className="btn btn-sm btn-danger" onClick={() => { setAsking(false); onHire(); }}>Replace</button><button className="btn btn-sm btn-quiet" onClick={() => setAsking(false)}>Keep</button></span>
+        : <button className="btn btn-sm" disabled={!affordable} title={affordable ? undefined : "Not enough room in the staff budget"} onClick={() => (current ? setAsking(true) : onHire())}>Hire</button>}</td>
     </tr>
   );
 }

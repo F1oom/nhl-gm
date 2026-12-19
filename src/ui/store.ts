@@ -167,6 +167,7 @@ export function offerContext(
     picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s)),
     pickOwner: (id: string, orig: string) => s.pickOwners[id] ?? orig,
     capUsed: (tri: string) => capUsedFor(tri, players, s.assignments, you, s.deadCap),
+    capAfter: (partner, youSend, youReceive) => capAfterTrade(players, you, partner, youSend, youReceive, s.assignments, s.deadCap),
     cap: currentCap(s),
   };
 }
@@ -215,6 +216,19 @@ export function capUsedFor(
   const minors = minorsSet(players.filter((p) => p.team === tri), assignments, pinTeam);
   const roster = players.filter((p) => p.team === tri && p.id !== excludeId);
   return teamCapCharge(roster, minors) + deadCapTotal(deadCap[tri]);
+}
+/**
+ * Both clubs' cap once a trade is done, counted as the game will count it then: each player at his real charge (LTIR at
+ * nothing, a minor-leaguer at the buried part), with the roster refilled from the minors. `sent` and `received` carry any
+ * retained salary already taken off; `kept` is what each side keeps as dead cap.
+ */
+export function capAfterTrade(
+  players: LeaguePlayer[], you: string, partner: string, sent: LeaguePlayer[], received: LeaguePlayer[],
+  assignments: Record<number, Assignment>, deadCap: Record<string, DeadCapCharge[]>, kept = { you: 0, partner: 0 },
+): { you: number; partner: number } {
+  const out = new Map(sent.map((p) => [p.id, p])), inn = new Map(received.map((p) => [p.id, p]));
+  const after = players.map((p) => (out.has(p.id) ? { ...out.get(p.id)!, team: partner } : inn.has(p.id) ? { ...inn.get(p.id)!, team: you } : p));
+  return { you: capUsedFor(you, after, assignments, you, deadCap) + kept.you, partner: capUsedFor(partner, after, assignments, you, deadCap) + kept.partner };
 }
 /** A club's coaching staff: yours as hired; everyone else's as they've always been, unless they've made a change. */
 export function staffFor(s: Pick<GmState, "teamTri" | "staff"> & { aiStaff?: Record<string, Staff> }, tri: string): Staff {
@@ -1038,6 +1052,7 @@ export const useGm = create<GmState>()(
         const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
         const p = players.find((x) => x.id === playerId);
         if (!p) return "He isn’t in the league.";
+        if (kind === "extend" && (p.contract?.yearsRemaining ?? 0) > 1) return `${p.name} has ${p.contract!.yearsRemaining} years left: he can be extended once he’s into the last year of his deal.`;
         const year = talkYear(s, kind);
         const age = p.age ?? 27;
         const maxYears = kind === "fa" ? Math.min(MAX_TERM_NEW, maxExtensionYears(age)) : maxExtensionYears(age);

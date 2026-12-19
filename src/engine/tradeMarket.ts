@@ -83,6 +83,18 @@ export function clauseBlock(p: LeaguePlayer, to: string, contenders: string[], a
 }
 
 /** What a draft pick is worth to a club with this plan (contenders spend theirs more freely as the deadline nears). */
+/**
+ * What a club makes of several players for fewer (beta review B-40): quantity doesn't buy quality. The best
+ * `fullCount` pieces (as many as it sends back) count in full; each one past that is a roster spot to clear
+ * and a lesser player, worth less and less. A piece that costs more than it's worth always counts in full.
+ */
+export const DEPTH_WEIGHTS = [0.7, 0.5, 0.35, 0.25];
+export function packageWorth(values: number[], fullCount: number): number {
+  const good = values.filter((v) => v > 0).sort((a, b) => b - a), bad = values.filter((v) => v <= 0);
+  const keep = Math.max(1, fullCount);
+  return good.reduce((s, v, i) => s + v * (i < keep ? 1 : DEPTH_WEIGHTS[Math.min(i - keep, DEPTH_WEIGHTS.length - 1)]), 0) + bad.reduce((s, v) => s + v, 0);
+}
+
 export function pickMarket(plan: Plan, round: number, demand: number): number {
   return pickValue(round) * (plan === "rebuilding" ? 1.3 : plan === "contender" ? 0.8 * (1 - 0.15 * demand) : 1);
 }

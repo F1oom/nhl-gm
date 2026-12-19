@@ -500,3 +500,17 @@ export function setGoalieCall(gameId: number, id: number | null) {
   else s.goalieCall = { game: gameId, id };
   saveSeason();
 }
+
+// A traded player takes his injury with him (beta review B-37): when a player's club changes, so does his injury record's.
+// (Opening-day LTIR relief is the old club's: the trade drops it, and the new club can put him on LTIR itself.)
+useGm.subscribe((s, prev) => {
+  if (s.rosters === prev.rosters || !current) return;
+  const inj = current.season.injuries;
+  let changed = false;
+  for (const [k, tri] of Object.entries(s.rosters)) {
+    if (prev.rosters[Number(k)] === tri) continue;
+    const i = inj[Number(k)];
+    if (i && i.team !== tri) { inj[Number(k)] = { ...i, team: tri }; changed = true; }
+  }
+  if (changed) saveSeason();
+});

@@ -69,6 +69,9 @@ export interface TradeSides {
   partnerCapBefore: number;
   cap: number; // this season's upper limit
   tolerance?: number; // how far below even the partner will go (difficulty.ts); 3 when left out
+  // each side's cap once the deal is done, counted the way the game will count it (LTIR at nothing, a minor-leaguer
+  // at his buried charge, and whoever comes up to fill the roster); without it, the raw cap hits are added and taken away
+  capAfter?: { you: number; partner: number };
 }
 
 /** The AI partner's view of the proposal. */
@@ -77,8 +80,8 @@ export function evaluateTrade(t: TradeSides): TradeVerdict {
   const partnerValueDelta = t.youSendValue - t.youReceiveValue;
   const capInHits = t.youSend.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
   const capOutHits = t.youReceive.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
-  const partnerCapAfter = t.partnerCapBefore + capInHits - capOutHits;
-  const yourCapAfter = t.yourCapBefore + capOutHits - capInHits;
+  const partnerCapAfter = t.capAfter?.partner ?? t.partnerCapBefore + capInHits - capOutHits;
+  const yourCapAfter = t.capAfter?.you ?? t.yourCapBefore + capOutHits - capInHits;
   // A team may stay over the cap only if a trade doesn't make it worse.
   const yourCapLegal = yourCapAfter <= t.cap || yourCapAfter <= t.yourCapBefore;
 

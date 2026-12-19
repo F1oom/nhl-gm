@@ -161,5 +161,40 @@ console.log("\nThe trade block, asking prices and AI offers");
   check(tradeTerms({ ...G(), draft: null, fa: null }, null).miss(ir) === 1, "a player out for the season counts as missing all of it, before a season is live too");
 }
 
+console.log("\nThe cap after a trade, counted the way the game counts it (beta review B-36)");
+{
+  const { capAfterTrade } = await import("../src/ui/store.ts");
+  const { evaluateTrade } = await import("../src/engine/trades.ts");
+  const all = pool();
+  // a player who opened the season on LTIR counts nothing against his club: trading him away frees nothing
+  const hurt = all.find((p) => p.injury === "LTIR" && p.team && p.team !== G().teamTri && (p.contract?.capHit ?? 0) > 1e6);
+  if (hurt) {
+    const other = LEAGUE.teams.map((t) => t.tri).find((t) => t !== hurt.team)!;
+    const before = capUsedFor(hurt.team, all, G().assignments, G().teamTri, G().deadCap);
+    const after = capAfterTrade(all, hurt.team, other, [hurt], [], G().assignments, G().deadCap);
+    console.log(`  ${hurt.name} (${hurt.team}, on LTIR, ${formatM(hurt.contract!.capHit)}): ${formatM(before)} before, ${formatM(after.you)} after he's gone`);
+    check(after.you >= before - 1, "trading away a player on LTIR doesn't free cap he wasn't using");
+  } else console.log("  (no player opened on LTIR with a sizeable deal)");
+  // and a deal that would really leave you over the cap is refused
+  const you = G().teamTri!, cap = currentCap(G());
+  const mine = all.filter((p) => p.team === you);
+  const big = all.filter((p) => p.team && p.team !== you && (p.contract?.capHit ?? 0) >= 9e6).sort((x, y) => y.contract!.capHit - x.contract!.capHit)[0];
+  const room = cap - capUsedFor(you, all, G().assignments, you, G().deadCap);
+  const after = capAfterTrade(all, you, big.team, [], [big], G().assignments, G().deadCap);
+  const v = evaluateTrade({ youSend: [], youReceive: [big], youSendValue: 999, youReceiveValue: 0, yourCapBefore: cap - room, partnerCapBefore: 0, cap, capAfter: after });
+  console.log(`  taking ${big.name} (${formatM(big.contract!.capHit)}) with ${formatM(room)} of room: you'd carry ${formatM(after.you)}`);
+  check(mine.length > 0 && after.you > cap && !v.yourCapLegal && v.yourCapAfter === after.you, "the cap check uses the counted total, so a deal that leaves you over is refused");
+}
+
+console.log("\nQuantity for quality (beta review B-40)");
+{
+  const { packageWorth } = await import("../src/engine/tradeMarket.ts");
+  const four = packageWorth([9, 85, -3, 101], 1), two = packageWorth([101, 85], 2);
+  console.log(`  Domi, Roslovic, Blueger and Cowan for one player: ${f1(four)} (added up: 192); two for two: ${f1(two)}`);
+  check(four < 166, "four players don't buy a 169-value franchise player");
+  check(two === 186, "two players for two count in full");
+  check(packageWorth([50, -10], 1) === 40, "a bad contract always counts in full");
+}
+
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
 function formatM(x: number) { return `$${(x / 1e6).toFixed(2)}M`; }

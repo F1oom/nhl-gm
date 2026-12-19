@@ -49,6 +49,7 @@ export interface OfferContext {
   picks: DraftPickAsset[]; // tradable picks this year
   pickOwner: (id: string, orig: string) => string;
   capUsed: (tri: string) => number; // current cap total incl. dead cap & buried relief
+  capAfter?: (partner: string, youSend: LeaguePlayer[], youReceive: LeaguePlayer[]) => { you: number; partner: number }; // both caps once a deal is done
   cap: number; // this season's upper limit
   records?: Record<string, TeamRecord>; // standings, during the season
   year: number;
@@ -205,7 +206,7 @@ export function makeOffer(ctx: OfferContext, rng: Rng, targetId?: number, opts: 
   // --- the AI must actually agree, and the deal must be cap-legal for both ---
   const verdict = evaluateTrade({
     youSend: [target], youReceive, youSendValue: V, youReceiveValue: recvValue,
-    yourCapBefore: ctx.capUsed(ctx.you), partnerCapBefore: ctx.capUsed(from), cap: ctx.cap,
+    yourCapBefore: ctx.capUsed(ctx.you), partnerCapBefore: ctx.capUsed(from), cap: ctx.cap, capAfter: ctx.capAfter?.(from, [target], youReceive),
   });
   if (!verdict.accept || !verdict.yourCapLegal) return null;
 
@@ -309,7 +310,7 @@ export function askingPrice(ctx: OfferContext, targetId: number): AskingPrice {
     const sendPicks = pkg.flatMap((a) => (a.kind === "pick" ? [a.pick.id] : []));
     const verdict = evaluateTrade({
       youSend, youReceive: [target], youSendValue: sendValue, youReceiveValue: V,
-      yourCapBefore: ctx.capUsed(ctx.you), partnerCapBefore: ctx.capUsed(from), cap: ctx.cap,
+      yourCapBefore: ctx.capUsed(ctx.you), partnerCapBefore: ctx.capUsed(from), cap: ctx.cap, capAfter: ctx.capAfter?.(from, youSend, [target]),
     });
     if (!verdict.accept || !verdict.yourCapLegal) continue;
     return {

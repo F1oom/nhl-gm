@@ -30,6 +30,12 @@ check(o("pay the ask").signed === 1 && o("pay the ask").rounds === 1, "paying th
 check(o("offer 92%, then meet halfway").signed > 0.8 && o("offer 92%, then meet halfway").paid < 1, "a fair offer that meets him halfway usually signs, below the ask");
 check(o("offer 85%, creep up 3%").signed < o("offer 92%, then meet halfway").signed, "creeping up slowly loses more players");
 check(o("lowball 70% then 80%").signed < 0.1, "lowballs get you nowhere");
+{
+  // an insult doesn't move the agent (beta review B-39): he's "still at" what he asked
+  const t0 = openTalk({ playerId: 901, kind: "extend", year: 2027, age: 28, askAav: 15.8e6, askYears: 4, maxYears: 7, moodMult: 1, rivals: [] });
+  const t1 = respond(t0, { aav: 9e6, years: 4 }, () => "X");
+  check(t1.status !== "open" || t1.ask.aav === t0.ask.aav, `an insulting offer leaves the ask where it was (${(t0.ask.aav / 1e6).toFixed(2)}M, then ${(t1.ask.aav / 1e6).toFixed(2)}M)`);
+}
 check(o("92% but 2 fewer years (vet)").signed < 0.2, "a veteran won't give up term for a small discount");
 check(Object.values(out).every((x) => x.overAsk === 0), "nobody ever signs for more than he asked to open");
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
