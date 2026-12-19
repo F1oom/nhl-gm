@@ -101,7 +101,8 @@ export function goalieCall(season: Season, team: SimTeam, game: ScheduledGame, h
   const run = season.goalieRun?.[team.id];
   if (rest.b2b && (starts[starter] ?? []).includes(game.day - 1) && u1 < B2B_BACKUP[w]) return call(backup, "the No. 1 played last night");
   if (run && run[0] === starter && run[1] >= MAX_RUN[w]) return call(backup, `the No. 1 gets a night off after ${run[1]} straight starts`);
-  if (!rest.b2b && u2 < NIGHT_OFF[w]) return call(backup, "a regular night off for the No. 1");
+  // a stand-in for an injured No. 1 gets no regular nights off (he isn't handing the net to a call-up); back-to-backs and long runs still rest him
+  if (!rest.b2b && !injuredNo1 && u2 < NIGHT_OFF[w]) return call(backup, "a regular night off for the No. 1");
   return call(starter, injuredNo1 ? "in for the injured No. 1" : !rest.b2b ? "the No. 1" : (starts[starter] ?? []).includes(game.day - 1) ? "the No. 1 plays both nights" : "the No. 1, fresh: the backup played last night");
 }
 

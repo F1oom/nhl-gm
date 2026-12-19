@@ -192,7 +192,7 @@ function BenchPanel({ game, redraw, clock }: { game: Live; redraw: () => void; c
         </div>
         <div>
           <h3 className="gp-h">In goal</h3>
-          <p className="small">{b.goalie.name}: {saves} saves on {shots} shots{shots ? ` (${(saves / shots).toFixed(3).replace(/^0/, "")})` : ""}{pulledNow ? <strong className="warn-t">, on the bench for an extra attacker</strong> : null}</p>
+          <p className="small">{b.goalie.name}: {saves} {saves === 1 ? "save" : "saves"} on {shots} {shots === 1 ? "shot" : "shots"}{shots ? ` (${(saves / shots).toFixed(3).replace(/^0/, "")})` : ""}{pulledNow ? <strong className="warn-t">, on the bench for an extra attacker</strong> : null}</p>
           <div className="row-wrap" style={{ gap: 6, marginTop: 6 }}>
             <button className="btn btn-sm" disabled={done || !b.backup} onClick={() => act(() => sim.changeGoalie(you))}>{b.backup ? `Put in ${b.backup.name.split(" ").slice(1).join(" ") || b.backup.name}` : "No backup available"}</button>
           </div>
