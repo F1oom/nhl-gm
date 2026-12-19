@@ -82,6 +82,16 @@ function matchEa(nhlP: any): any | null {
     for (const r of rows) { const ga = r[14] * r[4] * 0.95, shots = ga / (1 - r[15]); const y = byYear.get(r[0]) ?? { saves: 0, shots: 0, gp: 0 }; y.shots += shots; y.saves += shots - ga; y.gp += r[4]; byYear.set(r[0], y); }
     p.goalieHistory = [...byYear.entries()].sort((a, b) => b[0] - a[0]).map(([, v]) => v);
   }
+  // skaters: games and points in their last three NHL regular seasons (a traded player's clubs summed)
+  for (const p of nhl.players) {
+    if (p.positionCode === "G") continue;
+    const byYear = new Map<number, { gp: number; pts: number }>();
+    for (const r of careers.players[p.id]?.rows ?? []) {
+      if (r[1] !== "NHL" || r[3] !== 2 || r[0] <= careers.through - 3) continue;
+      const y = byYear.get(r[0]) ?? { gp: 0, pts: 0 }; y.gp += r[4] ?? 0; y.pts += r[7] ?? 0; byYear.set(r[0], y);
+    }
+    p.skaterHistory = [...byYear.entries()].sort((a, b) => b[0] - a[0]).map(([, v]) => v);
+  }
 }
 const ctx = buildStatContext(nhl.players);
 const rated = nhl.players.map((p: any) => {

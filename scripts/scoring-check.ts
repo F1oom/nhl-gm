@@ -18,7 +18,7 @@ const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  
 G().setTeam("BOS");
 const { allPlayers } = await import("../src/ui/league.ts");
 const pos = new Map(allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir }).map((p) => [p.id, p.pos]));
-const runs: { gpg: number; g50: number; g40: number; g30: number; g20: number; p100: number; top: number; spread: number; best: number; dShare: number }[] = [];
+const runs: { dA: number; gpg: number; g50: number; g40: number; g30: number; g20: number; p100: number; top: number; spread: number; best: number; dShare: number }[] = [];
 for (const salt of [1, 2, 3, 4, 5]) {
   const season = newSeason(G().seasonEpoch, G().seasonYear); // a fresh regular season each time
   season.seed = (season.seed ^ salt * 7919) >>> 0; // five different seasons from the same rosters (one season swings a lot; five average out)
@@ -28,6 +28,7 @@ for (const salt of [1, 2, 3, 4, 5]) {
   const pts = st.map((x) => x.g + x.a);
   const table = Object.values(season.records).map((r) => r.pts).sort((a, b) => b - a);
   const r = { gpg: st.reduce((s, x) => s + x.g, 0) / season.schedule.length, g50: g.filter((x) => x >= 50).length, g40: g.filter((x) => x >= 40).length, p100: pts.filter((x) => x >= 100).length, top: g[0], spread: table[0] - table.at(-1)!, best: table[0],
+    dA: st.filter((x) => pos.get(x.id) === "D").reduce((s, x) => s + x.a, 0) / Math.max(1, st.reduce((s, x) => s + x.a, 0)),
     g30: g.filter((x) => x >= 30).length, g20: g.filter((x) => x >= 20).length, dShare: st.filter((x) => pos.get(x.id) === "D").reduce((s, x) => s + x.g, 0) / Math.max(1, st.reduce((s, x) => s + x.g, 0)) };
   console.log(`  season ${salt}: ${r.gpg.toFixed(2)} goals a game; ${r.g50} with 50+, ${r.g40} with 40+, ${r.g30} with 30+, ${r.g20} with 20+, ${r.p100} with 100 points; top scorer ${r.top}; defencemen ${(r.dShare * 100).toFixed(0)}% of goals; standings spread ${r.spread} points`);
   runs.push(r);
@@ -43,9 +44,12 @@ check(avg((r) => r.g40) >= 6 && avg((r) => r.g40) <= 26, `40-goal scorers ${avg(
 // more of their line's shots and playmakers fewer (shotAppetite in the engine), which brings it to the high 50s.
 check(avg((r) => r.g30) <= 64, `30-goal scorers ${avg((r) => r.g30)} a season (the NHL: about 45 to 55)`);
 check(avg((r) => r.g20) >= 100 && avg((r) => r.g20) <= 138, `20-goal scorers ${avg((r) => r.g20)} a season (the NHL: about 110 to 130)`);
-check(avg((r) => r.p100) <= 10, `100-point players ${avg((r) => r.p100)} a season (the NHL: about 4 to 8)`);
+// 100-point players: 6 to 11 in the NHL's last four seasons. Taking shots off playmakers cut them to about 2 until set-up men drew more of the assists (beta review B-06)
+check(avg((r) => r.p100) >= 3 && avg((r) => r.p100) <= 12, `100-point players ${avg((r) => r.p100)} a season (the NHL: 6 to 11 lately; checked 3 to 12)`);
+check(mean((r) => r.dA) >= 0.27 && mean((r) => r.dA) <= 0.36, `defencemen draw ${(mean((r) => r.dA) * 100).toFixed(0)}% of the assists (the NHL: about 31%)`);
 // the scoring leader: the modern high is 69 (Matthews, 2023-24); a leader in the 70s now and then is fine, every season is not
 console.log(`  top scorers ${runs.map((r) => r.top).join(", ")} (the most: ${Math.max(...runs.map((r) => r.top))})`);
+check(Math.max(...runs.map((r) => r.top)) <= 75, `no season's leader runs away from the record book (the most ${Math.max(...runs.map((r) => r.top))}; Matthews' 69 is the modern high)`);
 check(avg((r) => r.top) <= 66, `the scoring leader averages ${avg((r) => r.top)} goals (the NHL: usually 50 to 65)`);
 // the best record: the most points ever is 135 (Boston, 2022-23, 82 games); a Presidents' Trophy team usually has 115 to 125
 console.log(`  best records ${runs.map((r) => r.best).join(", ")} points`);

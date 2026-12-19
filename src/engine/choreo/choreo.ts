@@ -776,7 +776,8 @@ export class Choreographer {
         const sh = this.ent(pl.ps.id);
         if (sh && sh.on && !sh.leaving && sh.side === att && this.has !== sh) {
           if (this.flight) targets.set(sh, [this.flight.to[0], this.flight.to[1]]);
-          else if (this.has) targets.set(sh, [sh.x, sh.y]);
+          // a mate has it: he waits where he can take the pass (with the puck in the zone, well inside the line, or it's offside)
+          else if (this.has) targets.set(sh, puckIn && sh.x * d < RINK.blueLine + 6 ? [(RINK.blueLine + 8) * d, sh.y] : [sh.x, sh.y]);
           else { targets.set(sh, [this.puck[0], this.puck[1]]); rush.add(sh); }
         }
       }

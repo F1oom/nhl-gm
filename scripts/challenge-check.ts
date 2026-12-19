@@ -91,7 +91,8 @@ console.log(`  60 live games: asked ${asks} times in ${askedGames} games`);
 check(same === 60, `calling every review the AI's way plays the same game as a simmed one (${same}/60)`);
 check(asks > 0, "a goal against you waits for your call when the video coach sees something");
 const log: { sure: number; won: boolean }[] = [];
-for (let i = 0; i < 1500; i++) play(i + 100, () => true, log);
+// 4,500 games: 1,500 gave only about 70 low-confidence calls, and a calibrated coach (26% said, 27% won over 4,500) could miss by 13 points
+for (let i = 0; i < 4500; i++) play(i + 100, () => true, log);
 const lo = log.filter((x) => x.sure < 0.5), hi = log.filter((x) => x.sure >= 0.5);
 const expLo = lo.reduce((t, x) => t + x.sure, 0) / lo.length, expHi = hi.reduce((t, x) => t + x.sure, 0) / hi.length;
 const wonLo = lo.filter((x) => x.won).length / lo.length, wonHi = hi.filter((x) => x.won).length / hi.length;

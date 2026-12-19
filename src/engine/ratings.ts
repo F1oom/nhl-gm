@@ -144,6 +144,8 @@ export interface StatContext {
   gRegSvp: number[]; // goalies: regressed save % over seasons (goalieRegSvp)
   gUsage?: number[]; // goalies: games a season lately (goalieRegSvp)
   gFormSvp?: number[]; // goalies: this season's save %, lightly regressed (current form)
+  fRegPpg?: number[]; // skaters: points a game over seasons (skaterRegPpg)
+  dRegPpg?: number[];
 }
 
 function pctile(sortedAsc: number[], v: number): number {
@@ -171,9 +173,26 @@ export function goalieRegSvp(p: any): { reg: number; shots: number; gp: number }
   return { reg: (sv + 0.9 * 1000) / (sa + 1000), shots: sa, gp };
 }
 
+/**
+ * A skater's scoring rate over seasons: points a game this season plus his last three NHL seasons
+ * (p.skaterHistory, newest first, weighted 1, 0.8, 0.6; 0.6, 0.4, 0.25 for a player 23 or under, who is still
+ * getting better), shrunk toward a depth player's rate by 10 games. A handful of games this fall no longer
+ * rates a 19-goal scorer like a call-up or a hot start like a star (beta review: Marco Kasper 51).
+ */
+export function skaterRegPpg(p: any, age = 27): { ppg: number; gp: number } | null {
+  const s = p.stats, d = p.positionCode === "D";
+  const ws = age <= 23 ? [0.6, 0.4, 0.25] : [1, 0.8, 0.6];
+  let pts = 0, gp = 0;
+  if (s?.gamesPlayed) { pts += s.points ?? 0; gp += s.gamesPlayed; }
+  (p.skaterHistory as { gp: number; pts: number }[] | undefined)?.slice(0, 3).forEach((h, i) => { pts += h.pts * ws[i]; gp += h.gp * ws[i]; });
+  if (gp < 1) return null;
+  return { ppg: (pts + 10 * (d ? 0.2 : 0.3)) / (gp + 10), gp };
+}
+
 export function buildStatContext(nhlPlayers: any[]): StatContext {
-  const f: number[] = [], d: number[] = [], g: number[] = [], gu: number[] = [], gf: number[] = [];
+  const f: number[] = [], d: number[] = [], g: number[] = [], gu: number[] = [], gf: number[] = [], rf: number[] = [], rd: number[] = [];
   for (const p of nhlPlayers) {
+    if (p.positionCode !== "G") { const r = skaterRegPpg(p); if (r && r.gp >= 10) (p.positionCode === "D" ? rd : rf).push(r.ppg); }
     const s = p.stats;
     if (!s) continue;
     if (p.positionCode === "G") {
@@ -189,7 +208,7 @@ export function buildStatContext(nhlPlayers: any[]): StatContext {
     }
   }
   const asc = (a: number[]) => a.sort((x, y) => x - y);
-  return { fPoints60: asc(f), dPoints60: asc(d), gRegSvp: asc(g), gUsage: asc(gu), gFormSvp: asc(gf) };
+  return { fPoints60: asc(f), dPoints60: asc(d), gRegSvp: asc(g), gUsage: asc(gu), gFormSvp: asc(gf), fRegPpg: asc(rf), dRegPpg: asc(rd) };
 }
 
 /**
@@ -266,7 +285,7 @@ export function ratePlayer(nhl: any, ea: any | null, ctx: StatContext, asOf: Dat
 
   // Fallback: stat-derived (depth players EA doesn't publish). Uses production
   // percentile + a size/age proxy for the attributes stats can't see.
-  const overall = statOnlyOverall(nhl, ctx);
+  const overall = statOnlyOverall(nhl, ctx, age);
   const attrs = statOnlyAttributes(nhl, age, overall);
   return {
     position: nhl.positionCode,
@@ -284,7 +303,7 @@ export function ratePlayer(nhl: any, ea: any | null, ctx: StatContext, asOf: Dat
 
 // --- stat-only fallback (compact version of the prototype) ------------------
 
-function statOnlyOverall(nhl: any, ctx: StatContext): number {
+function statOnlyOverall(nhl: any, ctx: StatContext, age = 27): number {
   const s = nhl.stats;
   if (nhl.positionCode === "G") {
     const { reg, shots, gp } = goalieRegSvp(nhl);
@@ -295,14 +314,15 @@ function statOnlyOverall(nhl: any, ctx: StatContext): number {
     const score = 0.7 * pctile(ctx.gRegSvp, reg) + 0.3 * (ctx.gUsage?.length ? pctile(ctx.gUsage, gp) : 0.5);
     return clamp(Math.round(64 + score * 28), 40, 90);
   }
-  if (!s || !s.avgTimeOnIcePerGame || !s.gamesPlayed) return 55; // callup / no sample
-  const toiMin = (s.avgTimeOnIcePerGame * s.gamesPlayed) / 60;
-  const p60 = toiMin > 0 ? (s.points * 60) / toiMin : 0;
-  const dist = nhl.positionCode === "D" ? ctx.dPoints60 : ctx.fPoints60;
-  const prod = pctile(dist, p60);
-  const role = Math.min(1, s.avgTimeOnIcePerGame / 1200); // ~20 min = full trust
+  const reg = skaterRegPpg(nhl, age);
+  if (!reg || reg.gp < 3) return 55; // callup / no sample
+  const dist = (nhl.positionCode === "D" ? ctx.dRegPpg : ctx.fRegPpg) ?? [];
+  const prod = pctile(dist, reg.ppg);
+  // ~20 min = full trust; a few games this fall say little about his role, so lean on his scoring until they do
+  const w = s?.gamesPlayed && s.avgTimeOnIcePerGame ? s.gamesPlayed / (s.gamesPlayed + 8) : 0;
+  const role = w * Math.min(1, (s?.avgTimeOnIcePerGame ?? 0) / 1200) + (1 - w) * (0.45 + 0.4 * prod);
   const blend = nhl.positionCode === "D" ? 0.42 * prod + 0.58 * role : 0.7 * prod + 0.3 * role;
-  return clamp(44 + blend * 44, 40, 90); // depth guys cap lower than EA stars
+  return clamp(Math.round(46 + blend * 44), 40, 90); // depth guys cap lower than EA stars (46: points a game over seasons rank depth players lower than this season's rate per 60 did; this keeps their average where it was)
 }
 
 // built around his overall (beta review B-50: recomputing it here with an empty league context gave every such

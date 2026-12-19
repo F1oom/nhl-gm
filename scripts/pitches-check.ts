@@ -37,7 +37,13 @@ const ctxOf = (o: Partial<OfferContext> = {}): OfferContext => ({
 let sell: ReturnType<typeof P.sellPitch> = null;
 // with cap room to take on a veteran's salary (a club near the cap gets no such calls: it couldn't take him)
 const roomy = (t: string) => (t === "TOR" ? cap - 12_000_000 : capOf(players0)(t));
-check(!Array.from({ length: 80 }, (_, i) => P.sellPitch(ctxOf({ capUsed: (t) => (t === "TOR" ? cap - 500_000 : capOf(players0)(t)) }), new Rng(i))).some(Boolean), "a club with no cap room gets no sales pitch (it couldn't take the salary)");
+{
+  // with no room, only a pitch that sends back as much salary as it brings in (Brent Burns at $850K for a $900K prospect fits)
+  const tight = Array.from({ length: 80 }, (_, i) => P.sellPitch(ctxOf({ capUsed: (t) => (t === "TOR" ? cap - 500_000 : capOf(players0)(t)) }), new Rng(i))).filter((o): o is NonNullable<typeof o> => !!o);
+  const hit = (ids: number[]) => ids.reduce((t, id) => t + (players0.find((p) => p.id === id)?.contract?.capHit ?? 0), 0);
+  const over = tight.filter((o) => hit(o.youReceive) - hit(o.youSend) > 500_000);
+  check(!over.length, `a club with no cap room gets no sales pitch it couldn't fit (${tight.length} of 80 fit, ${over.length} wouldn't)`);
+}
 for (let i = 0; i < 300 && !sell; i++) sell = P.sellPitch(ctxOf({ capUsed: roomy }), new Rng(i));
 console.log(`  ${sell ? `${names[sell.from]}: ${sell.reason}` : "no sales pitch"}`);
 check(!!sell, "contending, you get a call from a rebuilder selling a veteran");

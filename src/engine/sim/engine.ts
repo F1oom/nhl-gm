@@ -214,8 +214,12 @@ export const CONFIG = {
   // Who gets the puck: star shooters/playmakers get a disproportionate share
   // (exponents > 1 concentrate scoring at the top, like the real league).
   appetiteSpread: 10, // shotAppetite: each point of shooting over passing is about 10% more of the line's shots
+  appetiteMin: 0.5,
+  appetiteMax: 1.3, // (1.75 let one sniper score 72 to 77 now and then)
   shooterExp: 1.3, // (2.3 gave a dozen 50-goal scorers a season)
-  passerExp: 3.3,
+  passerExp: 4.5, // the best passers draw most of the assists: the NHL's top 30 scorers average about 58 assists (3.3 gave 48)
+  dPasser: 0.5, // how often a defenceman draws an assist, against a forward of the same passing (the NHL: defencemen about 31% of assists; 0.7 gave 37%)
+  assistAppetite: 1.25, // the set-up man who passes up his shot (low shotAppetite) makes more of the passes that lead to goals
   assist1: 0.92, // share of goals with at least one assist
   // Pulled goalie: the extra attacker adds push; the empty net is a big target.
   extraAttackerOffense: 4,
@@ -237,7 +241,7 @@ const SHOOTER_AVG = 78;
  * line's shots, a playmaker fewer. Linemates of the same skill otherwise shoot alike and all finish near 30 goals,
  * where the NHL spreads them between a sniper's 40 and a set-up man's 20 (beta review B-06).
  */
-const shotAppetite = (p: { shooting: number; passing: number }) => clamp(1 + (p.shooting - p.passing) / CONFIG.appetiteSpread, 0.5, 1.75);
+const shotAppetite = (p: { shooting: number; passing: number }) => clamp(1 + (p.shooting - p.passing) / CONFIG.appetiteSpread, CONFIG.appetiteMin, CONFIG.appetiteMax);
 const GOALIE_AVG = 84; // the league's shot-weighted goalie, so an average one leaves goals at expected (was 80 while stats-only goalies all played like 69)
 
 type Side = "home" | "away";
@@ -1158,7 +1162,7 @@ class GameSim {
     // assists: 0–2, weighted by passing/offIQ of the other attackers
     const helpers = atk.filter((p) => p.id !== shooter.id);
     const assists: PlayerId[] = [];
-    const passWeight = (p: Agg) => (p.pos === "D" ? 0.7 : 1) * Math.pow((p.passing + p.offensiveIQ) / 150, CONFIG.passerExp);
+    const passWeight = (p: Agg) => (p.pos === "D" ? CONFIG.dPasser : 1) * Math.pow((p.passing + p.offensiveIQ) / 150, CONFIG.passerExp) * Math.pow(shotAppetite(p), -CONFIG.assistAppetite);
     const ar = opts.assistRng ?? this.rng; // a rebound's assists come from the location stream, like the rebound itself
     const first = opts.firstAssist != null && opts.firstAssist !== shooter.id ? helpers.find((p) => p.id === opts.firstAssist) : undefined;
     if (first) {
