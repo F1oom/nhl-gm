@@ -66,7 +66,7 @@ if (existsSync(".cache/retired.wiki")) {
   const end = wiki.indexOf("==Unofficially retired numbers==");
   const section = wiki.slice(start, end);
   const table = section.slice(section.indexOf('{|class="wikitable sortable"'));
-  const rows = table.split(/\n\|-\s*\n/).slice(1);
+  const rows = table.split(/\n\|-=?\s*\n/).slice(1); // ("|-=" separates a few rows too: Red Kelly's)
   const unlink = (s: string) => s.replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, "$1");
   const clean = (cell: string) => {
     const sort = cell.match(/\{\{sortname\|([^}]*)\}\}/);

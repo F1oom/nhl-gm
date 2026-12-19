@@ -211,7 +211,7 @@ export default function PlayerCard() {
                 {c && c.yearsRemaining > 0 ? (
                   <dl className="kv" style={{ margin: 0 }}>
                     <dt>Cap hit</dt><dd className="strong">{formatCap(c.capHit)}</dd>
-                    <dt>Years left</dt><dd>{c.yearsRemaining} of {c.yearsTotal}</dd>
+                    <dt>Years left</dt><dd>{c.yearsRemaining}</dd>{/* (no "of N": real deals come with only the years left, not their original length) */}
                     <dt>When it ends</dt><dd>{c.expiryStatus === "UFA" ? "Unrestricted free agent" : "Restricted free agent"}</dd>
                     {c.clause !== "none" && <><dt>Clause</dt><dd>{c.clause === "NMC" ? "No-movement" : "No-trade"}</dd></>}
                     {c.entryLevel && <><dt>Type</dt><dd>Entry-level</dd></>}

@@ -7,7 +7,7 @@ import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { moralePriceMult, type Mood } from "../../engine/morale.ts";
 import { allPlayers, rosterOf } from "../league.ts";
 import { capForYear, formatCap } from "../../engine/contracts.ts";
-import { faAsk, FA_TEAM } from "../../engine/offseason/freeagency.ts";
+import { faAsk, FA_TEAM, MAX_TERM_NEW, maxExtensionYears } from "../../engine/offseason/freeagency.ts";
 import { awardPremium } from "../../engine/season/awards.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { View } from "../../App.tsx";
@@ -176,7 +176,10 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                 <thead><tr>{([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true], ["ask", "Asking", "", true]] as ["name" | "pos" | "age" | "ovr" | "pot" | "ask", string, string, boolean][]).map(([k, label, cls, firstDesc]) => <SortTh key={k} label={label} className={cls} active={mSort.key === k} desc={mSort.desc} onSort={() => toggleMSort(k, firstDesc)} />)}<th /></tr></thead>
                 <tbody>
                   {market.map((p) => {
-                    const ask = withPrice(faAsk(p, fa.year), awardPremium(gmState.history, p.id, fa.year).mult);
+                    // the term a new club can offer (talks cap it the same way); once you're talking, his agent's live ask
+                    const listed = withPrice(faAsk(p, fa.year, Math.min(MAX_TERM_NEW, maxExtensionYears(p.age ?? 27))), awardPremium(gmState.history, p.id, fa.year).mult);
+                    const live = talkFor(gmState, p.id, "fa");
+                    const ask = live?.status === "open" ? { ...listed, capHit: live.ask.aav, yearsTotal: live.ask.years } : listed;
                     const afford = canAfford(ask.capHit * 0.85); // room to work a deal
                     const t = talkFor(gmState, p.id, "fa");
                     const closed = !!t && t.status !== "open";

@@ -113,4 +113,12 @@ check(after > before && !!sendScout(pro.id, "NHLE"), "it adds to your reports, a
 // --- the shortlist --------------------------------------------------------------------------------------
 G().toggleShortlist(ex.id); check(G().proScout.shortlist.includes(ex.id), "add to the shortlist");
 G().toggleShortlist(ex.id); check(!G().proScout.shortlist.includes(ex.id), "and take him off");
+{
+  // the draft board ranks by the player he'll become, not the gap to his ceiling (beta review B-47)
+  const { draftValue } = await import("../src/engine/offseason/scouting.ts");
+  const order = [[71, 98, "LW"], [71, 91, "D"], [65, 92, "C"], [51, 95, "C"], [48, 90, "G"]].map(([o, p, pos]) => ({ k: `${o}/${p} ${pos}`, v: draftValue(o as number, p as number, pos as string) }));
+  console.log("  draft values: " + order.map((x) => `${x.k} ${x.v}`).join(", "));
+  check(order.every((x, i) => i === 0 || order[i - 1].v > x.v), "a 71/98 skater goes ahead of a 51/95 one, and a raw 48/90 goalie goes last");
+}
+
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

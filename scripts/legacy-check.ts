@@ -45,4 +45,5 @@ check(new Set(ids).size === ids.length, "nobody is inducted twice");
 const keys = G().numbers.map((n) => `${n.tri}-${n.playerId}`);
 check(new Set(keys).size === keys.length, "no club retires the same player's number twice");
 check(G().numbers.every((n) => !realRetired(n.tri).some((r) => r.name === n.name)), "no club re-retires a number already in its real rafters");
+check(realRetired("DET").some((r) => r.number === 4 && /Kelly/.test(r.name)) && realRetired("TOR").some((r) => r.number === 4 && /Kelly/.test(r.name)), "Red Kelly's 4 hangs in Detroit and Toronto (beta review B-46)");
 console.log(fails ? `\n${fails} FAILED` : "\nall checks passed");

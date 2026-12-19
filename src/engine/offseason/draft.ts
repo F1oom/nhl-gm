@@ -7,8 +7,8 @@
  * follow the order before the lottery. AI teams take the best prospect
  * available by projected value (rating weighted by upside).
  */
+import { draftValue } from "./scouting.ts";
 import type { LeaguePlayer } from "../roster.ts";
-import { playerTradeValue } from "../trades.ts";
 import { Rng } from "../sim/rng.ts";
 
 export interface DraftPickMade {
@@ -99,7 +99,7 @@ export function buildDraftOrder(worstFirst: string[], rng: Rng, rounds = 7): str
 
 /** Projected draft value of a prospect — upside matters as much as current rating. */
 export function prospectValue(p: LeaguePlayer): number {
-  return playerTradeValue(p.overall, p.age ?? 18, p.potential ?? p.overall);
+  return draftValue(p.overall, p.potential ?? p.overall, p.pos);
 }
 
 /** Best available by a team's own valuation (defaults to true projected value). */

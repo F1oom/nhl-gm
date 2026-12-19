@@ -1297,7 +1297,8 @@ export const useGm = create<GmState>()(
               continue;
             }
           }
-          if (r.arb && new Rng(id * 31 + year).chance(0.6)) {
+          // about two dozen players a year file across the league (under one a club): most eligible RFAs settle without one
+          if (r.arb && new Rng(id * 31 + year).chance(0.22)) {
             rfa[id] = { ...r, filed: true };
             msgs.push(msg({ id: `arbfile-${year}-${id}`, year, title: `${p.name} files for salary arbitration`,
               body: `${p.name} has filed for arbitration. Settle on a deal before the season, or an arbitrator will decide his salary at a hearing.`,
@@ -2052,7 +2053,8 @@ export const useGm = create<GmState>()(
             contracts[p.id] = lapsedContract(c);
             yourExpiring.push(p.id);
             if (rfa) yourRfa[p.id] = { qo: qualifyingOffer(c.capHit), arb: arbEligible(c, (p.age ?? 27) + 1) };
-          } else if (rfa ? rng.chance(Math.max(p.overall, (p.potential ?? p.overall) - 5) >= 70 ? 0.93 : p.overall >= 64 ? 0.6 : 0.25) : aiResign(p.overall, p.age ?? 27, rng)) {
+          } else if (rfa ? (p.overall >= 75 || (p.potential ?? p.overall) >= 82 || rng.chance(Math.max(p.overall, (p.potential ?? p.overall) - 5) >= 70 ? 0.93 : p.overall >= 64 ? 0.6 : 0.25)) : aiResign(p.overall, p.age ?? 27, rng)) {
+            // (an RFA worth far more than his qualifying offer is always qualified: no club lets a young regular walk for nothing)
             // AI keeps its own guy. An RFA is qualified and pencilled in at his likely deal; until the season
             // starts he can still be signed to an offer sheet
             const qo = rfa ? qualifyingOffer(c.capHit) : 0;
