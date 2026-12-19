@@ -18,7 +18,7 @@ const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  
 G().setTeam("BOS");
 const { allPlayers } = await import("../src/ui/league.ts");
 const pos = new Map(allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir }).map((p) => [p.id, p.pos]));
-const runs: { gpg: number; g50: number; g40: number; g30: number; g20: number; p100: number; top: number; spread: number; dShare: number }[] = [];
+const runs: { gpg: number; g50: number; g40: number; g30: number; g20: number; p100: number; top: number; spread: number; best: number; dShare: number }[] = [];
 for (const salt of [1, 2, 3]) {
   const season = newSeason(G().seasonEpoch, G().seasonYear); // a fresh regular season each time
   season.seed = (season.seed ^ salt * 7919) >>> 0; // three different seasons from the same rosters (an average over three is steadier)
@@ -27,7 +27,7 @@ for (const salt of [1, 2, 3]) {
   const g = st.map((x) => x.g).sort((a, b) => b - a);
   const pts = st.map((x) => x.g + x.a);
   const table = Object.values(season.records).map((r) => r.pts).sort((a, b) => b - a);
-  const r = { gpg: st.reduce((s, x) => s + x.g, 0) / season.schedule.length, g50: g.filter((x) => x >= 50).length, g40: g.filter((x) => x >= 40).length, p100: pts.filter((x) => x >= 100).length, top: g[0], spread: table[0] - table.at(-1)!,
+  const r = { gpg: st.reduce((s, x) => s + x.g, 0) / season.schedule.length, g50: g.filter((x) => x >= 50).length, g40: g.filter((x) => x >= 40).length, p100: pts.filter((x) => x >= 100).length, top: g[0], spread: table[0] - table.at(-1)!, best: table[0],
     g30: g.filter((x) => x >= 30).length, g20: g.filter((x) => x >= 20).length, dShare: st.filter((x) => pos.get(x.id) === "D").reduce((s, x) => s + x.g, 0) / Math.max(1, st.reduce((s, x) => s + x.g, 0)) };
   console.log(`  season ${salt}: ${r.gpg.toFixed(2)} goals a game; ${r.g50} with 50+, ${r.g40} with 40+, ${r.g30} with 30+, ${r.g20} with 20+, ${r.p100} with 100 points; top scorer ${r.top}; defencemen ${(r.dShare * 100).toFixed(0)}% of goals; standings spread ${r.spread} points`);
   runs.push(r);
@@ -45,6 +45,9 @@ check(avg((r) => r.p100) <= 10, `100-point players ${avg((r) => r.p100)} a seaso
 // the scoring leader: the modern high is 69 (Matthews, 2023-24); a leader in the 70s now and then is fine, every season is not
 console.log(`  top scorers ${runs.map((r) => r.top).join(", ")} (the most: ${Math.max(...runs.map((r) => r.top))})`);
 check(avg((r) => r.top) <= 66, `the scoring leader averages ${avg((r) => r.top)} goals (the NHL: usually 50 to 65)`);
+// the best record: the most points ever is 135 (Boston, 2022-23, 82 games); a Presidents' Trophy team usually has 115 to 125
+console.log(`  best records ${runs.map((r) => r.best).join(", ")} points`);
+check(avg((r) => r.best) <= 128, `the best team averages ${avg((r) => r.best)} points (the NHL: usually 115 to 125, the record 135)`);
 check(avg((r) => r.spread) >= 35, `the standings still separate the good from the bad (${avg((r) => r.spread)} points top to bottom)`);
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
 if (fails) process.exit(1);

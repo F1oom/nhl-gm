@@ -60,7 +60,9 @@ export default function InSeasonMarket() {
 
   return (
     <>
-      <PageHead title="Free agency" sub="The season is under way: whoever went unsigned is still out there, on one-year deals for the rest of the season. Their price drops as the season goes on." />
+      <PageHead title="Free agency" sub={(season.records[gm.teamTri ?? ""]?.gp ?? 0) === 0
+        ? "Free agency’s rush is over: whoever went unsigned over the summer is still out there, on one-year deals. Their price drops as the season goes on."
+        : "The season is under way: whoever went unsigned is still out there, on one-year deals for the rest of the season. Their price drops as the season goes on."} />
       <section className="sheet">
         <div className="figures">
           <div className="figure static"><span className="k">Cap space</span><span className="v">{formatCap(cap - capUsed)}</span><span className="s">of {formatCap(cap)}</span></div>

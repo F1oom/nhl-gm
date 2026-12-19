@@ -94,9 +94,10 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
     ? `Nobody: there’s an open spot (${nhl.length} of ${NHL_ROSTER_MAX} now)`
     : waiversOn ? `Nobody: carry ${after}` : "Let the coach fill the spot";
 
-  const hurtUp = (mode === "up" && hurt.has(subject.id)) || (mode === "down" && subject.contract?.clause === "NMC");
+  // an injured player can't be assigned to the minors (the CBA), any more than he can come up
+  const hurtUp = hurt.has(subject.id) || (mode === "down" && subject.contract?.clause === "NMC");
   const confirm = () => {
-    if (hurtUp) { setErr(mode === "down" ? `${subject.name} has a no-move clause: he can’t be sent to the minors or put on waivers.` : `${subject.name} is injured. Call him up once he’s healthy.`); return; }
+    if (hurtUp) { setErr(hurt.has(subject.id) ? (mode === "down" ? `${subject.name} is injured: an injured player can’t be sent to the minors. Put him on injured reserve in the medical room instead.` : `${subject.name} is injured. Call him up once he’s healthy.`) : `${subject.name} has a no-move clause: he can’t be sent to the minors or put on waivers.`); return; }
     if (pick === undefined) { setErr(mode === "up" ? "Pick who goes down, or nobody if there’s room." : "Pick who comes up, or nobody."); return; }
     const why = gm.rosterMove({ up: up?.id ?? null, down: down?.id ?? null, day, waivers: waiversOn, downNeedsWaivers: !!downWaives, emergency });
     if (why) setErr(why); else close();

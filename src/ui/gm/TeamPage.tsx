@@ -173,7 +173,7 @@ export default function TeamPage() {
     : k === "pos" ? POS_ORDER[p.pos] : k === "age" ? p.age ?? null : k === "ovr" ? p.overall : k === "pot" ? p.potential ?? p.overall
     : k === "morale" ? morale?.get(p.id)?.score ?? null : k === "cap" ? p.contract?.capHit ?? null : p.contract?.yearsRemaining ?? null;
   const rowFor = (p: typeof roster[number]) => {
-    const canBuyout = !!p.contract && p.contract.yearsRemaining >= 1;
+    const canBuyout = !!p.contract && p.contract.yearsRemaining >= 1 && !hurtIds.has(p.id); // the CBA doesn't allow buying out an injured player
     const terms = canBuyout ? buyoutTerms(p.contract!.capHit, p.contract!.yearsRemaining, p.age ?? 27) : null;
     const inMinors = minorIds.has(p.id);
     const dev = devNoteFor(p, inMinors);
@@ -226,6 +226,7 @@ export default function TeamPage() {
                 : <button className="btn btn-sm btn-quiet" onClick={() => openMove("up", p.id)} title="Call up to the NHL roster: you pick who goes down">Call up</button>)
               : onWire.has(p.id) ? null
               : (() => { const st = waiverStatusFor({ careers, clearedWaivers, seasonYear }, p, statOf(p.id)?.gp ?? 0, today); const waive = waiverSeason && st.kind === "needs";
+                  if (hurtIds.has(p.id)) return <span className="faint xs" title="An injured player can’t be sent to the minors or waived. The medical room can put him on injured reserve.">Injured</span>;
                   return <button className="btn btn-sm btn-quiet" onClick={() => openMove("down", p.id)} title={`${waiverSeason ? st.tip : "No waivers until the first game."} You pick who comes up.`}>{waive ? "Waive" : "Send down"}</button>; })()}
             {!!p.contract && p.contract.yearsRemaining <= 2 && (
               <button className="btn btn-sm btn-quiet" aria-pressed={extendId === p.id} onClick={() => (extendId === p.id ? setExtendId(null) : openExtend(p))} title="Negotiate a contract extension">Extend</button>
