@@ -43,8 +43,11 @@ export function ensureOwnerGoals() {
   const rec = season && season.year === gm.seasonYear ? season.records[tri] : undefined;
   const job = gm.owner.jobs[gm.owner.jobs.length - 1];
   const hiredNow = job && job.team === tri && job.year === gm.seasonYear && gm.owner.jobs.length > 1;
-  // a hire inherits a payroll mid-stream: call-ups and players coming back from injury move it before you can, so leave real room above it
-  const committed = payrollOf(gm, players) + (hiredNow && rec && rec.gp > 0 ? 3e6 : 0);
+  // a hire inherits a payroll mid-stream: a player on LTIR who's due back brings his cap hit with him, and call-ups move it
+  // before you can, so the band starts from payroll with that relief added back, plus real room
+  const midHire = !!(hiredNow && rec && rec.gp > 0);
+  const returning = midHire ? Object.values(gm.ltir ?? {}).filter((x) => x.team === tri && x.year === gm.seasonYear && !x.seasonEnding).reduce((s, x) => s + x.relief, 0) : 0;
+  const committed = payrollOf(gm, players) + returning + (midHire ? 3e6 : 0);
   const goals = ownerGoals(gm.seasonYear, tri, strengthRank(tri, players), LEAGUE.teams.length, capForYear(gm.seasonYear), committed, young, capFloorForYear(gm.seasonYear));
   if (!(hiredNow && rec && rec.gp > 0 && season)) { gm.setOwnerGoals(goals); return; }
   const mid = midSeasonGoals(goals, rec.gp, rec.pts);

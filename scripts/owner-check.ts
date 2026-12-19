@@ -80,6 +80,9 @@ check(!!G().owner.fired && G().owner.fired!.midSeason === true, "a second collap
   {
     const kids = allPlayers(G()).filter((p) => p.team === "WPG" && (p.age ?? 99) <= 23).slice(0, 3);
     for (const p of kids) season.playerStats[p.id] = { ...(season.playerStats[p.id] ?? {}), id: p.id, team: "WPG", gp: 55 } as never;
+    // and a veteran on LTIR, due back this season (his relief leaves payroll until he returns)
+    const vet = allPlayers(G()).find((p) => p.team === "WPG" && (p.contract?.capHit ?? 0) > 3e6)!;
+    useGm.setState((s) => ({ ltir: { ...(s.ltir ?? {}), [vet.id]: { team: "WPG", year: s.seasonYear, since: 20, relief: 3e6, seasonEnding: false } } }));
   }
   G().acceptJob({ tri: "WPG", years: 5, salary: 2.1e6, trust: 71 } as never);
   check(G().press.promise === null, "a promise made to the old owner leaves with you");
@@ -95,7 +98,7 @@ check(!!G().owner.fired && G().owner.fired!.midSeason === true, "a second collap
     const pg = g.goals.find((x) => x.kind === "payroll");
     const pay = payrollOf(G(), allPlayers(G())), cap = capForYear(G().seasonYear);
     console.log(`  payroll at the hire ${(pay / 1e6).toFixed(1)}M; goal: "${pg?.text}"`);
-    check(!!pg && pg.kind === "payroll" && pg.max >= Math.min(cap, pay + 4e6 - 1e5), "a hire's payroll goal leaves about $4M of room (or the cap)");
+    check(!!pg && pg.kind === "payroll" && pg.max >= Math.min(cap, pay + 3e6 + 4e6 - 1e5), "a hire's payroll goal covers the player coming back from LTIR, plus about $4M of room (or the cap)");
   }
   // the youth goal counts only games since the hire, not the season's first 55
   {

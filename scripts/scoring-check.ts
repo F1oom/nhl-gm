@@ -19,9 +19,9 @@ G().setTeam("BOS");
 const { allPlayers } = await import("../src/ui/league.ts");
 const pos = new Map(allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir }).map((p) => [p.id, p.pos]));
 const runs: { gpg: number; g50: number; g40: number; g30: number; g20: number; p100: number; top: number; spread: number; dShare: number }[] = [];
-for (const salt of [1, 2]) {
+for (const salt of [1, 2, 3]) {
   const season = newSeason(G().seasonEpoch, G().seasonYear); // a fresh regular season each time
-  season.seed = (season.seed ^ salt * 7919) >>> 0; // two different seasons from the same rosters
+  season.seed = (season.seed ^ salt * 7919) >>> 0; // three different seasons from the same rosters (an average over three is steadier)
   simWith((s) => { while (s.phase === "regular") simDay(s); });
   const st = Object.values(season.playerStats).filter((x) => x.gp > 0);
   const g = st.map((x) => x.g).sort((a, b) => b - a);
@@ -35,8 +35,8 @@ for (const salt of [1, 2]) {
 const avg = (f: (r: (typeof runs)[number]) => number) => runs.reduce((s, r) => s + f(r), 0) / runs.length;
 check(avg((r) => r.gpg) >= 5.6 && avg((r) => r.gpg) <= 6.5, `goals a game ${avg((r) => r.gpg).toFixed(2)} (the NHL: about 6.1)`);
 check(avg((r) => r.g50) <= 6, `50-goal scorers ${avg((r) => r.g50)} a season (the NHL: 1 to 5)`);
-// 40-goal scorers run high with the 30-goal count (B-06, still open: about 17 to 27 a season); this guards against it getting worse
-check(avg((r) => r.g40) >= 6 && avg((r) => r.g40) <= 30, `40-goal scorers ${avg((r) => r.g40)} a season (the NHL: about 10 to 18)`);
+// 40-goal scorers run high with the 30-goal count (B-06, still open: about 16 to 22 a season over three); this guards against it getting worse
+check(avg((r) => r.g40) >= 6 && avg((r) => r.g40) <= 26, `40-goal scorers ${avg((r) => r.g40)} a season (the NHL: about 10 to 18)`);
 // not yet checked: 30-goal scorers run about 75 a season (the NHL: about 45). Per-game scoring by team rank matches the real
 // data; none of shot choice, the power play, line deployment or injuries moves it (beta review 2, B-06). Logged to watch.
 console.log(`  30-goal scorers ${avg((r) => r.g30)} a season (the NHL: about 45), 20-goal scorers ${avg((r) => r.g20)} (about 110 to 130)`);
