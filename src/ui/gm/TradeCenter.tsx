@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { publicRequests } from "../roomOffice.ts";
 import { PUBLIC_DISCOUNT } from "../../engine/locker.ts";
-import { useGm, usePlayerPool, capUsedFor, tradablePickYear, currentCap, retainedCount, capYear } from "../store.ts";
+import { useGm, usePlayerPool, capUsedFor, tradablePickYear, currentCap, retainedCount } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { formatCap } from "../../engine/contracts.ts";
 import { generatePicks, pickValue, valueOfPlayer, evaluateTrade, playerTradeValue } from "../../engine/trades.ts";
@@ -14,9 +14,8 @@ import { useNav } from "../nav.ts";
 import TeamLink from "../TeamLink.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import { knower, rangeText } from "../scoutingOffice.ts";
-import { marketNow, PLAN_WORDS } from "../tradeOffice.ts";
-import { marketValue, pickMarket, retentionCost, findBroker, contractBurden, clauseBlock, BROKER_SHARE } from "../../engine/tradeMarket.ts";
-import { currentDay } from "../../engine/season/season.ts";
+import { marketNow, tradeTerms, PLAN_WORDS } from "../tradeOffice.ts";
+import { marketValue, pickMarket, retentionCost, findBroker, contractBurden, BROKER_SHARE } from "../../engine/tradeMarket.ts";
 import { peekSeason } from "../season/seasonSession.ts";
 import { tradeTolerance } from "../../engine/difficulty.ts";
 
@@ -96,20 +95,12 @@ export default function TradeCenter() {
   });
   // contracts count: what a player is still owed beyond his worth, to the end of his deal (the part of this season he'll miss hurt is dead money)
   const gmNow = useGm.getState();
-  const termYear = capYear(gmNow);
-  const seasonNow = peekSeason();
-  const live = seasonNow && seasonNow.year === gmNow.seasonYear && seasonNow.phase === "regular" && !offseasonWire ? seasonNow : null;
-  const missOf = (p: LeaguePlayer) => {
-    if (!live) return p.injury === "OUT" ? 1 : 0;
-    const today = currentDay(live), left = Math.max(1, live.totalDays - today);
-    const inj = live.injuries[p.id];
-    return inj && inj.returnDay > today ? Math.min(1, (inj.returnDay - today) / left) : 0;
-  };
+  const tt = tradeTerms(gmNow, peekSeason(), market, offseasonWire);
+  const termYear = tt.year;
+  const missOf = tt.miss;
   const terms = (p: LeaguePlayer) => ({ year: termYear, miss: missOf(p) });
   // no-move and no-trade clauses: each player with one has to agree to where he's going
-  const contenders = [...market.plans].filter(([, pl]) => pl === "contender").map(([t]) => t);
-  const allTris = TEAMS.map((t) => t.tri);
-  const clauseIssue = [...sentPlayers.map((p) => clauseBlock(p, partner, contenders, allTris, gmNow.holdouts?.[p.id]?.approved)), ...recvdPlayers.map((p) => clauseBlock(p, you, contenders, allTris))].find(Boolean) ?? null;
+  const clauseIssue = [...sentPlayers.map((p) => tt.block(p, partner)), ...recvdPlayers.map((p) => tt.block(p, you))].find(Boolean) ?? null;
   // the other club's view: its plan, and the deadline market (contenders pay for help now, more as the deadline nears)
   const plan = market.plans.get(partner) ?? "bubble";
   const yearsSent = (id: number) => sentPlayers.find((p) => p.id === id)?.contract?.yearsRemaining ?? 1;

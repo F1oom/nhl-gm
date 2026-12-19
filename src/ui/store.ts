@@ -52,7 +52,7 @@ import { autoLineupFor } from "../engine/roster.ts";
 import { faAsk, inSeasonAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, extensionContract, maxExtensionYears, clauseFor, expiryFor, FA_TEAM, MAX_TERM_NEW, type MarketTeam } from "../engine/offseason/freeagency.ts";
 import { qualifyingOffer, arbEligible, aiSheetFor, compensation, describeComp, pickId, playerSignsSheet, aiMatches, comparables, arbValue, playerFiling, arbAward, walkAwayThreshold, SHEET_MAX_YEARS, type CompPick } from "../engine/rfa.ts";
 import { valueOfPlayer, generatePicks } from "../engine/trades.ts";
-import { makeOffers, offerStillValid, type TradeOffer, type OfferContext } from "../engine/season/offers.ts";
+import { makeOffers, offerStillValid, type TradeOffer, type OfferContext, type TradeTerms } from "../engine/season/offers.ts";
 import type { LeagueTransaction } from "../engine/season/aiTrades.ts";
 import { LEAGUE } from "./league.ts";
 import { generateDeadlineTrades, type DeadlineDeal } from "../engine/season/deadline.ts";
@@ -157,11 +157,11 @@ export function withPrice(c: Contract, mult: number): Contract {
 
 /** Everything the trade engines need about the league right now, from your side. */
 export function offerContext(
-  s: GmState, players: LeaguePlayer[], phase: "season" | "offseason", day: number, records?: Record<string, TeamRecord>,
+  s: GmState, players: LeaguePlayer[], phase: "season" | "offseason", day: number, records?: Record<string, TeamRecord>, terms?: TradeTerms,
 ): OfferContext {
   const you = s.teamTri!;
   return {
-    you, players, year: s.seasonYear, phase, day, records,
+    terms, you, players, year: s.seasonYear, phase, day, records,
     aiTeams: LEAGUE.teams.map((t) => t.tri).filter((t) => t !== you),
     teamNames: Object.fromEntries(LEAGUE.teams.map((t) => [t.tri, t.short])),
     picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s)),
@@ -411,7 +411,7 @@ export interface PressState {
   done: AnsweredPresser[]; // answered (or ducked), newest first
   lastDay: number; // season day of the last press conference called
   trust: number; // owner trust moved by press conferences this season
-  promise: { year: number; kind: "cup" | "playoffs" } | null; // a media-day promise
+  promise: { year: number; kind: "cup" | "playoffs"; team?: string } | null; // a media-day promise, to the club you ran then
   boosts: MoodBoost[];
   used: string[]; // events already covered this season
 }
@@ -692,9 +692,9 @@ export interface GmState {
   assignPlayer: (playerId: number, where: Assignment | null) => void;
   scoutProspect: (playerId: number) => void;
   executeTrade: (t: TradePayload) => void;
-  refreshOffers: (p: { phase: "season" | "offseason"; day: number; records?: Record<string, TeamRecord>; wantsOut: number[] }) => void;
-  acceptOffer: (id: string) => void;
-  executeOffer: (o: TradeOffer) => boolean;
+  refreshOffers: (p: { phase: "season" | "offseason"; day: number; records?: Record<string, TeamRecord>; wantsOut: number[]; terms?: TradeTerms }) => void;
+  acceptOffer: (id: string, terms?: TradeTerms) => void;
+  executeOffer: (o: TradeOffer, terms?: TradeTerms) => boolean; // with terms, a player whose clause blocks the move stops it
   toggleBlock: (playerId: number) => void;
   ensureCapCompliance: () => void;
   recordCareers: (year: number, stats: Record<number, SeasonPlayerStat>) => void;
@@ -881,6 +881,7 @@ export const useGm = create<GmState>()(
         moves.unshift({ year: s.seasonYear, when: "Offseason", tri: offer.tri, kind: "gm", out: replaced, in: "You", reason: "they hired you" });
         const owner = { ...freshOwner(offer.tri, year, s.owner.reviews, s.owner.jobs), trust: offer.trust };
         return {
+          press: s.press ? { ...s.press, promise: null } : s.press, // a promise to the old owner leaves with you
           teamTri: offer.tri, owner, gms, frontOffice: { ...fo, moves: moves.slice(0, 80) },
           career: { ...c, market: null, deal: { years: offer.years, salary: offer.salary, since: year, team: offer.tri }, departures: old && old !== offer.tri ? [...c.departures, { year: s.seasonYear, team: old, how }] : c.departures },
           assignments: {}, rosterLock: null, tradeBlock: [], room: FRESH_ROOM, tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 }, lineups: { ...s.lineups, ...(old ? { [old]: undefined as unknown as Lineup } : {}) },
@@ -1159,7 +1160,7 @@ export const useGm = create<GmState>()(
         const pr = s.press ?? FRESH_PRESS;
         if (!s.teamTri || pr.used.includes(key) || pr.pending.some((x) => x.id === p.id)) return;
         set({ press: { ...pr, year: p.year, pending: [...pr.pending, { ...p, applied: p.questions.map(() => null) }], used: [...pr.used, key], lastDay: p.day } });
-        get().postMessages([msg({ id: `press-${p.id}`, kind: "media", year: p.year, when: p.when, title: `Reporters want a word: ${p.title.toLowerCase()}`,
+        get().postMessages([msg({ id: `press-${p.id}`, kind: "media", year: p.year, when: p.when, title: `Reporters want a word: ${p.title[0].toLowerCase()}${p.title.slice(1)}` /* (club names keep their capitals) */,
           body: `${p.setup} The media are waiting for you in the press room. What you say will reach the room, the owner and the fans.`,
           links: [{ label: "Go to the press room", view: "press" }] })]);
       },
@@ -1201,7 +1202,7 @@ export const useGm = create<GmState>()(
           press: {
             ...pr,
             trust: pr.trust + ownerGot,
-            promise: fx.promise ? { year: p.year, kind: fx.promise } : pr.promise,
+            promise: fx.promise ? { year: p.year, kind: fx.promise, team: s.teamTri ?? undefined } : pr.promise,
             boosts: [...pr.boosts.filter((b) => b.year === p.year), ...boosts],
             pending: finished ? pr.pending.filter((x) => x.id !== id) : pr.pending.map((x) => (x.id === id ? next : x)),
             done: finished ? [next, ...pr.done].slice(0, 40) : pr.done,
@@ -1647,6 +1648,7 @@ export const useGm = create<GmState>()(
         return { owner: { ...s.owner, trust: review.trustAfter, reviews: [...s.owner.reviews, review], fired: fired ? review : null } };
       }),
       takeJob: (tri) => set((s) => ({
+        press: s.press ? { ...s.press, promise: null } : s.press,
         teamTri: tri, owner: freshOwner(tri, s.seasonYear, s.owner.reviews, s.owner.jobs),
         assignments: {}, rosterLock: null, tradeBlock: [], room: FRESH_ROOM, tradeOffers: [], staff: null, staffSeverance: { year: 0, amount: 0 },
         captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} },
@@ -1680,7 +1682,7 @@ export const useGm = create<GmState>()(
         return { assignments };
       }),
 
-      refreshOffers: ({ phase, day, records, wantsOut }) => set((s) => {
+      refreshOffers: ({ phase, day, records, wantsOut, terms }) => set((s) => {
         if (!s.teamTri) return {};
         const you = s.teamTri;
         const year = s.seasonYear;
@@ -1698,7 +1700,7 @@ export const useGm = create<GmState>()(
         const sameStretch = clock.year === year && clock.phase === phase;
         if (locked || (sameStretch && phase === "offseason")) return { tradeOffers: offers, offerClock: { year, phase, day } };
 
-        const ctx = offerContext(s, players, phase, day, records);
+        const ctx = offerContext(s, players, phase, day, records, terms);
         const rng = new Rng((year * 977 + day * 131 + (phase === "season" ? 7 : 3)) >>> 0);
         const MAX = 4;
         const fresh: TradeOffer[] = [];
@@ -1733,19 +1735,24 @@ export const useGm = create<GmState>()(
         return { tradeOffers: offers, offerClock: { year, phase, day } };
       }),
 
-      acceptOffer: (id) => {
+      acceptOffer: (id, terms) => {
         const o = useGm.getState().tradeOffers.find((x) => x.id === id);
-        if (o) useGm.getState().executeOffer(o);
+        if (o) useGm.getState().executeOffer(o, terms);
       },
 
       // Carry out a deal (an AI offer, a shopped package or an asking price) if it's still possible.
-      executeOffer: (o) => {
+      executeOffer: (o, terms) => {
         let done = false;
         set((s) => {
           if (!s.teamTri) return {};
           const you = s.teamTri;
           const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
           const teamOf = new Map(players.map((p) => [p.id, p.team]));
+          if (terms) { // a no-move or no-trade clause he won't waive stops the deal, wherever it was made
+            const byId = new Map(players.map((p) => [p.id, p]));
+            const moves: [number, string][] = [...o.youSend.map((id) => [id, o.from] as [number, string]), ...o.youReceive.map((id) => [id, you] as [number, string])];
+            if (moves.some(([id, to]) => { const p = byId.get(id); return !!p && !!terms.block(p, to); })) return {};
+          }
           const owner = (pid: string) => s.pickOwners[pid] ?? pid.split("-")[0];
           const remaining = s.tradeOffers.filter((x) => x.id !== o.id);
           if (!offerStillValid(o, (pid) => teamOf.get(pid), owner, you)) return { tradeOffers: remaining };

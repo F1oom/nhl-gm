@@ -25,7 +25,7 @@ export default function FiredScreen() {
   const old = teamByTri(fired.team);
   const reason = market?.reason ?? "fired";
   const title = reason === "resigned" ? "You’ve resigned" : reason === "not renewed" ? "Your contract wasn’t renewed" : "You’ve been fired";
-  const sub = reason === "resigned" ? `You’ve walked away from the ${old?.name ?? fired.team}.` : reason === "not renewed" ? `Your deal with the ${old?.name ?? fired.team} has run out, and the owner has decided not to renew it.` : fired.midSeason ? `Partway through the ${seasonLabel(fired.year)} season, the` : `After the ${seasonLabel(fired.year)} season, the ${old?.name ?? fired.team} owner has decided to go in a different direction.`;
+  const sub = reason === "resigned" ? `You’ve walked away from the ${old?.name ?? fired.team}.` : reason === "not renewed" ? `Your deal with the ${old?.name ?? fired.team} has run out, and the owner has decided not to renew it.` : fired.midSeason ? `Partway through the ${seasonLabel(fired.year)} season, the ${old?.name ?? fired.team} owner has decided to go in a different direction.` : `After the ${seasonLabel(fired.year)} season, the ${old?.name ?? fired.team} owner has decided to go in a different direction.`;
   // nobody wants you: the league's weakest club will take a chance
   const exhausted = !!market && market.openings.every((o) => market.interviews[o.tri] ? !market.interviews[o.tri].offer : true)
     && market.openings.every((o) => market.interviews[o.tri] || myReputation(useGm.getState()).score < 30);

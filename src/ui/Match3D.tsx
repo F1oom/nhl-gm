@@ -117,7 +117,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   const scanned = useRef(0);
   const sentKeys = useRef(new Set<GameEvent>());
   const [sent, setSent] = useState<Sent[]>([]);
-  const [status, setStatus] = useState<"loading" | "ready" | "missing" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "missing" | "offline" | "error">("loading");
   const [progress, setProgress] = useState(0);
   const [cam, setCam] = useState<Camera3D>(() => { try { return (saveStorage.getItem("nhl-gm-3d-cam") as Camera3D) || "broadcast"; } catch { return "broadcast"; } });
 
@@ -132,7 +132,9 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
       if (dead) return;
       let manifest: { loader: string; data: string; framework: string; wasm: string; built?: string };
       try {
-        const r = await fetch(`${BASE}unity/build.json`, { cache: "no-store" });
+        let r: Response;
+        try { r = await fetch(`${BASE}unity/build.json`, { cache: "no-store" }); }
+        catch { if (!dead) setStatus("offline"); return; } // no answer at all: offline, or the server's down (a missing file is a 404)
         if (!r.ok) throw new Error("no build");
         manifest = await r.json();
       } catch { if (!dead) setStatus("missing"); return; }
@@ -268,6 +270,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
       {status !== "ready" && (
         <div className="match3d-cover">
           {status === "loading" && <span>Loading the arena{progress > 0 ? ` (${Math.round(progress * 100)}%)` : ""}…</span>}
+          {status === "offline" && <span>The 3D view can’t be downloaded right now: you’re offline, or the game’s server isn’t answering. Once it has loaded online, it works offline after that. The 2D rink still works.</span>}
           {status === "missing" && <span>The 3D view isn’t built yet. Build it with <code>scripts/build-unity.ps1</code>.</span>}
           {status === "error" && <span>The 3D view couldn’t start in this browser. The 2D rink still works.</span>}
         </div>

@@ -135,6 +135,11 @@ const season = getSeason(G().seasonEpoch, G().seasonYear);
 const mine = season.schedule.filter((x) => x.homeTri === "TOR" || x.awayTri === "TOR")[2];
 const gpBefore = (season.records.TOR?.gp ?? 0);
 const lg = startLiveGame(mine.id, "test")!;
+{ // a reload mid-game: the save knows the game was started, so starting it again gives a new seed (beta review 2, B-09)
+  const { SEASON_SAVE_KEY } = await import("../src/ui/store.ts");
+  const saved = JSON.parse(mem.get(SEASON_SAVE_KEY) ?? "{}");
+  check(saved.liveTries?.[`g${mine.id}`] === 1, "a live game's start is saved with the season, so a reload can't replay it event for event");
+}
 const night = season.schedule.filter((x) => x.day === mine.day);
 check(!!lg && !mine.result && night.filter((x) => x !== mine).every((x) => !!x.result), "the night's other games are played; yours waits for you");
 check(season.schedule[season.nextGame].day === mine.day, "the season stays on that night until your game ends");

@@ -12,7 +12,33 @@ export type OwnerGoal =
   | { kind: "payroll"; max: number; min?: number; text: string } // min: the salary floor (goals set before it counted have none)
   | { kind: "youth"; players: number; age: number; games: number; text: string };
 
-export interface OwnerGoals { year: number; team: string; tier: Tier; goals: OwnerGoal[]; staffBudget?: number }
+export interface OwnerGoals {
+  year: number; team: string; tier: Tier; goals: OwnerGoal[]; staffBudget?: number;
+  from?: { gp: number; pts: number; youth?: Record<number, number> }; // hired partway through the season: the club's record (and each young player's games) when you arrived; only what follows counts
+}
+
+/**
+ * Goals for a GM hired partway through a season: the owner judges only the games left. The points
+ * target is the full-season target's pace over those games, eased a little (the owner hired you
+ * knowing what the club was), and a young player needs his games in proportion.
+ */
+export function midSeasonGoals(g: OwnerGoals, gp: number, pts: number): OwnerGoals {
+  const left = Math.max(1, SEASON_GAMES - gp);
+  const share = left / SEASON_GAMES;
+  const goals = g.goals.map((x): OwnerGoal => {
+    if (x.kind === "points" || x.kind === "playoffRounds") {
+      const full = x.kind === "points" ? x.points : 90 + 4 * x.rounds;
+      const points = Math.max(1, Math.round(full * share * 0.9));
+      return { kind: "points", points, text: `Earn at least ${points} points in your ${left} games` };
+    }
+    if (x.kind === "youth") {
+      const games = Math.max(5, Math.round(x.games * share));
+      return { ...x, games, text: x.text.replace(/at least \d+ games/, `at least ${games} games`) };
+    }
+    return x;
+  });
+  return { ...g, goals, from: { gp, pts } };
+}
 
 /** What the owner will spend on coaches each season, by how good the club is. */
 export const STAFF_BUDGET: Record<"contender" | "playoff" | "bubble" | "rebuild", number> = { contender: 8.5e6, playoff: 7e6, bubble: 6e6, rebuild: 5e6 };
@@ -134,13 +160,16 @@ export interface LiveState {
   eliminated: boolean;
   payroll: number;
   youthGames: number[]; // games played by each young player so far
+  games?: number; // the games you're judged on: the season, or (hired partway through) the games left when you arrived
 }
 
 export function goalStatus(g: OwnerGoal, s: LiveState): { status: GoalStatus; note: string } {
-  const left = Math.max(0, SEASON_GAMES - s.gamesPlayed);
+  const games = s.games ?? SEASON_GAMES;
+  const left = Math.max(0, games - s.gamesPlayed);
+  const notYet = games < SEASON_GAMES ? "Your first game is next" : "Season hasn't started";
   if (g.kind === "playoffRounds") {
     if (s.phase === "regular") {
-      if (s.gamesPlayed === 0) return { status: "pending", note: "Season hasn't started" };
+      if (s.gamesPlayed === 0) return { status: "pending", note: notYet };
       return s.inPlayoffSpot ? { status: "on track", note: "In a playoff spot" } : { status: "at risk", note: "Outside the playoff spots" };
     }
     if (!s.madePlayoffs) return { status: "missed", note: "Missed the playoffs" };
@@ -150,8 +179,8 @@ export function goalStatus(g: OwnerGoal, s: LiveState): { status: GoalStatus; no
   if (g.kind === "points") {
     if (s.points >= g.points) return { status: "met", note: `${s.points} points` };
     if (s.phase !== "regular") return { status: "missed", note: `${s.points} points` };
-    if (s.gamesPlayed === 0) return { status: "pending", note: "Season hasn't started" };
-    const pace = Math.round((s.points / s.gamesPlayed) * SEASON_GAMES);
+    if (s.gamesPlayed === 0) return { status: "pending", note: notYet };
+    const pace = Math.round((s.points / s.gamesPlayed) * games);
     return { status: pace >= g.points ? "on track" : "at risk", note: `On pace for ${pace}` };
   }
   if (g.kind === "payroll") {
@@ -163,7 +192,7 @@ export function goalStatus(g: OwnerGoal, s: LiveState): { status: GoalStatus; no
   const reached = s.youthGames.filter((n) => n >= g.games).length;
   if (reached >= g.players) return { status: "met", note: `${reached} have ${g.games}+ games` };
   if (s.phase !== "regular") return { status: "missed", note: `${reached} reached ${g.games} games` };
-  if (s.gamesPlayed === 0) return { status: "pending", note: "Season hasn't started" };
+  if (s.gamesPlayed === 0) return { status: "pending", note: notYet };
   const projected = s.youthGames.filter((n) => n + (n / Math.max(1, s.gamesPlayed)) * left >= g.games).length;
   return { status: projected >= g.players ? "on track" : "at risk", note: `${projected} on pace for ${g.games} games` };
 }
@@ -178,7 +207,9 @@ export function goalStatus(g: OwnerGoal, s: LiveState): { status: GoalStatus; no
 export const CHECK_INS = [1 / 3, 2 / 3];
 export function checkIn(goals: OwnerGoals, s: LiveState, fans: number | null): { delta: number; note: string } {
   const compete = goals.goals.find((g) => g.kind === "playoffRounds" || g.kind === "points");
-  const target = !compete ? 90 : compete.kind === "points" ? compete.points : 90 + 4 * compete.rounds;
+  // a mid-season hire's points goal covers only his games: as a full-season pace
+  const games = SEASON_GAMES - (goals.from?.gp ?? 0);
+  const target = !compete ? 90 : compete.kind === "points" ? Math.round((compete.points * SEASON_GAMES) / Math.max(1, games)) : 90 + 4 * compete.rounds;
   const pace = s.gamesPlayed ? Math.round((s.points / s.gamesPlayed) * SEASON_GAMES) : target;
   const diff = pace - target;
   let delta = diff >= 0 ? Math.min(3, Math.floor(diff / 6)) : Math.max(-12, Math.round(diff / 4));

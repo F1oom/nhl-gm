@@ -119,5 +119,47 @@ console.log("\nContracts and clauses");
   console.log(`  ${nmc.name} (no-move) would refuse ${blockedTo.length} of ${tris.length - 1} clubs`);
   check(blockedTo.length >= 20 && !!clauseBlock(nmc, blockedTo[0], [], tris) && clauseBlock({ ...nmc, contract: { ...nmc.contract!, clause: "none" } }, blockedTo[0], [], tris) === null, "a no-move clause blocks most destinations; without one he goes anywhere");
 }
+
+// ---- every trade path uses the same terms (beta review 2: B-01, B-02) ----
+console.log("\nThe trade block, asking prices and AI offers");
+{
+  const { tradeTerms } = await import("../src/ui/tradeOffice.ts");
+  const { offerContext } = await import("../src/ui/store.ts");
+  const { shopPlayer, askingPrice, makeOffers } = await import("../src/engine/season/offers.ts");
+  const { contractBurden } = await import("../src/engine/tradeMarket.ts");
+  const you = G().teamTri!;
+  const players = pool();
+  const season = getSeason(G().seasonEpoch, G().seasonYear);
+  const terms = tradeTerms(G(), season);
+  const ctx = offerContext(G(), players, "season", currentDay(season), season.records, terms);
+  // one of yours with a no-move clause: no club on his blocked list calls about him
+  const mineNmc = players.filter((p) => p.team === you && p.contract?.clause === "NMC" && p.overall >= 75);
+  let shopped = 0, bad = 0;
+  for (const p of mineNmc.slice(0, 3)) {
+    const offers = shopPlayer(ctx, p.id, 7 + p.id);
+    shopped += offers.length;
+    bad += offers.filter((o) => terms.block(p, o.from)).length;
+  }
+  console.log(`  ${mineNmc.length} of yours with a no-move clause; ${shopped} shopped offers, all to clubs on their lists`);
+  check(mineNmc.length === 0 || bad === 0, "the trade block's offers only come from clubs a no-move player would go to");
+  // an asking price for a player whose clause won't let him come to you
+  const theirs = players.find((p) => p.team && p.team !== you && p.team !== "FA" && p.contract?.clause === "NMC" && terms.block(p, you))!;
+  const ask = askingPrice(ctx, theirs.id);
+  check(!ask.offer && /won.t waive/.test(ask.reason), `asking for ${theirs.name} (no-move): "${ask.reason}"`);
+  // and the backstop: a deal that moves him anyway is refused
+  const forced = { id: "forced", from: theirs.team, youSend: [], youReceive: [theirs.id], sendPicks: [], recvPicks: [], reason: "", year: G().seasonYear, phase: "season" as const, day: 0 };
+  check(G().executeOffer(forced, terms) === false && G().rosters[theirs.id] !== you, "a deal that moves a player against his clause doesn't go through");
+  // AI calls never price a player above his value with his contract counted
+  const calls = makeOffers(ctx, new Rng(99), 12);
+  const leaks = calls.flatMap((o) => [...o.youSend.map((id) => [id, o.from] as const), ...o.youReceive.map((id) => [id, you] as const)]).filter(([id, to]) => { const p = players.find((q) => q.id === id); return p && terms.block(p, to); });
+  check(leaks.length === 0, `AI calls never move a player against his clause (${calls.length} calls)`);
+  // the worst contract of yours draws no fair offer: it isn't worth a package
+  const worst = players.filter((p) => p.team === you && p.contract && !p.contract.entryLevel).sort((a, b) => contractBurden(a, terms.year) - contractBurden(b, terms.year))[0];
+  if (worst && terms.worth(worst) < 3) check(shopPlayer({ ...ctx, terms: { ...terms, block: () => null } }, worst.id, 3).length === 0, `nobody gives value for ${worst.name}'s contract on the trade block (worth ${f1(terms.worth(worst))})`);
+  // opening-day injured reserve counts as time missed before a season is live
+  const ir = { ...players[0], injury: "OUT" as const };
+  check(tradeTerms({ ...G(), draft: null, fa: null }, null).miss(ir) === 1, "a player out for the season counts as missing all of it, before a season is live too");
+}
+
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
 function formatM(x: number) { return `$${(x / 1e6).toFixed(2)}M`; }

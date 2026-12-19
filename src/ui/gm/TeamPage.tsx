@@ -1,9 +1,10 @@
 import { useState } from "react";
 
 type RosterKey = "name" | "pos" | "age" | "ovr" | "pot" | "morale" | "cap" | "years";
+import { ord } from "../../engine/rankings.ts";
 import { useGm, usePlayerPool, deadCapTotal, currentCap, capYear, waiverStatusFor, staffFor } from "../store.ts";
 import { useRosterMove } from "../RosterMove.tsx";
-import { currentDay } from "../../engine/season/season.ts";
+import { currentDay, injuredSet } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
 import { splitRoster, dressedSet, capCharge, teamCapCharge, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
@@ -132,7 +133,9 @@ export default function TeamPage() {
   const space = SALARY_CAP - capUsed;
   const seasonNow = peekSeason();
   const players = allPlayers(pool);
-  const lineup = useGm.getState().lineups[teamTri] ?? autoLineupFor(players, teamTri, minorIds);
+  // no lineup of yours: the coach’s, built around who’s hurt or suspended tonight (as the lines editor and game night have it)
+  const outTonight = seasonNow && seasonNow.year === seasonYear && seasonNow.phase !== "complete" ? new Set([...injuredSet(seasonNow, currentDay(seasonNow)), ...suspendedIds(seasonNow.suspensions)]) : new Set<number>();
+  const lineup = useGm.getState().lineups[teamTri] ?? autoLineupFor(players, teamTri, new Set([...minorIds, ...outTonight]));
   const roles = rolesOf(lineup);
   const statOf = (id: number): SeasonPlayerStat | undefined => (seasonNow && seasonNow.year === seasonYear ? seasonNow.playerStats[id] : undefined);
   const rec = seasonNow?.year === seasonYear ? seasonNow.records[teamTri] : undefined;
@@ -246,7 +249,7 @@ export default function TeamPage() {
         </div>
         <dl className="club-facts">
           {rec && rec.gp > 0 && <div><dt>Record</dt><dd>{rec.w}-{rec.l}-{rec.otl} <span className="faint">({rec.pts} pts)</span></dd></div>}
-          {rec && rec.gp > 0 && divRank > 0 && <div><dt>Standing</dt><dd>{divRank}{["th", "st", "nd", "rd"][divRank] ?? "th"} in the {team.division}</dd></div>}
+          {rec && rec.gp > 0 && divRank > 0 && <div><dt>Standing</dt><dd>{ord(divRank)} in the {team.division}</dd></div>}
           {form.length > 0 && <div><dt>Last {form.length}</dt><dd className="form">{form.map((f, i) => <span key={i} className={f}>{f === "w" ? "W" : f === "l" ? "L" : "OT"}</span>)}</dd></div>}
           {letters.captain != null && <div><dt>Captain</dt><dd><PlayerLink id={letters.captain} name={roster.find((x) => x.id === letters.captain)?.name ?? ""} /></dd></div>}
           {coach && <div><dt>Head coach</dt><dd>{coach.name}</dd></div>}

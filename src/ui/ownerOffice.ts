@@ -9,7 +9,7 @@ import type { Season } from "../engine/season/season.ts";
 import { conferenceField } from "../engine/season/standings.ts";
 import { teamStrength } from "../engine/aiCoach.ts";
 import { capForYear, capFloorForYear } from "../engine/contracts.ts";
-import { ownerGoals, review, checkIn, CHECK_INS, SEASON_GAMES, FIRED_BELOW, type OwnerReview, type GoalOutcome, type LiveState, type OwnerGoal, type SeasonResult } from "../engine/owner.ts";
+import { ownerGoals, midSeasonGoals, review, checkIn, CHECK_INS, SEASON_GAMES, FIRED_BELOW, type OwnerReview, type GoalOutcome, type LiveState, type OwnerGoal, type SeasonResult } from "../engine/owner.ts";
 import { fanVerdict, promiseVerdict } from "../engine/press.ts";
 import { useGm, capUsedFor } from "./store.ts";
 import { allPlayers } from "./league.ts";
@@ -39,7 +39,20 @@ export function ensureOwnerGoals() {
   if (season && season.year === gm.seasonYear && season.phase !== "regular") return; // too late in the year to set goals
   const players = poolOf(gm);
   const young = players.filter((p) => p.team === tri && (p.age ?? 99) <= 23).length;
-  gm.setOwnerGoals(ownerGoals(gm.seasonYear, tri, strengthRank(tri, players), LEAGUE.teams.length, capForYear(gm.seasonYear), payrollOf(gm, players), young, capFloorForYear(gm.seasonYear)));
+  const goals = ownerGoals(gm.seasonYear, tri, strengthRank(tri, players), LEAGUE.teams.length, capForYear(gm.seasonYear), payrollOf(gm, players), young, capFloorForYear(gm.seasonYear));
+  // hired partway through the season: the owner judges what happens from here
+  const rec = season && season.year === gm.seasonYear ? season.records[tri] : undefined;
+  const job = gm.owner.jobs[gm.owner.jobs.length - 1];
+  const hiredNow = job && job.team === tri && job.year === gm.seasonYear && gm.owner.jobs.length > 1;
+  if (!(hiredNow && rec && rec.gp > 0 && season)) { gm.setOwnerGoals(goals); return; }
+  const mid = midSeasonGoals(goals, rec.gp, rec.pts);
+  // each young player's games so far, league-wide (one traded in later brings games played elsewhere): only games from here count
+  const yg = mid.goals.find((x) => x.kind === "youth");
+  const age = yg && yg.kind === "youth" ? yg.age : 23;
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const youth: Record<number, number> = {};
+  for (const st of Object.values(season.playerStats)) if (st.gp > 0 && (byId.get(st.id)?.age ?? 99) <= age) youth[st.id] = st.gp;
+  gm.setOwnerGoals({ ...mid, from: { ...mid.from!, youth } });
 }
 
 export function playoffRun(season: Season, tri: string) {
@@ -57,12 +70,12 @@ export function playoffRun(season: Season, tri: string) {
   return { made, won, out, champion: po?.champion === tri };
 }
 
-function youthGames(season: Season, tri: string, players: LeaguePlayer[], g: OwnerGoal | undefined): number[] {
+function youthGames(season: Season, tri: string, players: LeaguePlayer[], g: OwnerGoal | undefined, before?: Record<number, number>): number[] {
   const age = g && g.kind === "youth" ? g.age : 23;
   const byId = new Map(players.map((p) => [p.id, p]));
   return Object.values(season.playerStats)
     .filter((st) => st.team === tri && (byId.get(st.id)?.age ?? 99) <= age)
-    .map((st) => st.gp);
+    .map((st) => st.gp - (before?.[st.id] ?? 0));
 }
 
 /** What you're spending (a floor penalty is money paid, not payroll: it doesn't count toward the floor goal). */
@@ -94,7 +107,9 @@ export function runOwnerCheckIn(season: Season | null = peekSeason()) {
   CHECK_INS.forEach((frac, i) => {
     const mark = i + 1;
     const now = useGm.getState();
-    if (now.owner.fired || gp < Math.round(SEASON_GAMES * frac)) return;
+    const at = Math.round(SEASON_GAMES * frac);
+    if (now.owner.fired || gp < at) return;
+    if (goals.from && (goals.from.gp >= at || gp - goals.from.gp < 10)) return; // hired after this mark, or too recently
     if ((now.owner.checkIns ?? []).some((c) => c.year === season.year && c.team === tri && c.mark === mark)) return;
     const st = liveState(season);
     if (!st) return;
@@ -107,7 +122,7 @@ export function runOwnerCheckIn(season: Season | null = peekSeason()) {
     const record = `${rec.w}-${rec.l}-${rec.otl}`;
     const fired: OwnerReview | null = trustAfter < FIRED_BELOW ? {
       year: season.year, team: tri, cupBonus: 0, trustBefore, trustAfter, midSeason: true,
-      outcomes: [{ text: `The owner's ${mark === 1 ? "first" : "second"} check-in`, met: false, detail: `${record}. ${raw.note}`, delta }],
+      outcomes: [{ text: `The owner's ${mark === 1 ? "first" : "second"} check-in`, met: delta >= 0, detail: `${record}. ${raw.note}`, delta }],
       verdict: "The owner has seen enough and isn't waiting for the season to end.",
     } : null;
     now.ownerCheckIn({ year: season.year, team: tri, mark, delta, trustAfter, note: raw.note }, fired);
@@ -133,6 +148,7 @@ export function liveState(season: Season | null): LiveState | null {
     return { ...base, phase: "regular", points: 0, gamesPlayed: 0, inPlayoffSpot: false, madePlayoffs: false, roundsWon: 0, eliminated: false, youthGames: [] };
   }
   const rec = season.records[tri];
+  const from = gm.owner.goals?.year === season.year && gm.owner.goals.team === tri ? gm.owner.goals.from : undefined;
   const team = LEAGUE.teams.find((t) => t.tri === tri);
   let inSpot = false;
   if (team && rec.gp > 0) {
@@ -143,13 +159,14 @@ export function liveState(season: Season | null): LiveState | null {
   return {
     ...base,
     phase: season.phase,
-    points: rec.pts,
-    gamesPlayed: rec.gp,
+    points: rec.pts - (from?.pts ?? 0),
+    gamesPlayed: rec.gp - (from?.gp ?? 0),
     inPlayoffSpot: inSpot,
     madePlayoffs: run.made,
     roundsWon: run.won,
     eliminated: run.out || (season.phase !== "regular" && !run.made),
-    youthGames: youthGames(season, tri, players, youthGoal),
+    youthGames: youthGames(season, tri, players, youthGoal, from?.youth),
+    ...(from ? { games: SEASON_GAMES - from.gp } : {}),
   };
 }
 
@@ -165,20 +182,24 @@ export function runOwnerReview(season: Season | null = peekSeason()) {
   const run = playoffRun(season, tri);
   const youthGoal = goals.goals.find((x) => x.kind === "youth");
   const threshold = youthGoal && youthGoal.kind === "youth" ? youthGoal.games : 40;
+  const from = goals.from; // hired partway through: only your games count
   const result: SeasonResult = {
-    points: season.records[tri].pts,
-    gamesPlayed: season.records[tri].gp,
+    points: season.records[tri].pts - (from?.pts ?? 0),
+    gamesPlayed: season.records[tri].gp - (from?.gp ?? 0),
     madePlayoffs: run.made,
     roundsWon: run.won,
     champion: run.champion,
     payroll: payrollOf(gm, players),
-    youthWithGames: youthGames(season, tri, players, youthGoal).filter((n) => n >= threshold).length,
+    youthWithGames: youthGames(season, tri, players, youthGoal, from?.youth).filter((n) => n >= threshold).length,
   };
   // the fans count too, and so does anything you promised the media on media day
   const extras: GoalOutcome[] = [];
   const fans = gm.fans?.year === season.year ? gm.fans.value : null;
-  if (fans != null) { const v = fanVerdict(fans); extras.push({ text: "Keep the fans on side", met: v.met, detail: v.detail, delta: v.delta }); }
-  const promise = gm.press?.promise?.year === season.year ? gm.press.promise : null;
+  // the fans' mood came with the job when you arrived partway through
+  if (fans != null && !from) { const v = fanVerdict(fans); extras.push({ text: "Keep the fans on side", met: v.met, detail: v.detail, delta: v.delta }); }
+  // a promise counts only with the club it was made to
+  const p = gm.press?.promise;
+  const promise = p && p.year === season.year && (p.team ?? tri) === tri && !from ? p : null;
   if (promise) {
     const v = promiseVerdict(promise.kind, { madePlayoffs: run.made, champion: run.champion });
     const scaled = v.trust < 0 ? Math.round(v.trust * ownerLossScale(gm.difficulty?.owner ?? "normal")) : v.trust;

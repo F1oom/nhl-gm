@@ -3,6 +3,7 @@
  * calls a GM makes (rush him back, put him on LTIR, activate him); your
  * medical staff; the season's injury report; and who's hurt around the league.
  */
+import { ord } from "../engine/rankings.ts";
 import { useState } from "react";
 import { useGm, currentCap, staffFor } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
@@ -130,7 +131,7 @@ function Report({ season, you }: { season: Season; you: string }) {
   return (
     <div className="cols cols-2" style={{ marginTop: "var(--sp-4)" }}>
       <section className="sheet">
-        <div className="sheet-head"><h2>This season</h2><span className="note">man-games lost: {lost(you)} ({rank ? `${rank}${rank === 1 ? "st" : rank === 2 ? "nd" : rank === 3 ? "rd" : "th"} most of 32` : "-"}, league average {Math.round(avg)})</span></div>
+        <div className="sheet-head"><h2>This season</h2><span className="note">man-games lost: {lost(you)} ({lost(you) === 0 ? "none lost yet" : rank ? `${ord(rank)} most of 32` : "-"}, league average {Math.round(avg)})</span></div>
         {byPlayer.size === 0 ? <div className="empty">No injuries yet this season.</div> : (
           <table className="tbl compact"><tbody>{[...byPlayer.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 10).map(([id, x]) => (
             <tr key={id}><td className="l"><PlayerLink id={id} name={x.name} /></td><td className="l small dim">{x.types.join(", ")}</td><td>{x.n}</td></tr>

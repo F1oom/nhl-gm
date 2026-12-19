@@ -71,5 +71,47 @@ runOwnerCheckIn(season);
 console.log(`  two-thirds in at 7-45-4: trust ${G().owner.trust}; fired: ${!!G().owner.fired}`);
 check(!!G().owner.fired && G().owner.fired!.midSeason === true, "a second collapse gets you fired mid-season");
 
+// hired by another club partway through (beta review 2, B-27): judged on your own games, not on the old club's promise
+{
+  const { runOwnerReview } = await import("../src/ui/ownerOffice.ts");
+  useGm.setState((s) => ({ press: { ...s.press, promise: { year: s.seasonYear, kind: "cup", team: "CHI" } } }));
+  season.records.WPG = { ...season.records.WPG, gp: 55, w: 20, l: 31, otl: 4, pts: 44 };
+  // three young Jets with 55 games each before you arrive
+  {
+    const kids = allPlayers(G()).filter((p) => p.team === "WPG" && (p.age ?? 99) <= 23).slice(0, 3);
+    for (const p of kids) season.playerStats[p.id] = { ...(season.playerStats[p.id] ?? {}), id: p.id, team: "WPG", gp: 55 } as never;
+  }
+  G().acceptJob({ tri: "WPG", years: 5, salary: 2.1e6, trust: 71 } as never);
+  check(G().press.promise === null, "a promise made to the old owner leaves with you");
+  ensureOwnerGoals();
+  const g = G().owner.goals!;
+  const compete = g.goals.find((x) => x.kind === "points");
+  console.log(`  Winnipeg at 20-31-4: "${compete?.text}"`);
+  check(g.team === "WPG" && g.from?.gp === 55 && compete?.kind === "points" && compete.points < 30, "the new owner's goals cover only the games left");
+  // the youth goal counts only games since the hire, not the season's first 55
+  {
+    const { liveState } = await import("../src/ui/ownerOffice.ts");
+    const { goalStatus } = await import("../src/engine/owner.ts");
+    const yg = g.goals.find((x) => x.kind === "youth");
+    const before = Object.values(season.playerStats).filter((st) => st.team === "WPG" && (g.from?.youth?.[st.id] ?? 0) > 0).length;
+    const ls = liveState(season)!;
+    const st = yg ? goalStatus(yg, ls) : null;
+    console.log(`  ${before} young Jets had games before the hire; youth goal: ${st?.status ?? "none"} (${st?.note ?? ""})`);
+    check(before > 0 && (!yg || (ls.youthGames.every((n) => n <= 0) && st?.status !== "met")), "a hire's youth goal counts only games played after the hire");
+  }
+  season.records.WPG = { ...season.records.WPG, gp: 62, pts: 48 };
+  runOwnerCheckIn(season);
+  check(!(G().owner.checkIns ?? []).some((c) => c.team === "WPG"), "no check-in for a mark passed before you arrived");
+  // a decent finish from there: 13-12-4 (30 points in 29 games), so 74 on the season
+  season.records.WPG = { ...season.records.WPG, gp: 84, w: 33, l: 43, otl: 8, pts: 74 };
+  const phase = season.phase; season.phase = "complete";
+  runOwnerReview(season);
+  season.phase = phase;
+  const r = G().owner.reviews.find((x) => x.team === "WPG")!;
+  console.log(`  review: ${r.outcomes.map((o) => `${o.text} (${o.delta >= 0 ? "+" : ""}${o.delta})`).join("; ")}; trust ${r.trustBefore} → ${r.trustAfter}`);
+  check(!!r && !r.outcomes.some((o) => /Cup|promise/i.test(o.text)), "the old club's Cup promise isn't in the new owner's review");
+  check(r.outcomes.find((o) => /points/.test(o.text))?.met === true && !G().owner.fired, "your 30 points in 29 games meet the goal, and you keep the job");
+}
+
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
 if (fails) process.exit(1);

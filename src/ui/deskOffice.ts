@@ -21,6 +21,7 @@ import {
   DESK_WINDOW, OPEN_HOUR, CLOSE_HOUR, RETAIN_SLOTS, type DeskDeal, type DealContext, type TeamStance,
 } from "../engine/season/deadlineDesk.ts";
 import { useGm, capUsedFor, currentCap, tradablePickYear, offerContext, retainedCount, type NewsItem, type DeskState } from "./store.ts";
+import { tradeTerms } from "./tradeOffice.ts";
 import { allPlayers, LEAGUE, teamByTri } from "./league.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 
@@ -162,7 +163,7 @@ function deskOffers(season: Season, hour: number): TradeOffer[] {
     // contenders want your pending free agents and veterans
     const yours = tradeBait(players.filter((p) => p.team === you), stances.map((s) => (s.tri === you ? { ...s, stance: "seller" as const } : s)), null);
     const target = yours[rng.int(0, Math.min(2, yours.length - 1))];
-    if (target) for (const o of makeOffers(offerContext(gm, players, "season", day, season.records), rng, 1, target.p.id))
+    if (target) for (const o of makeOffers(offerContext(gm, players, "season", day, season.records, tradeTerms(gm, season)), rng, 1, target.p.id))
       out.push({ ...o, id: `${o.id}-h${hour}`, expires, reason: `Deadline day: ${stances.find((x) => x.tri === o.from)?.stance === "buyer" ? `the ${full(o.from)} are loading up for a playoff run.` : `the ${full(o.from)} are calling.`} ${o.reason}` });
   } else {
     // a seller pitches you a rental, for picks and young players

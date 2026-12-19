@@ -45,3 +45,27 @@ export const useNav = create<NavState>((set) => ({
   openMenu: () => { set({ menu: true }); window.scrollTo(0, 0); },
   closeMenu: () => { set({ menu: false }); window.scrollTo(0, 0); },
 }));
+
+/**
+ * The browser’s Back and Forward buttons move between the game’s pages (each page change is a
+ * history entry), rather than leaving the game for the site before it. Nothing goes in the address:
+ * a reload still comes back to the menu as before.
+ */
+if (typeof window !== "undefined" && typeof history !== "undefined") {
+  type Entry = { nhl: 1; view: View; club: string | null; menu: boolean };
+  const entry = (s: NavState): Entry => ({ nhl: 1, view: s.view, club: s.club, menu: s.menu });
+  let restoring = false, pushedThisTick = false;
+  try { history.replaceState(entry(useNav.getState()), ""); } catch { /* no history: Back leaves, as before */ }
+  useNav.subscribe((s, prev) => {
+    if (restoring || (s.view === prev.view && s.club === prev.club && s.menu === prev.menu)) return;
+    // one entry per move: changes made together (close the menu, then open a page) replace the entry just pushed
+    try { if (pushedThisTick) history.replaceState(entry(s), ""); else { history.pushState(entry(s), ""); pushedThisTick = true; queueMicrotask(() => { pushedThisTick = false; }); } } catch { /* fine */ }
+  });
+  window.addEventListener("popstate", (e) => {
+    const st = e.state as Entry | null;
+    if (!st || st.nhl !== 1) return;
+    restoring = true;
+    useNav.setState({ view: st.view, club: st.club, menu: st.menu });
+    restoring = false;
+  });
+}

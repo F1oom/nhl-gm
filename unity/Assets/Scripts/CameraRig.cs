@@ -50,12 +50,24 @@ namespace Nhl3D
         public void Follow(Vector3 puck, float dt) => Follow(puck, puck, dt);
 
         /// Follow play: the puck, and the middle of the players nearest it (the close camera frames them, not an empty puck).
+        /// A camera out in the stands (broadcast, or behind the net) sees through the seats and the upper
+        /// deck in front of it: everything nearer than just outside the boards on its side is clipped.
+        float NearClip()
+        {
+            Vector3 p = transform.position, f = transform.forward;
+            Vector3 edge;
+            if (p.z < -ArenaBuilder.HW - 4f) edge = new Vector3(p.x, 9f, -ArenaBuilder.HW - 2.5f); // the near side
+            else if (Mathf.Abs(p.x) > ArenaBuilder.HL + 2f) edge = new Vector3(Mathf.Sign(p.x) * (ArenaBuilder.HL + 1.5f), 8f, p.z); // behind an end
+            else return 1f;
+            return Mathf.Max(1f, Vector3.Dot(edge - p, f) - 0.5f);
+        }
+
         public void Follow(Vector3 puck, Vector3 play, float dt)
         {
             if (shot != "wide" && Time.time > shotUntil) shot = "wide";
             Vector3 pos, target; float fov;
             if (snapNext) { x = Mathf.Clamp(puck.x, -78f, 78f); xVel = 0f; focus = new Vector3(play.x, 0, play.z); focusVel = Vector3.zero; } // a cut: where the play is now, not easing over from before
-            x = Mathf.SmoothDamp(x, Mathf.Clamp(puck.x, -78f, 78f), ref xVel, 0.9f);
+            x = Mathf.SmoothDamp(x, Mathf.Clamp(puck.x, -78f, 78f), ref xVel, 0.55f); // (0.9 trailed a rush out of the frame)
             focus = Vector3.SmoothDamp(focus, new Vector3(play.x, 0, play.z), ref focusVel, 0.6f);
             if (replayCam == "net")
             {
@@ -96,6 +108,9 @@ namespace Nhl3D
             else if (mode == "director" && shot == "goal")
             {
                 pos = shotTarget + new Vector3(-shotSide * 14f, 6f, -16f);
+                // kept inside the rink: from out past the boards the glass and the crowd fill the frame
+                pos.x = Mathf.Clamp(pos.x, -ArenaBuilder.HL + 6f, ArenaBuilder.HL - 6f);
+                pos.z = Mathf.Clamp(pos.z, -ArenaBuilder.HW + 4f, ArenaBuilder.HW - 4f);
                 target = shotTarget + Vector3.up * 3.5f;
                 fov = 34f;
             }
@@ -104,10 +119,18 @@ namespace Nhl3D
                 // broadcast: across from the benches at press level; tighter when play is deep in a zone
                 float deep = Mathf.InverseLerp(30f, 80f, Mathf.Abs(puck.x));
                 pos = new Vector3(x * 0.55f, camHeight, -(ArenaBuilder.HW + camBack));
-                target = new Vector3(Mathf.Lerp(x, puck.x, 0.35f), 0f, Mathf.Clamp(puck.z * 0.35f, -10f, 14f) + 4f);
+                target = new Vector3(Mathf.Lerp(x, puck.x, 0.6f), 0f, Mathf.Clamp(puck.z * 0.35f, -10f, 14f) + 4f);
                 float dist = Vector3.Distance(pos, target);
                 float span = Mathf.Lerp(118f, 92f, deep); // feet of ice across the frame
                 fov = 2f * Mathf.Atan(span / 2f / dist) * Mathf.Rad2Deg / Mathf.Max(0.9f, cam.aspect) * 1.05f;
+                // tilt up just enough that the bottom edge of the frame is the near boards (the seats between
+                // the camera and the ice are clipped away below, and would otherwise show as a dark band)
+                Vector3 to = target - pos;
+                float horiz = new Vector2(to.x, to.z).magnitude;
+                float toBoards = (-ArenaBuilder.HW - pos.z) * horiz / Mathf.Max(1f, to.z);
+                float maxPitch = Mathf.Atan2(pos.y - 4f, toBoards) * Mathf.Rad2Deg - Mathf.Clamp(fov, 12f, 60f) / 2f;
+                float pitch = Mathf.Atan2(-to.y, horiz) * Mathf.Rad2Deg;
+                if (pitch > maxPitch) target.y = pos.y - Mathf.Tan(maxPitch * Mathf.Deg2Rad) * horiz;
             }
             bool cut = snapNext || (mode == "director" && replayCam == "" && Vector3.Distance(transform.position, pos) > 60f);
             if (cut) { transform.position = pos; look = target; posVel = Vector3.zero; lookVel = Vector3.zero; if (snapNext) cam.fieldOfView = Mathf.Clamp(fov, 12f, 60f); snapNext = false; }
@@ -117,6 +140,7 @@ namespace Nhl3D
                 look = Vector3.SmoothDamp(look, target, ref lookVel, 0.25f);
             }
             transform.LookAt(look);
+            cam.nearClipPlane = NearClip();
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Mathf.Clamp(fov, 12f, 60f), Mathf.Clamp01(dt * 3f));
         }
     }

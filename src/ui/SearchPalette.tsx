@@ -30,12 +30,15 @@ const PAGES: { v: View; label: string; words?: string }[] = [
 function matchScore(value: string, search: string, keywords?: string[]): number {
   const q = search.trim().toLowerCase();
   if (!q) return 1;
-  let best = 0;
-  for (const h of [value, ...(keywords ?? [])].map((x) => x.toLowerCase())) {
-    if (h.startsWith(q)) best = Math.max(best, 1);
-    else if (h.split(/[\s.'-]+/).some((w) => w.startsWith(q))) best = Math.max(best, 0.8);
+  // the name itself beats a keyword: "Scouting" opens Scouting before the Game plan (whose keywords mention scouting)
+  const name = value.toLowerCase().replace(/ page$/, "");
+  let best = name === q ? 1 : name.startsWith(q) ? 0.95 : name.split(/[\s.'-]+/).some((w) => w.startsWith(q)) ? 0.8 : 0;
+  for (const h of (keywords ?? []).map((x) => x.toLowerCase())) {
+    if (h.startsWith(q)) best = Math.max(best, 0.85);
+    else if (h.split(/[\s.'-]+/).some((w) => w.startsWith(q))) best = Math.max(best, 0.7);
     else if (q.length >= 3 && h.includes(q)) best = Math.max(best, 0.5);
   }
+  if (!best && q.length >= 3 && name.includes(q)) best = 0.5;
   return best && (value.endsWith(" page") ? best : best * 0.9);
 }
 

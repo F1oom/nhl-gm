@@ -22,6 +22,7 @@ import { rank } from "../engine/season/standings.ts";
 import { activeInjuries, currentDay } from "../engine/season/season.ts";
 import { formatCap } from "../engine/contracts.ts";
 import { getSeason } from "./season/seasonSession.ts";
+import { tradeTerms } from "./tradeOffice.ts";
 import { useNav } from "./nav.ts";
 import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
@@ -73,9 +74,10 @@ function Club({ tri }: { tri: string }) {
   const byId = new Map(players.map((p) => [p.id, p]));
   const see = knower(useGm.getState(), players); // what your scouts know about their players
   const canAsk = !!you && you !== tri && !tradeLocked;
+  const terms = useMemo(() => tradeTerms(useGm.getState(), offseason ? null : season), [pool]); // eslint-disable-line react-hooks/exhaustive-deps
   const ask = useMemo(() => {
     if (askId == null || !you) return null;
-    const ctx = offerContext(useGm.getState(), players, offseason ? "offseason" : "season", offseason ? 0 : currentDay(season), season.records);
+    const ctx = offerContext(useGm.getState(), players, offseason ? "offseason" : "season", offseason ? 0 : currentDay(season), season.records, terms);
     return askingPrice(ctx, askId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askId, pool]);
@@ -167,10 +169,10 @@ function Club({ tri }: { tri: string }) {
           </div>
           <div style={{ padding: "0 var(--sp-4) var(--sp-2)" }}>
             {ask.offer ? (
-              <Deal offer={ask.offer} byId={byId}
+              <Deal offer={ask.offer} byId={byId} worth={terms.worth}
                 header={<span className="muted small">{ask.reason}</span>}
                 actions={<button className="btn btn-sm btn-primary" onClick={() => {
-                  if (executeOffer(ask.offer!)) { setDone(`Done: ${askPlayer.name} is yours.`); setAskId(null); }
+                  if (executeOffer(ask.offer!, terms)) { setDone(`Done: ${askPlayer.name} is yours.`); setAskId(null); }
                 }}>Make the trade</button>} />
             ) : <p className="muted" style={{ padding: "var(--sp-3) 0" }}>{ask.reason}</p>}
           </div>

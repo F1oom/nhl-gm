@@ -13,13 +13,14 @@ export const pickLabel = (id: string) => {
 };
 const pickRound = (id: string) => Number(id.split("-R")[1]);
 
-export default function Deal({ offer, byId, header, actions }: {
+export default function Deal({ offer, byId, header, actions, worth = valueOfPlayer }: {
   offer: TradeOffer; byId: Map<number, LeaguePlayer>; header?: ReactNode; actions?: ReactNode;
+  worth?: (p: LeaguePlayer) => number; // trade value with the contract counted (tradeOffice.tradeTerms)
 }) {
   const send = offer.youSend.map((id) => byId.get(id)).filter((p): p is LeaguePlayer => !!p);
   const recv = offer.youReceive.map((id) => byId.get(id)).filter((p): p is LeaguePlayer => !!p);
-  const sendV = send.reduce((s, p) => s + valueOfPlayer(p), 0) + offer.sendPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
-  const recvV = recv.reduce((s, p) => s + valueOfPlayer(p), 0) + offer.recvPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
+  const sendV = send.reduce((s, p) => s + worth(p), 0) + offer.sendPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
+  const recvV = recv.reduce((s, p) => s + worth(p), 0) + offer.recvPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
   const capDelta = recv.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0) - send.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
   const line = (p: LeaguePlayer) => (
     <div key={p.id} style={{ padding: "2px 0" }}>

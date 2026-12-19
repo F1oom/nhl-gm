@@ -6,6 +6,7 @@
  * projection and who isn't, and once the season's over, whether the
  * favourites won.
  */
+import { ord } from "../engine/rankings.ts";
 import { useEffect, useState } from "react";
 import { useGm } from "./store.ts";
 import { LEAGUE, teamByTri } from "./league.ts";
@@ -142,7 +143,7 @@ function Review({ mag, you }: { mag: Magazine; you: string | null }) {
       {done && champ && (
         <section className="sheet sheet-pad">
           <h2 style={{ marginBottom: 6 }}>The Cup: {teamByTri(champ)?.name}</h2>
-          <p>{cupRank(champ) === 1 ? `The preseason favourites did it, at ${oddsText(mag.teams[champ].cup)}.` : `We had them ${cupRank(champ)}${["th", "st", "nd", "rd"][cupRank(champ) % 10] ?? "th"} in the Cup odds, at ${oddsText(mag.teams[champ].cup)}.`} {(() => { const fav = Object.values(mag.teams).sort((a, b) => b.cup - a.cup)[0]; return fav.tri !== champ ? `Our favourites, the ${teamByTri(fav.tri)?.name}, didn’t get it done.` : ""; })()}</p>
+          <p>{cupRank(champ) === 1 ? `The preseason favourites did it, at ${oddsText(mag.teams[champ].cup)}.` : `We had them ${ord(cupRank(champ))} in the Cup odds, at ${oddsText(mag.teams[champ].cup)}.`} {(() => { const fav = Object.values(mag.teams).sort((a, b) => b.cup - a.cup)[0]; return fav.tri !== champ ? `Our favourites, the ${teamByTri(fav.tri)?.name}, didn’t get it done.` : ""; })()}</p>
         </section>
       )}
       <div className="cols cols-2">
@@ -168,7 +169,7 @@ function Review({ mag, you }: { mag: Magazine; you: string | null }) {
               const hit = w ? mag.awards[k].findIndex((f) => f.id === w.playerId) : -1;
               return (
                 <tr key={k}><td className="l strong">{AWARD_NAME[k]}</td><td className="l">{w ? <PlayerLink id={w.playerId} name={w.name} /> : <span className="faint">Not awarded</span>}</td>
-                  <td className="l small">{!w ? "" : hit === 0 ? <span className="good-t">Our favourite</span> : hit > 0 ? `Our ${hit + 1}${["th", "st", "nd", "rd"][(hit + 1) % 10] ?? "th"} pick, at ${oddsText(mag.awards[k][hit].p)}` : <span className="warn-t">Not on our board{fav ? ` (we had ${fav.name})` : ""}</span>}</td></tr>
+                  <td className="l small">{!w ? "" : hit === 0 ? <span className="good-t">Our favourite</span> : hit > 0 ? `Our ${ord(hit + 1)} pick, at ${oddsText(mag.awards[k][hit].p)}` : <span className="warn-t">Not on our board{fav ? ` (we had ${fav.name})` : ""}</span>}</td></tr>
               );
             })}
           </tbody></table>

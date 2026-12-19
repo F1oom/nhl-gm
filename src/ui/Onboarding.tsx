@@ -43,7 +43,7 @@ export function FirstWeek() {
   const gm = useGm();
   const go = useNav((s) => s.go);
   const o = gm.onboarding ?? FRESH_ONBOARDING;
-  if (o.hidden || !gm.teamTri) return null;
+  if (o.hidden || !gm.teamTri || gm.history.length > 0) return null; // once a season is behind you, it’s not your first week
   const done = firstWeekDone(gm);
   const left = FIRST_WEEK.filter((s) => !done.has(s.key)).length;
   return (

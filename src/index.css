@@ -994,3 +994,10 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
   .gsb .gsb-tri { display: inline; }
   .gsb .gsb-goals { font-size: 36px !important; }
 }
+
+/* the 3D view on a phone: the caption sits above the camera buttons, never over the scorebug (after .match3d-whistle, which would otherwise win), and the buttons scroll sideways rather than run off the edge */
+@media (max-width: 560px) {
+  .match3d-whistle, .match3d-replay { top: auto; bottom: calc(var(--sp-3) + 40px); max-width: calc(100% - 2 * var(--sp-3)); white-space: normal; }
+  .match3d-cams { right: var(--sp-3); max-width: calc(100% - 2 * var(--sp-3)); overflow-x: auto; flex-wrap: nowrap; }
+  .match3d-cams button { flex: none; padding-inline: 8px; white-space: nowrap; }
+}

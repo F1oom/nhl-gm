@@ -12,7 +12,7 @@
  */
 import type { LeaguePlayer } from "../roster.ts";
 import { valueOfPlayer, pickValue, evaluateTrade, type DraftPickAsset } from "../trades.ts";
-import { groupOf, groupStrength, makeOffer, type Group, type OfferContext, type TradeOffer } from "./offers.ts";
+import { groupOf, groupStrength, makeOffer, worthOf, blockOf, type Group, type OfferContext, type TradeOffer } from "./offers.ts";
 import { clubs, WEAK_STARTER, type Club } from "./aiGm.ts";
 import { Rng } from "../sim/rng.ts";
 
@@ -29,11 +29,11 @@ function planCtx(ctx: OfferContext) {
 }
 
 /** Your picks and young players outside your top six, cheapest first. */
-function yourAssets(ctx: OfferContext, you: Club): ({ kind: "player"; p: LeaguePlayer; v: number } | { kind: "pick"; pick: DraftPickAsset; v: number })[] {
+function yourAssets(ctx: OfferContext, you: Club, to: string): ({ kind: "player"; p: LeaguePlayer; v: number } | { kind: "pick"; pick: DraftPickAsset; v: number })[] {
   const keep = new Set([...you.roster].sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a)).slice(0, 6).map((p) => p.id));
   const out: ({ kind: "player"; p: LeaguePlayer; v: number } | { kind: "pick"; pick: DraftPickAsset; v: number })[] = [];
   for (const pk of ctx.picks) if (pk.round <= 4 && ctx.pickOwner(pk.id, pk.originalTeam) === ctx.you) out.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
-  for (const p of you.roster) if (!keep.has(p.id) && p.pos !== "G" && age(p) <= 23 && valueOfPlayer(p) >= 2) out.push({ kind: "player", p, v: valueOfPlayer(p) });
+  for (const p of you.roster) if (!keep.has(p.id) && p.pos !== "G" && age(p) <= 23 && worthOf(ctx, p) >= 2 && !blockOf(ctx, p, to)) out.push({ kind: "player", p, v: worthOf(ctx, p) });
   return out;
 }
 
@@ -46,15 +46,15 @@ export function sellPitch(ctx: OfferContext, rng: Rng, cs = planCtx(ctx)): Trade
   const sellers = [...cs.values()].filter((c) => c.tri !== ctx.you && c.plan === "rebuilding");
   if (!sellers.length) return null;
   const seller = sellers[rng.int(0, sellers.length - 1)];
-  const vets = seller.roster.filter((p) => groupOf(p) === need && age(p) >= 28 && valueOfPlayer(p) >= 10 && p.contract && !seller.top.has(p.id));
+  const vets = seller.roster.filter((p) => groupOf(p) === need && age(p) >= 28 && worthOf(ctx, p) >= 10 && p.contract && !seller.top.has(p.id) && !blockOf(ctx, p, ctx.you));
   if (!vets.length) return null;
   const vet = vets[rng.int(0, vets.length - 1)];
   // would he help? better than your weakest regular at his position
   const mine = you.roster.filter((p) => groupOf(p) === need).sort((a, b) => b.overall - a.overall).slice(0, need === "F" ? 9 : 6);
   if (mine.length && vet.overall <= (mine[mine.length - 1]?.overall ?? 0)) return null;
-  const V = valueOfPlayer(vet);
+  const V = worthOf(ctx, vet);
   const ask = V * (0.8 + rng.next() * 0.12); // rebuilders let veterans go a little cheap
-  const assets = yourAssets(ctx, you).sort((a, b) => a.v - b.v);
+  const assets = yourAssets(ctx, you, seller.tri).sort((a, b) => a.v - b.v);
   const pkg: typeof assets = [];
   let sum = 0;
   for (const a of [...assets].sort((x, y) => y.v - x.v)) { if (sum >= ask) break; if (sum + a.v > ask * 1.25 && pkg.length) continue; pkg.push(a); sum += a.v; if (pkg.length >= 3) break; }
@@ -77,10 +77,10 @@ export function capPitch(ctx: OfferContext, rng: Rng, cs = planCtx(ctx)): TradeO
   const tight = [...cs.values()].filter((c) => c.tri !== ctx.you && c.room < (ctx.phase === "offseason" ? 0 : 750_000));
   if (!tight.length) return null;
   const from = tight[rng.int(0, tight.length - 1)];
-  const dump = from.roster.filter((p) => hit(p) >= 2_500_000 && hit(p) <= room - 250_000 && !from.top.has(p.id) && p.pos !== "G").sort((a, b) => valueOfPlayer(a) / hit(a) - valueOfPlayer(b) / hit(b))[0];
+  const dump = from.roster.filter((p) => hit(p) >= 2_500_000 && hit(p) <= room - 250_000 && !from.top.has(p.id) && p.pos !== "G" && !blockOf(ctx, p, ctx.you)).sort((a, b) => valueOfPlayer(a) / hit(a) - valueOfPlayer(b) / hit(b))[0];
   if (!dump) return null;
   // a pick worth the cost of carrying him
-  const burden = Math.max(0, (hit(dump) / 1_000_000) * 1.5 - valueOfPlayer(dump) * 0.6);
+  const burden = Math.max(0, (hit(dump) / 1_000_000) * 1.5 - valueOfPlayer(dump) * 0.6, ctx.terms ? -worthOf(ctx, dump) : 0);
   const picks = ctx.picks.filter((pk) => pk.round <= 4 && ctx.pickOwner(pk.id, pk.originalTeam) === from.tri).sort((a, b) => b.round - a.round);
   const sweetener = picks.find((pk) => pickValue(pk.round) >= burden);
   if (!sweetener && burden > 0.5) return null;

@@ -11,6 +11,7 @@ import { valueOfPlayer } from "../../engine/trades.ts";
 import { shopPlayer } from "../../engine/season/offers.ts";
 import { currentDay } from "../../engine/season/season.ts";
 import { peekSeason } from "../season/seasonSession.ts";
+import { tradeTerms } from "../tradeOffice.ts";
 import PlayerLink from "../PlayerLink.tsx";
 import TeamLink from "../TeamLink.tsx";
 import Deal from "./Deal.tsx";
@@ -33,10 +34,11 @@ export default function TradeBlock() {
   const notOnBlock = mine.filter((p) => !block.includes(p.id));
 
   const season = peekSeason();
+  const terms = useMemo(() => tradeTerms(useGm.getState(), offseason ? null : season), [pool]); // eslint-disable-line react-hooks/exhaustive-deps
   const market = useMemo(() => {
     if (shopping == null) return [];
     const s = useGm.getState();
-    const ctx = offerContext(s, players, offseason ? "offseason" : "season", offseason || !season ? 0 : currentDay(season), season?.records);
+    const ctx = offerContext(s, players, offseason ? "offseason" : "season", offseason || !season ? 0 : currentDay(season), season?.records, terms);
     return shopPlayer(ctx, shopping, s.seasonYear * 31 + shopping).slice(0, 6);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shopping, pool]);
@@ -84,10 +86,10 @@ export default function TradeBlock() {
           {market.length === 0 ? <div className="empty" style={{ paddingLeft: 0 }}>No team can put together a fair, cap-legal package for him right now.</div> : (
             <div className="list">
               {market.map((o) => (
-                <Deal key={o.id} offer={o} byId={byId}
+                <Deal key={o.id} offer={o} byId={byId} worth={terms.worth}
                   header={<><TeamLink tri={o.from} label={<strong>{teamByTri(o.from)?.name ?? o.from}</strong>} /></>}
                   actions={<button className="btn btn-sm btn-primary" disabled={locked} onClick={() => {
-                    if (executeOffer(o)) { setDone(`Done: ${shoppingPlayer.name} traded to the ${teamByTri(o.from)?.short}.`); setShopping(null); }
+                    if (executeOffer(o, terms)) { setDone(`Done: ${shoppingPlayer.name} traded to the ${teamByTri(o.from)?.short}.`); setShopping(null); }
                   }}>Make this trade</button>}
                 />
               ))}

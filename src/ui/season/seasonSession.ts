@@ -21,6 +21,7 @@ import { startGame, PLAYOFF_OT, type GameSim, type CoachSide } from "../../engin
 import type { SimResult } from "../../engine/sim/events.ts";
 import type { GameResult } from "../../engine/season/types.ts";
 import { useGm, SEASON_SAVE_KEY, staffFor, captaincyFor } from "../store.ts";
+import { tradeTerms } from "../tradeOffice.ts";
 import { chemistryAdj, SHAKE_UP_GAMES } from "../../engine/chemistry.ts";
 import { lineChemistry, lineChemRating, unitKey } from "../../engine/lineChem.ts";
 import { INJURY_RISK } from "../../engine/training.ts";
@@ -175,6 +176,7 @@ interface SavedSeason {
   startCount?: Season["startCount"];
   goalieRun?: Season["goalieRun"];
   goalieCall?: Season["goalieCall"];
+  liveTries?: Season["liveTries"]; // live games started and not finished (a reload starts them again with a new seed)
 }
 
 /** Write the season to the save (saveStore.ts). Never throws; a failed save is shown on the page. */
@@ -190,6 +192,7 @@ export function saveSeason() {
     boxes: s.boxes, track: s.track, playoffStats: s.playoffStats, streaks: s.streaks, familiarity: s.familiarity, planLog: s.planLog, injuryLog: s.injuryLog, suspensions: s.suspensions, rushed: s.rushed,
     teamAdv: s.teamAdv, unitAdv: s.unitAdv,
     starts: s.starts, startCount: s.startCount, goalieRun: s.goalieRun, goalieCall: s.goalieCall,
+    ...(s.liveTries ? { liveTries: s.liveTries } : {}),
   };
   try { saveStorage.setItem(SEASON_SAVE_KEY, JSON.stringify(data)); } catch { /* storage full or blocked — keep playing */ }
 }
@@ -233,6 +236,7 @@ function loadSeason(epoch: number, year: number): Season | null {
   if (data.goalieRun) season.goalieRun = data.goalieRun;
   if (data.goalieCall) season.goalieCall = data.goalieCall;
   if (data.rushed) season.rushed = data.rushed;
+  if (data.liveTries) season.liveTries = data.liveTries;
   if (!data.marquee) addMarqueeMidSeason(season);
   return season;
 }
@@ -314,7 +318,7 @@ export function refreshTradeOffers() {
   const phase = offseason ? "offseason" : "season";
   const day = season ? currentDay(season) : 0;
   gm.runAiTrades({ phase, day, records: season?.records }); // AI clubs deal with each other first
-  useGm.getState().refreshOffers({ phase, day, records: season?.records, wantsOut });
+  useGm.getState().refreshOffers({ phase, day, records: season?.records, wantsOut, terms: tradeTerms(useGm.getState(), season) });
 }
 
 /** Apply the latest rosters, call-ups, lineups and tactics before simming more games. */

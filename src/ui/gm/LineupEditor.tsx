@@ -193,7 +193,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
     commit({ [key]: n } as Partial<Lineup>);
   };
 
-  const short = (p: (typeof skaters)[number]) => `${p.name.split(" ").slice(1).join(" ") || p.name} (${p.overall} ${p.pos})`;
+  const short = (p: (typeof skaters)[number]) => `${last(p.id)} (${p.overall} ${p.pos})`; // shared surnames get an initial (M. Tkachuk)
   const Slot = ({ value, onChange, pool, label, grouped }: { value: PlayerId | null; onChange: (id: PlayerId) => void; pool: typeof skaters; label: string; grouped?: boolean }) => {
     const opt = (p: (typeof skaters)[number], note: string) => <option key={p.id} value={p.id}>{short(p)}{note}</option>;
     if (!grouped) return (

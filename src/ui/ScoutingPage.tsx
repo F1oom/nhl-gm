@@ -80,7 +80,7 @@ export default function ScoutingPage() {
       </section>
 
       <section className="sheet">
-        <div className="sheet-head"><h2>{classYear} draft class</h2><span className="note">{fullN} full reports, {startedN} seen by your scouts, of {cls.length} prospects</span></div>
+        <div className="sheet-head"><h2>{gm.draft && gm.draft.onClock >= gm.draft.order.length ? `Undrafted from the ${classYear} class` : `${classYear} draft class`}</h2><span className="note">{fullN} full reports, {startedN} seen by your scouts, of {cls.length} prospects</span></div>
         <div className="tbl-wrap">
           <table className="tbl compact">
             <thead><tr><th className="l">Region</th><th className="l">Leagues</th><th>Prospects</th><th title="Seen by your scouts at least once">Seen</th><th>On your list</th><th className="l">Names to know</th></tr></thead>

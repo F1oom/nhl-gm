@@ -105,8 +105,11 @@ const REAL_NAMES = new Set((leagueData as unknown as { players: { name: string }
  * names did, so the rest of a class (ratings, positions) comes out as before. */
 function inventedName(id: number, rng: Rng, used: Set<string>): string {
   rng.int(0, FIRST.length - 1); rng.int(0, LAST.length - 1);
-  const name = nameFor(id, hashNation(id), { has: (n: string) => REAL_NAMES.has(n) || used.has(n) } as ReadonlySet<string>);
+  // never a real player's name or a classmate's, and no surname more than twice in a class
+  const surname = (n: string) => "§" + n.slice(n.indexOf(" ") + 1);
+  const name = nameFor(id, hashNation(id), { has: (n: string) => REAL_NAMES.has(n) || used.has(n) || used.has(surname(n) + "#2") } as ReadonlySet<string>);
   used.add(name);
+  used.add(used.has(surname(name) + "#1") ? surname(name) + "#2" : surname(name) + "#1");
   return name;
 }
 

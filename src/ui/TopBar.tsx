@@ -149,6 +149,23 @@ function Scoreboard({ you }: { you: string }) {
   const offseason = useGm((s) => !!s.draft || !!s.fa);
   if (offseason) return null;
   const season = getSeason(epoch, year);
+  // in the playoffs: your series (the latest one you played in), not the last regular-season game
+  if (season.phase !== "regular" && season.playoffs) {
+    const rounds = season.playoffs.rounds;
+    let ser: (typeof rounds)[number][number] | undefined, ri = -1;
+    rounds.forEach((r, i) => { const x = r.find((q) => q.high === you || q.low === you); if (x) { ser = x; ri = i; } });
+    if (ser) {
+      const st = ser;
+      const lead = st.highWins === st.lowWins ? `Tied ${st.highWins}-${st.lowWins}` : `${st.highWins > st.lowWins ? st.high : st.low} ${st.winner ? "won" : "leads"} ${Math.max(st.highWins, st.lowWins)}-${Math.min(st.highWins, st.lowWins)}`;
+      return (
+        <button className="scoreboard" onClick={() => go("season")} title={`${season.playoffs.roundNames[ri] ?? "Playoffs"}: open the bracket`}>
+          <span className="sb-team"><span className="bar" style={{ background: barColor(st.low) }} /><TeamLogo tri={st.low} size={26} /><span><span className="sb-tri">{st.low}</span></span></span>
+          <span className="sb-mid"><span className="score">{st.lowWins}-{st.highWins}</span><span className="when">{lead}</span></span>
+          <span className="sb-team away"><span className="bar" style={{ background: barColor(st.high) }} /><TeamLogo tri={st.high} size={26} /><span><span className="sb-tri">{st.high}</span></span></span>
+        </button>
+      );
+    }
+  }
   const g = nextGameOf(season, you) ?? lastGameOf(season, you);
   if (!g) return null;
   const rec = (t: string) => { const r = season.records[t]; return r ? `${r.w}-${r.l}-${r.otl}` : ""; };

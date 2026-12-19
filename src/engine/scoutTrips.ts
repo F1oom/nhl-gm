@@ -17,6 +17,7 @@
  *  - Everything is seeded by scout and day: the same trip finds the same things.
  */
 import { Rng } from "./sim/rng.ts";
+import { nameFor, regionNation } from "./nations.ts";
 
 export type RegionId = "OHL" | "WHL" | "QMJHL" | "USA" | "SWE" | "FIN" | "RUS" | "CZE" | "EUR" | "NHLE" | "NHLW" | "MIN";
 export type ScoutKind = "amateur" | "pro";
@@ -68,12 +69,14 @@ const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; 
 export function makeScouts(team: string): Scout[] {
   const r = new Rng(hash(`scouts-${team}`));
   const homes: RegionId[] = [(["OHL", "WHL", "QMJHL"] as RegionId[])[r.int(0, 2)], (["USA", "SWE", "FIN"] as RegionId[])[r.int(0, 2)], (["RUS", "CZE", "EUR", "SWE", "FIN"] as RegionId[])[r.int(0, 4)], "NHLE", "MIN"];
-  const used = new Set<string>();
+  const used = new Set<string>(), usedNames = new Set<string>();
   return homes.map((home, i) => {
     let last = "";
     do last = LAST[r.int(0, LAST.length - 1)]; while (used.has(last)); // no two scouts with the same surname
     used.add(last);
-    const name = `${FIRST[r.int(0, FIRST.length - 1)]} ${last}`;
+    r.int(0, FIRST.length - 1); // (the draw the old names took, so ratings stay the same)
+    const name = nameFor(hash(`scout-${team}-${i}`), regionNation(home, hash(`${team}-${i}`)), usedNames); // a name from where he's based
+    usedNames.add(name);
     return { id: `${team}-${i}`, name, kind: i < 3 ? "amateur" : "pro", rating: 48 + r.int(0, 34), home, trip: null };
   });
 }

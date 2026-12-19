@@ -30,7 +30,18 @@ export interface TradeOffer {
   kind?: "sell" | "cap" | "goalie"; // a call from the other club's plan (see pitches.ts): they're selling, need cap room, or need a goalie
 }
 
+/**
+ * How a club prices a player and whether he'll go: his value with his contract counted (what he's
+ * paid beyond his worth to the end of it, and the part of this season he'll miss hurt), and his
+ * no-move or no-trade clause. Every trade screen uses the same terms (ui/tradeOffice.tradeTerms).
+ */
+export interface TradeTerms {
+  worth: (p: LeaguePlayer) => number;
+  block: (p: LeaguePlayer, to: string) => string | null;
+}
+
 export interface OfferContext {
+  terms?: TradeTerms; // without them, plain player value and no clauses (the engine checks)
   you: string;
   players: LeaguePlayer[]; // whole composed league
   aiTeams: string[];
@@ -44,6 +55,11 @@ export interface OfferContext {
   phase: "season" | "offseason";
   day: number;
 }
+
+/** A player's trade value under the context's terms. */
+export const worthOf = (ctx: Pick<OfferContext, "terms">, p: LeaguePlayer) => (ctx.terms ? ctx.terms.worth(p) : valueOfPlayer(p));
+/** Why a player won't go to `to` (his clause), or null. */
+export const blockOf = (ctx: Pick<OfferContext, "terms">, p: LeaguePlayer, to: string) => ctx.terms?.block(p, to) ?? null;
 
 export type Group = "F" | "D" | "G";
 export const groupOf = (p: LeaguePlayer): Group => (p.pos === "G" ? "G" : p.pos === "D" ? "D" : "F");
@@ -149,7 +165,8 @@ export function makeOffer(ctx: OfferContext, rng: Rng, targetId?: number, opts: 
       : rebuilding ? `The ${name} are rebuilding and like ${target.name}'s future.`
       : `The ${name} are looking for help ${GROUP_WORDS[need]}.`;
   }
-  const V = valueOfPlayer(target);
+  if (blockOf(ctx, target, from)) return null; // he won't waive his clause to go there
+  const V = worthOf(ctx, target);
   if (V < 3) return null;
 
   // --- what they'll give: roughly fair, a little in their favour, less for a player who's asked out ---
@@ -164,8 +181,8 @@ export function makeOffer(ctx: OfferContext, rng: Rng, targetId?: number, opts: 
   const keepGoalies = new Set(theirGoalies.slice(0, 2).map((p) => p.id));
   const assets: Asset[] = [];
   for (const p of theirs) {
-    if (theirTop3.has(p.id) || keepGoalies.has(p.id)) continue;
-    const v = valueOfPlayer(p);
+    if (theirTop3.has(p.id) || keepGoalies.has(p.id) || blockOf(ctx, p, ctx.you)) continue;
+    const v = worthOf(ctx, p);
     if (v < 1) continue;
     // contenders deal futures, rebuilders deal veterans
     const young = (p.age ?? 27) <= 23;
@@ -237,12 +254,12 @@ export function shopPlayer(ctx: OfferContext, playerId: number, seed: number): T
 }
 
 /** Total trade value moving each way in an offer, from your side. */
-export function offerValue(ctx: Pick<OfferContext, "players">, o: TradeOffer): { send: number; recv: number } {
+export function offerValue(ctx: Pick<OfferContext, "players" | "terms">, o: TradeOffer): { send: number; recv: number } {
   const byId = new Map(ctx.players.map((p) => [p.id, p]));
   const pv = (id: string) => pickValue(Number(id.split("-R")[1]));
   return {
-    send: o.youSend.reduce((s, id) => s + (byId.get(id) ? valueOfPlayer(byId.get(id)!) : 0), 0) + o.sendPicks.reduce((s, id) => s + pv(id), 0),
-    recv: o.youReceive.reduce((s, id) => s + (byId.get(id) ? valueOfPlayer(byId.get(id)!) : 0), 0) + o.recvPicks.reduce((s, id) => s + pv(id), 0),
+    send: o.youSend.reduce((s, id) => s + (byId.get(id) ? worthOf(ctx, byId.get(id)!) : 0), 0) + o.sendPicks.reduce((s, id) => s + pv(id), 0),
+    recv: o.youReceive.reduce((s, id) => s + (byId.get(id) ? worthOf(ctx, byId.get(id)!) : 0), 0) + o.recvPicks.reduce((s, id) => s + pv(id), 0),
   };
 }
 
@@ -260,7 +277,10 @@ export function askingPrice(ctx: OfferContext, targetId: number): AskingPrice {
   const name = ctx.teamNames[from] ?? from;
   const theirs = ctx.players.filter((p) => p.team === from);
   const mine = ctx.players.filter((p) => p.team === ctx.you);
-  const V = valueOfPlayer(target);
+  const clause = blockOf(ctx, target, ctx.you);
+  if (clause) return { offer: null, reason: clause };
+  const V = worthOf(ctx, target);
+  if (V < 1) return { offer: null, reason: `The ${name} would give ${target.name} away: his contract costs more than he's worth. Build the deal in the Trade Center.` };
   const top3 = new Set([...theirs].sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a)).slice(0, 3).map((p) => p.id));
   if (target.pos === "G" && theirs.filter((p) => p.pos === "G").length <= 2) {
     return { offer: null, reason: `The ${name} won't move a goalie without a replacement.` };
@@ -271,8 +291,8 @@ export function askingPrice(ctx: OfferContext, targetId: number): AskingPrice {
   const keepG = new Set(myGoalies.slice(0, 2).map((p) => p.id));
   const assets: Asset[] = [];
   for (const p of mine) {
-    if (keepG.has(p.id)) continue;
-    const v = valueOfPlayer(p);
+    if (keepG.has(p.id) || blockOf(ctx, p, from)) continue;
+    const v = worthOf(ctx, p);
     if (v >= 1) assets.push({ kind: "player", p, v });
   }
   for (const pk of ctx.picks) {
