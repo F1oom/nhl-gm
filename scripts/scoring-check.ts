@@ -32,8 +32,9 @@ for (const salt of [1, 2, 3]) {
   console.log(`  season ${salt}: ${r.gpg.toFixed(2)} goals a game; ${r.g50} with 50+, ${r.g40} with 40+, ${r.g30} with 30+, ${r.g20} with 20+, ${r.p100} with 100 points; top scorer ${r.top}; defencemen ${(r.dShare * 100).toFixed(0)}% of goals; standings spread ${r.spread} points`);
   runs.push(r);
 }
-const avg = (f: (r: (typeof runs)[number]) => number) => runs.reduce((s, r) => s + f(r), 0) / runs.length;
-check(avg((r) => r.gpg) >= 5.6 && avg((r) => r.gpg) <= 6.5, `goals a game ${avg((r) => r.gpg).toFixed(2)} (the NHL: about 6.1)`);
+const mean = (f: (r: (typeof runs)[number]) => number) => runs.reduce((s, r) => s + f(r), 0) / runs.length;
+const avg = (f: (r: (typeof runs)[number]) => number) => Math.round(mean(f) * 10) / 10; // one decimal, for the messages and the bounds alike
+check(mean((r) => r.gpg) >= 5.6 && mean((r) => r.gpg) <= 6.5, `goals a game ${mean((r) => r.gpg).toFixed(2)} (the NHL: about 6.1)`);
 check(avg((r) => r.g50) <= 6, `50-goal scorers ${avg((r) => r.g50)} a season (the NHL: 1 to 5)`);
 // 40-goal scorers run high with the 30-goal count (B-06, still open: about 16 to 22 a season over three); this guards against it getting worse
 check(avg((r) => r.g40) >= 6 && avg((r) => r.g40) <= 26, `40-goal scorers ${avg((r) => r.g40)} a season (the NHL: about 10 to 18)`);
@@ -41,6 +42,9 @@ check(avg((r) => r.g40) >= 6 && avg((r) => r.g40) <= 26, `40-goal scorers ${avg(
 // data; none of shot choice, the power play, line deployment or injuries moves it (beta review 2, B-06). Logged to watch.
 console.log(`  30-goal scorers ${avg((r) => r.g30)} a season (the NHL: about 45), 20-goal scorers ${avg((r) => r.g20)} (about 110 to 130)`);
 check(avg((r) => r.p100) <= 10, `100-point players ${avg((r) => r.p100)} a season (the NHL: about 4 to 8)`);
+// the scoring leader: the modern high is 69 (Matthews, 2023-24); a leader in the 70s now and then is fine, every season is not
+console.log(`  top scorers ${runs.map((r) => r.top).join(", ")} (the most: ${Math.max(...runs.map((r) => r.top))})`);
+check(avg((r) => r.top) <= 66, `the scoring leader averages ${avg((r) => r.top)} goals (the NHL: usually 50 to 65)`);
 check(avg((r) => r.spread) >= 35, `the standings still separate the good from the bad (${avg((r) => r.spread)} points top to bottom)`);
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
 if (fails) process.exit(1);
