@@ -381,7 +381,7 @@ function writeLive(now = false) {
   liveWritten = liveSave.shown;
   try { saveStorage.setItem(LIVE_SAVE_KEY, JSON.stringify(liveSave)); } catch { /* not saved: a reload starts the game over */ }
 }
-if (typeof window !== "undefined") window.addEventListener("pagehide", () => writeLive(true)); // and on the way out
+if (typeof window !== "undefined") for (const ev of ["pagehide", "beforeunload"]) window.addEventListener(ev, () => writeLive(true)); // and on the way out
 function dropLive() { liveSave = null; try { saveStorage.removeItem(LIVE_SAVE_KEY); saveStorage.removeItem(LIVE_SETUP_KEY); } catch { /* fine */ } }
 /** The saved game to pick up, if it's this one (same season, and not started again since). */
 function savedLive(s: Season, key: string): (LiveSave & { setup: LiveSetup }) | null {
@@ -399,7 +399,13 @@ export function otherBenchAtBreak(period: number, adjust: () => void) {
   if (liveSave) { liveSave.aiBreaks = [...(liveSave.aiBreaks ?? []), period]; writeLive(true); }
 }
 /** How far you've watched (the playback reports it; saved every 10 seconds of game clock). */
-export function noteLiveClock(clock: number) { if (liveSave && clock > liveSave.shown) { liveSave.shown = clock; writeLive(); } }
+export function noteLiveClock(clock: number) {
+  if (!liveSave || clock <= liveSave.shown) return;
+  // a goal you've just seen is saved at once (picked up, you'd see it again otherwise)
+  const goal = !!live?.sim.liveEvents.some((e) => e.type === "goal" && e.clock > liveWritten && e.clock <= clock);
+  liveSave.shown = clock;
+  writeLive(goal);
+}
 /** Start (or pick up) the live sim: replay any saved calls, then record new ones as they're made. */
 function liveSim(sim: GameSim, save: LiveSave, resumed: boolean, setup: LiveSetup): number | undefined {
   if (!resumed) try { saveStorage.setItem(LIVE_SETUP_KEY, packSetup(setup)); } catch { /* not saved: a reload starts the game over */ }
@@ -415,7 +421,7 @@ function liveSim(sim: GameSim, save: LiveSave, resumed: boolean, setup: LiveSetu
   }
   liveSave = save; writeLive(true);
   if (!resumed || save.shown <= 0) return undefined;
-  sim.advance(save.shown);
+  sim.advance(save.shown + 1); // (and what follows a goal at that second: the faceoff it resumes at)
   return save.shown;
 }
 

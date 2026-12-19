@@ -43,7 +43,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   const setDim = (d: "2d" | "3d") => { setDimState(d); try { saveStorage.setItem("nhl-gm-rink-dim", d); } catch { /* not saved: fine */ } };
   const live3d = useRef(false);
   const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}), startAt: resumeAt } : undefined);
-  useEffect(() => { if (autoplay) controls.play(); }, [result, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (autoplay && !resumeAt) controls.play(); }, [result, live]); // eslint-disable-line react-hooks/exhaustive-deps
   // the 3D view plays in real time (players skating at their real speed); you can still pick a faster speed
   useEffect(() => {
     if (dim === "3d" && clubs && !live3d.current) { live3d.current = true; if (state.speed > 1) controls.setSpeed(1); }
@@ -132,7 +132,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
         {state.running
           ? <button className="btn" onClick={controls.pause}>Pause</button>
           : live && state.done ? <span className="badge">Final</span>
-          : live && live.onBreak ? null // the intermission card starts the next period
+          : live && live.onBreak && state.clock >= (live.liveEvents.at(-1)?.clock ?? 0) ? null // at the break: the intermission card starts the next period (the sim runs ahead, so not before you're there)
           : <button className="btn btn-primary" onClick={state.done ? controls.restart : controls.play}>{state.done ? "Replay" : "Play"}</button>}
         <div className="seg" role="radiogroup" aria-label="Playback speed">
           {SPEEDS.map((s) => <button key={s.v} type="button" role="radio" aria-checked={state.speed === s.v} title={s.title} onClick={() => controls.setSpeed(s.v)}>{s.label}</button>)}

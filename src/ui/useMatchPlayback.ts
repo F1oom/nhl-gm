@@ -148,7 +148,7 @@ export function useMatchPlayback(
         moveTo(fc); setShow(fc + dead);
       }
     }
-    setRunning(!!result || !!sim);
+    setRunning(!!result || (!!sim && !(at > 0))); // picked up: paused, to get your bearings
   }, [result, sim]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
