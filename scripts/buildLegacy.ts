@@ -12,6 +12,7 @@
  * Run:  node --import tsx scripts/buildLegacy.ts
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { RETIREES } from "./retirees.ts";
 
 const DIR = "src/data/generated";
 const league = JSON.parse(readFileSync(`${DIR}/league.json`, "utf8")) as { teams: { tri: string; name: string }[]; players: { id: number }[] };
@@ -35,7 +36,8 @@ const AWARD: Record<string, string> = {
 // [gp, g, a, w, so] regular season; [gp, p] playoffs; awards; cups; per club [gp, points or wins]
 interface Legacy { r: [number, number, number, number, number]; po: [number, number]; aw: Record<string, number>; cups: number; clubs: Record<string, [number, number, number]> }
 const players: Record<string, Legacy> = {};
-for (const p of league.players) {
+// today's players, and recent real retirees for the Hall of Fame ballot (scripts/retirees.ts)
+for (const p of [...league.players, ...RETIREES.map(([id]) => ({ id }))]) {
   const c = raw[p.id];
   if (!c) continue;
   const L: Legacy = { r: [0, 0, 0, 0, 0], po: [0, 0], aw: {}, cups: 0, clubs: {} };
@@ -100,7 +102,10 @@ if (existsSync(".cache/retired.wiki")) {
   }
 }
 
-writeFileSync(`${DIR}/legacy.json`, JSON.stringify({ players, retired }));
+// recent real retirees: who they are and the year their last NHL season ended (their careers are in players)
+const retirees = RETIREES.filter(([id]) => players[id] && raw[id]?.pos).map(([id, year, name]) => ({ id, name, pos: raw[id].pos as string, year }));
+console.log(`${retirees.length} recent retirees`);
+writeFileSync(`${DIR}/legacy.json`, JSON.stringify({ players, retired, retirees }));
 const byClub: Record<string, number> = {};
 for (const r of retired) byClub[r.tri] = (byClub[r.tri] ?? 0) + 1;
 console.log(`${Object.keys(players).length} player legacies; ${retired.length} retired numbers`, byClub);

@@ -188,7 +188,7 @@ export const CONFIG = {
   missBase: 0.293,
   goalBase: 0.0915, // shooting % on net for an average shooter vs an average goalie (before video review takes back about 2%)
   // per point of finishing above/below SHOOTER_AVG: kept modest, so elite finishers score 40 to 50 a season rather than 60 (scoring-check)
-  shooterSkill: 0.0011,
+  shooterSkill: 0.0005,
   goalieSkill: 1 / 850, // per point of goalie quality above/below GOALIE_AVG
   goalPerDiff: 1 / 2200,
   dangerPerDiff: 0.008, // how much a better unit's chances are more dangerous
@@ -213,6 +213,7 @@ export const CONFIG = {
   pkGoalPenalty: 0.015,
   // Who gets the puck: star shooters/playmakers get a disproportionate share
   // (exponents > 1 concentrate scoring at the top, like the real league).
+  appetiteSpread: 10, // shotAppetite: each point of shooting over passing is about 10% more of the line's shots
   shooterExp: 1.3, // (2.3 gave a dozen 50-goal scorers a season)
   passerExp: 3.3,
   assist1: 0.92, // share of goals with at least one assist
@@ -231,6 +232,12 @@ const HIT_FORECHECK: Record<string, number> = { passive: 0.85, normal: 1, aggres
 /** How much a matchup edge of ±1 is worth (see gamePlan.ts for the edges themselves). */
 const MATCHUP = { forecheckAttempt: 0.025, forecheckDefense: 1.2, trapAttempt: 0.006, trapDefense: 0.5 };
 const SHOOTER_AVG = 78;
+/**
+ * How much he looks for his own shot: a shoot-first player (shooting well above his passing) takes more of his
+ * line's shots, a playmaker fewer. Linemates of the same skill otherwise shoot alike and all finish near 30 goals,
+ * where the NHL spreads them between a sniper's 40 and a set-up man's 20 (beta review B-06).
+ */
+const shotAppetite = (p: { shooting: number; passing: number }) => clamp(1 + (p.shooting - p.passing) / CONFIG.appetiteSpread, 0.5, 1.75);
 const GOALIE_AVG = 84; // the league's shot-weighted goalie, so an average one leaves goals at expected (was 80 while stats-only goalies all played like 69)
 
 type Side = "home" | "away";
@@ -1012,7 +1019,7 @@ class GameSim {
     // at an empty net, whoever has the puck shoots; otherwise the shooters get the puck
     const shooter = emptyNet
       ? atk[this.rng.int(0, atk.length - 1)]
-      : this.rng.weightedPick(atk, (p) => (p.pos === "D" ? CONFIG.dShooter : 1) * Math.pow((p.shooting + p.finishing) / 150, CONFIG.shooterExp));
+      : this.rng.weightedPick(atk, (p) => (p.pos === "D" ? CONFIG.dShooter : 1) * Math.pow((p.shooting + p.finishing) / 150, CONFIG.shooterExp) * shotAppetite(p));
     const dman = shooter.pos === "D";
     // off the rush? a possession won in open play, against a side caught pinching or forechecking, with the legs to go
     const legs = (ps: Agg[]) => ps.reduce((t, p) => t + p.skating, 0) / (ps.length || 1);

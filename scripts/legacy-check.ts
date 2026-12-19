@@ -46,4 +46,16 @@ const keys = G().numbers.map((n) => `${n.tri}-${n.playerId}`);
 check(new Set(keys).size === keys.length, "no club retires the same player's number twice");
 check(G().numbers.every((n) => !realRetired(n.tri).some((r) => r.name === n.name)), "no club re-retires a number already in its real rafters");
 check(realRetired("DET").some((r) => r.number === 4 && /Kelly/.test(r.name)) && realRetired("TOR").some((r) => r.number === 4 && /Kelly/.test(r.name)), "Red Kelly's 4 hangs in Detroit and Toronto (beta review B-46)");
+{
+  // real players who retired just before the game began are on the ballot (beta review B-49)
+  const { REAL_RETIREES } = await import("../src/ui/legacyOffice.ts");
+  const { hofScore: score0, careerTotals: totals0, hofClass } = await import("../src/engine/legacy.ts");
+  const L = (await import("../src/data/generated/legacy.json")).default as any;
+  const cands = REAL_RETIREES.map((r) => ({ id: r.id, name: r.name, pos: r.pos, retiredYear: r.year, score: score0(totals0(L.players[r.id], [], { aw: {}, cups: 0, allStars: 0 }, r.pos === "G"), r.pos) }));
+  console.log("  real retirees: " + cands.map((c) => `${c.name} ${c.retiredYear} (${c.score.toFixed(0)})`).join(", "));
+  const fleury = cands.find((c) => /Fleury/.test(c.name));
+  check(cands.length >= 10 && !!fleury && fleury.score >= 95, "recent real retirees are seeded, Fleury's case a first-ballot lock");
+  check(cands.some((c) => c.retiredYear + HOF_WAIT === 2027 && c.score >= 72), "the class of 2027 has a real candidate with a case (Pavelski)");
+  check(hofClass(2027, cands).every((c) => c.retiredYear + HOF_WAIT <= 2027), "nobody is inducted before his waiting period is up (Fleury, retired 2025, waits for 2028)");
+}
 console.log(fails ? `\n${fails} FAILED` : "\nall checks passed");

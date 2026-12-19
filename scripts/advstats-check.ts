@@ -108,7 +108,9 @@ const ps = Object.values(season.playerStats);
 const byId = new Map(allPlayers(G()).map((p) => [p.id, p]));
 const fwd = ps.filter((s) => s.pos !== "G" && s.pos !== "D" && (s.adv?.toi ?? 0) >= 500 * 60);
 const fcf = fwd.map((s) => A.cfPct(s.adv!)).sort((a, b) => a - b);
-check(fcf[0] >= 35 && fcf[fcf.length - 1] <= 65, `forwards' shot shares look like the NHL's (${f1(fcf[0])}% to ${f1(fcf[fcf.length - 1])}%, ${fwd.length} with 500+ minutes)`);
+// the 1st and 99th percentiles: the single lowest of 400 in one season can be a 50-rated fourth-liner on the thinnest roster
+const p01 = fcf[Math.floor(fcf.length * 0.01)], p99 = fcf[Math.ceil(fcf.length * 0.99) - 1];
+check(p01 >= 36 && p99 <= 64 && fcf[0] >= 30, `forwards' shot shares look like the NHL's (1st to 99th percentile ${f1(p01)}% to ${f1(p99)}%, extremes ${f1(fcf[0])}% and ${f1(fcf[fcf.length - 1])}%, ${fwd.length} with 500+ minutes)`);
 const stars = fwd.filter((s) => (byId.get(s.id)?.overall ?? 0) >= 88), depth = fwd.filter((s) => (byId.get(s.id)?.overall ?? 99) <= 72);
 const mean = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / (xs.length || 1);
 const starX = mean(stars.map((s) => A.xgfPct(s.adv!))), depthX = mean(depth.map((s) => A.xgfPct(s.adv!)));

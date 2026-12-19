@@ -47,6 +47,16 @@ console.log(`  buyers ${st.filter((s) => s.stance === "buyer").map((s) => s.tri)
 const players0 = allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir });
 console.log(`  top trade bait: ${tradeBait(players0, st, you).slice(0, 6).map((c) => `${c.p.name} (${c.p.team}, ${c.p.overall}${c.expiring ? ", UFA" : ""})`).join(", ")}`);
 
+{
+  // a seller with only two goalies left (one traded earlier in the season) keeps both (beta review: Montreal sold its last backup)
+  const seller = st.find((x) => x.stance === "seller")!;
+  const gs = players0.filter((p) => p.team === seller.tri && p.pos === "G").sort((a, b) => b.overall - a.overall);
+  const two = players0.filter((p) => !(p.team === seller.tri && p.pos === "G" && gs.indexOf(p) >= 2))
+    .map((p) => (p.id === gs[1]?.id ? { ...p, overall: Math.max(p.overall, 78), age: 31, contract: { ...p.contract!, yearsRemaining: 1, expiryStatus: "UFA" as const } } : p));
+  const sold = tradeBait(two, st, you).some((c) => c.p.team === seller.tri && c.p.pos === "G");
+  check(gs.length >= 2 && !sold, `a seller down to two goalies (${seller.tri}) doesn't shop its backup`);
+}
+
 // deadline day, hour by hour
 let offersSeen = 0, expiredOk = true, accepted = false;
 while (deskFor(G(), season.year).hour < CLOSE_HOUR) {

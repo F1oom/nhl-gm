@@ -48,8 +48,9 @@ const vsCol = gd(as(tor, { forecheck: "aggressive" }), T("COL")) - gd(tor, T("CO
 console.log(`  aggressive forecheck vs normal: ${vsCgy >= 0 ? "+" : ""}${vsCgy.toFixed(3)} goals/game against CGY, ${vsCol >= 0 ? "+" : ""}${vsCol.toFixed(3)} against COL`);
 check(vsCgy > vsCol + 0.05, "an aggressive forecheck pays off more against a weak puck-moving defence");
 
-const vsFla = gd(as(tor, { style: "defensive" }), T("FLA")) - gd(tor, T("FLA"));
-const vsNsh = gd(as(tor, { style: "defensive" }), T("NSH")) - gd(tor, T("NSH"));
+// 2,000 games a side: the trap edge is about 0.15 goals a game, and 1,200 games can land within 0.05 of nothing by chance
+const vsFla = gd(as(tor, { style: "defensive" }), T("FLA"), 2000) - gd(tor, T("FLA"), 2000);
+const vsNsh = gd(as(tor, { style: "defensive" }), T("NSH"), 2000) - gd(tor, T("NSH"), 2000);
 console.log(`  trap vs balanced: ${vsFla >= 0 ? "+" : ""}${vsFla.toFixed(3)} goals/game against FLA, ${vsNsh >= 0 ? "+" : ""}${vsNsh.toFixed(3)} against NSH`);
 check(vsFla > vsNsh + 0.05, "a trap pays off more against fast forwards");
 

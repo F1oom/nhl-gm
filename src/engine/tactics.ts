@@ -91,7 +91,7 @@ export const FORECHECK_EFFECT: Record<Forecheck, { oppAttempt: number; penalty: 
 
 /** Shift-length multipliers per forward line / defense pair (each set averages 1). */
 export const DEPLOYMENT_SHIFTS: Record<Deployment, { fwd: [number, number, number, number]; def: [number, number, number] }> = {
-  ride: { fwd: [1.35, 1.1, 0.9, 0.65], def: [1.25, 1.0, 0.75] },
+  ride: { fwd: [1.24, 1.08, 0.92, 0.76], def: [1.2, 1.0, 0.8] }, // top line about 31% of even-strength time, the fourth 19% (was 34% and 16%: too many 50-goal scorers once shot choice spread out)
   balanced: { fwd: [1.12, 1.04, 0.96, 0.88], def: [1.1, 1.0, 0.9] },
   roll: { fwd: [1, 1, 1, 1], def: [1, 1, 1] },
 };

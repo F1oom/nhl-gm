@@ -6,7 +6,7 @@
 import { useMemo } from "react";
 import { useGm } from "./store.ts";
 import { playerById, teamByTri } from "./league.ts";
-import { legacyOf } from "./legacyOffice.ts";
+import { legacyOf, REAL_RETIREES, isRealRetiree } from "./legacyOffice.ts";
 import { HOF_WAIT, HOF_CLASS_MAX, hofOutlook, careerLine, trophyLine } from "../engine/legacy.ts";
 import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
@@ -40,7 +40,11 @@ export default function HallOfFame() {
       const { totals, score } = legacyOf(id, p.pos, careers, history);
       if (score < 55) return [];
       return [{ id, name: p.name, pos: p.pos, ry, score, totals, eligible: ry + HOF_WAIT }];
-    }).sort((a, b) => b.score - a.score);
+    }).concat(REAL_RETIREES.filter((r) => !inducted.has(r.id) && !(r.id in retiredYear)).flatMap((r) => {
+      // real players who retired just before the game began
+      const { totals, score } = legacyOf(r.id, r.pos, careers, history);
+      return score < 55 ? [] : [{ id: r.id, name: r.name, pos: r.pos, ry: r.year, score, totals, eligible: r.year + HOF_WAIT }];
+    })).sort((a, b) => b.score - a.score);
   }, [retiredYear, hall, careers, history, prospects]);
   const ballot = pending.filter((c) => c.eligible <= nextClass);
   const waiting = pending.filter((c) => c.eligible > nextClass);
@@ -60,7 +64,7 @@ export default function HallOfFame() {
               <div className="cols cols-2" style={{ padding: "var(--sp-3)" }}>
                 {members.map((m) => (
                   <div key={m.id} className="sheet sheet-pad" style={m.clubs.includes(you ?? "") ? { borderColor: "var(--accent-line)" } : undefined}>
-                    <div className="strong" style={{ fontSize: "var(--fs-md)" }}><PlayerLink id={m.id} name={m.name} /> <span className="muted small">{m.pos}</span>
+                    <div className="strong" style={{ fontSize: "var(--fs-md)" }}><Who id={m.id} name={m.name} /> <span className="muted small">{m.pos}</span>
                       {m.firstBallot && <span className="badge good" style={{ marginLeft: 6 }}>First ballot</span>}</div>
                     <div className="small" style={{ marginTop: 4 }}>{m.line}</div>
                     {m.trophies && <div className="small muted">{m.trophies}</div>}
@@ -85,7 +89,7 @@ export default function HallOfFame() {
                   const o = hofOutlook(c.score);
                   return (
                     <tr key={c.id}>
-                      <td className="l"><PlayerLink id={c.id} name={c.name} /> <span className="faint small">{c.pos}</span><div className="xs faint">retired {c.ry}{c.eligible < nextClass ? `, eligible since ${c.eligible}` : ""}</div></td>
+                      <td className="l"><Who id={c.id} name={c.name} /> <span className="faint small">{c.pos}</span><div className="xs faint">retired {c.ry}{c.eligible < nextClass ? `, eligible since ${c.eligible}` : ""}</div></td>
                       <td className="l small" style={{ whiteSpace: "normal" }}>{careerLine(c.totals, c.pos)}<div className="xs muted">{trophyLine(c.totals)}</div></td>
                       <td className="l"><span className={`badge ${o.tone}`}>{o.label}</span></td>
                     </tr>
@@ -105,7 +109,7 @@ export default function HallOfFame() {
                   const o = hofOutlook(c.score);
                   return (
                     <tr key={c.id}>
-                      <td className="l"><PlayerLink id={c.id} name={c.name} /> <span className="faint small">{c.pos}</span></td>
+                      <td className="l"><Who id={c.id} name={c.name} /> <span className="faint small">{c.pos}</span></td>
                       <td className="l small" style={{ whiteSpace: "normal" }}>{careerLine(c.totals, c.pos)}<div className="xs muted">{trophyLine(c.totals)}</div></td>
                       <td>{c.eligible}</td>
                       <td className="l"><span className={`badge ${o.tone}`}>{o.label}</span></td>
@@ -119,4 +123,9 @@ export default function HallOfFame() {
       </div>
     </>
   );
+}
+
+/** A player's name: a link to his profile, or plain for a real retiree (he has no profile in this league). */
+function Who({ id, name }: { id: number; name: string }) {
+  return isRealRetiree(id) ? <span>{name}</span> : <PlayerLink id={id} name={name} />;
 }

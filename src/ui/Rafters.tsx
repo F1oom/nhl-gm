@@ -3,7 +3,7 @@
  * raised in this league), and the Hall of Famers inducted here who starred for it.
  */
 import { useGm } from "./store.ts";
-import { realRetired } from "./legacyOffice.ts";
+import { realRetired, isRealRetiree } from "./legacyOffice.ts";
 import { teamColor } from "./teamColors.ts";
 import { seasonLabel } from "./kit.tsx";
 import PlayerLink from "./PlayerLink.tsx";
@@ -42,7 +42,7 @@ export default function Rafters({ tri }: { tri: string }) {
       <div className="small faint sheet-pad" style={{ paddingTop: 0 }}>★ Hall of Fame; a dot marks numbers retired in this league. Real retired numbers from the NHL’s record, as of November 2026.</div>
       {hall.length > 0 && (
         <div className="small sheet-pad" style={{ paddingTop: 0 }}>
-          <span className="muted">Hall of Famers inducted in this league:</span> {hall.map((h, i) => <span key={h.id}>{i ? ", " : ""}<PlayerLink id={h.id} name={h.name} /> ({h.year})</span>)}
+          <span className="muted">Hall of Famers inducted in this league:</span> {hall.map((h, i) => <span key={h.id}>{i ? ", " : ""}{isRealRetiree(h.id) ? h.name : <PlayerLink id={h.id} name={h.name} />} ({h.year})</span>)}
         </div>
       )}
     </section>

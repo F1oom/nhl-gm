@@ -16,12 +16,15 @@
  *    career with a solid stretch there) raises his number the next season.
  */
 import { Rng } from "./sim/rng.ts";
+import type { Position } from "./types.ts";
 
 /** Real NHL career in brief: [gp, g, a, w, so] regular season; [gp, p] playoffs; trophies; Cups; per club [gp, points or wins]. */
 /** clubs: per club [games, points or wins, last season there (its end year)] */
 export interface RealLegacy { r: [number, number, number, number, number]; po: [number, number]; aw: Record<string, number>; cups: number; clubs: Record<string, [number, number, number?]> }
 export interface RealRetired { tri: string; number: number; name: string; year: number; hof: boolean; upcoming?: boolean; neverPlayed?: boolean }
-export interface LegacyData { players: Record<string, RealLegacy>; retired: RealRetired[] }
+/** A real player who retired just before the game begins: on the Hall of Fame ballot once his waiting period is up. year: when his last NHL season ended. */
+export interface RealRetiree { id: number; name: string; pos: Position; year: number }
+export interface LegacyData { players: Record<string, RealLegacy>; retired: RealRetired[]; retirees?: RealRetiree[] }
 
 export interface CareerTotals {
   gp: number; g: number; a: number; w: number; so: number;

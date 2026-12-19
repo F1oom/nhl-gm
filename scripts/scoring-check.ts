@@ -36,11 +36,13 @@ const mean = (f: (r: (typeof runs)[number]) => number) => runs.reduce((s, r) => 
 const avg = (f: (r: (typeof runs)[number]) => number) => Math.round(mean(f) * 10) / 10; // one decimal, for the messages and the bounds alike
 check(mean((r) => r.gpg) >= 5.6 && mean((r) => r.gpg) <= 6.5, `goals a game ${mean((r) => r.gpg).toFixed(2)} (the NHL: about 6.1)`);
 check(avg((r) => r.g50) <= 6, `50-goal scorers ${avg((r) => r.g50)} a season (the NHL: 1 to 5)`);
-// 40-goal scorers run high with the 30-goal count (B-06, still open: about 19 to 24 a season, one season anywhere from 14 to 34); this guards against it getting worse
+// 40-goal scorers still run a little high (about 19 a season, one season anywhere from 14 to 30); this guards against it getting worse
 check(avg((r) => r.g40) >= 6 && avg((r) => r.g40) <= 26, `40-goal scorers ${avg((r) => r.g40)} a season (the NHL: about 10 to 18)`);
-// not yet checked: 30-goal scorers run about 75 a season (the NHL: about 45). Per-game scoring by team rank matches the real
-// data; none of shot choice, the power play, line deployment or injuries moves it (beta review 2, B-06). Logged to watch.
-console.log(`  30-goal scorers ${avg((r) => r.g30)} a season (the NHL: about 45), 20-goal scorers ${avg((r) => r.g20)} (about 110 to 130)`);
+// 30-goal scorers ran about 75 a season (beta review B-06): linemates of the same skill all shot alike, so a club's top four
+// forwards each scored near 30 where the NHL spreads them from a sniper's 40 to a set-up man's 20. Shoot-first players now take
+// more of their line's shots and playmakers fewer (shotAppetite in the engine), which brings it to the high 50s.
+check(avg((r) => r.g30) <= 64, `30-goal scorers ${avg((r) => r.g30)} a season (the NHL: about 45 to 55)`);
+check(avg((r) => r.g20) >= 100 && avg((r) => r.g20) <= 138, `20-goal scorers ${avg((r) => r.g20)} a season (the NHL: about 110 to 130)`);
 check(avg((r) => r.p100) <= 10, `100-point players ${avg((r) => r.p100)} a season (the NHL: about 4 to 8)`);
 // the scoring leader: the modern high is 69 (Matthews, 2023-24); a leader in the 70s now and then is fine, every season is not
 console.log(`  top scorers ${runs.map((r) => r.top).join(", ")} (the most: ${Math.max(...runs.map((r) => r.top))})`);

@@ -41,7 +41,7 @@ import type { Lineup, Contract } from "../engine/types.ts";
 import type { Tactics, GamePlan } from "../engine/tactics.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import { allPlayers, teamByTri, playerById } from "./league.ts";
-import { legacyOf, honouringClubs, realRetired } from "./legacyOffice.ts";
+import { legacyOf, honouringClubs, realRetired, REAL_RETIREES } from "./legacyOffice.ts";
 import { hofClass, careerLine, trophyLine, type Inductee } from "../engine/legacy.ts";
 import { generateProspectClass, generateJourneymen } from "../engine/offseason/prospects.ts";
 import { runLottery, aiSelect, type DraftPickMade, type Lottery } from "../engine/offseason/draft.ts";
@@ -2111,7 +2111,11 @@ export const useGm = create<GmState>()(
           if (!who) return [];
           const { totals, score } = legacyOf(id, who.pos, s.careers, s.history);
           return score >= 50 ? [{ id, name: who.name, pos: who.pos, retiredYear: ry, score, totals }] : [];
-        });
+        }).concat(REAL_RETIREES.filter((r) => !inducted.has(r.id) && !(r.id in retiredYear)).flatMap((r) => {
+          // real players who retired just before the game began (beta review B-49)
+          const { totals, score } = legacyOf(r.id, r.pos, s.careers, s.history);
+          return score >= 50 ? [{ id: r.id, name: r.name, pos: r.pos, retiredYear: r.year, score, totals }] : [];
+        }));
         const newClass = hofClass(year, cands).map((c) => {
           const t = cands.find((x) => x.id === c.id)!.totals;
           const clubs = Object.entries(t.clubs).sort((a, b) => b[1][0] - a[1][0]).filter(([, [gp]]) => gp >= 100).map(([tri]) => tri);

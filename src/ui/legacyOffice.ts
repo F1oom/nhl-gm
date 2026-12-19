@@ -25,6 +25,10 @@ export function leagueHonours(id: number, seasons: LeagueSeason[], history: Hist
 }
 
 /** His career totals and Hall of Fame score. */
+/** Real players who retired just before the game begins (Fleury, Pavelski, Kopitar...): Hall of Fame candidates with no league profile. */
+export const REAL_RETIREES = LEGACY.retirees ?? [];
+export const isRealRetiree = (id: number) => REAL_RETIREES.some((r) => r.id === id);
+
 export function legacyOf(id: number, pos: string, careers: Record<number, LeagueSeason[]>, history: HistoryLike[]): { totals: CareerTotals; score: number } {
   const seasons = careers[id] ?? [];
   const totals = careerTotals(LEGACY.players[id], seasons, leagueHonours(id, seasons, history), pos === "G");

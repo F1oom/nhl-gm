@@ -84,9 +84,11 @@ export function tradeBait(players: LeaguePlayer[], stances: TeamStance[], you: s
     const s = st.get(tri);
     if (!s || tri === you || s.stance === "buyer") continue;
     const bubble = s.stance === "bubble";
-    const starter = ps.filter((p) => p.pos === "G").sort((a, b) => b.overall - a.overall)[0]?.id;
+    const goalies = ps.filter((p) => p.pos === "G");
+    const starter = goalies.sort((a, b) => b.overall - a.overall)[0]?.id;
     for (const p of ps) {
       if (p.overall < 68 || p.id === starter || !p.contract) continue;
+      if (p.pos === "G" && goalies.length <= 2) continue; // a seller keeps two goalies (one may have gone earlier in the season)
       const expiring = p.contract.yearsRemaining <= 1 && p.contract.expiryStatus === "UFA";
       const vet = (p.age ?? 27) >= 30 && p.overall >= 74 && p.contract.yearsRemaining <= 3;
       if (!expiring && !vet) continue;
