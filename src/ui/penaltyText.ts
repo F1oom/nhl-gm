@@ -17,7 +17,7 @@ export function penaltyText(e: Pen, nameOf: (id: number) => string): { kind: str
     case "awarded": return { kind: "Awarded goal", text: `${e.drawnBy ? nameOf(e.drawnBy) : "The puck carrier"} is hauled down from behind by ${who} (${inf}) on a breakaway with the goalie pulled: the goal is awarded` };
     case "major": return { kind: "Penalty", text: `${who}, ${inf}, a five-minute major and a game misconduct${drawn}` };
     case "double": return { kind: "Penalty", text: `${who}, ${inf}, a double minor (4 minutes)${drawn}` };
-    case "bench": return { kind: "Penalty", text: `Too many men on the ice, a bench minor, served by ${who}` };
+    case "bench": return { kind: "Penalty", text: `${inf.charAt(0).toUpperCase()}${inf.slice(1)}, a bench ${e.minutes === 4 ? "double minor" : "minor"}, served by ${who}` }; // names its own infraction: too many men, or delay of game for a lost challenge
     case "misconduct": return { kind: "Penalty", text: `${who}, a 10-minute misconduct` };
     case "instigator": return { kind: "Penalty", text: `${who}, instigating, 2 minutes${e.late ? " (in the last five minutes: an automatic one-game suspension)" : ""}` };
   }

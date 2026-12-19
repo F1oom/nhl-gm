@@ -75,8 +75,9 @@ const weak = players0.filter((p) => p.pos === "G" && p.overall < 74 && p.team !=
 const gPlayers = players0.map((p) => (p.id === extra.id ? { ...p, team: "TOR" } : strip.has(p.id) ? { ...p, team: extra.team } : p.id === weak.id ? { ...p, team: contender } : p));
 const gRecords = Object.fromEntries(tris.map((t) => [t, { tri: t, gp: 40, w: 20, l: 20, otl: 0, pts: t === contender ? 95 : t === "TOR" ? 85 : 40, gf: 0, ga: 0, streak: 0 }]));
 let gp: ReturnType<typeof P.goaliePitch> = null;
-for (let i = 0; i < 200 && !gp; i++) { const o = P.goaliePitch(ctxOf({ players: gPlayers, capUsed: capOf(gPlayers), records: gRecords }), new Rng(900 + i)); if (o?.from === contender) gp = o; }
+for (let i = 0; i < 200 && !gp; i++) { const o = P.goaliePitch(ctxOf({ players: gPlayers, capUsed: (t) => (t === "TOR" ? cap - 9_000_000 : capOf(gPlayers)(t)), records: gRecords }), new Rng(900 + i)); if (o?.from === contender) gp = o; } // Toronto has room for whatever comes back
 console.log(`  ${gp ? `${names[gp.from]}: ${gp.reason}` : "no goalie call"}`);
+if (!gp) console.log(`    (contender ${contender}: goalies ${gPlayers.filter((p) => p.team === contender && p.pos === "G").map((p) => `${p.name} ${p.overall}`).join(", ")}; TOR ${gPlayers.filter((p) => p.team === "TOR" && p.pos === "G").map((p) => `${p.name} ${p.overall}`).join(", ")})`);
 check(torG.length >= 2 && !!gp, "a contender without a starter calls about your third goalie");
 if (gp) {
   const mineG = gPlayers.filter((p) => p.team === "TOR" && p.pos === "G").sort((a, b) => b.overall - a.overall);

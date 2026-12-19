@@ -72,6 +72,17 @@ function matchEa(nhlP: any): any | null {
 }
 
 // --- rate everyone ---------------------------------------------------------
+// goalies: their last three NHL regular seasons (shots estimated from GAA and save %), for a steadier rating
+{
+  const careers = JSON.parse(readFileSync(resolve(DIR, "careers.json"), "utf8")) as { through: number; players: Record<string, { rows: any[][] }> };
+  for (const p of nhl.players) {
+    if (p.positionCode !== "G") continue;
+    const rows = (careers.players[p.id]?.rows ?? []).filter((r) => r[1] === "NHL" && r[3] === 2 && r[0] > careers.through - 3 && r[14] != null && r[15] != null && r[15] < 1);
+    const byYear = new Map<number, { saves: number; shots: number; gp: number }>();
+    for (const r of rows) { const ga = r[14] * r[4] * 0.95, shots = ga / (1 - r[15]); const y = byYear.get(r[0]) ?? { saves: 0, shots: 0, gp: 0 }; y.shots += shots; y.saves += shots - ga; y.gp += r[4]; byYear.set(r[0], y); }
+    p.goalieHistory = [...byYear.entries()].sort((a, b) => b[0] - a[0]).map(([, v]) => v);
+  }
+}
 const ctx = buildStatContext(nhl.players);
 const rated = nhl.players.map((p: any) => {
   const eaMatch = matchEa(p);

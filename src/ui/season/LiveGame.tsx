@@ -61,8 +61,11 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const callIt = (challenge: boolean) => { sim.decideChallenge(challenge); setReview(null); redraw(); ctl.current?.play(); };
 
   // late in a close 3rd: stop once for a decision
+  // the bench follows the game as you see it (the sim runs a few seconds ahead of the picture)
+  const [shownClock, setShownClock] = useState(0);
   const onControls = (c: Ctl) => {
     ctl.current = c;
+    if (Math.floor(c.clock) !== shownClock) setShownClock(Math.floor(c.clock));
     if (late === "unseen" && c.period === 3 && c.periodElapsed >= 900 && !sim.onBreak) {
       const sc = sim.scoreNow;
       if (Math.abs(sc.home - sc.away) <= 2) { c.pause(); setLate("open"); }
@@ -90,7 +93,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
         </header>
 
         <GamePlayback live={sim} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone
-          aside={<BenchPanel game={game} redraw={redraw} />} notice={!sim.done && (breakCard || review || late === "open") ? <>
+          aside={<BenchPanel game={game} redraw={redraw} clock={sim.done ? Infinity : shownClock} />} notice={!sim.done && (breakCard || review || late === "open") ? <>
         {breakCard && !sim.done && (
           <section className="sheet live-break" aria-live="polite">
             <div className="sheet-head"><h2>{breakName(breakCard.period)}</h2><span className="note">{teamByTri(yourTri)?.short} {you === "home" ? sim.scoreNow.home : sim.scoreNow.away}, {teamByTri(oppTri)?.short} {you === "home" ? sim.scoreNow.away : sim.scoreNow.home}. Shots {sim.bench(you).shots}-{sim.bench(opp).shots}</span></div>
@@ -131,9 +134,17 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   );
 }
 
-function BenchPanel({ game, redraw }: { game: Live; redraw: () => void }) {
+function BenchPanel({ game, redraw, clock }: { game: Live; redraw: () => void; clock: number }) {
   const { sim, you, home, away } = game;
   const b = sim.bench(you);
+  // tonight's line for your goalie and whether he's pulled, from what's been shown so far (beta review B-51, B-52)
+  const myTri = you === "home" ? home : away;
+  const shown = sim.liveEvents.filter((e) => e.clock <= clock);
+  let saves = 0, shots = 0, pulledNow = false;
+  for (const e of shown) {
+    if ((e.type === "shot" || e.type === "goal") && e.team !== myTri && e.goalie === b.goalie.id) { if (e.type === "goal") { if (!e.emptyNet) shots++; } else if (e.result === "save") { saves++; shots++; } }
+    if (e.type === "lineChange" && e.team === myTri && e.goalie !== undefined) pulledNow = e.goalie === null;
+  }
   const t = b.tactics;
   const oppTri = you === "home" ? away : home;
   const plan = useGm((s) => s.gamePlans[oppTri]);
@@ -181,7 +192,7 @@ function BenchPanel({ game, redraw }: { game: Live; redraw: () => void }) {
         </div>
         <div>
           <h3 className="gp-h">In goal</h3>
-          <p className="small">{b.goalie.name}: {b.goalie.saves} saves on {b.goalie.shots} shots{b.goalie.shots ? ` (${(b.goalie.saves / b.goalie.shots).toFixed(3).replace(/^0/, "")})` : ""}{b.pulled ? <strong className="warn-t">, on the bench for an extra attacker</strong> : null}</p>
+          <p className="small">{b.goalie.name}: {saves} saves on {shots} shots{shots ? ` (${(saves / shots).toFixed(3).replace(/^0/, "")})` : ""}{pulledNow ? <strong className="warn-t">, on the bench for an extra attacker</strong> : null}</p>
           <div className="row-wrap" style={{ gap: 6, marginTop: 6 }}>
             <button className="btn btn-sm" disabled={done || !b.backup} onClick={() => act(() => sim.changeGoalie(you))}>{b.backup ? `Put in ${b.backup.name.split(" ").slice(1).join(" ") || b.backup.name}` : "No backup available"}</button>
           </div>

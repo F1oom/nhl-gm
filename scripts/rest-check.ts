@@ -109,9 +109,14 @@ console.log(`  the No. 1 goalie's starts out of 84: heavy workload ${byLoad.heav
 console.log(`    (each club: heavy ${[...byLoad.heavy].sort((x, y) => x - y).join(" ")}; normal ${[...byLoad.normal].sort((x, y) => x - y).join(" ")})`);
 const all = [...byLoad.heavy, ...byLoad.normal, ...byLoad.split];
 check(all.length >= 25 && Math.max(...all) <= 76 && avg(all) >= 50 && avg(all) <= 66, `No. 1 goalies start about as many games as in the NHL: ${Math.min(...all)} to ${Math.max(...all)}, ${f1(avg(all))} on average (an 82-game NHL season: about 50 to 65, workhorses near 70)`);
-// medians: one No. 1 lost to injury or a trade (18 starts) can sink a club group's mean
+// medians, and only No. 1s who missed under 10 days hurt: which No. 1s get hurt (a club loses about 11 of his
+// starts on average) otherwise swamps the policy's own gap of several starts
 const median = (xs: number[]) => { const v = [...xs].sort((x, y) => x - y); return v.length ? (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2 : 0; };
-if (byLoad.heavy.length && byLoad.normal.length) check(median(byLoad.heavy) > median(byLoad.normal), `a heavy workload means more starts for the No. 1 (medians ${median(byLoad.heavy)} and ${median(byLoad.normal)})`);
+const hurtDays = (id: number) => (season.injuryLog ?? []).filter((i) => i.playerId === id).reduce((t, i) => t + Math.max(0, i.returnDay - i.day), 0);
+const healthyBy: Record<string, number[]> = { heavy: [], normal: [], split: [] };
+for (const [, t] of season.simTeams) { const id = t.lineup.starter; if (id != null && starts[id] != null && hurtDays(id) < 10) healthyBy[t.tactics.goalieWorkload].push(starts[id]); }
+console.log(`    (healthy No. 1s: heavy ${healthyBy.heavy.join(" ")}; normal ${healthyBy.normal.join(" ")})`);
+if (healthyBy.heavy.length && healthyBy.normal.length) check(median(healthyBy.heavy) > median(healthyBy.normal), `a heavy workload means more starts for a healthy No. 1 (medians ${median(healthyBy.heavy)} and ${median(healthyBy.normal)})`);
 if (byLoad.split.length && byLoad.normal.length) check(avg(byLoad.split) < avg(byLoad.normal), "a split means fewer");
 
 const games = rows.length, goals = rows.reduce((t, r) => t + r.res.final.home + r.res.final.away, 0);

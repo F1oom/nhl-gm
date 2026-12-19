@@ -141,7 +141,9 @@ function hiddenFrom(ea: EaStats | null, age: number): HiddenDev {
 export interface StatContext {
   fPoints60: number[]; // sorted asc
   dPoints60: number[];
-  gRegSvp: number[];
+  gRegSvp: number[]; // goalies: regressed save % over seasons (goalieRegSvp)
+  gUsage?: number[]; // goalies: games a season lately (goalieRegSvp)
+  gFormSvp?: number[]; // goalies: this season's save %, lightly regressed (current form)
 }
 
 function pctile(sortedAsc: number[], v: number): number {
@@ -152,13 +154,32 @@ function pctile(sortedAsc: number[], v: number): number {
 }
 
 /** Build league-wide distributions used to judge current-season form. */
+/**
+ * A goalie's save percentage, regressed to the league's: this season plus his last three NHL seasons
+ * (p.goalieHistory, newest first, weighted 1, 0.8, 0.6), shrunk toward .900 by 1,000 shots. A handful of
+ * starts this fall no longer outweighs years of work (beta review: starters rated 20 below backups).
+ */
+export function goalieRegSvp(p: any): { reg: number; shots: number; gp: number } {
+  let sv = 0, sa = 0;
+  const s = p.stats;
+  if (s?.shotsAgainst) { sv += s.saves; sa += s.shotsAgainst; }
+  (p.goalieHistory as { saves: number; shots: number }[] | undefined)?.slice(0, 3).forEach((h, i) => { const w = [1, 0.8, 0.6][i]; sv += h.saves * w; sa += h.shots * w; });
+  // workload: games a season over those seasons (a coach's view of him); none on record counts as none
+  const hist = (p.goalieHistory as { gp?: number }[] | undefined)?.slice(0, 3) ?? [];
+  const wsum = hist.reduce((t, _, i) => t + [1, 0.8, 0.6][i], 0);
+  const gp = wsum ? hist.reduce((t, h, i) => t + (h.gp ?? 0) * [1, 0.8, 0.6][i], 0) / wsum : 0;
+  return { reg: (sv + 0.9 * 1000) / (sa + 1000), shots: sa, gp };
+}
+
 export function buildStatContext(nhlPlayers: any[]): StatContext {
-  const f: number[] = [], d: number[] = [], g: number[] = [];
+  const f: number[] = [], d: number[] = [], g: number[] = [], gu: number[] = [], gf: number[] = [];
   for (const p of nhlPlayers) {
     const s = p.stats;
     if (!s) continue;
     if (p.positionCode === "G") {
-      if (s.shotsAgainst >= 60) g.push((s.saves + 0.9 * 350) / (s.shotsAgainst + 350));
+      const gs = goalieRegSvp(p);
+      if (gs.shots >= 60) { g.push(gs.reg); gu.push(gs.gp); }
+      if (s.shotsAgainst >= 60) gf.push((s.saves + 0.9 * 350) / (s.shotsAgainst + 350));
     } else if (s.avgTimeOnIcePerGame && s.gamesPlayed) {
       const toiMin = (s.avgTimeOnIcePerGame * s.gamesPlayed) / 60;
       if (toiMin >= 20) {
@@ -168,7 +189,7 @@ export function buildStatContext(nhlPlayers: any[]): StatContext {
     }
   }
   const asc = (a: number[]) => a.sort((x, y) => x - y);
-  return { fPoints60: asc(f), dPoints60: asc(d), gRegSvp: asc(g) };
+  return { fPoints60: asc(f), dPoints60: asc(d), gRegSvp: asc(g), gUsage: asc(gu), gFormSvp: asc(gf) };
 }
 
 /**
@@ -182,7 +203,7 @@ function formOf(nhl: any, ctx: StatContext): number {
     if (!s.shotsAgainst || s.shotsAgainst < 60) return 0;
     const reg = (s.saves + 0.9 * 350) / (s.shotsAgainst + 350);
     const w = s.shotsAgainst / (s.shotsAgainst + 250);
-    return (pctile(ctx.gRegSvp, reg) - 0.5) * 2 * w;
+    return (pctile(ctx.gFormSvp ?? ctx.gRegSvp, reg) - 0.5) * 2 * w;
   }
   if (!s.avgTimeOnIcePerGame || !s.gamesPlayed) return 0;
   const toiMin = (s.avgTimeOnIcePerGame * s.gamesPlayed) / 60;
@@ -266,11 +287,13 @@ export function ratePlayer(nhl: any, ea: any | null, ctx: StatContext, asOf: Dat
 function statOnlyOverall(nhl: any, ctx: StatContext): number {
   const s = nhl.stats;
   if (nhl.positionCode === "G") {
-    if (!s || !s.shotsAgainst || s.shotsAgainst < 60) return 58; // unproven depth goalie
-    const reg = (s.saves + 0.9 * 350) / (s.shotsAgainst + 350);
+    const { reg, shots, gp } = goalieRegSvp(nhl);
+    if (shots < 60) return 58; // unproven depth goalie
     // on the sim's goalie scale (80 = a league-average NHL goalie): a median one rates about 78, the league's worst
     // regular about 64 (46 + pctile × 46 put working NHL starters in the 40s, below any AHL backup)
-    return clamp(64 + pctile(ctx.gRegSvp, reg) * 28, 40, 90);
+    // 70% how he stops pucks, 30% how much his coaches have played him
+    const score = 0.7 * pctile(ctx.gRegSvp, reg) + 0.3 * (ctx.gUsage?.length ? pctile(ctx.gUsage, gp) : 0.5);
+    return clamp(Math.round(64 + score * 28), 40, 90);
   }
   if (!s || !s.avgTimeOnIcePerGame || !s.gamesPlayed) return 55; // callup / no sample
   const toiMin = (s.avgTimeOnIcePerGame * s.gamesPlayed) / 60;
