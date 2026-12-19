@@ -133,7 +133,7 @@ export function useMatchPlayback(
     moveTo(0);
     lastHeld.current = -1; holdUntil.current = 0; setGoal(null);
     resetStops(); setShow(0);
-    // a live game picked up after a reload: from the last faceoff you'd seen, with the stoppage before it
+    // a live game picked up after a reload: from the last faceoff you'd seen (the stoppage before it, a goal or a penalty shot, was seen too)
     const at = sim && live?.startAt ? live.startAt : 0;
     if (sim && at > 0) {
       const evs = sim.liveEvents;
@@ -141,9 +141,9 @@ export function useMatchPlayback(
       for (let i = 0; i < evs.length && evs[i].clock <= at; i++) if (evs[i].type === "faceoff") fi = i;
       if (fi >= 0) {
         let dead = 0;
-        for (let i = 0; i < fi; i++) if (evs[i].type === "faceoff") dead += deadBefore(evs, i);
+        for (let i = 0; i <= fi; i++) if (evs[i].type === "faceoff") dead += deadBefore(evs, i);
         const fc = evs[fi].clock;
-        resetStops(dead, fi - 1);
+        resetStops(dead, fi);
         lastHeld.current = fc; // the goals before it were seen
         moveTo(fc); setShow(fc + dead);
       }
