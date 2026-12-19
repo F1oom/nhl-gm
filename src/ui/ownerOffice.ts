@@ -39,11 +39,13 @@ export function ensureOwnerGoals() {
   if (season && season.year === gm.seasonYear && season.phase !== "regular") return; // too late in the year to set goals
   const players = poolOf(gm);
   const young = players.filter((p) => p.team === tri && (p.age ?? 99) <= 23).length;
-  const goals = ownerGoals(gm.seasonYear, tri, strengthRank(tri, players), LEAGUE.teams.length, capForYear(gm.seasonYear), payrollOf(gm, players), young, capFloorForYear(gm.seasonYear));
   // hired partway through the season: the owner judges what happens from here
   const rec = season && season.year === gm.seasonYear ? season.records[tri] : undefined;
   const job = gm.owner.jobs[gm.owner.jobs.length - 1];
   const hiredNow = job && job.team === tri && job.year === gm.seasonYear && gm.owner.jobs.length > 1;
+  // a hire inherits a payroll mid-stream: call-ups and players coming back from injury move it before you can, so leave real room above it
+  const committed = payrollOf(gm, players) + (hiredNow && rec && rec.gp > 0 ? 3e6 : 0);
+  const goals = ownerGoals(gm.seasonYear, tri, strengthRank(tri, players), LEAGUE.teams.length, capForYear(gm.seasonYear), committed, young, capFloorForYear(gm.seasonYear));
   if (!(hiredNow && rec && rec.gp > 0 && season)) { gm.setOwnerGoals(goals); return; }
   const mid = midSeasonGoals(goals, rec.gp, rec.pts);
   // each young player's games so far, league-wide (one traded in later brings games played elsewhere): only games from here count

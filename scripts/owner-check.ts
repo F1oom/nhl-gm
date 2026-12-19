@@ -88,6 +88,15 @@ check(!!G().owner.fired && G().owner.fired!.midSeason === true, "a second collap
   const compete = g.goals.find((x) => x.kind === "points");
   console.log(`  Winnipeg at 20-31-4: "${compete?.text}"`);
   check(g.team === "WPG" && g.from?.gp === 55 && compete?.kind === "points" && compete.points < 30, "the new owner's goals cover only the games left");
+  // the payroll goal leaves a hire room for call-ups and players coming back (beta review 2 recheck)
+  {
+    const { payrollOf } = await import("../src/ui/ownerOffice.ts");
+    const { capForYear } = await import("../src/engine/contracts.ts");
+    const pg = g.goals.find((x) => x.kind === "payroll");
+    const pay = payrollOf(G(), allPlayers(G())), cap = capForYear(G().seasonYear);
+    console.log(`  payroll at the hire ${(pay / 1e6).toFixed(1)}M; goal: "${pg?.text}"`);
+    check(!!pg && pg.kind === "payroll" && pg.max >= Math.min(cap, pay + 4e6 - 1e5), "a hire's payroll goal leaves about $4M of room (or the cap)");
+  }
   // the youth goal counts only games since the hire, not the season's first 55
   {
     const { liveState } = await import("../src/ui/ownerOffice.ts");

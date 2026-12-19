@@ -725,6 +725,9 @@ export interface GmState {
   resetFranchise: () => void;
 }
 
+// press titles that open with a name (a player, the Stanley Cup) keep their capital after the colon
+const NAMED_PRESSERS = new Set(["wantsout", "injury", "cup"]);
+
 export const useGm = create<GmState>()(
   persist(
     (set, get) => ({
@@ -1160,7 +1163,7 @@ export const useGm = create<GmState>()(
         const pr = s.press ?? FRESH_PRESS;
         if (!s.teamTri || pr.used.includes(key) || pr.pending.some((x) => x.id === p.id)) return;
         set({ press: { ...pr, year: p.year, pending: [...pr.pending, { ...p, applied: p.questions.map(() => null) }], used: [...pr.used, key], lastDay: p.day } });
-        get().postMessages([msg({ id: `press-${p.id}`, kind: "media", year: p.year, when: p.when, title: `Reporters want a word: ${p.title[0].toLowerCase()}${p.title.slice(1)}` /* (club names keep their capitals) */,
+        get().postMessages([msg({ id: `press-${p.id}`, kind: "media", year: p.year, when: p.when, title: `Reporters want a word: ${NAMED_PRESSERS.has(p.kind) ? p.title : p.title[0].toLowerCase() + p.title.slice(1)}`,
           body: `${p.setup} The media are waiting for you in the press room. What you say will reach the room, the owner and the fans.`,
           links: [{ label: "Go to the press room", view: "press" }] })]);
       },
