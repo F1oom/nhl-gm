@@ -36,7 +36,7 @@ for (const salt of [1, 2, 3, 4, 5]) {
 const mean = (f: (r: (typeof runs)[number]) => number) => runs.reduce((s, r) => s + f(r), 0) / runs.length;
 const avg = (f: (r: (typeof runs)[number]) => number) => Math.round(mean(f) * 10) / 10; // one decimal, for the messages and the bounds alike
 check(mean((r) => r.gpg) >= 5.6 && mean((r) => r.gpg) <= 6.5, `goals a game ${mean((r) => r.gpg).toFixed(2)} (the NHL: about 6.1)`);
-check(avg((r) => r.g50) <= 6, `50-goal scorers ${avg((r) => r.g50)} a season (the NHL: 1 to 5)`);
+check(avg((r) => r.g50) <= 6, `50-goal scorers ${avg((r) => r.g50)} a season (the NHL: 1 to 5 lately; checked up to 6 as a five-season average)`);
 // 40-goal scorers still run a little high (about 19 a season, one season anywhere from 14 to 30); this guards against it getting worse
 check(avg((r) => r.g40) >= 6 && avg((r) => r.g40) <= 26, `40-goal scorers ${avg((r) => r.g40)} a season (the NHL: about 10 to 18)`);
 // 30-goal scorers ran about 75 a season (beta review B-06): linemates of the same skill all shot alike, so a club's top four
