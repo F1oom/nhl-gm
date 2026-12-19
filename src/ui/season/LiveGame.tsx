@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlayerPool, useGm } from "../store.ts";
 import { allPlayers, playerById, teamByTri, shortNames } from "../league.ts";
-import { finishLiveGame, type LiveGame as Live } from "./seasonSession.ts";
+import { finishLiveGame, noteLiveClock, otherBenchAtBreak, type LiveGame as Live } from "./seasonSession.ts";
 import { aiAtBreak, benchRead } from "../../engine/liveCoach.ts";
 import { TACTIC_LABELS, type Style, type Forecheck, type Deployment } from "../../engine/tactics.ts";
 import GamePlayback from "../GamePlayback.tsx";
@@ -54,7 +54,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
 
   const onBreak = () => {
     if (sim.pendingReview) { setReview(sim.pendingReview); return; } // a goal against you, and your video coach saw something
-    aiAtBreak(sim, opp); // the other bench makes its adjustments
+    otherBenchAtBreak(sim.currentPeriod, () => aiAtBreak(sim, opp)); // the other bench makes its adjustments
     setBreakCard({ period: sim.currentPeriod, read: benchRead(sim, you) });
   };
   const startNext = () => { sim.resume(); setBreakCard(null); ctl.current?.play(); };
@@ -65,6 +65,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const [shownClock, setShownClock] = useState(0);
   const onControls = (c: Ctl) => {
     ctl.current = c;
+    noteLiveClock(c.clock); // how far you've watched, for a reload
     if (Math.floor(c.clock) !== shownClock) setShownClock(Math.floor(c.clock));
     if (late === "unseen" && c.period === 3 && c.periodElapsed >= 900 && !sim.onBreak) {
       const sc = sim.scoreNow;
@@ -92,7 +93,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
           <div className="actions"><button className="btn" onClick={close}>{sim.done ? "Back to the schedule" : "Leave (sim the rest)"}</button></div>
         </header>
 
-        <GamePlayback live={sim} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone
+        <GamePlayback live={sim} resumeAt={game.resumeAt} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone
           aside={<BenchPanel game={game} redraw={redraw} clock={sim.done ? Infinity : shownClock} />} notice={!sim.done && (breakCard || review || late === "open") ? <>
         {breakCard && !sim.done && (
           <section className="sheet live-break" aria-live="polite">

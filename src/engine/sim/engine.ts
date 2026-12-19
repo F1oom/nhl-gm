@@ -1275,10 +1275,16 @@ class GameSim {
   /** Play on until the game clock reaches `until` (or the game ends). */
   advance(until: number) {
     this.flow ??= this.play();
-    while (!this.final && this.clock < until && !(this.holdBreaks && this.atBreak) && !this.reviewing) {
-      const step = this.flow.next();
-      if (step.done) this.final = step.value;
-    }
+    while (!this.final && this.clock < until && !(this.holdBreaks && this.atBreak) && !this.reviewing) this.step();
+  }
+  private steps = 0;
+  private step() { this.steps++; const step = this.flow!.next(); if (step.done) this.final = step.value; }
+  /** How far the game has been played, in steps: a coach's call made now can be replayed at exactly this point. */
+  get stepCount() { return this.steps; }
+  /** Rebuild a game after a reload: play to exactly step `n` (the saved calls, made in order, put back the breaks and reviews). */
+  replayTo(n: number) {
+    this.flow ??= this.play();
+    while (!this.final && this.steps < n) this.step();
   }
 
   /** Live games: stop at every intermission until `resume()`. */

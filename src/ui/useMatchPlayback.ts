@@ -96,7 +96,7 @@ export function useMatchPlayback(
   result: SimResult | null,
   homeTri: string,
   awayTri: string,
-  live?: { sim: GameSim; onBreak: () => void },
+  live?: { sim: GameSim; onBreak: () => void; startAt?: number },
 ): [PlaybackState, PlaybackControls] {
   const [clock, setClock] = useState(0);
   const [running, setRunning] = useState(false);
@@ -133,6 +133,21 @@ export function useMatchPlayback(
     moveTo(0);
     lastHeld.current = -1; holdUntil.current = 0; setGoal(null);
     resetStops(); setShow(0);
+    // a live game picked up after a reload: from the last faceoff you'd seen, with the stoppage before it
+    const at = sim && live?.startAt ? live.startAt : 0;
+    if (sim && at > 0) {
+      const evs = sim.liveEvents;
+      let fi = -1;
+      for (let i = 0; i < evs.length && evs[i].clock <= at; i++) if (evs[i].type === "faceoff") fi = i;
+      if (fi >= 0) {
+        let dead = 0;
+        for (let i = 0; i < fi; i++) if (evs[i].type === "faceoff") dead += deadBefore(evs, i);
+        const fc = evs[fi].clock;
+        resetStops(dead, fi - 1);
+        lastHeld.current = fc; // the goals before it were seen
+        moveTo(fc); setShow(fc + dead);
+      }
+    }
     setRunning(!!result || !!sim);
   }, [result, sim]); // eslint-disable-line react-hooks/exhaustive-deps
 

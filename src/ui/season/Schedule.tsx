@@ -18,7 +18,7 @@ import { SHOT_TYPE_LABEL, shotDistance } from "../../engine/sim/shotLoc.ts";
 import { GameShotMap } from "../ShotMap.tsx";
 import type { GameResult } from "../../engine/season/types.ts";
 import type { Position } from "../../engine/types.ts";
-import { getSeason, simWith, startLiveGame, startLivePlayoff, type LiveGame as LiveHandle } from "./seasonSession.ts";
+import { canResumeLive, getSeason, simWith, startLiveGame, startLivePlayoff, type LiveGame as LiveHandle } from "./seasonSession.ts";
 import { simPlayoffDay } from "../../engine/season/playoffs.ts";
 import LiveGame from "./LiveGame.tsx";
 import BoxScore from "../BoxScore.tsx";
@@ -279,7 +279,7 @@ export default function Schedule() {
         title="Schedule"
         sub={`${teamByTri(you)?.name}, ${seasonLabel(season.year)}. ${w}-${l}-${otl}, ${pts} points, ${played} of ${rows.length} played.`}
         actions={nextGame && canSim && nextOpp ? <>
-          <button className="btn btn-primary" onClick={() => watch(nextGame)}>Coach next game live, {nextGame.home === you ? "vs" : "at"} {teamByTri(nextOpp)?.short}</button>
+          <button className="btn btn-primary" onClick={() => watch(nextGame)}>{nextGame.gameId != null && canResumeLive(`g${nextGame.gameId}`) ? "Pick up your live game" : "Coach next game live"}, {nextGame.home === you ? "vs" : "at"} {teamByTri(nextOpp)?.short}</button>
           <button className="btn" onClick={() => simTo(nextGame.gameId!)}>Sim it</button>
         </> : undefined}
       />

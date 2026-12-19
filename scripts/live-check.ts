@@ -143,8 +143,25 @@ const lg = startLiveGame(mine.id, "test")!;
 const night = season.schedule.filter((x) => x.day === mine.day);
 check(!!lg && !mine.result && night.filter((x) => x !== mine).every((x) => !!x.result), "the night's other games are played; yours waits for you");
 check(season.schedule[season.nextGame].day === mine.day, "the season stays on that night until your game ends");
+{ // a reload mid-game picks it up where you were, call for call (beta review B-09)
+  const { noteLiveClock } = await import("../src/ui/season/seasonSession.ts");
+  lg.sim.advance(500); lg.sim.setTactics(lg.you, { style: "defensive" }, "goes to a trap"); lg.sim.callTimeout(lg.you);
+  lg.sim.advance(1300); lg.sim.resume(); lg.sim.setTactics(lg.you, { forecheck: "aggressive" }); lg.sim.advance(1500);
+  noteLiveClock(1450);
+  const seen = JSON.stringify(lg.sim.liveEvents.filter((e) => e.clock <= 1450));
+  const recs = JSON.stringify(season.records);
+  const S2 = (await import("../src/ui/season/seasonSession.ts?reload" as string)) as typeof import("../src/ui/season/seasonSession.ts");
+  S2.getSeason(G().seasonEpoch, G().seasonYear); // the page comes back: the season from the save
+  check(S2.canResumeLive(`g${mine.id}`), "after a reload, your game is there to pick up");
+  const lg2 = S2.startLiveGame(mine.id, "test")!;
+  const again = JSON.stringify(lg2.sim.liveEvents.filter((e) => e.clock <= 1450));
+  check(again === seen && lg2.resumeAt === 1450, `picked up, it's the same game to the second you'd watched (${lg2.sim.liveEvents.filter((e) => e.clock <= 1450).length} events, from ${lg2.resumeAt})`);
+  check(JSON.stringify(S2.peekSeason()!.records) === recs, "and the night's other games aren't played again");
+  lg.sim.setTactics(lg.you, { style: "balanced" });
+}
 lg.sim.advance(Infinity); lg.sim.callTimeout(lg.you); lg.sim.resume();
 finishLiveGame();
+check(!mem.get((await import("../src/ui/store.ts")).SEASON_SAVE_KEY + ".live"), "once it counts, there's nothing left to pick up");
 const r = season.records.TOR;
 check(!!mine.result && r.gp === gpBefore + 3 && !liveGame(), `your game counts (TOR ${r.w}-${r.l}-${r.otl})`);
 check(season.schedule[season.nextGame].day > mine.day, "and the season moves on");
@@ -166,6 +183,13 @@ let finish: () => void;
 if (inIt) {
   const lp = startLivePlayoff()!;
   check(!!lp && lp.playoff && lp.sim.liveEvents.length === 0, "a playoff game is ready to coach");
+  { // reloaded mid-game: the other series don't play another game (beta review B-09)
+    const S3 = (await import("../src/ui/season/seasonSession.ts?reload-playoff" as string)) as typeof import("../src/ui/season/seasonSession.ts");
+    S3.getSeason(G().seasonEpoch, G().seasonYear);
+    const lp3 = S3.startLivePlayoff();
+    const po3 = S3.peekSeason()!.playoffs!;
+    check(!!lp3 && po3.rounds[0].every((s, i) => (s.high === club || s.low === club ? s.games.length === games0[i] : s.games.length === games0[i] + 1)), "a playoff game picked up after a reload doesn't play the other series again");
+  }
   finish = finishLiveGame;
 } else {
   console.log(`  (Toronto missed the playoffs in this run: coaching ${club}'s game through the same steps)`);

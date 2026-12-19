@@ -23,9 +23,10 @@ import { saveStorage } from "./saveStore.ts";
 import { useArenaSound, useSoundPref } from "./arenaSound.ts";
 
 
-export default function GamePlayback({ result, live, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false }: {
+export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false }: {
   result?: SimResult;
   live?: GameSim; // a game being coached: simmed as it's watched
+  resumeAt?: number; // picked up after a reload: the game clock to start from
   onBreak?: () => void; // a live game reached an intermission
   aside?: ReactNode; // shown beside the rink (the coaching panel)
   notice?: ReactNode; // a card to answer (an intermission, a challenge): above the game, and over it in full screen
@@ -41,7 +42,7 @@ export default function GamePlayback({ result, live, onBreak, aside, notice, onC
   const [dim, setDimState] = useState<"2d" | "3d">(() => { try { return saveStorage.getItem("nhl-gm-rink-dim") === "3d" ? "3d" : "2d"; } catch { return "2d"; } });
   const setDim = (d: "2d" | "3d") => { setDimState(d); try { saveStorage.setItem("nhl-gm-rink-dim", d); } catch { /* not saved: fine */ } };
   const live3d = useRef(false);
-  const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}) } : undefined);
+  const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}), startAt: resumeAt } : undefined);
   useEffect(() => { if (autoplay) controls.play(); }, [result, live]); // eslint-disable-line react-hooks/exhaustive-deps
   // the 3D view plays in real time (players skating at their real speed); you can still pick a faster speed
   useEffect(() => {

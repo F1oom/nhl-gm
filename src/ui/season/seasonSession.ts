@@ -17,7 +17,7 @@ import leagueData from "../../data/generated/league.json";
 import { create } from "zustand";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
 import { createSeason, refreshSimTeams, currentDay, injuredSet, simDay, simScheduledGame, prepareGame, recordGame, marqueeOf, type Season } from "../../engine/season/season.ts";
-import { startGame, PLAYOFF_OT, type GameSim, type CoachSide } from "../../engine/sim/engine.ts";
+import { startGame, PLAYOFF_OT, type GameSim, type CoachSide, type SimTeam, type GameConditions } from "../../engine/sim/engine.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
 import type { GameResult } from "../../engine/season/types.ts";
 import { useGm, SEASON_SAVE_KEY, staffFor, captaincyFor } from "../store.ts";
@@ -351,14 +351,76 @@ export function playPlayoffNight(): { res: SimResult; key: string; home: string;
  * page was reloaded mid-game) it's a different one, so reloading can't replay
  * a game you didn't like event for event. The count is saved with the season.
  */
-function reseed<T extends { seed: number }>(s: Season, key: string, setup: T): T {
+const seeded = <T extends { seed: number }>(setup: T, n: number): T => (n === 0 ? setup : { ...setup, seed: (Math.imul(setup.seed ^ 0x2f6b9a1d, 2654435761) + n * 97) >>> 0 });
+function reseed<T extends { seed: number }>(s: Season, key: string, setup: T): { setup: T; tries: number } {
   const n = s.liveTries?.[key] ?? 0;
   s.liveTries = { ...(s.liveTries ?? {}), [key]: n + 1 };
-  return n === 0 ? setup : { ...setup, seed: (Math.imul(setup.seed ^ 0x2f6b9a1d, 2654435761) + n * 97) >>> 0 };
+  return { setup: seeded(setup, n), tries: n };
+}
+
+/**
+ * A live game survives a reload (beta review B-09): its seed and every call either bench made, at the step of
+ * the game it was made, are saved as they happen (apart from the season, so it's a small write), with how far
+ * you'd watched. The two clubs as they took the ice are saved once, at the start: the day's waivers, call-ups and
+ * signings run after the puck drops, so rebuilt from the save they'd dress differently. Started again, it's
+ * rebuilt call for call and picks up at the last faceoff you saw.
+ */
+interface LiveSave { epoch: number; year: number; key: string; tries: number; calls: [number, string, unknown[]][]; shown: number; aiBreaks?: number[] }
+/** What startGame was given: the clubs as dressed, the seed, who's hurt, the occasion. */
+interface LiveSetup { home: SimTeam; away: SimTeam; seed: number; hurt?: Set<number>; intensity?: number; cond?: GameConditions }
+const LIVE_SAVE_KEY = SEASON_SAVE_KEY + ".live";
+const LIVE_SETUP_KEY = SEASON_SAVE_KEY + ".liveSetup";
+// JSON with the Maps and Sets a club is built from
+const packSetup = (v: LiveSetup) => JSON.stringify({ home: v.home, away: v.away, seed: v.seed, hurt: v.hurt, intensity: v.intensity, cond: v.cond }, (_, x) => (x instanceof Map ? { __map: [...x] } : x instanceof Set ? { __set: [...x] } : x));
+const unpackSetup = (t: string): LiveSetup => JSON.parse(t, (_, x) => (x && typeof x === "object" && "__map" in x ? new Map(x.__map) : x && typeof x === "object" && "__set" in x ? new Set(x.__set) : x));
+const CALLS = ["setTactics", "setShadow", "callGoalie", "changeGoalie", "decideChallenge", "callTimeout", "resume"] as const;
+let liveSave: LiveSave | null = null;
+let liveWritten = -Infinity; // the watched clock last written
+function writeLive(now = false) {
+  if (!liveSave || (!now && liveSave.shown - liveWritten < 10)) return; // every 10 seconds of game clock you watch, and every call
+  liveWritten = liveSave.shown;
+  try { saveStorage.setItem(LIVE_SAVE_KEY, JSON.stringify(liveSave)); } catch { /* not saved: a reload starts the game over */ }
+}
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => writeLive(true)); // and on the way out
+function dropLive() { liveSave = null; try { saveStorage.removeItem(LIVE_SAVE_KEY); saveStorage.removeItem(LIVE_SETUP_KEY); } catch { /* fine */ } }
+/** The saved game to pick up, if it's this one (same season, and not started again since). */
+function savedLive(s: Season, key: string): (LiveSave & { setup: LiveSetup }) | null {
+  let ls: LiveSave | null = null, setup: LiveSetup;
+  try { ls = JSON.parse(saveStorage.getItem(LIVE_SAVE_KEY) ?? "null"); setup = unpackSetup(saveStorage.getItem(LIVE_SETUP_KEY) ?? "null"); } catch { return null; }
+  if (!ls || !setup?.home || !current || ls.epoch !== current.epoch || ls.year !== s.year || ls.key !== key || (s.liveTries?.[key] ?? 0) !== ls.tries + 1) return null;
+  return { ...ls, setup };
+}
+/** Is your game tonight one you'd started and can pick up? */
+export function canResumeLive(gameKey: string): boolean { const s = current?.season; return !!s && !!savedLive(s, gameKey); }
+/** The other bench adjusts once an intermission (its calls are saved like yours, so picked up mid-break it doesn't do it twice). */
+export function otherBenchAtBreak(period: number, adjust: () => void) {
+  if (liveSave?.aiBreaks?.includes(period)) return;
+  adjust();
+  if (liveSave) { liveSave.aiBreaks = [...(liveSave.aiBreaks ?? []), period]; writeLive(true); }
+}
+/** How far you've watched (the playback reports it; saved every 10 seconds of game clock). */
+export function noteLiveClock(clock: number) { if (liveSave && clock > liveSave.shown) { liveSave.shown = clock; writeLive(); } }
+/** Start (or pick up) the live sim: replay any saved calls, then record new ones as they're made. */
+function liveSim(sim: GameSim, save: LiveSave, resumed: boolean, setup: LiveSetup): number | undefined {
+  if (!resumed) try { saveStorage.setItem(LIVE_SETUP_KEY, packSetup(setup)); } catch { /* not saved: a reload starts the game over */ }
+  const m = sim as unknown as Record<string, (...a: unknown[]) => unknown>;
+  for (const [step, name, args] of resumed ? save.calls : []) { sim.replayTo(step); m[name](...args); }
+  let inCall = false;
+  for (const name of CALLS) {
+    const call = m[name].bind(sim);
+    m[name] = (...args: unknown[]) => {
+      if (liveSave === save && !inCall) { save.calls.push([sim.stepCount, name, args]); writeLive(true); }
+      inCall = true; try { return call(...args); } finally { inCall = false; } // (one call's own calls aren't saved twice: resume() settles a review)
+    };
+  }
+  liveSave = save; writeLive(true);
+  if (!resumed || save.shown <= 0) return undefined;
+  sim.advance(save.shown);
+  return save.shown;
 }
 
 /** A game of yours being coached live: the league has played up to it, and it's held open until it ends. */
-export interface LiveGame { sim: GameSim; home: string; away: string; you: CoachSide; label: string; playoff: boolean; record: (s: Season) => void }
+export interface LiveGame { sim: GameSim; home: string; away: string; you: CoachSide; label: string; playoff: boolean; record: (s: Season) => void; resumeAt?: number }
 let live: LiveGame | null = null;
 export const liveGame = () => live;
 // leaving the page mid-game loses it: the browser asks first (not the desktop app, where this would silently stop the window closing)
@@ -380,13 +442,15 @@ export function startLiveGame(gameId: number, label: string): LiveGame | null {
     while (s.phase === "regular" && currentDay(s) < game.day) simDay(s);
     if (s.phase !== "regular") return;
     for (let i = s.nextGame; i < s.schedule.length && s.schedule[i].day === game.day; i++) if (s.schedule[i] !== game) simScheduledGame(s, s.schedule[i]);
-    const setup = reseed(s, `g${game.id}`, prepareGame(s, game));
+    const key = `g${game.id}`, saved = savedLive(s, key);
+    const { setup, tries } = saved ? { setup: { ...prepareGame(s, game), ...saved.setup }, tries: saved.tries } : reseed(s, key, prepareGame(s, game));
     const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, undefined, setup.cond);
     sim.holdAtBreaks();
     sim.coachChallenges(game.homeTri === you ? "home" : "away"); // challenges against you are your call
+    const resumeAt = liveSim(sim, saved ?? { epoch: current!.epoch, year: s.year, key, tries, calls: [], shown: 0 }, !!saved, setup);
     const mq = marqueeOf(s, game);
     const scene = mq ? `. ${mq.name} at ${mq.venue}, ${mq.city}: ${weatherLine(mq, weatherFor(mq, s.seed))}` : "";
-    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label: label + scene, playoff: false,
+    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label: label + scene, playoff: false, resumeAt,
       record: (s2) => { recordGame(s2, game, setup, sim.result!); simDay(s2); } };
   });
   return live;
@@ -397,13 +461,18 @@ export function startLivePlayoff(): LiveGame | null {
   const you = useGm.getState().teamTri;
   if (!you) return null;
   simWith((s) => {
-    const night = simPlayoffNightExcept(s, you);
+    // started before (a reload): the night's other games are already played
+    const mine = simPlayoffNightExcept(s, you, false);
+    const keyOf = (n: { roundIdx: number; seriesIdx: number; g: number }) => `p${n.roundIdx}-${n.seriesIdx}-${n.g}`;
+    const night = mine && (s.liveTries?.[keyOf(mine)] ?? 0) > 0 ? mine : simPlayoffNightExcept(s, you);
     if (!night) { finishPlayoffNight(s); return; }
-    const setup = reseed(s, `p${night.roundIdx}-${night.seriesIdx}-${night.g}`, night);
+    const key = keyOf(night), saved = savedLive(s, key);
+    const { setup, tries } = saved ? { setup: { ...night, ...saved.setup }, tries: saved.tries } : reseed(s, key, night);
     const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, PLAYOFF_OT);
     sim.holdAtBreaks();
     sim.coachChallenges(setup.homeTri === you ? "home" : "away");
-    live = { sim, home: setup.homeTri, away: setup.awayTri, you: setup.homeTri === you ? "home" : "away", label: `${s.playoffs!.roundNames[setup.roundIdx]}, game ${setup.g + 1}`, playoff: true,
+    const resumeAt = liveSim(sim, saved ?? { epoch: current!.epoch, year: s.year, key, tries, calls: [], shown: 0 }, !!saved, setup);
+    live = { sim, home: setup.homeTri, away: setup.awayTri, you: setup.homeTri === you ? "home" : "away", label: `${s.playoffs!.roundNames[setup.roundIdx]}, game ${setup.g + 1}`, playoff: true, resumeAt,
       record: (s2) => { recordSeriesGame(s2, setup, sim.result!); finishPlayoffNight(s2); } };
   });
   return live;
@@ -414,6 +483,7 @@ export function finishLiveGame() {
   const g = live;
   if (!g) return;
   live = null;
+  dropLive(); // it counts now: nothing to pick up
   while (!g.sim.done) { g.sim.resume(); g.sim.advance(Infinity); }
   simWith((s) => g.record(s));
 }

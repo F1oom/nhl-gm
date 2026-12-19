@@ -144,7 +144,7 @@ export function recordSeriesGame(season: Season, setup: SeriesGameSetup, res: Si
 }
 
 /** Tonight's playoff games, all but `tri`'s (its game is being coached live). */
-export function simPlayoffNightExcept(season: Season, tri: TeamId): SeriesGameSetup | null {
+export function simPlayoffNightExcept(season: Season, tri: TeamId, playOthers = true): SeriesGameSetup | null {
   const po = season.playoffs;
   if (!po || po.champion) return null;
   const ri = po.currentRound;
@@ -152,7 +152,7 @@ export function simPlayoffNightExcept(season: Season, tri: TeamId): SeriesGameSe
   po.rounds[ri].forEach((s, i) => {
     if (s.winner) return;
     if (s.high === tri || s.low === tri) mine = prepareSeriesGame(season, s, ri, i);
-    else simSeriesGame(season, s, ri, i);
+    else if (playOthers) simSeriesGame(season, s, ri, i); // (not again when your game is restarted after a reload: they've played tonight)
   });
   return mine;
 }
