@@ -157,10 +157,12 @@ function Scoreboard({ you }: { you: string }) {
     if (ser) {
       const st = ser;
       const lead = st.highWins === st.lowWins ? `Tied ${st.highWins}-${st.lowWins}` : `${st.highWins > st.lowWins ? st.high : st.low} ${st.winner ? "won" : "leads"} ${Math.max(st.highWins, st.lowWins)}-${Math.min(st.highWins, st.lowWins)}`;
+      const out = !!st.winner && st.winner !== you; // knocked out: say so for the rest of the playoffs, not just the score
+      const outIn = ["Out in the first round", "Out in the second round", "Out in the conference final", "Lost the Stanley Cup Final"][ri] ?? "Eliminated";
       return (
         <button className="scoreboard" onClick={() => go("season")} title={`${season.playoffs.roundNames[ri] ?? "Playoffs"}: open the bracket`}>
           <span className="sb-team"><span className="bar" style={{ background: barColor(st.low) }} /><TeamLogo tri={st.low} size={26} /><span><span className="sb-tri">{st.low}</span></span></span>
-          <span className="sb-mid"><span className="score">{st.lowWins}-{st.highWins}</span><span className="when">{lead}</span></span>
+          <span className="sb-mid"><span className="score">{st.lowWins}-{st.highWins}</span><span className="when">{out ? outIn : lead}</span></span>
           <span className="sb-team away"><span className="bar" style={{ background: barColor(st.high) }} /><TeamLogo tri={st.high} size={26} /><span><span className="sb-tri">{st.high}</span></span></span>
         </button>
       );
