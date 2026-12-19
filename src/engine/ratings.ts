@@ -246,7 +246,7 @@ export function ratePlayer(nhl: any, ea: any | null, ctx: StatContext, asOf: Dat
   // Fallback: stat-derived (depth players EA doesn't publish). Uses production
   // percentile + a size/age proxy for the attributes stats can't see.
   const overall = statOnlyOverall(nhl, ctx);
-  const attrs = statOnlyAttributes(nhl, age);
+  const attrs = statOnlyAttributes(nhl, age, overall);
   return {
     position: nhl.positionCode,
     overall,
@@ -268,7 +268,9 @@ function statOnlyOverall(nhl: any, ctx: StatContext): number {
   if (nhl.positionCode === "G") {
     if (!s || !s.shotsAgainst || s.shotsAgainst < 60) return 58; // unproven depth goalie
     const reg = (s.saves + 0.9 * 350) / (s.shotsAgainst + 350);
-    return clamp(46 + pctile(ctx.gRegSvp, reg) * 46, 40, 88);
+    // on the sim's goalie scale (80 = a league-average NHL goalie): a median one rates about 78, the league's worst
+    // regular about 64 (46 + pctile × 46 put working NHL starters in the 40s, below any AHL backup)
+    return clamp(64 + pctile(ctx.gRegSvp, reg) * 28, 40, 90);
   }
   if (!s || !s.avgTimeOnIcePerGame || !s.gamesPlayed) return 55; // callup / no sample
   const toiMin = (s.avgTimeOnIcePerGame * s.gamesPlayed) / 60;
@@ -280,8 +282,9 @@ function statOnlyOverall(nhl: any, ctx: StatContext): number {
   return clamp(44 + blend * 44, 40, 90); // depth guys cap lower than EA stars
 }
 
-function statOnlyAttributes(nhl: any, age: number): SkaterAttributes | GoalieAttributes {
-  const base = statOnlyOverall(nhl, { fPoints60: [], dPoints60: [], gRegSvp: [] });
+// built around his overall (beta review B-50: recomputing it here with an empty league context gave every such
+// player a flat ~69, so a goalie rated 88 played like a 69, and one rated 49 did too)
+function statOnlyAttributes(nhl: any, age: number, base: number): SkaterAttributes | GoalieAttributes {
   // crude proxy spread around the overall; skating from age/size (clearly weaker than EA)
   const speedProxy = clamp(74 - (age - 24) * 1.1 - (nhl.weightInPounds - 195) * 0.14, 42, 92);
   if (nhl.positionCode === "G") {

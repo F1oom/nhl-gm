@@ -231,7 +231,7 @@ const HIT_FORECHECK: Record<string, number> = { passive: 0.85, normal: 1, aggres
 /** How much a matchup edge of ±1 is worth (see gamePlan.ts for the edges themselves). */
 const MATCHUP = { forecheckAttempt: 0.025, forecheckDefense: 1.2, trapAttempt: 0.006, trapDefense: 0.5 };
 const SHOOTER_AVG = 78;
-const GOALIE_AVG = 80;
+const GOALIE_AVG = 84; // the league's shot-weighted goalie, so an average one leaves goals at expected (was 80 while stats-only goalies all played like 69)
 
 type Side = "home" | "away";
 interface Dressed {

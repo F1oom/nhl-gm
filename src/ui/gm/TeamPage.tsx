@@ -5,7 +5,7 @@ import { ord } from "../../engine/rankings.ts";
 import { useGm, usePlayerPool, deadCapTotal, currentCap, capYear, waiverStatusFor, staffFor } from "../store.ts";
 import { useRosterMove } from "../RosterMove.tsx";
 import { currentDay, injuredSet } from "../../engine/season/season.ts";
-import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
+import { peekSeason, myTeamMorale, freshLeague } from "../season/seasonSession.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
 import { splitRoster, dressedSet, capCharge, teamCapCharge, onLtir, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
 import { ahlLine, ahlForm } from "../ahlSession.ts";
@@ -44,7 +44,7 @@ function TeamPicker() {
             <div className="sheet-head"><h2>{c} Conference</h2></div>
             <div className="list" style={{ padding: "0 var(--sp-4)" }}>
               {teams.map((t) => (
-                <button key={t.tri} onClick={() => setTeam(t.tri)} className="row" style={{ border: 0, background: "none", cursor: "pointer", textAlign: "left", width: "100%" }}>
+                <button key={t.tri} onClick={() => { setTeam(t.tri); freshLeague(); }} className="row" style={{ border: 0, background: "none", cursor: "pointer", textAlign: "left", width: "100%" }}>
                   <TeamLogo tri={t.tri} size={26} />
                   <span style={{ fontWeight: 500 }}>{t.name}</span>
                   <span className="faint small" style={{ marginLeft: "auto" }}>{t.division}</span>

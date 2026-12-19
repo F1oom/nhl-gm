@@ -106,9 +106,12 @@ const byLoad: Record<string, number[]> = { heavy: [], normal: [], split: [] };
 for (const [tri, t] of season.simTeams) { void tri; const id = t.lineup.starter; if (id != null && starts[id] != null) byLoad[t.tactics.goalieWorkload].push(starts[id]); }
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
 console.log(`  the No. 1 goalie's starts out of 84: heavy workload ${byLoad.heavy.length ? f1(avg(byLoad.heavy)) : "-"} (${byLoad.heavy.length} clubs), normal ${byLoad.normal.length ? f1(avg(byLoad.normal)) : "-"} (${byLoad.normal.length}), split ${byLoad.split.length ? f1(avg(byLoad.split)) : "-"} (${byLoad.split.length})`);
+console.log(`    (each club: heavy ${[...byLoad.heavy].sort((x, y) => x - y).join(" ")}; normal ${[...byLoad.normal].sort((x, y) => x - y).join(" ")})`);
 const all = [...byLoad.heavy, ...byLoad.normal, ...byLoad.split];
 check(all.length >= 25 && Math.max(...all) <= 76 && avg(all) >= 50 && avg(all) <= 66, `No. 1 goalies start about as many games as in the NHL: ${Math.min(...all)} to ${Math.max(...all)}, ${f1(avg(all))} on average (an 82-game NHL season: about 50 to 65, workhorses near 70)`);
-if (byLoad.heavy.length && byLoad.normal.length) check(avg(byLoad.heavy) > avg(byLoad.normal), "a heavy workload means more starts for the No. 1");
+// medians: one No. 1 lost to injury or a trade (18 starts) can sink a club group's mean
+const median = (xs: number[]) => { const v = [...xs].sort((x, y) => x - y); return v.length ? (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2 : 0; };
+if (byLoad.heavy.length && byLoad.normal.length) check(median(byLoad.heavy) > median(byLoad.normal), `a heavy workload means more starts for the No. 1 (medians ${median(byLoad.heavy)} and ${median(byLoad.normal)})`);
 if (byLoad.split.length && byLoad.normal.length) check(avg(byLoad.split) < avg(byLoad.normal), "a split means fewer");
 
 const games = rows.length, goals = rows.reduce((t, r) => t + r.res.final.home + r.res.final.away, 0);

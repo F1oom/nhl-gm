@@ -327,7 +327,7 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
   for (let s2 = 1; pp < 5 && s2 < 4000; s2++) {
     const r = simulateGame(team("NSH"), team("MIN"), s2);
     const pen = r.events.find((e) => e.type === "penalty" && e.period === 4 && e.minutes === 2);
-    if (!pen || pen.type !== "penalty") continue;
+    if (!pen || pen.type !== "penalty" || pen.clock > 3900 - 10) continue; // one called at the buzzer has no overtime left to play
     pp++;
     const after = r.events.filter((e) => e.type === "lineChange" && e.period === 4 && e.clock >= pen.clock && e.clock < pen.clock + 100);
     const mine = after.filter((e) => e.type === "lineChange" && e.team === pen.team).at(0), theirs = after.filter((e) => e.type === "lineChange" && e.team !== pen.team).at(0);

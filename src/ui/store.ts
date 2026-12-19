@@ -2053,8 +2053,9 @@ export const useGm = create<GmState>()(
             contracts[p.id] = lapsedContract(c);
             yourExpiring.push(p.id);
             if (rfa) yourRfa[p.id] = { qo: qualifyingOffer(c.capHit), arb: arbEligible(c, (p.age ?? 27) + 1) };
-          } else if (rfa ? (p.overall >= 75 || (p.potential ?? p.overall) >= 82 || rng.chance(Math.max(p.overall, (p.potential ?? p.overall) - 5) >= 70 ? 0.93 : p.overall >= 64 ? 0.6 : 0.25)) : aiResign(p.overall, p.age ?? 27, rng)) {
-            // (an RFA worth far more than his qualifying offer is always qualified: no club lets a young regular walk for nothing)
+          } else if (rfa ? (p.overall + d >= 75 || (p.potential ?? p.overall) + potD >= 82 || rng.chance(Math.max(p.overall, (p.potential ?? p.overall) - 5) >= 70 ? 0.93 : p.overall >= 64 ? 0.6 : 0.25)) : aiResign(p.overall, p.age ?? 27, rng)) {
+            // (an RFA worth far more than his qualifying offer is always qualified: no club lets a young regular walk for nothing;
+            // judged on his rating after this summer's development, the one the market sees)
             // AI keeps its own guy. An RFA is qualified and pencilled in at his likely deal; until the season
             // starts he can still be signed to an offer sheet
             const qo = rfa ? qualifyingOffer(c.capHit) : 0;

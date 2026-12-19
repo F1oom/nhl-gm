@@ -28,7 +28,8 @@ export function rosterFeatures(nhl: LeaguePlayer[]): number[] {
 }
 
 // fit by scripts/preview-calibrate.ts: intercept, top-6 F, top-4 D, starting G
-export const WEIGHTS = [-169.544, 2.064, 0.582, 0.426];
+// (refit 2026-12 after the stats-only goalie fix: those goalies now rate and play on the sim's scale)
+export const WEIGHTS = [-194.378, 2.866, 0.256, 0.229];
 
 /** Projected points over an 84-game season. */
 export function projectPoints(nhl: LeaguePlayer[]): number {

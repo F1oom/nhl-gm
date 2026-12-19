@@ -514,3 +514,15 @@ useGm.subscribe((s, prev) => {
   }
   if (changed) saveSeason();
 });
+
+/**
+ * A new career gets a league of its own (beta review B-50): without this, every new career with a club replays the
+ * same season (the first season's seed is fixed). Called when you pick your club, before a game has been played.
+ */
+export function freshLeague() {
+  const gm = useGm.getState();
+  if (gm.history.length) return; // a career already under way keeps its league
+  const s = peekSeason();
+  if (s && (s.year !== gm.seasonYear || s.nextGame > 0)) return;
+  newSeason(gm.seasonEpoch, gm.seasonYear);
+}

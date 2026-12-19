@@ -65,7 +65,8 @@ export function goalieFatigue(starts: readonly number[] | undefined, day: number
   const recent = (starts ?? []).filter((d) => d < day && d >= day - 10).length;
   const yesterday = (starts ?? []).includes(day - 1);
   const load = Math.max(0, recent - 4) * 1.2;
-  const penalty = ((yesterday ? 10 : 0) + load) * scale;
+  // 14: with real stamina ratings (most starters 85+, so scale ~0.8) a second-night start costs about .008 save %, as in the NHL
+  const penalty = ((yesterday ? 14 : 0) + load) * scale;
   const why = yesterday ? "played last night" : load ? `${recent} starts in ten days` : null;
   return { penalty: Math.round(penalty * 10) / 10, why };
 }

@@ -233,7 +233,8 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
       const price = (forced ? valueOfPlayer(p) * 0.8 : deadlinePrice(chip) * premium) * (opts?.discount ?? 1) * (1 + retained * 0.4) - back.reduce((s, a) => s + a.v, 0); // retained salary costs extra
       const pool: Asset[] = [];
       for (const pk of ctx.picks) if (pk.round <= 5 && pk.id !== broker?.pick?.id && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri) pool.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
-      const theirPros = ctx.prospects.filter((q) => q.team === b.tri).sort((x, y) => y.pot - x.pot);
+      const theirPros = ctx.prospects.filter((q) => q.team === b.tri && !ctx.moved.has(q.id)).sort( // rights picked up earlier today aren't flipped
+        (x, y) => y.pot - x.pot);
       for (const q of theirPros.slice(1, 8)) pool.push({ kind: "prospect", q, v: prospectPrice(q.ovr, q.age, q.pot) }); // never their best prospect
       for (const x of ctx.players) if (x.team === b.tri && ctx.minors.has(x.id) && (x.age ?? 30) <= 24 && !ctx.moved.has(x.id) && !back.some((a) => a.kind === "player" && a.p.id === x.id)) pool.push({ kind: "player", p: x, v: prospectPrice(x.overall, x.age ?? 22, x.potential ?? x.overall) });
       const paid = price > 1.5 ? pack(pool, price * (0.92 + rng.next() * 0.16)) : [];

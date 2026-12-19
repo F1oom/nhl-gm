@@ -69,6 +69,8 @@ check(dayDeals.length >= 12 && dayDeals.length <= 26, `about 20 deals on deadlin
 const late = dayDeals.filter((d) => d.hour >= 13).length;
 check(late >= dayDeals.length * 0.45, `most of them in the last two hours (${late})`);
 const ids = desk.deals.flatMap((d) => [d.player.id, ...d.back.map((b) => b.id)]);
+const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
+for (const id of twice) console.log("    traded twice: " + desk.deals.filter((d) => d.player.id === id || d.back.some((b) => b.id === id)).map((d) => `day ${d.day} h${d.hour}: ${dealLine(d, full)}`).join(" | "));
 check(new Set(ids).size === ids.length, "nobody is traded twice");
 check(desk.deals.every((d) => d.retained >= 0 && d.retained <= 0.5), "retention is 50% at most");
 const buys: Record<string, number> = {}, goalies: Record<string, number> = {};
