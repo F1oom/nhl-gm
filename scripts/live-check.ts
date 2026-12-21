@@ -130,7 +130,7 @@ check(tries > 0 && swapped === tries, `the AI pulls a shelled goalie at the brea
 
 // 4. in the season
 const { useGm } = await import("../src/ui/store.ts");
-const { getSeason, simWith, startLiveGame, startLivePlayoff, finishLiveGame, liveGame } = await import("../src/ui/season/seasonSession.ts");
+const { getSeason, simWith, startLiveGame, startLivePlayoff, finishLiveGame, liveGame, leaveLiveGame, canResumeLive, noteLiveClock: noteClock } = await import("../src/ui/season/seasonSession.ts");
 const G = () => useGm.getState();
 G().setTeam("TOR");
 const season = getSeason(G().seasonEpoch, G().seasonYear);
@@ -172,6 +172,19 @@ const nextMine = season.schedule.find((x) => !x.result && (x.homeTri === "TOR" |
 startLiveGame(nextMine.id, "left open");
 simWith((s) => simDay(s));
 check(!!nextMine.result && !liveGame(), "a live game left open counts before anything else is played");
+{ // left with the browser's Back (its screen gone, not closed): saved to pick up, as after a reload, not played out (B-69)
+  const third = season.schedule.find((x) => !x.result && (x.homeTri === "TOR" || x.awayTri === "TOR"))!;
+  const gp0 = season.records.TOR.gp;
+  const lb = startLiveGame(third.id, "back")!;
+  lb.sim.advance(800); noteClock(780);
+  const seen = JSON.stringify(lb.sim.liveEvents.filter((e) => e.clock <= 780));
+  leaveLiveGame(lb);
+  check(!liveGame() && !third.result && canResumeLive(`g${third.id}`), "left with Back, the game isn't played out, and it's there to pick up");
+  const lb2 = startLiveGame(third.id, "back")!;
+  check(!!lb2 && !third.result && season.records.TOR.gp === gp0 && lb2.resumeAt === 780 && JSON.stringify(lb2.sim.liveEvents.filter((e) => e.clock <= 780)) === seen, `picking it up opens it where you were (from ${lb2?.resumeAt}), with nothing counted`);
+  lb2.sim.advance(Infinity); lb2.sim.resume(); finishLiveGame();
+  check(!!third.result && season.records.TOR.gp === gp0 + 1, "and finished, it counts once");
+}
 
 // playoffs
 simWith((s) => simRegularSeason(s));

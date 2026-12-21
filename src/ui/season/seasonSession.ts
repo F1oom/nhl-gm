@@ -484,7 +484,18 @@ export function startLivePlayoff(): LiveGame | null {
   return live;
 }
 
-/** The live game is over (or you left): play out whatever's left and count it. */
+/**
+ * The live game's screen is gone without it being closed (the browser's Back): save where it stands and let it go, as a
+ * reload does, so "Pick up your live game" opens it again instead of playing it out (beta review B-69).
+ */
+export function leaveLiveGame(g: LiveGame) {
+  if (live !== g || g.sim.done) return; // closed, finished, or another game since
+  writeLive(true);
+  liveSave = null;
+  live = null;
+}
+
+/** The live game is over (or you closed it): play out whatever's left and count it. */
 export function finishLiveGame() {
   const g = live;
   if (!g) return;

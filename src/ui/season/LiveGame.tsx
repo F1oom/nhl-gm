@@ -6,7 +6,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlayerPool, useGm } from "../store.ts";
 import { allPlayers, playerById, teamByTri, shortNames } from "../league.ts";
-import { finishLiveGame, noteLiveClock, otherBenchAtBreak, type LiveGame as Live } from "./seasonSession.ts";
+import { finishLiveGame, leaveLiveGame, noteLiveClock, otherBenchAtBreak, type LiveGame as Live } from "./seasonSession.ts";
+import { lockScroll } from "../scrollLock.ts";
+
+let mountedLive = 0; // live game screens on the page
 import { aiAtBreak, benchRead } from "../../engine/liveCoach.ts";
 import { TACTIC_LABELS, type Style, type Forecheck, type Deployment } from "../../engine/tactics.ts";
 import GamePlayback from "../GamePlayback.tsx";
@@ -43,11 +46,16 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("keydown", onKey);
-    // the page behind stays still: the html element too, since with its overflow-x clipped the window's scroll is its own,
-    // not body's (beta review B-67: two scrollbars side by side)
-    const root = document.documentElement, was = root.style.overflow;
-    document.body.style.overflow = "hidden"; root.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; root.style.overflow = was; };
+    const unlock = lockScroll(); // the page behind stays still
+    mountedLive++;
+    return () => {
+      window.removeEventListener("keydown", onKey); unlock();
+      // gone without being closed (the browser's Back): the game is left as a reload leaves it, saved to pick up, not
+      // played out the next time anything sims (beta review B-69). After a beat, since React's development double mount
+      // unmounts and mounts again at once
+      mountedLive--;
+      setTimeout(() => { if (mountedLive === 0) leaveLiveGame(game); }, 0);
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the game is over: it counts now, even if you keep watching the final
