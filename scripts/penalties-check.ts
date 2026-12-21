@@ -106,6 +106,26 @@ check(share("Tripping") >= 10 && share("Hooking") >= 9 && share("Tripping") > sh
 check(per[1] > per[0] && per[1] > per[2], "more calls in the second period (the long change), fewer in the third");
 check(nextToFewer / nextChances > 0.53, `referees even things up: the next call goes to the side called less ${f1((100 * nextToFewer) / nextChances)}% of the time`);
 check(inBoxPlays === 0 && ejectedPlays === 0, `no one shoots from the penalty box or after he's thrown out (${inBoxPlays}, ${ejectedPlays})`);
+{ // every penalty the engine can call has its own name in a saved box score (beta review B-71: a failed challenge read "Tripping")
+  const { PEN_NAMES, compactBox, unpackPens } = await import("../src/engine/season/boxscore.ts");
+  const { INFRACTIONS, ATTACKER_INFRACTIONS, SCRUM_INFRACTIONS } = await import("../src/engine/sim/discipline.ts");
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/engine/sim/engine.ts", import.meta.url), "utf8");
+  const literal = [...src.matchAll(/penaltyEvent\((?:[^,"\n]+, ){3}"([^"]+)"/g)].map((m) => m[1]);
+  const all = new Set([...INFRACTIONS.map((x) => x.name), ...ATTACKER_INFRACTIONS.map((x) => x.name), ...SCRUM_INFRACTIONS.flatMap(([a, b]) => [a, b]), ...literal]);
+  const missing = [...all].filter((n) => !PEN_NAMES.includes(n));
+  check(literal.some((n) => /unsuccessful challenge/.test(n)) && missing.length === 0, `every penalty the engine can call is named in saved box scores (${all.size} of them${missing.length ? `; missing: ${missing.join(", ")}` : ""})`);
+  const failed = "Delay of game (unsuccessful challenge)";
+  let wrong = 0, pens = 0;
+  for (const r of results) {
+    const called = r.events.filter((e) => e.type === "penalty"), read = unpackPens(compactBox(r));
+    called.forEach((e, i) => { pens++; if (read[i]?.infraction !== e.infraction) wrong++; });
+  }
+  check(pens > 100 && wrong === 0, `and a box score reads back what was called (${pens} penalties in ${results.length} games)`);
+  const base = compactBox(results[0]);
+  const one = (inf: number) => unpackPens({ ...base, pens: [[2, 855, 0, 1, 2, inf, 6, 0, 0]] })[0].infraction;
+  check(one(0) === failed && one(PEN_NAMES.indexOf(failed)) === failed && one(10) === "Too many men on the ice", "a failed challenge saved as Tripping before the fix reads right too, and too many men is left alone");
+}
 check(pimBooks, "a club's penalty minutes add up from its penalties (a major and a game misconduct is 15, a bench minor on the club)");
 
 const nameOf = (id: number) => LEAGUE.players.find((p) => p.id === id)?.name ?? `#${id}`;

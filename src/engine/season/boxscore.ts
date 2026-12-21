@@ -75,14 +75,19 @@ export function unpackShots(c: CompactTeamBox): MapShot[] {
 export type PenTuple = [number, number, 0 | 1, number, number, number, number, number, 0 | 1 | 2];
 /** Infractions by index in saved box scores (append only: saved games keep their numbers). */
 export const PEN_NAMES = ["Tripping", "Hooking", "Slashing", "Holding", "Interference", "High-sticking", "Roughing", "Cross-checking", "Delay of game", "Holding the stick",
-  "Too many men on the ice", "Boarding", "Unsportsmanlike conduct", "Elbowing", "Charging", "Illegal check to the head", "Goaltender interference", "Fighting", "Misconduct", "Instigating"];
+  "Too many men on the ice", "Boarding", "Unsportsmanlike conduct", "Elbowing", "Charging", "Illegal check to the head", "Goaltender interference", "Fighting", "Misconduct", "Instigating",
+  "Delay of game (unsuccessful challenge)"];
+const FAILED_CHALLENGE = PEN_NAMES.indexOf("Delay of game (unsuccessful challenge)");
 export const PEN_KINDS = ["", "double", "major", "fight", "instigator", "misconduct", "bench", "ps", "awarded"] as const;
 export interface CompactBox { h: CompactTeamBox; a: CompactTeamBox; end: "REG" | "OT" | "SO"; goals: GoalTuple[]; periods: [number, number][]; pens?: PenTuple[] }
 
 /** A saved box score's penalties as events (what the play-by-play and the scoresheet read). */
 export function unpackPens(box: CompactBox): ({ team: string; period: number; sec: number; offender: number; minutes: number; infraction: string } & PenaltyAt)[] {
-  return (box.pens ?? []).map(([period, sec, side, offender, minutes, inf, kind, other, off]) => {
+  return (box.pens ?? []).map(([period, sec, side, offender, minutes, saved, kind, other, off]) => {
     const k = (PEN_KINDS[kind] || undefined) as PenaltyAt["kind"];
+    // a failed challenge used to be missing from the names and was saved as the first, Tripping; no trip is a bench minor,
+    // so those games' box scores still read right (beta review B-71)
+    const inf = k === "bench" && saved === 0 ? FAILED_CHALLENGE : saved;
     return {
       team: side === 0 ? box.h.t : box.a.t, period, sec, offender, minutes, infraction: PEN_NAMES[inf] ?? "Penalty",
       ...(k ? { kind: k } : {}), ...(other ? (k === "fight" ? { with: other } : { drawnBy: other }) : {}), ...(off === 1 ? { offsetting: true as const } : off === 2 ? { won: true as const } : {}),
@@ -116,9 +121,9 @@ export function compactBox(res: SimResult): CompactBox {
   for (const e of res.events) {
     if (e.type !== "penalty") continue;
     const periodStart = (e.period - 1) * 1200;
-    const inf = PEN_NAMES.indexOf(e.infraction);
+    const inf = PEN_NAMES.indexOf(e.infraction); // (-1 if it's ever missing: it reads "Penalty", not another infraction)
     const other = e.kind === "fight" ? e.with ?? 0 : e.drawnBy ?? 0;
-    pens.push([e.period, Math.max(0, Math.round(e.clock - periodStart)), e.team === res.home.teamId ? 0 : 1, e.offender, e.minutes, inf < 0 ? 0 : inf, Math.max(0, PEN_KINDS.indexOf(e.kind ?? "")), other, e.offsetting ? 1 : e.won ? 2 : 0]);
+    pens.push([e.period, Math.max(0, Math.round(e.clock - periodStart)), e.team === res.home.teamId ? 0 : 1, e.offender, e.minutes, inf, Math.max(0, PEN_KINDS.indexOf(e.kind ?? "")), other, e.offsetting ? 1 : e.won ? 2 : 0]);
   }
   const h = compactTeam(res.home), a = compactTeam(res.away);
   const hs = packShots(res, "home", h.sk), as = packShots(res, "away", a.sk);
