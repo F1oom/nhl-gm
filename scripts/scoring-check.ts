@@ -4,7 +4,11 @@
  * top: a few 50-goal scorers, a dozen or so at 40, a handful of 100-point
  * players, and a standings table with real separation.
  *
+ * The five seasons use fixed seeds, so the same code always gives the same
+ * numbers. Give a run number to try five other seasons.
+ *
  * Run:  node --import tsx scripts/scoring-check.ts
+ *       node --import tsx scripts/scoring-check.ts 7   (five other seasons)
  */
 const mem = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k), clear: () => mem.clear(), key: () => null, length: 0 };
@@ -24,9 +28,20 @@ const named = new Map(allPlayers({ rosters: G().rosters, playerMods: G().playerM
 const snipers = Object.entries(REAL).filter(([id, r]) => r[3] >= 150 && named.has(+id)).sort((a, b) => b[1][1] / b[1][3] - a[1][1] / a[1][3]).slice(0, 10).map(([id]) => +id);
 const stars: Record<number, { g: number; gp: number }> = {};
 const runs: { dA: number; gpg: number; g50: number; g40: number; g30: number; g20: number; p100: number; top: number; spread: number; best: number; dShare: number }[] = [];
-for (const salt of [1, 2, 3, 4, 5]) {
-  const season = newSeason(G().seasonEpoch, G().seasonYear); // a fresh regular season each time
-  season.seed = (season.seed ^ salt * 7919) >>> 0; // five different seasons from the same rosters (one season swings a lot; five average out)
+const RUN = Number(process.argv[2] ?? 0);
+if (!Number.isInteger(RUN) || RUN < 0) throw new Error("the run number must be a whole number, 0 or more");
+/** A fresh regular season from a fixed seed. The game draws the seed with Math.random and builds the schedule from it, so it has to be fixed before the season is made. */
+function seededSeason(seed: number) {
+  const random = Math.random;
+  Math.random = () => (seed + 0.5) / 1e6; // newSeason takes floor(random * 1e6)
+  try {
+    const season = newSeason(G().seasonEpoch, G().seasonYear);
+    if (season.seed !== seed) throw new Error(`asked for season seed ${seed}, got ${season.seed}: has newSeason changed how it draws one?`);
+    return season;
+  } finally { Math.random = random; }
+}
+for (const salt of [1, 2, 3, 4, 5]) { // five different seasons (one season swings a lot; five average out)
+  const season = seededSeason((RUN * 5 + salt) * 7919 % 1e6);
   simWith((s) => { while (s.phase === "regular") simDay(s); });
   const st = Object.values(season.playerStats).filter((x) => x.gp > 0);
   for (const id of snipers) { const x = season.playerStats[id]; if (x) { stars[id] ??= { g: 0, gp: 0 }; stars[id].g += x.g; stars[id].gp += x.gp; } }
@@ -54,6 +69,7 @@ check(avg((r) => r.g30) <= 66, `30-goal scorers ${avg((r) => r.g30)} a season (t
 // (152 rostered players score at a 20-goal pace per 82 games; real seasons have fewer as they miss about 10 games each)
 check(avg((r) => r.g20) >= 100 && avg((r) => r.g20) <= 145, `20-goal scorers ${avg((r) => r.g20)} a season (the NHL: about 110 to 130; 152 players score at that pace)`);
 // 100-point players: 6 to 11 in the NHL's last four seasons. Taking shots off playmakers cut them to about 2 until set-up men drew more of the assists (beta review B-06)
+// Measured 2026-12-21 over 100 seasons (runs 0 to 19): 5.4 a season, anywhere from 1 to 12, so the sim runs a little under the NHL
 check(avg((r) => r.p100) >= 3 && avg((r) => r.p100) <= 12, `100-point players ${avg((r) => r.p100)} a season (the NHL: 6 to 11 lately; checked 3 to 12)`);
 check(mean((r) => r.dA) >= 0.27 && mean((r) => r.dA) <= 0.36, `defencemen draw ${(mean((r) => r.dA) * 100).toFixed(0)}% of the assists (the NHL: about 31%)`);
 // the scoring leader: the modern high is 69 (Matthews, 2023-24); a leader in the 70s now and then is fine, every season is not
