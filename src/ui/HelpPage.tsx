@@ -57,7 +57,7 @@ export default function HelpPage() {
             <div className="row-wrap" style={{ gap: 6, marginTop: "var(--sp-2)" }}>
               <button className="btn btn-sm" onClick={() => onboard({ tipsOff: false, tipsSeen: [] })}>Show every tip again</button>
               {!o.tipsOff && <button className="btn btn-sm btn-quiet" onClick={() => onboard({ tipsOff: true })}>Turn tips off</button>}
-              {o.hidden && !firstWeekOver(useGm.getState()) && <button className="btn btn-sm btn-quiet" onClick={() => { onboard({ hidden: false }); go("home"); }}>Show the first-week checklist</button>}
+              {o.hidden && !firstWeekOver(useGm.getState()) && <button className="btn btn-sm btn-quiet" onClick={() => { onboard({ hidden: false }); go("assistant"); }}>Show the first-week suggestions</button>}
             </div>
           </section>
         </div>

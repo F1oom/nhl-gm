@@ -1,5 +1,5 @@
 /**
- * What every page is for, the first-week checklist, and a glossary of the
+ * What every page is for, the first-week suggestions, and a glossary of the
  * hockey business terms the game uses. Shown as page tips, on Home and on the
  * Help page.
  */
@@ -20,6 +20,7 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
   owner: { title: "Owner", what: "What your owner expects this season, how you’re doing against it, and his trust in you.", tips: ["Meet the goals and trust grows; miss them and you could be fired.", "The owner also sets your staff budget."] },
   career: { title: "Your career", what: "Your record as a GM across every club you’ve run, your reputation and your contract.", tips: ["A strong season brings interview requests from other clubs."] },
   inbox: { title: "Inbox", what: "Messages from your owner, other GMs, players' agents, your staff and the league.", tips: ["Most messages link straight to the page that deals with them.", "Trade offers expire: answer them on the Trades page."] },
+  assistant: { title: "Assistant GM", what: "What your assistant would look at next: injuries with no cover, the cap, deals running out, the owner’s goals, struggling lines, the deadline and the summer’s jobs.", tips: ["Each one says why, and goes away once you’ve dealt with it.", "The top three are on Home too. It’s only advice: it never holds up a sim."] },
   players: { title: "Player database", what: "Every player in the league and every free agent, searchable by position, club, age, ability and contract, with how much your scouts know about each.", tips: ["Ratings you haven’t scouted are ranges. Your pro scouts sharpen them as they watch players on their trips.", "Watch a player to put him on your scouting list: your scouts look at him first in his region.", "Shortlist players to keep an eye on."] },
   scouting: { title: "Scouting", what: "Your five scouts (three amateur for the draft, two pro), where they are, where to send them, what’s out there in each region, your scouting list and their reports.", tips: ["A trip is a week of games in season; in the offseason each scout makes one trip per stretch, done at once.", "Each scout has a home region where he learns more.", "Put the players you care about on your scouting list: your scouts watch them first.", "Turn on the scouting director (here or in Settings) and he keeps everyone busy for you."] },
   settings: { title: "Settings", what: "How much of the front office you run yourself.", tips: ["Let your scouting director send your scouts out for you."] },
@@ -43,7 +44,7 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
   club: { title: "Club page", what: "Any club’s roster, staff, rivals and history. Start a trade from here.", tips: [] },
 };
 
-/** The first week: things a new GM should do, ticked off as you do them. */
+/** The first week: what your assistant suggests to a new GM, each gone once you've done it. */
 export interface OnboardStep { key: string; label: string; detail: string; view?: View }
 export const FIRST_WEEK: OnboardStep[] = [
   { key: "visit:team", label: "Meet your roster", detail: "See who you have, their roles, contracts and moods, and how your lines are set.", view: "team" },

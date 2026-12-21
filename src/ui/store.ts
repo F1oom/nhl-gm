@@ -387,6 +387,8 @@ export const ARC_BASE = 2026;
 export type AhlRow = [number, string, number, number, number, number, number, number, number, number, number, number, number];
 /** The first week's checklist (steps done, hidden once finished or dismissed) and the page tips you've seen. */
 export interface Onboarding { done: string[]; hidden: boolean; tipsSeen: string[]; tipsOff: boolean }
+/** When you waved off a piece of your assistant's advice: the season, the part of it, and the day. */
+export interface AdviceMark { year: number; stretch: string; day: number }
 export const FRESH_ONBOARDING: Onboarding = { done: [], hidden: false, tipsSeen: [], tipsOff: false };
 /** One of your trades: who went where (the season it counts for: an offseason trade counts for the coming one). */
 export interface YourTrade { year: number; day?: number; offseason: boolean; team?: string /* the club you ran when you made it */; partner: string; sent: string[]; received: string[]; picksSent: number; picksReceived: number }
@@ -642,6 +644,8 @@ export interface GmState {
   yourTrades: YourTrade[]; // the trades you've made (season they count for; latest last)
   room: RoomState; // the locker room: moods by week, grievances, promises, ripples
   onboarding: Onboarding; // first-week checklist and page tips
+  advice?: Record<string, AdviceMark>; // your assistant GM's advice you've waved off, by club and subject (assistant.ts); left out until you do
+  quietAdvice: (key: string, mark: AdviceMark | null) => void;
   milestonesSeen?: string[]; // GM milestones already announced (milestones.ts); left out on a save from before them
   seasonCopyYear?: number; // the season a copy of this career was last kept for (careers.ts)
   combine?: { year: number } | null; // the draft class whose combine results you have (combineOffice.ts)
@@ -1634,6 +1638,11 @@ export const useGm = create<GmState>()(
       setRoom: (room) => set({ room }),
       setDifficulty: (patch) => set((s) => ({ difficulty: { ...NORMAL_DIFFICULTY, ...s.difficulty, ...patch } })),
 
+      quietAdvice: (key, mark) => set((s) => {
+        const advice = Object.fromEntries(Object.entries(s.advice ?? {}).filter(([k, m]) => k !== key && m.year === s.seasonYear)); // last season's are done with
+        if (mark) advice[key] = mark;
+        return { advice };
+      }),
       onboard: ({ step, tip, ...patch }) => set((s) => {
         const o = s.onboarding ?? FRESH_ONBOARDING;
         if ((step && o.done.includes(step)) || (tip && o.tipsSeen.includes(tip))) { if (!Object.keys(patch).length) return {}; }
@@ -2694,7 +2703,7 @@ export const useGm = create<GmState>()(
 
       resetFranchise: () => set(() => {
         saveStorage.removeItem(SEASON_SAVE_KEY);
-        return { rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, rosterLock: null, recalls: { year: 0, used: 0 }, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
+        return { advice: {}, rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, rosterLock: null, recalls: { year: 0, used: 0 }, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
       }),
     }),
     {

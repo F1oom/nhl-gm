@@ -5,7 +5,8 @@
  * watches: cap space, the owner's trust, your reputation, trade calls,
  * injuries and the prospect pipeline. Every tile opens its full page.
  */
-import { FirstWeek, PageTip } from "./Onboarding.tsx";
+import { PageTip } from "./Onboarding.tsx";
+import { AssistantTop } from "./AssistantPage.tsx";
 import { useGm, usePlayerPool, capUsedFor, currentCap } from "./store.ts";
 import { minorsSet } from "../engine/minors.ts";
 import { allPlayers, teamByTri, LEAGUE } from "./league.ts";
@@ -97,7 +98,7 @@ export default function HomePage() {
         {r0 && r0.gp > 0 && <div className="fact"><b>{r0.w}-{r0.l}-{r0.otl}</b>{r0.pts} points, {ordinal(place)} in the {team.division}</div>}
       </div>
       <PageTip view="home" />
-      <FirstWeek />
+      <AssistantTop />
 
       <div className="home-main">
         <Tile printed title={`${team.division} Division`} note={season.phase === "regular" && today > 0 ? `Standings to ${fmtDay(season.year, today)}` : undefined} to="season" open="Standings">

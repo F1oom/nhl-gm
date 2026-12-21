@@ -202,7 +202,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .home-title .fact { text-align: right; color: var(--ink-3); }
 .home-title .fact b { display: block; font-family: var(--mono); font-weight: 500; font-size: 44px; line-height: 1; letter-spacing: -0.04em; color: var(--ink); }
 .home-main, .home-side { display: grid; gap: var(--sp-6); align-content: start; min-width: 0; }
-.home .first-week, .home .page-tip { grid-column: 1 / -1; margin-bottom: 0; }
+.home .advice-home, .home .page-tip { grid-column: 1 / -1; margin-bottom: 0; }
 .tile { min-width: 0; }
 .tile.wide, .tile.half, .tile.tall { grid-column: auto; grid-row: auto; }
 .tile.printed { background: var(--sheet); border-top: 2px solid var(--ink); padding: var(--sp-4) var(--sp-5) var(--sp-3); overflow-x: auto; }
@@ -710,12 +710,6 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .top-help { width: 34px; height: 34px; border-radius: var(--r-ctl); border: 1px solid var(--ink-3); background: transparent; color: var(--ink-2); font-family: var(--display); font-size: 16px; font-weight: 600; cursor: pointer; flex: none; }
 .top-help:hover { color: var(--ink); border-color: var(--ink); }
 .top-help:active { transform: translateY(1px); }
-.first-week-list { list-style: none; margin: 0; padding: var(--sp-2) var(--sp-5) var(--sp-3); display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 var(--sp-5); }
-.first-week-list li { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-2) 0; border-bottom: 1px solid var(--rule); }
-.first-week-list li.done { opacity: 0.6; }
-.first-week-list .grow { flex: 1; min-width: 0; }
-.first-week-list .dotmark { width: 20px; height: 20px; border: 1px solid var(--ink-3); display: grid; place-items: center; font-size: 13px; color: var(--good); flex: none; }
-.first-week-list li.done .dotmark { border-color: var(--good); }
 .help-loop ol { margin: var(--sp-2) 0 var(--sp-2) 1.2em; padding: 0; display: grid; gap: 6px; max-width: 80ch; }
 .help-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--sp-5); padding: var(--sp-3) var(--sp-5) var(--sp-4); }
 .help-pages h3 { font-size: var(--fs-lg); margin-bottom: var(--sp-2); }
@@ -727,6 +721,14 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 0 5px; border: 1px sol
 
 /* line chemistry: combinations that have worked */
 /* tasks waiting on you (the inbox, and the sim button while they wait) */
+/* the assistant GM's advice */
+.advice-list { list-style: none; margin: 0; padding: 0 var(--sp-5); }
+.advice-list li { display: flex; gap: var(--sp-4); align-items: center; padding: var(--sp-3) 0; border-bottom: 1px solid var(--rule); }
+.advice-list li:last-child { border-bottom: 0; }
+.advice-list .grow { flex: 1; min-width: 0; }
+.advice-list p { max-width: 85ch; margin-top: 2px; }
+.advice-actions { display: flex; gap: 6px; flex: none; }
+@media (max-width: 640px) { .advice-list li { flex-direction: column; align-items: flex-start; gap: var(--sp-2); } }
 .task-list { list-style: none; margin: 0; padding: var(--sp-2) var(--sp-4) var(--sp-3); display: grid; gap: 6px; }
 .task-list li { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--rule); }
 .task-list li:last-child { border-bottom: 0; }
