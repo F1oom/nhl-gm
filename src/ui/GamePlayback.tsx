@@ -107,9 +107,9 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); exitTheatre(); } };
     document.addEventListener("fullscreenchange", onChange);
     window.addEventListener("keydown", onKey, true);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("fullscreenchange", onChange); window.removeEventListener("keydown", onKey, true); document.body.style.overflow = overflow; };
+    const overflow = document.body.style.overflow, root = document.documentElement, rootWas = root.style.overflow;
+    document.body.style.overflow = "hidden"; root.style.overflow = "hidden"; // (the html element too: see LiveGame)
+    return () => { document.removeEventListener("fullscreenchange", onChange); window.removeEventListener("keydown", onKey, true); document.body.style.overflow = overflow; root.style.overflow = rootWas; };
   }, [theatreOn]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // the Esc that took the browser out of full screen can still arrive after it: don't let it close the game

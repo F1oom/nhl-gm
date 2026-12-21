@@ -43,8 +43,11 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+    // the page behind stays still: the html element too, since with its overflow-x clipped the window's scroll is its own,
+    // not body's (beta review B-67: two scrollbars side by side)
+    const root = document.documentElement, was = root.style.overflow;
+    document.body.style.overflow = "hidden"; root.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; root.style.overflow = was; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the game is over: it counts now, even if you keep watching the final
