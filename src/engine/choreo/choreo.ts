@@ -252,6 +252,9 @@ interface Plan {
 /** Where the man with the puck is taking it: the spot, his top pace on the way, and the reason (what a viewer would say he's doing). */
 interface Route { x: number; y: number; pace: number; why: string }
 
+/** A job's place without the puck, in the attacked end's frame: feet up ice (from the puck if rel, up the wall ahead of it if wall) and across. */
+interface Spot { a: number; b: number; rel?: boolean; wall?: boolean }
+
 /** The prime scoring area, in the attacked end's frame: from the posts out to the dots, up to the top of the circles (a couple of feet to spare). */
 const house = (u: number, v: number) => u > 52 && u < 91 && Math.abs(v) < (u <= 69 ? 24 : 24 - ((u - 69) / 20) * 17);
 
@@ -268,6 +271,14 @@ function inRink(x: number, y: number, m: number): [number, number] {
     if (d > r) { x = Math.sign(x) * (cx + (dx / d) * r); y = Math.sign(y) * (cy + (dy / d) * r); }
   }
   return [x, y];
+}
+
+/** The net is solid: a point inside its frame is moved out to the nearest side of it (by `m` feet), or null if it's clear of it. */
+function offNet(x: number, y: number, m: number): [number, number] | null {
+  const u = Math.abs(x), s = Math.sign(x), a = RINK.goalLine - m, b = RINK.goalLine + 3.4 + m, w = 3 + m;
+  if (u <= a || u >= b || Math.abs(y) >= w) return null;
+  const front = u - a, back = b - u, side = w - Math.abs(y);
+  return side <= front && side <= back ? [x, (y >= 0 ? 1 : -1) * w] : front < back ? [s * a, y] : [s * b, y];
 }
 
 /** A stoppage being played out: from the whistle (`start`) to the drop of the puck (`drop`). */
@@ -347,6 +358,10 @@ export class Choreographer {
   private lastDrop = -9; // when the last faceoff was dropped
   private hitQ: { at: number; by: number; on: number; done: boolean }[] = [];
   /** What the timeline has shown so far (for the checks). */
+  /** Who has which job without the puck, and where each has found open ice for now (support). */
+  private jobs: { key: string; at: number; c: number; of: Map<Ent, Spot> } | null = null;
+  private spots = new Map<Ent, { x: number; y: number; until: number }>();
+  private strong = 1;
   /** Why the last man moved it (until the next one has it). */
   private said: string | null = null;
   /** How long the battle for a loose puck will go on (0: none yet). */
@@ -827,6 +842,66 @@ export class Choreographer {
     return set(pick[0] * d, pick[1], here || press < 8 ? Math.min(C.vmax, 22) : 13, why, 1.1);
   }
 
+  /**
+   * What each man without the puck is there for, and where that takes him now. The jobs follow the puck: with it in deep,
+   * somebody's in front of the net, somebody's near enough to help, somebody's high in case it comes back, and the defence
+   * holds the line behind them; coming up ice they fill the lanes. A new man has it: the jobs are dealt again (the nearest
+   * man takes each). Round his job's place a man keeps finding the open ice, where the puck could get to him.
+   */
+  private deal(now: number, pl: Plan, d: number, attackers: Ent[]) {
+    const C = this.has && this.has.side === pl.team ? this.has : null, u = this.puck[0] * d, v = this.puck[1], inZone = u > RINK.blueLine;
+    if (Math.abs(v) > 8 || !this.jobs) this.strong = v >= 0 ? 1 : -1; // the side the puck's on (it has to get well across to change)
+    const s = this.strong, where = inZone ? (u > 72 ? "low" : u < 46 ? "high" : "mid") : u < -RINK.blueLine ? "own" : "up";
+    const key = `${pl.start}|${C ? C.role : this.jobs?.c ?? -1}|${where}|${s}|${attackers.map((m) => m.role).join()}`;
+    if (!this.jobs || (this.jobs.key !== key && now - this.jobs.at > 0.5)) {
+      // the places, in the attacked end's frame: the defence's first, then the forwards' in order of need
+      const D = C && this.roles[C.role].kind === "D";
+      const back: Spot[] = where === "own" ? [[-0, -20], [-14, -4]].map(([a, b]) => ({ a, b: b * s, rel: true })) : where === "up" ? [{ a: -20, b: 13 * s, rel: true }, { a: -24, b: -13 * s, rel: true }]
+        : D ? [{ a: 37, b: -13 * s }, { a: 36, b: 8 * s }] : [{ a: where === "low" ? 40 : 35, b: 20 * s }, { a: 38, b: -10 * s }];
+      const up: Spot[] = where === "own" ? [{ a: 22, b: 35 * s, wall: true }, { a: 14, b: 2 * s, rel: true }, { a: 36, b: -26 * s, rel: true }]
+        : where === "up" ? [{ a: 9, b: -27 * s, rel: true }, { a: -7, b: -3 * s, rel: true }, { a: 7, b: 28 * s, rel: true }]
+        : where === "low" ? [{ a: 81, b: -4 * s }, { a: 57, b: 10 * s }, { a: 66, b: -25 * s }]
+        : where === "mid" ? [{ a: 83, b: -3 * s }, { a: 84, b: 29 * s }, { a: 64, b: -22 * s }] : [{ a: 82, b: 2 * s }, { a: 62, b: 31 * s }, { a: 66, b: -24 * s }];
+      const of = new Map<Ent, Spot>(), men = attackers.filter((m) => m !== C && this.roles[m.role].kind !== "G");
+      const at = (q: Spot): [number, number] => [(q.wall ? Math.max(u + q.a, -62) : q.rel ? u + q.a : q.a) * d, q.b];
+      const deal = (spots: Spot[], who: Ent[]) => { for (const q of spots) { const [x, y] = at(q); const m = who.filter((w) => !of.has(w)).sort((e, f) => Math.hypot(e.x - x, e.y - y) - Math.hypot(f.x - x, f.y - y))[0]; if (m) of.set(m, q); } };
+      deal(back, men.filter((m) => this.roles[m.role].kind === "D"));
+      deal(up, men.filter((m) => this.roles[m.role].kind !== "D"));
+      // whatever's left over (a power play's fifth man, three-on-three)
+      deal([...up, ...back].filter((q) => ![...of.values()].includes(q)), men);
+      this.jobs = { key, at: now, c: C ? C.role : this.jobs?.c ?? -1, of };
+      this.spots.clear();
+    }
+  }
+
+  /** Where a man's job (deal) takes him now. */
+  private support(now: number, pl: Plan, d: number, p: Ent, attackers: Ent[]): { x: number; y: number } {
+    const u = this.puck[0] * d, job = this.jobs!.of.get(p) ?? { a: -28, b: ((p.role % 3) - 1) * 14, rel: true };
+    const bu = clamp(job.wall ? Math.max(u + job.a, -62) : job.rel ? u + job.a : job.a, -93, 93), bv = job.b;
+    if (job.rel) { const [x, y] = inRink(bu * d, bv, 3); return { x, y }; } // up ice the lanes move with the puck
+    const was = this.spots.get(p);
+    if (was && now < was.until) return was;
+    // the open ice round there: away from the men on him, where the puck could get through to him, and not where he's standing already
+    const opps = this.skaters(pl.team === "home" ? "away" : "home"), seed = Math.round(now * 10) + p.role * 17;
+    let best: [number, number] = inRink(bu * d, bv, 3), bs = -Infinity;
+    for (let i = 0; i < 9; i++) {
+      const r = i ? 9 : 0, a = i * (Math.PI / 4) + 0.3, [x, y] = inRink((bu + Math.cos(a) * r) * d, bv + Math.sin(a) * r, 3);
+      if (x * d < RINK.blueLine + 4 || (x * d > 84 && Math.abs(y) < 8)) continue;
+      let open = 14, lane = 10;
+      const X = x - this.puck[0], Y = y - this.puck[1], L2 = X * X + Y * Y || 1;
+      for (const o of opps) {
+        open = Math.min(open, Math.hypot(o.x - x, o.y - y));
+        const k = clamp(((o.x - this.puck[0]) * X + (o.y - this.puck[1]) * Y) / L2, 0, 1); if (k > 0.1) lane = Math.min(lane, Math.hypot(o.x - this.puck[0] - X * k, o.y - this.puck[1] - Y * k));
+      }
+      let crowd = 0; for (const m of attackers) if (m !== p) { const o = this.spots.get(m) ?? m; const q = Math.hypot(o.x - x, o.y - y); if (q < 14) crowd += 14 - q; }
+      const s2 = open * 0.6 + lane * 0.7 - crowd * 0.5 - (Math.hypot(x - p.x, y - p.y) < 6 ? 3 : 0) + hash(seed + i) * 2;
+      if (s2 > bs) { bs = s2; best = [x, y]; }
+    }
+    const spot = { x: best[0], y: best[1], until: now + 1.1 + hash(seed) * 1.3 };
+    this.spots.set(p, spot);
+    return spot;
+  }
+
   /** What the man with the puck is up to and why, for the pictures and checks (scripts/play-map.ts). */
   get reason(): string | null { return !this.has ? this.said : this.going?.who === this.has ? this.going.why : null; }
 
@@ -845,25 +920,18 @@ export class Choreographer {
       const att = pl.team, def = att === "home" ? "away" : "home";
       const d = a.d;
       const net: [number, number] = [RINK.goalLine * d, 0]; // the net being attacked
-      const side = Math.sign(a.y) || 1;
       const inZone = a.x * d > RINK.blueLine;
       // attackers
       const attackers = this.onIce[att].map((id) => this.ent(id)!).filter((p) => p && p.on && !p.leaving);
-      const slots: [number, number][] = inZone
-        ? [[33 * d, 22], [33 * d, -22], [84 * d, -3 * side], [64 * d, -20 * side]] // the defence on the points (just inside the blue line), the net front, the weak-side circle
-        : [[a.x - 22 * d, 12], [a.x - 22 * d, -12], [a.x + 4 * d, 26 * (side || 1)], [a.x + 2 * d, -24 * (side || 1)]];
-      const free = [...slots];
       // onside: nobody else crosses the blue line ahead of the puck
       const puckIn = this.puck[0] * d > RINK.blueLine;
       const onside = (t: [number, number]): [number, number] => (puckIn || t[0] * d < RINK.blueLine - 4 ? t : [(RINK.blueLine - 4) * d, t[1]]);
+      this.deal(now, pl, d, attackers);
       for (const p of attackers) {
         if (p === holding) { targets.set(p, a.go ? [a.go.x, a.go.y] : [a.x, a.y]); continue; }
-        const kind = this.roles[p.role].kind;
-        // defencemen take the point slots, forwards the rest
-        const pool = kind === "D" ? free.slice(0, 2) : free.slice(2);
-        const pick = (pool.length ? pool : free).sort((u, v) => Math.hypot(u[0] - p.x, u[1] - p.y) - Math.hypot(v[0] - p.x, v[1] - p.y))[0];
-        if (pick) { free.splice(free.indexOf(pick), 1); targets.set(p, onside(pick)); }
-        else targets.set(p, onside([a.x - 30 * d, (hash(p.role) - 0.5) * 30])); // a spare man trails the play
+        const sp = this.support(now, pl, d, p, attackers);
+        targets.set(p, onside([sp.x, sp.y]));
+        pace.set(p, Math.hypot(sp.x - p.x, sp.y - p.y) > 22 || !inZone ? p.vmax : 12);
       }
       if (pl.shot && now <= pl.shot.t) { const sh = this.ent(pl.shot.id); if (sh && sh !== holding && sh.on && !sh.leaving && sh.side === att && now >= pl.shot.t - this.shotLead(pl, sh)) { targets.set(sh, [pl.shot.x, pl.shot.y]); pace.set(sh, this.shotPace(now, pl, sh)); } }
       // a breakaway: he goes in once he has the puck (until then he waits for the pass, meets it, or goes for a loose puck)
@@ -1145,6 +1213,8 @@ export class Choreographer {
       p.x += p.vx * DT; p.y += p.vy * DT;
       if (!p.leaving && p.side !== "ref") {
         [p.x, p.y] = inRink(p.x, p.y, 1.5);
+        const clear = !st && this.roles[p.role].kind !== "G" ? offNet(p.x, p.y, 0.8) : null;
+        if (clear) [p.x, p.y] = clear;
         const q = Math.hypot(p.x - x0, p.y - y0); // (the boards turn him; they don't speed him up)
         if (q > 3.3) { p.x = x0 + ((p.x - x0) * 3.3) / q; p.y = y0 + ((p.y - y0) * 3.3) / q; }
       }
@@ -1217,7 +1287,8 @@ export class Choreographer {
       const [early, late] = pl.shot.kind === "tip" ? [2.6, 1.0] : pl.ps ? [4.8, 3] : [2.4, 1.1]; // (a breakaway: sprung early)
       if (to === C) { if (left <= early + 0.4) return undefined; } // he takes it there himself (or fires the point shot for the tip)
       else if (to && to.on && !to.leaving && left <= early && left > 0.25 && legal(to)) {
-        if (open(to) > 4 || left <= late) { this.said = pl.ps ? "springs him behind the defence" : "sets up the shot"; return to; } // he's there and open (or it's now or never)
+        const through = this.acrossNet(this.puck[0], this.puck[1], to.x, to.y); // the net's in the way: he comes out from behind it first
+        if (through ? left <= 0.5 : open(to) > 4 || left <= late) { this.said = pl.ps ? "springs him behind the defence" : "sets up the shot"; return to; } // he's there and open (or it's now or never)
         return undefined;
       } else if (left <= early + 0.4) return undefined; // the play's set: keep it for him
     }
@@ -1232,7 +1303,7 @@ export class Choreographer {
     const spare = Math.min(pl.shot ? pl.shot.t - now : Infinity, pl.ps ? pl.ps.t - 4 - now : Infinity);
     const roll = hash(Math.round(pl.held * 10) * 7 + C.role);
     const opts = mates
-      .filter((m) => legal(m) && (!pl.shot || this.roles[m.role].id !== pl.shot.id || pl.shot.t - now < 4 || inZone))
+      .filter((m) => legal(m) && (!pl.shot || this.roles[m.role].id !== pl.shot.id || pl.shot.t - now < 4 || inZone) && !this.acrossNet(this.puck[0], this.puck[1], m.x, m.y))
       .map((m) => { const q = Math.hypot(m.x - C.x, m.y - C.y); return { m, o: open(m), v: Math.min(open(m), 12) * 0.6 + (inZone ? 0 : (m.x - C.x) * d * 0.09) - Math.abs(q - 28) * 0.05 + (Math.abs(m.y) < 36 ? 0.5 : 0) + hash(Math.round(pl.held * 10) + m.role * 5) * 2 }; })
       .sort((u, v) => v.v - u.v);
     const free = opts.find((o) => o.o > (pressed ? 3.4 : 5));
@@ -1498,6 +1569,9 @@ export class Choreographer {
       let sp = Math.hypot(L.vx, L.vy);
       if (sp > 0) { const nsp = Math.max(0, sp - (L.drag ?? 9) * DT); L.vx *= nsp / sp; L.vy *= nsp / sp; sp = nsp; }
       let x = this.puck[0] + L.vx * DT, y = this.puck[1] + L.vy * DT;
+      // off the side or the back of the net
+      const out = !this.stop ? offNet(x, y, 0.2) : null;
+      if (out) { if (out[0] !== x) L.vx *= -0.3; else L.vy *= -0.3; [x, y] = out; }
       const [cx, cy] = inRink(x, y, 0.2);
       if (cx !== x || cy !== y) {
         // the boards: the normal from where it went to where it's kept
