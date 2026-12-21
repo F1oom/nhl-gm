@@ -109,22 +109,33 @@ check(G().inbox.some((m) => m.id === `floor-${G().seasonYear}-CHI` && /salary fl
   const rs = { ...G().rosters }, cs = { ...G().contracts }, as = { ...G().assignments };
   const template = pool().find((p) => p.team === "CHI" && p.contract)!.contract!;
   const nhlNow = () => splitRoster(pool().filter((p) => p.team === "CHI"), as).nhl.length;
+  // as Pittsburgh's was (beta review B-66): a full NHL roster with two $4M depth deals at the bottom, and minor-leaguers
+  // left to the coach, who move up when a spot opens
+  let n4 = 0, extra = 0;
   for (const p of pool().filter((p) => p.team === "FA").sort((a, b) => a.overall - b.overall)) {
-    if (nhlNow() >= 23) break;
-    rs[p.id] = "CHI"; cs[p.id] = { ...template, capHit: 800_000, yearsTotal: 1, yearsRemaining: 1, clause: "none", extension: undefined }; as[p.id] = "NHL";
+    const full = nhlNow() >= 23;
+    if (full && extra >= 4) break;
+    rs[p.id] = "CHI"; cs[p.id] = { ...template, capHit: !full && n4 < 2 ? 4_000_000 : 800_000, yearsTotal: 1, yearsRemaining: 1, clause: "none", extension: undefined };
+    if (!full) { as[p.id] = "NHL"; if (n4 < 2) n4++; } else extra++;
     useGm.setState({ rosters: { ...rs }, contracts: { ...cs }, assignments: { ...as } });
   }
-  const job = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : pos === "C" ? "C" : "W");
   const nhl0 = new Set(splitRoster(pool().filter((p) => p.team === "CHI"), G().assignments).nhl.map((p) => p.id));
   const short0 = floorShortfall();
   const r = G().reachFloor();
   const got = r.signed.map((x) => pool().find((p) => p.id === x.id)!);
-  const down = pool().filter((p) => nhl0.has(p.id) && G().assignments[p.id] === "AHL");
+  const nhl1 = new Set(splitRoster(pool().filter((p) => p.team === "CHI"), G().assignments).nhl.map((p) => p.id));
+  const down = pool().filter((p) => nhl0.has(p.id) && !nhl1.has(p.id));
   console.log(`  full roster, ${(short0 / 1e6).toFixed(2)}M short: signed ${got.map((p) => `${p.name} ${p.pos}${p.overall} ${(p.contract!.capHit / 1e6).toFixed(2)}M`).join(", ")}; sent down ${down.map((p) => `${p.name} ${p.pos}${p.overall} ${((p.contract?.capHit ?? 0) / 1e6).toFixed(2)}M`).join(", ")}; penalty ${(r.penalty / 1e6).toFixed(2)}M`);
-  check(down.length > 0 && (["C", "W", "D", "G"] as const).every((j) => down.filter((p) => job(p.pos) === j).length <= got.filter((p) => job(p.pos) === j).length && down.filter((p) => job(p.pos) === j).every((d) => got.some((a) => job(a.pos) === j && a.overall >= d.overall))), "with the roster full, each send-down plays a signing's job and is rated no higher");
+  // (who goes is the coach's call by forward, defence and goal unless the front office names someone, then by job)
+  const grp = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : "F");
+  check(down.length === got.length && (["F", "D", "G"] as const).every((j) => down.filter((p) => grp(p.pos) === j).length <= got.filter((p) => grp(p.pos) === j).length && down.filter((p) => grp(p.pos) === j).every((d) => got.some((a) => grp(a.pos) === j && a.overall >= d.overall))), "with the roster full, one man leaves the NHL roster per signing, at his position and rated no higher");
+  check(down.every((p) => (p.contract?.capHit ?? 0) < 4_000_000), "and the $4M depth deals stay on it");
   check(r.penalty === 0 && floorShortfall() === 0, "and the signings still reach the floor");
   const over = got.filter((p) => p.contract!.capHit > faAsk(p, G().seasonYear, 1).capHit + 25_000);
   check(over.length <= 1 && (over.length === 0 || over[0].id === got.at(-1)!.id), "only the last of them is paid over his ask");
+  const payroll = payrollOf(G(), pool());
+  check(payroll >= floor && payroll - floor < (got.at(-1)?.contract?.capHit ?? 0), `payroll lands on the floor, not past it by a whole signing (${(payroll / 1e6).toFixed(2)}M against ${(floor / 1e6).toFixed(2)}M)`);
+  check(got.every((p) => G().assignments[p.id] === "NHL"), "and no floor signing is sent down by a later one");
   useGm.setState(keep);
 }
 // with no one left worth signing, the rest is still paid as the penalty
