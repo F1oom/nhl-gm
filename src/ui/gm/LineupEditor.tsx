@@ -145,7 +145,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
   }, [!!drag]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!picked) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPicked(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) setPicked(null); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [picked]);

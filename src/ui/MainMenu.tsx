@@ -100,7 +100,7 @@ export default function MainMenu() {
     if (to >= 0) { e.preventDefault(); btns.current[to]?.focus(); }
   };
   useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && hasCareer && !busy) closeMenu(); };
+    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && hasCareer && !busy) closeMenu(); };
     window.addEventListener("keydown", onEsc);
     return () => window.removeEventListener("keydown", onEsc);
   }, [hasCareer, busy, closeMenu]);

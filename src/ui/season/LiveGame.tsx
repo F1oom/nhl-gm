@@ -44,7 +44,9 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const close = () => { finishLiveGame(); onClose(); };
   useEffect(() => { useGm.getState().onboard({ step: "live" }); }, []); // the first-week checklist
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    // an Esc that closed a pop-up over the game (the search, a player card) has been used, and one held down after it
+    // isn't a second press: only a fresh one leaves, since leaving plays the game out (beta review B-73)
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !e.repeat) close(); };
     window.addEventListener("keydown", onKey);
     const unlock = lockScroll(); // the page behind stays still
     mountedLive++;

@@ -105,7 +105,8 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
     // the browser leaving full screen (its Esc, or its own controls) leaves the layout too
     const onChange = () => { if (!document.fullscreenElement) { leftAt.current = Date.now(); setTheatre(false); } };
     // Esc leaves full screen, and only that (a live game closes on Esc otherwise)
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); exitTheatre(); } };
+    // ...unless a pop-up is over it: then the Esc is the pop-up's (this runs before the pop-up hears it)
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".scrim")) { e.stopImmediatePropagation(); if (!e.repeat) exitTheatre(); } };
     document.addEventListener("fullscreenchange", onChange);
     window.addEventListener("keydown", onKey, true);
     const unlock = lockScroll();
