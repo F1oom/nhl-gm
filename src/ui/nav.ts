@@ -22,12 +22,17 @@ function menuAtStart(): boolean {
   } catch { return true; }
 }
 
+/** The parts of Roster & Lines. */
+export type TeamTab = "roster" | "lines" | "history";
+
 interface NavState {
   view: View;
   club: string | null; // the team shown on the club page
   tradePartner: string | null; // preselected partner when the Trade Center opens
+  teamTab: TeamTab | null; // the part of Roster & Lines it opens on
   menu: boolean; // the main menu is showing
   go: (view: View) => void;
+  openTeam: (tab: TeamTab) => void;
   openClub: (tri: string) => void;
   tradeWith: (tri: string) => void;
   openMenu: () => void;
@@ -38,8 +43,10 @@ export const useNav = create<NavState>((set) => ({
   view: "home",
   club: null,
   tradePartner: null,
+  teamTab: null,
   menu: menuAtStart(),
-  go: (view) => { set({ view }); window.scrollTo(0, 0); },
+  go: (view) => { set({ view, teamTab: null }); window.scrollTo(0, 0); },
+  openTeam: (tab) => { set({ view: "team", teamTab: tab }); window.scrollTo(0, 0); },
   openClub: (tri) => { set({ view: "club", club: tri }); window.scrollTo(0, 0); },
   tradeWith: (tri) => { set({ view: "trades", tradePartner: tri }); window.scrollTo(0, 0); },
   openMenu: () => { set({ menu: true }); window.scrollTo(0, 0); },

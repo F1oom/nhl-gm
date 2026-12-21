@@ -5,7 +5,7 @@
 import { useGm, usePlayerPool } from "./store.ts";
 import { useNav } from "./nav.ts";
 import { getSeason, useSeasonTick } from "./season/seasonSession.ts";
-import { assistantAdvice, dismissAdvice, restoreAdvice, isQuiet, adviceFor, ADVICE_HOME, type Advice } from "./assistant.ts";
+import { assistantAdvice, dismissAdvice, restoreAdvice, isQuiet, adviceFor, stretchOf, ADVICE_HOME, type Advice } from "./assistant.ts";
 import { PageHead } from "./kit.tsx";
 
 function useAdvice() {
@@ -17,13 +17,13 @@ function useAdvice() {
 }
 
 function AdviceList({ items, onDismiss }: { items: Advice[]; onDismiss: (id: string) => void }) {
-  const go = useNav((s) => s.go);
+  const go = useNav((s) => s.go), openTeam = useNav((s) => s.openTeam);
   return (
     <ol className="advice-list">{items.map((a) => (
       <li key={a.id}>
         <div className="grow"><strong>{a.title}</strong><p className="small muted">{a.why}</p></div>
         <div className="advice-actions">
-          <button className="btn btn-sm" onClick={() => go(a.view)}>{a.action}</button>
+          <button className="btn btn-sm" onClick={() => (a.tab ? openTeam(a.tab) : go(a.view))}>{a.action}</button>
           <button className="btn btn-sm btn-quiet" aria-label={`Not now: ${a.title}`} onClick={() => onDismiss(a.id)}>Not now</button>
         </div>
       </li>
@@ -60,7 +60,7 @@ export default function AssistantPage() {
       <section className="sheet">
         {items.length ? <AdviceList items={items} onDismiss={(id) => dismissAdvice(season, id)} />
           : <div className="empty">Nothing needs you right now. There’ll be more as the season goes on.</div>}
-        <div className="sheet-foot small muted">It’s advice: nothing here holds up a sim, and each one goes away once it’s dealt with. “Not now” drops it for three weeks.</div>
+        <div className="sheet-foot small muted">It’s advice: nothing here holds up a sim, and each one goes away once it’s dealt with. “Not now” drops it {stretchOf(gm, season) === "regular" ? "for three weeks, or until the season ends" : "until the next part of the year"}.</div>
       </section>
       {quiet.length > 0 && (
         <section className="sheet" style={{ marginTop: "var(--sp-4)" }}>

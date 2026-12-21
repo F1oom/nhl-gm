@@ -3,7 +3,7 @@
  * weakest, each in a process of its own: every piece of advice is true when it's shown (worked out again here, another
  * way), goes away once it's dealt with, isn't nagging, stays away when it's waved off, and changes nothing by being read.
  *
- * Run:  node --import tsx scripts/assistant-check.ts [strong|weak]
+ * Run:  node --import tsx scripts/assistant-check.ts [strong|weak|a club, as EDM]
  */
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,7 @@ const mem = new Map<string, string>();
   clear: () => mem.clear(), key: () => null, length: 0,
 };
 const { useGm, capUsedFor, currentCap, staffFor } = await import("../src/ui/store.ts");
-const { getSeason, simWith } = await import("../src/ui/season/seasonSession.ts");
+const { getSeason, simWith, myTeamMorale } = await import("../src/ui/season/seasonSession.ts");
 const { simDay, simRegularSeason, currentDay } = await import("../src/engine/season/season.ts");
 const { simPlayoffDay } = await import("../src/engine/season/playoffs.ts");
 const { adviceFor, assistantAdvice, dismissAdvice, restoreAdvice, isQuiet, stretchOf, ADVICE_MAX, QUIET_DAYS } = await import("../src/ui/assistant.ts");
@@ -49,7 +49,7 @@ const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  
 const G = () => useGm.getState();
 const pool = () => allPlayers(G());
 const ranked = LEAGUE.teams.map((t) => ({ tri: t.tri, r: strengthRank(t.tri, pool()) })).sort((a, b) => a.r - b.r);
-const you = which === "weak" ? ranked.at(-1)!.tri : ranked[0].tri;
+const you = which === "weak" ? ranked.at(-1)!.tri : which === "strong" ? ranked[0].tri : which.toUpperCase();
 G().setTeam(you);
 G().ensureCapCompliance();
 let season = getSeason(G().seasonEpoch, G().seasonYear);
@@ -64,6 +64,12 @@ const room = () => currentCap(G()) - capUsedFor(you, pool(), G().assignments, yo
 const cantPlay = (id: number) => {
   const p = pool().find((x) => x.id === id)!;
   return (season.injuries[id]?.returnDay ?? 0) > currentDay(season) || (season.suspensions ?? []).some((x) => x.playerId === id && x.left > 0) || !!G().holdouts[id] || !!p.contract?.unsigned || !!G().ltir[id] || p.injury === "LTIR" || p.injury === "OUT";
+};
+const mood = (id: number) => myTeamMorale(season, pool())?.get(id)?.score ?? 60; // under 32 he won't negotiate (the roster and free agency pages refuse too)
+const inField = () => { // the eight that are in: the top three of each division and the next two, worked out from the points
+  const conf = LEAGUE.teams.filter((x) => x.conference === teamByTri(you)!.conference), by = (a: string, b: string) => { const x = season.records[a], y = season.records[b]; return y.pts - x.pts || y.w - x.w || y.gf - y.ga - (x.gf - x.ga) || y.gf - x.gf; };
+  const top = [...new Set(conf.map((t) => t.division))].flatMap((d) => conf.filter((t) => t.division === d).map((t) => t.tri).sort(by).slice(0, 3));
+  return { top, wild: conf.map((t) => t.tri).filter((t) => !top.includes(t)).sort(by).slice(0, 2) };
 };
 const lastYearUfa = (p: ReturnType<typeof pool>[number]) => p.contract?.yearsRemaining === 1 && !p.contract.extension && p.contract.expiryStatus === "UFA";
 
@@ -82,11 +88,16 @@ function wrong(a: Advice): string | null {
     case "ltir": case "ltirBack": return no(season.phase === "regular" && named(a).length > 0, "nobody named");
     case "rfa": return no(G().holdouts[Number(a.id.split(":")[1])]?.kind === "rfa", "not holding out");
     case "leaving": return no(!G().tradeDeadline.passed && named(a).length > 0 && named(a).every((p) => !!G().demands[p.id] || G().talks[p.id]?.status === "walked"), "he hasn't said so");
-    case "expiring": return no(named(a).length > 0 && named(a).every((p) => lastYearUfa(p) && !G().demands[p.id]), "a deal with longer to run");
+    case "expiring": return no(named(a).length > 0 && named(a).every((p) => lastYearUfa(p) && !G().demands[p.id] && mood(p.id) >= 32), "a deal with longer to run, or he won't talk");
+    case "upset": return no(named(a).filter((p) => a.id.includes(String(p.id))).length > 0 && a.id.split(":")[1].split("-").every((id) => { const p = mine().find((x) => x.id === Number(id)); return !!p && lastYearUfa(p) && mood(p.id) < 32; }), "he would talk");
     case "ownerWin": {
       if (/points goal/.test(a.title)) return no(r.pts / r.gp * 84 < (G().owner.goals!.goals.find((g) => g.kind === "points") as { points: number }).points, "on pace");
       const t = teamByTri(you)!, conf = LEAGUE.teams.filter((x) => x.conference === t.conference), above = (xs: typeof conf) => xs.filter((x) => season.records[x.tri].pts > r.pts).length;
       const level = conf.some((x) => x.tri !== you && season.records[x.tri].pts === r.pts);
+      const { top, wild } = inField(), them = conf.find((x) => a.why.includes(`the ${x.short}`)), gap = them ? season.records[them.tri].pts - r.pts : -1;
+      if ([...top, ...wild].includes(you)) return "you're in";
+      if (!them || gap < 0 || !(wild.includes(them.tri) || (top.includes(them.tri) && them.division === t.division))) return `${them?.tri} isn't a club you could pass for a spot`;
+      if (gap === 0 ? !a.why.includes("level with") : !a.why.includes(`${gap} behind`)) return `${gap} behind ${them.tri}`;
       return no(nums.includes(r.pts) && nums.includes(r.gp) && (level || (above(conf.filter((x) => x.division === t.division)) >= 3 && above(conf) >= 6)), `${above(conf)} clubs above in the conference`);
     }
     case "ownerYouth": {
@@ -119,8 +130,12 @@ function wrong(a: Advice): string | null {
     }
     case "draft": { const d = G().draft!; const nextUp = d.order.findIndex((t, i) => t === you && i >= d.onClock); return no(d.lottery && !d.lotteryRevealed ? !/\d/.test(a.title + a.why) : nextUp === d.onClock || nums[0] === nextUp + 1, `next pick ${nextUp + 1}`); }
     case "qualify": return no(!G().fa!.qoDone && nums[0] === Object.values(G().fa!.rfa!).filter((x) => !x.done).length, "count");
-    case "resign": return no(named(a).length > 0 && named(a).every((p) => G().fa!.yourExpiring.includes(p.id)), "not one of yours");
-    case "thin": { const g = a.id.split(":")[1], n = mine().filter((p) => grp(p.pos) === g && p.overall >= 72 && !G().fa!.yourExpiring.includes(p.id)).length; return no(n < { F: 12, D: 6, G: 2 }[g]! && near(money(a.why)[0], room()), `${n} signed`); }
+    case "resign": return no(named(a).length > 0 && named(a).every((p) => G().fa!.yourExpiring.includes(p.id) && !G().demands[p.id] && mood(p.id) >= 32), "not one of yours, or he won't talk");
+    case "thin": {
+      const have = (g: string) => mine().filter((p) => grp(p.pos) === g && p.overall >= 72 && !G().fa!.yourExpiring.includes(p.id)).length, need: Record<string, number> = { F: 12, D: 6, G: 2 }, word: Record<string, string> = { F: "forwards", D: "defencemen", G: "goalies" };
+      const short = ["G", "D", "F"].filter((g) => have(g) < need[g]);
+      return no(a.id === `thin:${short.join("-")}` && short.every((g) => a.title.includes(word[g]) && a.why.includes(`${have(g)} of the ${need[g]} ${word[g]}`)) && near(money(a.why)[0], room()), `short: ${short.map((g) => `${g} ${have(g)}`).join(", ")}`);
+    }
     case "sheet": return no(!!G().fa!.rfa![Number(a.id.split(":")[1])].sheet, "no sheet");
     case "week": return no(!G().onboarding.done.includes(a.id.slice(5)), "done already");
     default: return `nothing here checks "${a.kind}"`;
@@ -171,8 +186,10 @@ function look(when: number, act: boolean) {
   if (new Set(all.map((a) => a.id)).size !== all.length) odd.push(`the same id twice: ${all.map((a) => a.id).join(" ")}`);
   for (const a of all) {
     if (/undefined|NaN|null|\$-|  |Infinity/.test(a.title + a.why)) odd.push(`${a.title} | ${a.why}`);
+    if (/lines|goalies/i.test(a.action) !== (a.tab === "lines")) odd.push(`"${a.action}" opens the wrong part of the roster page`);
     if (!PAGE_HELP[a.view]) odd.push(`${a.id} goes to a page that isn't there`);
     const why = wrong(a);
+    if (process.env.SHOW?.split(",").includes(a.kind)) console.log(`  day ${when}: ${a.title} | ${a.why}`);
     if (why) untrue.push(`day ${when}: ${a.title} | ${a.why} (${why})`);
     if (!shownKinds.has(a.kind)) shownKinds.set(a.kind, when);
   }
@@ -221,6 +238,22 @@ G().startNextSeason();
 season = getSeason(G().seasonEpoch, G().seasonYear);
 look(4000, false);
 check(!adviceFor(G(), season).some((a) => a.kind === "week" || a.kind === "draft" || a.kind === "resign"), "a new season starts clean of last summer's jobs and the first week");
+
+if (G().owner.fired) { // a bad enough year and the owner lets you go: nothing to advise then, so take the job back for the rest
+  check(adviceFor(G(), season).length === 0, "fired, there's no advice");
+  useGm.setState({ owner: { ...G().owner, fired: null } } as never);
+}
+
+// ---- a key player too unhappy to talk (beta review B-74): made so here, as it's rare --------------
+{
+  const key = [...mine()].filter((p) => p.pos !== "G").sort((a, b) => b.overall - a.overall).slice(0, 8)[0], pressWas = G().press, contractsWas = G().contracts, about = (kind: string) => adviceFor(G(), season).some((a) => a.kind === kind && a.id.split(":")[1].split("-").includes(String(key.id)));
+  useGm.setState({ contracts: { ...contractsWas, [key.id]: { ...key.contract!, yearsRemaining: 1, expiryStatus: "UFA", extension: undefined } } } as never);
+  const calm = about("expiring") && !about("upset");
+  useGm.setState({ press: { ...pressWas, boosts: [...(pressWas?.boosts ?? []), { year: season.year, until: 999, label: "A test grievance", ids: { [key.id]: -90 } }] } } as never);
+  const cross = adviceFor(G(), season).filter((a) => ["expiring", "upset"].includes(a.kind));
+  check(calm && mood(key.id) < 32 && about("upset") && !about("expiring") && cross.every((a) => !wrong(a)), `${key.name} in his last year: talk to him while he'll listen, fix his mood when he won't (${cross.find((a) => a.kind === "upset")?.title})`);
+  useGm.setState({ press: pressWas, contracts: contractsWas });
+}
 
 // ---- waving off, by subject --------------------------------------------------------------------
 const id3 = "expiring:1-2-3";

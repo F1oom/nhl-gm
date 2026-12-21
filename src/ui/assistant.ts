@@ -7,23 +7,25 @@
  */
 import { useGm, capUsedFor, currentCap, staffFor, type GmState } from "./store.ts";
 import { allPlayers, teamByTri, LEAGUE } from "./league.ts";
-import type { View } from "./nav.ts";
+import type { TeamTab, View } from "./nav.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import { autoLineupFor } from "../engine/roster.ts";
 import type { Season } from "../engine/season/season.ts";
 import { currentDay, injuredSet } from "../engine/season/season.ts";
-import { conferenceField } from "../engine/season/standings.ts";
+import { conferenceField, rank } from "../engine/season/standings.ts";
 import { fmtDay, MONTHS } from "../engine/season/calendar.ts";
 import { DESK_WINDOW, GROUP_WORDS } from "../engine/season/deadlineDesk.ts";
 import { splitRoster, onLtir } from "../engine/minors.ts";
 import { formatCap } from "../engine/contracts.ts";
 import { goalStatus } from "../engine/owner.ts";
+import { moralePriceMult, type Morale } from "../engine/morale.ts";
 import { unitKey } from "../engine/lineChem.ts";
 import { xgfPct } from "../engine/advstats.ts";
 import { ord } from "../engine/rankings.ts";
 import { ROLES, ROLE_LABEL } from "../engine/coaches.ts";
 import { canSignNow } from "../engine/pipeline.ts";
 import { liveState } from "./ownerOffice.ts";
+import { myTeamMorale } from "./season/seasonSession.ts";
 import { ltirCheck, ltirOut, activationShortfall } from "./medicalOffice.ts";
 import { deadlineDay, stancesNow } from "./deskOffice.ts";
 import { rfaDeadline } from "./agentOffice.ts";
@@ -40,6 +42,7 @@ export interface Advice {
   why: string; // the reason, with the numbers
   view: View; // where to deal with it
   action: string; // the button
+  tab?: TeamTab; // which part of Roster & Lines
 }
 
 /** How many pieces of advice you get at once, and on Home. */
@@ -71,8 +74,8 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
   const you = gm.teamTri;
   if (!you || gm.owner.fired) return [];
   const out: Advice[] = [];
-  const add = (kind: string, about: string | number, weight: number, title: string, why: string, view: View, action: string) =>
-    out.push({ id: `${kind}:${about}`, kind, weight, title, why, view, action });
+  const add = (kind: string, about: string | number, weight: number, title: string, why: string, view: View, action: string, tab?: TeamTab) =>
+    out.push({ id: `${kind}:${about}`, kind, weight, title, why, view, action, ...(tab ? { tab } : {}) });
   const season = seasonNow && seasonNow.year === gm.seasonYear && !gm.draft && !gm.fa ? seasonNow : null;
   const today = season ? currentDay(season) : 0;
   const players = allPlayers(gm);
@@ -88,6 +91,10 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
   const canTrade = regular && !(gm.tradeDeadline.passed && gm.tradeDeadline.year === gm.seasonYear);
   const deadlineNear = canTrade && today >= deadline - DESK_WINDOW;
   const holdouts = gm.holdouts ?? {}, demands = gm.demands ?? {};
+  // a player this unhappy won't talk about a contract at all, here as on the roster and free agency pages (beta review B-74)
+  let moods: Map<number, Morale> | null | undefined;
+  const moodOf = (id: number) => (moods === undefined ? (moods = myTeamMorale(seasonNow, players)) : moods)?.get(id);
+  const wontTalk = (p: LeaguePlayer) => { const m = moodOf(p.id); return !!m && moralePriceMult(m.score) == null; };
 
   // ---- the lineup: who can play, and who can't -------------------------------
   const unavailable = new Set<number>(season ? [...injuredSet(season, today), ...ltirOut(season)] : []);
@@ -108,7 +115,7 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
     const on = new Set(nhl.map((p) => p.id));
     const gone = [...new Set([...saved.forwardLines.flat(), ...saved.defensePairs.flat(), saved.starter, saved.backup].filter((id): id is number => id != null && !on.has(id)))];
     if (gone.length) add("lines", [...gone].sort((a, b) => a - b).join("-"), 72, `Your lines name ${gone.length === 1 ? "someone who isn’t" : `${gone.length} players who aren’t`} on the NHL roster`,
-      `${some(gone.map((id) => byId.get(id)?.name ?? "A player who’s left"))} ${gone.length === 1 ? "is" : "are"} still in the lineup you set.`, "team", "Fix the lines");
+      `${some(gone.map((id) => byId.get(id)?.name ?? "A player who’s left"))} ${gone.length === 1 ? "is" : "are"} still in the lineup you set.`, "team", "Fix the lines", "lines");
   }
 
   // ---- the cap ---------------------------------------------------------------
@@ -146,7 +153,15 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
       add("leaving", leaving.map((p) => p.id).sort((a, b) => a - b).join("-"), deadlineNear ? 88 : 70, leaving.length === 1 ? `${leaving[0].name} won’t sign an extension` : `${leaving.length} players won’t sign extensions`,
         `${leaving.length === 1 ? "" : `${some(leaving.map((p) => p.name))}. `}Trade ${leaving.length === 1 ? "him" : "them"} by the ${fmtDay(gm.seasonYear, deadline)} deadline or risk losing ${leaving.length === 1 ? "him" : "them"} for nothing in the summer.`, "trades", "See the trade market");
     }
-    const open = lastYear.filter((p) => !leaving.includes(p));
+    const staying = lastYear.filter((p) => !leaving.includes(p));
+    const upset = staying.filter(wontTalk), open = staying.filter((p) => !upset.includes(p));
+    if (upset.length) {
+      const one = upset.length === 1;
+      const trouble = [...(moodOf(upset[0].id)?.factors ?? [])].filter((f) => f.delta < 0).sort((a, b) => a.delta - b.delta).slice(0, 2).map((f) => (roster.some((p) => f.label.startsWith(p.name)) ? f.label : lower(f.label)));
+      add("upset", upset.map((p) => p.id).sort((a, b) => a - b).join("-"), deadlineNear ? 75 : today >= 90 ? 61 : 46,
+        one ? `${upset[0].name} is too unhappy to talk extension` : `${upset.length} key players are too unhappy to talk extension`,
+        `${one ? (trouble.length ? `The trouble: ${list(trouble)}. ` : "") : `${some(upset.map((p) => p.name))}. `}${one ? "His deal ends" : "Their deals end"} this summer, so ${one ? "his" : "their"} mood has to come up before you can make an offer.`, "locker", "Locker room");
+    }
     if (open.length) {
       add("expiring", open.map((p) => p.id).sort((a, b) => a - b).join("-"), deadlineNear ? 74 : today >= 90 ? 60 : 44,
         open.length === 1 ? `${open[0].name} is in the last year of his deal` : `${open.length} key players are in the last year of their deals`,
@@ -163,10 +178,11 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
       if (st.status !== "at risk") continue;
       if (g.kind === "playoffRounds" && gp >= 12) {
         const conf = teamByTri(you)!.conference;
-        const inIt = new Set(conferenceField(LEAGUE.teams, season!.records, conf).flatMap((m) => [m.high, m.low]));
-        const last = Math.min(...[...inIt].map((t) => season!.records[t].pts));
-        const back = last - rec!.pts;
-        add("ownerWin", g.kind, 76, "You’re outside the playoff spots", `${rec!.pts} points in ${gp} games${back > 0 ? `, ${back} behind the lowest club that’s in` : ", with too little to spare on the clubs that are in"}. The owner’s goal: ${lower(g.text)}.`, "owner", "The owner’s goals");
+        // the clubs whose place you could take: third in your division, and the last wild card (not another division's third)
+        const third = rank(LEAGUE.teams.filter((t) => t.division === teamByTri(you)!.division).map((t) => t.tri), season!.records)[2];
+        const wild = conferenceField(LEAGUE.teams, season!.records, conf).find((m) => m.label.endsWith("WC2"))!.low;
+        const catchable = rank([third, wild], season!.records)[1], back = season!.records[catchable].pts - rec!.pts;
+        add("ownerWin", g.kind, 76, "You’re outside the playoff spots", `${rec!.pts} points in ${gp} games${back > 0 ? `, ${back} behind the ${short(catchable)} for the nearest spot` : `, level with the ${short(catchable)}, who hold the nearest spot on the tiebreaker`}. The owner’s goal: ${lower(g.text)}.`, "owner", "The owner’s goals");
       } else if (g.kind === "points" && live.gamesPlayed >= 12) {
         add("ownerWin", g.kind, 76, "You’re behind the owner’s points goal", `${st.note}. The owner’s goal: ${lower(g.text)}.`, "owner", "The owner’s goals");
       } else if (g.kind === "youth" && live.gamesPlayed >= 15) {
@@ -187,7 +203,7 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
         gf += home ? r.homeGoals : r.awayGoals; ga += home ? r.awayGoals : r.homeGoals;
         if (r.winner === you) w++; else if (r.endedIn === "REG") l++; else o++;
       }
-      if (last.length === 10 && 2 * w + o <= 6) add("slump", "last10", 68, `You’re ${w}-${l}-${o} in the last ten`, `You’ve ${gf < ga ? "been outscored" : gf > ga ? "outscored them" : "scored as many as you’ve allowed:"} ${gf < ga ? `${ga}-${gf}` : `${gf}-${ga}`} over those games. The lines, the system and the goalie are yours to change.`, "team", "Lines and tactics");
+      if (last.length === 10 && 2 * w + o <= 6) add("slump", "last10", 68, `You’re ${w}-${l}-${o} in the last ten`, `You’ve ${gf < ga ? "been outscored" : gf > ga ? "outscored them" : "scored as many as you’ve allowed:"} ${gf < ga ? `${ga}-${gf}` : `${gf}-${ga}`} over those games. The lines, the system and the goalie are yours to change.`, "team", "Lines and tactics", "lines");
     }
     const lineup = saved ?? autoLineupFor(players, you, new Set([...minors.map((p) => p.id), ...unavailable]));
     const club = season.teamAdv?.[you];
@@ -202,13 +218,13 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
         return pct < 43 && clubPct - pct >= 5 ? [{ ...u, ids, on, pct }] : [];
       }).sort((a, b) => a.pct - b.pct)[0];
       if (worst) add("unit", worst.name, worst.slot < 2 ? 57 : 42, // by its place, not who's on it: the coach shuffles the bottom lines
-         `Your ${worst.name} is losing its minutes`, `${list(worst.ids.map((id) => byId.get(id)?.name ?? "?"))} have had ${Math.round(worst.pct)}% of the expected goals in ${Math.round(worst.on.toi / 60)} minutes together at 5-on-5. The club’s at ${Math.round(clubPct)}%.`, "team", "Change the lines");
+         `Your ${worst.name} is losing its minutes`, `${list(worst.ids.map((id) => byId.get(id)?.name ?? "?"))} have had ${Math.round(worst.pct)}% of the expected goals in ${Math.round(worst.on.toi / 60)} minutes together at 5-on-5. The club’s at ${Math.round(clubPct)}%.`, "team", "Change the lines", "lines");
     }
     const [a, b] = [lineup.starter, lineup.backup].map((id) => (id != null ? season.playerStats[id] : undefined));
     if (a && b && a.gp >= 12 && b.gp >= 8 && a.shotsAgainst > 0 && b.shotsAgainst > 0 && !unavailable.has(b.id)) {
       const pa = a.saves / a.shotsAgainst, pb = b.saves / b.shotsAgainst;
       const fmt = (x: number) => x.toFixed(3).replace(/^0/, "");
-      if (pb - pa >= 0.015) add("goalie", `${a.id}-${b.id}`, 58, `${b.name} is outplaying ${a.name}`, `${fmt(pb)} in ${b.gp} games against ${fmt(pa)} in ${a.gp}. The backup could get more starts.`, "team", "Set the goalies");
+      if (pb - pa >= 0.015) add("goalie", `${a.id}-${b.id}`, 58, `${b.name} is outplaying ${a.name}`, `${fmt(pb)} in ${b.gp} games against ${fmt(pa)} in ${a.gp}. The backup could get more starts.`, "team", "Set the goalies", "lines");
     }
   }
   if (season?.phase === "playoffs" && season.playoffs) {
@@ -273,14 +289,13 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
     const sheet = openRfa.find(([, r]) => r.sheet);
     if (sheet) add("sheet", sheet[0], 95, `${byId.get(+sheet[0])?.name ?? "Your player"} has signed an offer sheet`, `The ${short(sheet[1].sheet!.team)} offered ${formatCap(sheet[1].sheet!.aav)} for ${sheet[1].sheet!.years} year${s(sheet[1].sheet!.years)}. Match it or take the picks.`, "freeagency", "Answer it");
     if (!fa.qoDone && openRfa.length) add("qualify", fa.year, 90, `Qualify your ${openRfa.length} restricted free agent${s(openRfa.length)}`, `${some(openRfa.map(([id]) => byId.get(+id)?.name ?? "A player"))}. Without a qualifying offer, ${openRfa.length === 1 ? "he’s" : "they’re"} free to go anywhere.`, "freeagency", "Send the offers");
-    const own = fa.yourExpiring.map((id) => byId.get(id)).filter((p): p is LeaguePlayer => !!p && (!rfa[p.id] || !!rfa[p.id].done) && p.overall >= REGULAR && gm.talks?.[p.id]?.status !== "lost" && gm.talks?.[p.id]?.status !== "walked").sort((a, b) => b.overall - a.overall);
+    const own = fa.yourExpiring.map((id) => byId.get(id)).filter((p): p is LeaguePlayer => !!p && (!rfa[p.id] || !!rfa[p.id].done) && p.overall >= REGULAR && gm.talks?.[p.id]?.status !== "lost" && gm.talks?.[p.id]?.status !== "walked" && !demands[p.id] && !wontTalk(p)).sort((a, b) => b.overall - a.overall);
     if (own.length) add("resign", own.map((p) => p.id).sort((a, b) => a - b).join("-"), 80, own.length === 1 ? `${own[0].name} is still unsigned` : `${own.length} of your own regulars are unsigned`, `${some(own.map((p) => `${p.name} (${p.pos}, ${p.overall})`))}. When next season starts, ${own.length === 1 ? "he’s" : "they’re"} gone.`, "freeagency", "Make an offer");
     if (space > 1e6) {
       const leaving = new Set(fa.yourExpiring);
-      for (const g of ["G", "D", "F"] as Group[]) {
-        const have = roster.filter((p) => groupOf(p) === g && p.overall >= REGULAR && !leaving.has(p.id) && !p.contract?.unsigned);
-        if (have.length < LINEUP[g]) add("thin", g, 73, `You’re short of ${MANY[g]} for next season`, `${have.length || "None"} rated ${REGULAR} or better ${have.length === 1 ? "is" : "are"} signed, and a full lineup needs ${LINEUP[g]}. You have ${formatCap(space)} to spend.`, "freeagency", "See the market");
-      }
+      const thin = (["G", "D", "F"] as Group[]).map((g) => ({ g, have: roster.filter((p) => groupOf(p) === g && p.overall >= REGULAR && !leaving.has(p.id) && !p.contract?.unsigned).length })).filter((x) => x.have < LINEUP[x.g]);
+      if (thin.length) add("thin", thin.map((x) => x.g).join("-"), 73, `You’re short of ${list(thin.map((x) => MANY[x.g]))} for next season`,
+        `Signed and rated ${REGULAR} or better: ${list(thin.map((x) => `${x.have} of the ${LINEUP[x.g]} ${MANY[x.g]}`))} a full lineup needs. You have ${formatCap(space)} to spend.`, "freeagency", "See the market");
     }
   }
 

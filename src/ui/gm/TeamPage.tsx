@@ -7,6 +7,7 @@ import { useRosterMove } from "../RosterMove.tsx";
 import { currentDay, injuredSet } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale, freshLeague } from "../season/seasonSession.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
+import { useNav, type TeamTab } from "../nav.ts";
 import { splitRoster, dressedSet, capCharge, teamCapCharge, onLtir, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
 import { ahlLine, ahlForm } from "../ahlSession.ts";
 import { TEAMS, LEAGUE, rosterOf, teamByTri, allPlayers } from "../league.ts";
@@ -99,7 +100,7 @@ export default function TeamPage() {
   useGm((s) => (s.teamTri ? s.lineups[s.teamTri] : undefined));
   useGm((s) => (s.teamTri ? s.tactics[s.teamTri] : undefined));
   const pool = usePlayerPool();
-  const [tab, setTab] = useState<"roster" | "lines" | "history">("roster");
+  const [tab, setTab] = useState<TeamTab>(() => useNav.getState().teamTab ?? "roster");
   const [confirmBuyout, setConfirmBuyout] = useState<number | null>(null);
   const [extendId, setExtendId] = useState<number | null>(null);
   const [sort, toggleSort] = useSort<RosterKey>({ key: null, desc: true }, true);
