@@ -29,6 +29,7 @@ import { emptyOnIce } from "./events.ts";
 import { xgOf, type Danger } from "./xg.ts";
 import { sampleShot, sampleEmptyNetShot, sampleRebound, spotFactor, shooterGrade, zoneIndex, shotDistance, shooterStyle, NEUTRAL_STYLE, SHOT_TYPES, type ShotSpot, type ShooterStyle } from "./shotLoc.ts";
 import type { ShotFlags } from "./xg.ts";
+import { shotAppetiteOf } from "./shooting.ts";
 import { physicalOf, type Physical } from "./physical.ts";
 import { readGoal, posterior, type ReviewKind, type GoalRead } from "./review.ts";
 import { disciplineOf, INFRACTIONS, ATTACKER_INFRACTIONS, SCRUM_INFRACTIONS, pickInfraction, type Discipline } from "./discipline.ts";
@@ -104,6 +105,7 @@ interface Agg {
   skating: number; // speed, acceleration and agility
   puckHandling: number;
   style: ShooterStyle; // how he shoots: where from and what kind (shotLoc.shooterStyle)
+  appetite: number; // how much of his line's shots he takes (shooting.ts)
   gk?: GoalieKit; // a goalie's ratings spot by spot (net.ts)
   disc: Discipline; // his penalty habits and willingness to fight (discipline.ts)
   phys: Physical; // how often he hits and blocks shots, per 60 minutes (physical.ts)
@@ -140,6 +142,7 @@ export function makeSimTeam(
       puckHandling: s?.puckHandling ?? 0,
       disc: disciplineOf({ id: p.id, pos: p.pos, skater: s }),
       phys: physicalOf({ id: p.id, pos: p.pos }),
+      appetite: s ? shotAppetiteOf({ id: p.id, pos: p.pos, shooting: s.shooting, finishing: s.finishing, passing: s.passing }, CONFIG.shooterExp) : 1,
       style: s ? shooterStyle({ pos: p.pos, shoots: p.shoots, shooting: s.shooting, finishing: s.finishing, passing: s.passing, puckHandling: s.puckHandling, skating: (s.speed + s.acceleration + s.agility) / 3, strength: s.strength, checking: s.checking }) : NEUTRAL_STYLE,
     });
   }
@@ -213,9 +216,6 @@ export const CONFIG = {
   pkGoalPenalty: 0.015,
   // Who gets the puck: star shooters/playmakers get a disproportionate share
   // (exponents > 1 concentrate scoring at the top, like the real league).
-  appetiteSpread: 10, // shotAppetite: each point of shooting over passing is about 10% more of the line's shots
-  appetiteMin: 0.5,
-  appetiteMax: 1.3, // (1.75 let one sniper score 72 to 77 now and then)
   shooterExp: 1.3, // (2.3 gave a dozen 50-goal scorers a season)
   passerExp: 4.5, // the best passers draw most of the assists: the NHL's top 30 scorers average about 58 assists (3.3 gave 48)
   dPasser: 0.5, // how often a defenceman draws an assist, against a forward of the same passing (the NHL: defencemen about 31% of assists; 0.7 gave 37%)
@@ -237,11 +237,10 @@ const HIT_FORECHECK: Record<string, number> = { passive: 0.85, normal: 1, aggres
 const MATCHUP = { forecheckAttempt: 0.025, forecheckDefense: 1.2, trapAttempt: 0.006, trapDefense: 0.5 };
 const SHOOTER_AVG = 78;
 /**
- * How much he looks for his own shot: a shoot-first player (shooting well above his passing) takes more of his
- * line's shots, a playmaker fewer. Linemates of the same skill otherwise shoot alike and all finish near 30 goals,
- * where the NHL spreads them between a sniper's 40 and a set-up man's 20 (beta review B-06).
+ * How much he looks for his own shot (shooting.ts): his real shot rate where he has one, so linemates of the same
+ * skill don't all finish near 30 goals (beta review B-06) and the league's stars shoot like they do (B-54).
  */
-const shotAppetite = (p: { shooting: number; passing: number }) => clamp(1 + (p.shooting - p.passing) / CONFIG.appetiteSpread, CONFIG.appetiteMin, CONFIG.appetiteMax);
+const shotAppetite = (p: Agg) => p.appetite;
 const GOALIE_AVG = 84; // the league's shot-weighted goalie, so an average one leaves goals at expected (was 80 while stats-only goalies all played like 69)
 
 type Side = "home" | "away";

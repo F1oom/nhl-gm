@@ -62,9 +62,10 @@ for (let i = 0; i < 1500 && (shootouts < 25 || otGoals < 25); i++) {
   const r = simulateGame(tor, mtl, 4000 + i);
   const so = r.events.filter((e) => e.type === "shootout" && e.team === "TOR") as { shooter: number }[];
   if (so.length) { shootouts++; if (so.slice(0, 3).every((e, k) => e.shooter === mine.shootout[k])) inOrder++; }
-  for (const e of r.events) if (e.type === "goal" && e.period === 4 && e.team === "TOR") { otGoals++; if ([...mine.overtime1!, ...mine.overtime2!].includes(e.scorer)) otFromUnits++; }
+  // at even strength: a penalty carried into overtime sends out the kill or the power play instead
+  for (const e of r.events) if (e.type === "goal" && e.period === 4 && e.team === "TOR" && e.strength === "EV") { otGoals++; if ([...mine.overtime1!, ...mine.overtime2!].includes(e.scorer)) otFromUnits++; }
 }
 console.log(`  ${shootouts} shootouts (${inOrder} in your order); ${otGoals} overtime goals (${otFromUnits} by your OT units)`);
 check(shootouts > 10 && inOrder === shootouts, "the shootout goes down your order");
-check(otGoals > 5 && otFromUnits === otGoals, "overtime goals come from your overtime units");
+check(otGoals > 5 && otFromUnits === otGoals, "overtime goals at even strength come from your overtime units");
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

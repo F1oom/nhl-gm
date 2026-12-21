@@ -53,7 +53,9 @@ const info = (id: number) => {
   return { pos: p.pos, skating: s ? (s.speed + s.acceleration + s.agility) / 3 : 60, name: p.name, number: p.jersey ?? null };
 };
 const team = (tri: string) => buildSimTeam(LEAGUE.players, LEAGUE.teams.find((t) => t.tri === tri)!);
-const games: [string, string, number][] = [["TOR", "MTL", 11], ["EDM", "CGY", 22], ["NYR", "BOS", 33], ["COL", "DAL", 44]];
+// twelve games: the medians below (how open a shooter is on a good chance, say) swing by a couple of feet on four
+const games: [string, string, number][] = [["TOR", "MTL", 11], ["EDM", "CGY", 22], ["NYR", "BOS", 33], ["COL", "DAL", 44],
+  ["TOR", "MTL", 111], ["EDM", "CGY", 122], ["NYR", "BOS", 133], ["COL", "DAL", 144], ["TOR", "MTL", 211], ["EDM", "CGY", 222], ["NYR", "BOS", 233], ["COL", "DAL", 244]];
 // and three games that went to a shootout
 const soGames: [string, string, number][] = [];
 for (let seed = 1; soGames.length < 3; seed++) {
@@ -72,7 +74,11 @@ for (let seed = 1; brawlGames.length < 5; seed++) {
 games.push(...brawlGames);
 // a regular-season game decided in overtime, and a playoff game into double overtime
 let otGame: [string, string, number] | null = null;
-for (let seed = 1; !otGame; seed++) if (simulateGame(team("VGK"), team("DAL"), seed).endedIn === "OT") otGame = ["VGK", "DAL", seed];
+// an overtime of some length with nobody in the box going into it (a penalty carried over starts it 5-on-3 or 4-on-3)
+for (let seed = 1; !otGame; seed++) {
+  const r = simulateGame(team("VGK"), team("DAL"), seed);
+  if (r.endedIn === "OT" && !r.events.some((e) => e.type === "penalty" && e.clock > 3600 - 300 && e.clock <= 3600) && r.events.some((e) => e.type === "goal" && e.period === 4 && e.clock >= 3640)) otGame = ["VGK", "DAL", seed];
+}
 games.push(otGame);
 // and games with penalty shots: two that go in, two that don't
 const psGames: [string, string, number][] = [];
@@ -171,8 +177,8 @@ for (const [h, a, seed] of games) {
       if (v > 36) speedBad++;
     }
   }
-  // smarter play (the four regular games): how open the shooter is by the chance, the goalie's reaction, no early celebrating
-  if (games.indexOf(games.find((g) => g[0] === h && g[1] === a && g[2] === seed)!) < 4) {
+  // smarter play (the twelve regular games): how open the shooter is by the chance, the goalie's reaction, no early celebrating
+  if (games.indexOf(games.find((g) => g[0] === h && g[1] === a && g[2] === seed)!) < 12) {
     firstGames++;
     for (const e of res.events) {
       if (!(e.type === "shot" || e.type === "goal") || e.rebound || (e.type === "goal" && e.emptyNet)) continue;
@@ -328,6 +334,7 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
     const r = simulateGame(team("NSH"), team("MIN"), s2);
     const pen = r.events.find((e) => e.type === "penalty" && e.period === 4 && e.minutes === 2);
     if (!pen || pen.type !== "penalty" || pen.clock > 3900 - 10) continue; // one called at the buzzer has no overtime left to play
+    if (r.events.some((e) => e.type === "penalty" && e !== pen && e.clock > pen.clock - 300 && e.clock <= pen.clock)) continue; // the other side already a man short: it's 3-on-3 again
     pp++;
     const after = r.events.filter((e) => e.type === "lineChange" && e.period === 4 && e.clock >= pen.clock && e.clock < pen.clock + 100);
     const mine = after.filter((e) => e.type === "lineChange" && e.team === pen.team).at(0), theirs = after.filter((e) => e.type === "lineChange" && e.team !== pen.team).at(0);

@@ -18,12 +18,18 @@ const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  
 G().setTeam("BOS");
 const { allPlayers } = await import("../src/ui/league.ts");
 const pos = new Map(allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir }).map((p) => [p.id, p.pos]));
+// the league's real snipers: the ten best goal scorers per game over the last three seasons (150+ games) still on a roster
+const REAL = (await import("../src/data/generated/shooting.json")).default as unknown as Record<string, [number, number, number, number, number]>;
+const named = new Map(allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir }).map((p) => [p.id, p.name]));
+const snipers = Object.entries(REAL).filter(([id, r]) => r[3] >= 150 && named.has(+id)).sort((a, b) => b[1][1] / b[1][3] - a[1][1] / a[1][3]).slice(0, 10).map(([id]) => +id);
+const stars: Record<number, { g: number; gp: number }> = {};
 const runs: { dA: number; gpg: number; g50: number; g40: number; g30: number; g20: number; p100: number; top: number; spread: number; best: number; dShare: number }[] = [];
 for (const salt of [1, 2, 3, 4, 5]) {
   const season = newSeason(G().seasonEpoch, G().seasonYear); // a fresh regular season each time
   season.seed = (season.seed ^ salt * 7919) >>> 0; // five different seasons from the same rosters (one season swings a lot; five average out)
   simWith((s) => { while (s.phase === "regular") simDay(s); });
   const st = Object.values(season.playerStats).filter((x) => x.gp > 0);
+  for (const id of snipers) { const x = season.playerStats[id]; if (x) { stars[id] ??= { g: 0, gp: 0 }; stars[id].g += x.g; stars[id].gp += x.gp; } }
   const g = st.map((x) => x.g).sort((a, b) => b - a);
   const pts = st.map((x) => x.g + x.a);
   const table = Object.values(season.records).map((r) => r.pts).sort((a, b) => b - a);
@@ -41,9 +47,12 @@ check(avg((r) => r.g50) <= 6, `50-goal scorers ${avg((r) => r.g50)} a season (th
 check(avg((r) => r.g40) >= 6 && avg((r) => r.g40) <= 26, `40-goal scorers ${avg((r) => r.g40)} a season (the NHL: about 10 to 18)`);
 // 30-goal scorers ran about 75 a season (beta review B-06): linemates of the same skill all shot alike, so a club's top four
 // forwards each scored near 30 where the NHL spreads them from a sniper's 40 to a set-up man's 20. Shoot-first players now take
-// more of their line's shots and playmakers fewer (shotAppetite in the engine), which brings it to the high 50s.
-check(avg((r) => r.g30) <= 64, `30-goal scorers ${avg((r) => r.g30)} a season (the NHL: about 45 to 55)`);
-check(avg((r) => r.g20) >= 100 && avg((r) => r.g20) <= 138, `20-goal scorers ${avg((r) => r.g20)} a season (the NHL: about 110 to 130)`);
+// more of their line's shots and playmakers fewer, which brought it to the high 50s. Since each player's share follows his real
+// shot rate (B-54) it's the low to mid 60s, nearly all of them players with a real 30-goal pace: 55 rostered players score at
+// that pace per 82 games, they play about 74 a season, and the schedule is 84 games with fewer of them missed.
+check(avg((r) => r.g30) <= 66, `30-goal scorers ${avg((r) => r.g30)} a season (the NHL: about 45 to 55; 55 players score at that pace)`);
+// (152 rostered players score at a 20-goal pace per 82 games; real seasons have fewer as they miss about 10 games each)
+check(avg((r) => r.g20) >= 100 && avg((r) => r.g20) <= 145, `20-goal scorers ${avg((r) => r.g20)} a season (the NHL: about 110 to 130; 152 players score at that pace)`);
 // 100-point players: 6 to 11 in the NHL's last four seasons. Taking shots off playmakers cut them to about 2 until set-up men drew more of the assists (beta review B-06)
 check(avg((r) => r.p100) >= 3 && avg((r) => r.p100) <= 12, `100-point players ${avg((r) => r.p100)} a season (the NHL: 6 to 11 lately; checked 3 to 12)`);
 check(mean((r) => r.dA) >= 0.27 && mean((r) => r.dA) <= 0.36, `defencemen draw ${(mean((r) => r.dA) * 100).toFixed(0)}% of the assists (the NHL: about 31%)`);
@@ -55,5 +64,12 @@ check(avg((r) => r.top) <= 66, `the scoring leader averages ${avg((r) => r.top)}
 console.log(`  best records ${runs.map((r) => r.best).join(", ")} points`);
 check(avg((r) => r.best) <= 128, `the best team averages ${avg((r) => r.best)} points (the NHL: usually 115 to 125, the record 135)`);
 check(avg((r) => r.spread) >= 35, `the standings still separate the good from the bad (${avg((r) => r.spread)} points top to bottom)`);
+// the right names at the top (beta review B-54): the league's real snipers shot like set-up men when EA rated their passing above
+// their shooting, so McDavid scored 10 in 56 games and Draisaitl 8 in 40 while the goal race went to second-liners
+const per82 = snipers.map((id) => ({ id, g82: stars[id] && stars[id].gp ? (stars[id].g / stars[id].gp) * 82 : 0, real82: (REAL[id][1] / REAL[id][3]) * 82 }));
+console.log(`  the real snipers, goals per 82 games in the sim (real): ${per82.map((x) => `${named.get(x.id)} ${x.g82.toFixed(0)} (${x.real82.toFixed(0)})`).join(", ")}`);
+const starAvg = per82.reduce((a, x) => a + x.g82, 0) / per82.length;
+check(starAvg >= 33, `the league's ten best real goal scorers average ${starAvg.toFixed(1)} goals per 82 games (really about ${(per82.reduce((a, x) => a + x.real82, 0) / per82.length).toFixed(0)}; checked 33 or more)`);
+check(Math.min(...per82.map((x) => x.g82)) >= 20, `and none of them is held under 20 (the fewest: ${Math.min(...per82.map((x) => x.g82)).toFixed(0)})`);
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
 if (fails) process.exit(1);
