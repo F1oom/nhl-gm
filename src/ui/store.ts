@@ -731,6 +731,8 @@ export interface GmState {
   ownerCheckIn: (c: OwnerCheckIn, fired: OwnerReview | null) => void;
   /** Opening night with payroll under the salary floor: the shortfall is paid as a league penalty and counts on the cap. */
   payFloorShortfall: (amount: number) => void;
+  /** Under the salary floor on opening night: sign free agents to reach it (any gap left is paid as the penalty). */
+  reachFloor: () => { signed: { id: number; name: string; capHit: number }[]; penalty: number };
   takeJob: (tri: string) => void;
   setLineup: (tri: string, lineup: Lineup) => void;
   clearLineup: (tri: string) => void;
@@ -1698,6 +1700,56 @@ export const useGm = create<GmState>()(
         if (!tri || amount <= 0 || (s.deadCap[tri] ?? []).some((c) => c.floor && c.years > 0)) return {};
         return { deadCap: { ...s.deadCap, [tri]: [...(s.deadCap[tri] ?? []), { id: -s.seasonYear, name: "Salary floor shortfall (league penalty)", annual: amount, years: 1, floor: true }] } };
       }),
+      reachFloor: () => {
+        // what a club does when it's short: the best free agents who'll make the team, on one-year deals, paid over their ask
+        // (up to 1.75 times it, as AI clubs do) when that closes the gap. The GM who sims past the floor gets a team, not
+        // an 8-71-5 season and a penalty (the user's call, after the final beta pass)
+        const s = get();
+        const tri = s.teamTri;
+        const signed: { id: number; name: string; capHit: number }[] = [];
+        if (!tri) return { signed, penalty: 0 };
+        const year = s.seasonYear, floor = capFloorForYear(year), cap = currentCap(s);
+        const rosters = { ...s.rosters }, contracts = { ...s.contracts }, assignments = { ...s.assignments };
+        const pool = () => allPlayers({ rosters, playerMods: s.playerMods, prospects: s.prospects, contracts, retired: s.retired, ltir: s.ltir });
+        const tried = new Set<number>();
+        for (let n = 0; n < 15; n++) {
+          const now = pool();
+          const used = capUsedFor(tri, now, assignments, tri, s.deadCap);
+          const short = floor - used;
+          if (short <= 0) break;
+          const mine = now.filter((p) => p.team === tri);
+          if (mine.length >= CONTRACT_LIMIT) break;
+          const cand = now.filter((p) => p.team === FA_TEAM && !tried.has(p.id) && !p.contract?.unsigned && faAsk(p, year, 1).capHit <= cap - used)
+            .sort((a, b) => b.overall - a.overall)[0];
+          if (!cand) break;
+          tried.add(cand.id);
+          const ask = faAsk(cand, year, 1);
+          const capHit = Math.round(Math.min(ask.capHit * 1.75, Math.max(ask.capHit, short), cap - used) / 25_000) * 25_000;
+          if (capHit < ask.capHit) continue;
+          // he takes an NHL spot (a man in the minors barely counts on the cap): the weakest skater goes down if it's full
+          const nhl = splitRoster(mine, assignments).nhl;
+          if (nhl.length >= NHL_ROSTER_MAX) {
+            const down = nhl.filter((p) => (p.pos === "G") === (cand.pos === "G") && p.overall < cand.overall).sort((a, b) => a.overall - b.overall)[0];
+            if (!down) continue;
+            assignments[down.id] = "AHL";
+          }
+          rosters[cand.id] = tri;
+          contracts[cand.id] = { ...ask, capHit, yearsTotal: 1, yearsRemaining: 1, expiryStatus: expiryFor(cand.age ?? 27, 1) };
+          assignments[cand.id] = "NHL";
+          signed.push({ id: cand.id, name: cand.name, capHit });
+        }
+        const after = pool();
+        const left = Math.max(0, floor - capUsedFor(tri, after, assignments, tri, s.deadCap));
+        const lines = signed.map((x) => `${x.name} (${formatCap(x.capHit)})`);
+        const body = (signed.length ? `To reach the ${formatCap(floor)} salary floor before opening night, the front office signed ${lines.length > 1 ? `${lines.slice(0, -1).join(", ")} and ${lines.at(-1)}` : lines[0]}, each for one season.` : "")
+          + (left > 0 ? `${signed.length ? " " : ""}No free agent could close the rest: the last ${formatCap(left)} is paid as a league penalty, on your cap for the season.` : "");
+        set({
+          rosters, contracts, assignments,
+          ...(left > 0 && !(s.deadCap[tri] ?? []).some((c) => c.floor && c.years > 0) ? { deadCap: { ...s.deadCap, [tri]: [...(s.deadCap[tri] ?? []), { id: -year, name: "Salary floor shortfall (league penalty)", annual: left, years: 1, floor: true }] } } : {}),
+          ...(body ? { inbox: [msg({ id: `floor-${year}-${tri}`, year, when: "Preseason", kind: "owner", title: signed.length ? `${signed.length} signing${signed.length === 1 ? "" : "s"} to reach the salary floor` : "Paid the salary floor penalty", body, tone: "warn", links: [{ label: "Roster", view: "team" }] }), ...s.inbox].slice(0, INBOX_MAX) } : {}),
+        });
+        return { signed, penalty: left };
+      },
       applyOwnerReview: (review) => set((s) => {
         if (s.owner.reviews.some((r) => r.year === review.year && r.team === review.team)) return {}; // once per season
         const fired = review.trustAfter < FIRED_BELOW;

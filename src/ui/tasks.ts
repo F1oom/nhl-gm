@@ -22,11 +22,11 @@ export interface Task {
 export function tasksFor(s: GmState): Task[] {
   if (!s.teamTri) return [];
   const out: Task[] = [];
-  // the salary floor: before opening night, payroll has to reach it (or the gap is paid as a penalty)
+  // the salary floor: before opening night, payroll has to reach it (simmed, the front office signs players to get there)
   const season = peekSeason();
   if (season && season.year === s.seasonYear && season.phase === "regular" && season.nextGame === 0) {
     const short = floorShortfall(s);
-    if (short > 0) out.push({ id: `floor:${s.seasonYear}`, kind: "floor", title: `Payroll is ${formatCap(short)} under the salary floor`, sub: `Every club has to spend at least ${formatCap(capFloorForYear(s.seasonYear))}. Sign or trade for players before opening night`, view: "freeagency", simLabel: `Pay the ${formatCap(short)} gap as a league penalty: it counts on your cap, and the owner won’t like it` });
+    if (short > 0) out.push({ id: `floor:${s.seasonYear}`, kind: "floor", title: `Payroll is ${formatCap(short)} under the salary floor`, sub: `Every club has to spend at least ${formatCap(capFloorForYear(s.seasonYear))}. Sign or trade for players before opening night`, view: "freeagency", simLabel: `The front office signs free agents to one-year deals to reach it (whatever they can’t close is paid as a league penalty)` });
   }
   for (const p of s.press?.pending ?? []) {
     const left = p.questions.filter((_, i) => p.answers[i] == null).length;
@@ -42,7 +42,7 @@ export function tasksFor(s: GmState): Task[] {
 export function simTask(t: Task) {
   const gm = useGm.getState();
   const [kind, id] = [t.kind, t.id.slice(t.id.indexOf(":") + 1)];
-  if (kind === "floor") gm.payFloorShortfall(floorShortfall(gm));
+  if (kind === "floor") gm.reachFloor();
   else if (kind === "press") gm.simPress(id);
   else gm.declineOffer(id);
 }

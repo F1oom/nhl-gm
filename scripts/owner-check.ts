@@ -51,9 +51,25 @@ const short = floorShortfall();
 const t = tasksFor(G()).find((x) => x.kind === "floor");
 console.log(`  payroll ${(payrollOf(G(), pool()) / 1e6).toFixed(1)}M against a ${(floor / 1e6).toFixed(1)}M floor: ${t?.title}`);
 check(short > 0 && !!t, "a club under the floor has a task waiting before opening night");
+const before = new Set(pool().filter((p) => p.team === "CHI").map((p) => p.id));
 simTask(t!);
-check(floorShortfall() === 0 && !tasksFor(G()).some((x) => x.kind === "floor") && (G().deadCap.CHI ?? []).some((c) => c.floor), "simming it pays the gap as a penalty, and the task clears");
-check(payrollOf(G(), pool()) < floor, "the penalty doesn't count as payroll for the owner's floor goal");
+// simmed, the front office signs free agents to reach it (the user's call after the final beta pass), not a penalty
+const added = pool().filter((p) => p.team === "CHI" && !before.has(p.id));
+console.log(`  simmed: signed ${added.map((p) => `${p.name} (${(p.contract!.capHit / 1e6).toFixed(2)}M)`).join(", ")}; payroll now ${(payrollOf(G(), pool()) / 1e6).toFixed(1)}M`);
+check(added.length > 0 && added.every((p) => p.contract?.yearsRemaining === 1 && G().assignments[p.id] === "NHL"), "simming it signs free agents to one-year deals, on the NHL roster");
+check(floorShortfall() === 0 && !tasksFor(G()).some((x) => x.kind === "floor") && payrollOf(G(), pool()) >= floor && !(G().deadCap.CHI ?? []).some((c) => c.floor), "payroll reaches the floor with no penalty, and the task clears");
+check(G().inbox.some((m) => m.id === `floor-${G().seasonYear}-CHI` && /salary floor/.test(m.body)), "and the inbox says who was signed");
+// with no one left worth signing, the rest is still paid as the penalty
+{
+  const keep = { rosters: G().rosters, contracts: G().contracts, assignments: G().assignments, deadCap: G().deadCap, inbox: G().inbox };
+  const rs = { ...G().rosters };
+  for (const p of pool().filter((p) => p.team === "CHI").sort((a, b) => (b.contract?.capHit ?? 0) - (a.contract?.capHit ?? 0)).slice(0, 8)) rs[p.id] = "RETIRED_TEST";
+  for (const p of pool().filter((p) => p.team === "FA")) rs[p.id] = "RETIRED_TEST";
+  useGm.setState({ rosters: rs });
+  const r = G().reachFloor();
+  check(r.signed.length === 0 && r.penalty > 0 && (G().deadCap.CHI ?? []).some((c) => c.floor) && payrollOf(G(), pool()) < floor, `with no free agents left, the ${(r.penalty / 1e6).toFixed(1)}M gap is the league penalty, which doesn't count as payroll`);
+  useGm.setState(keep);
+}
 
 // a collapse: the first check-in comes a third of the way in
 useGm.setState((s) => ({ owner: { ...s.owner, trust: 50 }, fans: { year: s.seasonYear, value: 8, day: 0 } }));
