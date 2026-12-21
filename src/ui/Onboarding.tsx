@@ -38,12 +38,19 @@ export function firstWeekDone(gm: ReturnType<typeof useGm.getState>): Set<string
   return done;
 }
 
+const SETTLED_GAMES = 10; // games into your first season: you've found your way around by now
+/** Past your first week: some games in, or a season behind you (the list used to stay all season). */
+export function firstWeekOver(gm: ReturnType<typeof useGm.getState>): boolean {
+  if (gm.history.length > 0) return true;
+  return !!gm.teamTri && (getSeason(gm.seasonEpoch, gm.seasonYear).records[gm.teamTri]?.gp ?? 0) >= SETTLED_GAMES;
+}
+
 /** The first week, on Home: a few things to do, ticked off as you do them. */
 export function FirstWeek() {
   const gm = useGm();
   const go = useNav((s) => s.go);
   const o = gm.onboarding ?? FRESH_ONBOARDING;
-  if (o.hidden || !gm.teamTri || gm.history.length > 0) return null; // once a season is behind you, it’s not your first week
+  if (o.hidden || !gm.teamTri || firstWeekOver(gm)) return null;
   const done = firstWeekDone(gm);
   const left = FIRST_WEEK.filter((s) => !done.has(s.key)).length;
   return (

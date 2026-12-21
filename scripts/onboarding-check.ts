@@ -15,7 +15,7 @@ const mem = new Map<string, string>();
 const { PAGE_HELP, FIRST_WEEK, GLOSSARY } = await import("../src/ui/helpContent.ts");
 const { SECTIONS } = await import("../src/ui/TopBar.tsx");
 const { useGm } = await import("../src/ui/store.ts");
-const { firstWeekDone } = await import("../src/ui/Onboarding.tsx");
+const { firstWeekDone, firstWeekOver } = await import("../src/ui/Onboarding.tsx");
 const { getSeason, simWith } = await import("../src/ui/season/seasonSession.ts");
 const { simDay } = await import("../src/engine/season/season.ts");
 const { capForYear } = await import("../src/engine/contracts.ts");
@@ -43,6 +43,9 @@ check(G().onboarding.done.filter((d) => d === "visit:team").length === 1, "openi
 const season = getSeason(G().seasonEpoch, G().seasonYear);
 simWith((s) => { for (let i = 0; i < 4; i++) simDay(s); });
 check(firstWeekDone(G()).has("played"), "playing a game ticks off the first game");
+check(!firstWeekOver(G()), "a few games in, the list is still there");
+simWith((s) => { while (s.records.TOR.gp < 10) simDay(s); });
+check(firstWeekOver(G()), "ten games in, your first week is over and the list goes away by itself");
 for (const st of FIRST_WEEK) G().onboard({ step: st.key });
 check(FIRST_WEEK.every((st) => firstWeekDone(G()).has(st.key)), "and the list can be finished");
 void season;

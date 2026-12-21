@@ -1,11 +1,12 @@
 /**
  * An accessible pop-up on Radix's Dialog: focus moves into it and stays there,
  * Escape and a click outside close it, focus returns to whatever opened it,
- * the page behind stops scrolling, and screen readers get a title. Styled with
+ * the page behind stops scrolling (Radix locks body; lockScroll holds html too, where the page really scrolls), and screen readers get a title. Styled with
  * the app's own scrim / dialog classes (the dialog scrolls inside the scrim).
  */
 import * as Dialog from "@radix-ui/react-dialog";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { lockScroll } from "./scrollLock.ts";
 
 export default function Modal({ open, onClose, title, description, className = "dialog", focusFirst = false, children }: {
   open: boolean;
@@ -17,6 +18,7 @@ export default function Modal({ open, onClose, title, description, className = "
   children: ReactNode;
 }) {
   const content = useRef<HTMLDivElement>(null);
+  useEffect(() => (open ? lockScroll() : undefined), [open]); // or the page's scrollbar shows beside the pop-up's (beta review B-72)
   return (
     <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <Dialog.Portal>

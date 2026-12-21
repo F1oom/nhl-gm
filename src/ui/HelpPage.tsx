@@ -7,6 +7,7 @@ import { useNav, type View } from "./nav.ts";
 import { SECTIONS } from "./TopBar.tsx";
 import { PAGE_HELP, GLOSSARY } from "./helpContent.ts";
 import { PageHead } from "./kit.tsx";
+import { firstWeekOver } from "./Onboarding.tsx";
 
 export default function HelpPage() {
   const go = useNav((s) => s.go);
@@ -56,7 +57,7 @@ export default function HelpPage() {
             <div className="row-wrap" style={{ gap: 6, marginTop: "var(--sp-2)" }}>
               <button className="btn btn-sm" onClick={() => onboard({ tipsOff: false, tipsSeen: [] })}>Show every tip again</button>
               {!o.tipsOff && <button className="btn btn-sm btn-quiet" onClick={() => onboard({ tipsOff: true })}>Turn tips off</button>}
-              {o.hidden && <button className="btn btn-sm btn-quiet" onClick={() => { onboard({ hidden: false }); go("home"); }}>Show the first-week checklist</button>}
+              {o.hidden && !firstWeekOver(useGm.getState()) && <button className="btn btn-sm btn-quiet" onClick={() => { onboard({ hidden: false }); go("home"); }}>Show the first-week checklist</button>}
             </div>
           </section>
         </div>

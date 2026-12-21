@@ -202,7 +202,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .home-title .fact { text-align: right; color: var(--ink-3); }
 .home-title .fact b { display: block; font-family: var(--mono); font-weight: 500; font-size: 44px; line-height: 1; letter-spacing: -0.04em; color: var(--ink); }
 .home-main, .home-side { display: grid; gap: var(--sp-6); align-content: start; min-width: 0; }
-.home .first-week { grid-column: 1 / -1; }
+.home .first-week, .home .page-tip { grid-column: 1 / -1; margin-bottom: 0; }
 .tile { min-width: 0; }
 .tile.wide, .tile.half, .tile.tall { grid-column: auto; grid-row: auto; }
 .tile.printed { background: var(--sheet); border-top: 2px solid var(--ink); padding: var(--sp-4) var(--sp-5) var(--sp-3); overflow-x: auto; }
