@@ -1,5 +1,12 @@
-/** How much a coaching staff is worth: one club with elite, default or poor staff, many seasons. */
+/**
+ * How much a coaching staff is worth: one club with elite, default or poor staff, many seasons. Each staff plays the
+ * same seasons in a process of its own, all four at once (they don't depend on each other; in turn it took 200 seconds).
+ *
+ * Run:  node --import tsx scripts/coach-check.ts [seasons]
+ */
 import { readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import type { LeaguePlayer, LeagueTeam } from "../src/engine/roster.ts";
 import { minorsSet } from "../src/engine/minors.ts";
 import { aiTacticsMap } from "../src/engine/aiCoach.ts";
@@ -14,7 +21,18 @@ let fails = 0;
 const check = (ok: boolean, what: string) => { if (!ok) fails++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
 const avgPts: Record<string, number> = {};
 const make = (r: number, sys?: string): Staff => { const s: Staff = {}; for (const role of ROLES) s[role] = { ...defaultStaff("X")[role]!, rating: r, system: role === "head" ? (sys as any) : undefined }; return s; };
-for (const [label, staffOf] of [["poor 35", () => make(35)], ["default", (t: string) => defaultStaff(t)], ["elite 90", () => make(90)], ["vacant", () => ({} as Staff)]] as const) {
+const STAFFS = [["poor 35", () => make(35)], ["default", (t: string) => defaultStaff(t)], ["elite 90", () => make(90)], ["vacant", () => ({} as Staff)]] as const;
+const part = process.argv[3]; // a child process: this staff only
+if (part == null) {
+  await Promise.all(STAFFS.map(([label], k) => new Promise<void>((done, fail) => {
+    const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(import.meta.url), String(N), String(k)], { stdio: ["ignore", "pipe", "inherit"] });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.on("close", (code) => { const m = /^AVG (\S+)$/m.exec(out); if (code !== 0 || !m) fail(new Error(`${label}: no result (exit ${code})`)); else { avgPts[label] = Number(m[1]); done(); } });
+  })));
+  for (const [label] of STAFFS) console.log(label.padEnd(9), "avg pts", avgPts[label].toFixed(1));
+} else {
+  const staffOf = STAFFS[Number(part)][1];
   const pts: number[] = [];
   for (let i = 0; i < N; i++) {
     const ratingAdj = new Map<number, number>();
@@ -29,8 +47,8 @@ for (const [label, staffOf] of [["poor 35", () => make(35)], ["default", (t: str
     simRegularSeason(s);
     for (const t of TEST) pts.push(s.records[t].pts);
   }
-  avgPts[label] = pts.reduce((a, b) => a + b, 0) / pts.length;
-  console.log(label.padEnd(9), "avg pts", avgPts[label].toFixed(1));
+  console.log(`AVG ${pts.reduce((a, b) => a + b, 0) / pts.length}`);
+  process.exit(0);
 }
 check(avgPts["elite 90"] - avgPts["poor 35"] >= 8, `an elite staff is worth a lot more than a poor one (${(avgPts["elite 90"] - avgPts["poor 35"]).toFixed(1)} points a season)`);
 check(avgPts["default"] > avgPts["poor 35"] + 4 && avgPts["elite 90"] > avgPts["default"] - 1, "elite beats average beats poor");
