@@ -19,6 +19,7 @@ const lastNhl = (id: number) => Math.max(0, ...((nhlGames as unknown as Record<s
 for (const p of LEAGUE.players) {
   // the CBA's longest deal is eight years (a few extensions in the data count the season before they start)
   if (p.contract) { p.contract.yearsRemaining = Math.min(8, p.contract.yearsRemaining); p.contract.yearsTotal = Math.min(8, Math.max(p.contract.yearsTotal, p.contract.yearsRemaining)); }
+  if (p.contract?.extension) p.contract.extension.years = Math.min(8, p.contract.extension.years);
   if ((p.age ?? 0) >= NO_GROWTH_AGE) p.potential = Math.min(p.potential ?? p.overall, p.overall);
   // a veteran who hasn't played in the NHL for three seasons (a career-ending injury, in all but name) isn't rated on his old form
   const last = lastNhl(p.id);

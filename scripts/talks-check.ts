@@ -9,7 +9,9 @@ const mem = new Map<string, string>();
   getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
   clear: () => mem.clear(), key: () => null, length: 0,
 };
-const { useGm, talkFor } = await import("../src/ui/store.ts");
+const { useGm, talkFor, askMultFor, withPrice } = await import("../src/ui/store.ts");
+const { faAsk } = await import("../src/engine/offseason/freeagency.ts");
+const { awardPremium } = await import("../src/engine/season/awards.ts");
 const { allPlayers } = await import("../src/ui/league.ts");
 const { FA_TEAM } = await import("../src/engine/offseason/freeagency.ts");
 const leagueData = (await import("../src/data/generated/league.json")).default;
@@ -48,13 +50,35 @@ G().setTeam("CGY"); // a club with cap room in the base data
 const mine = pool().filter((p) => p.team === "CGY" && p.contract && p.contract.yearsRemaining <= 2).sort((a, b) => b.overall - a.overall);
 haggle(mine[0].id, "extend", "Extension");
 
+// one who told you in the season he won't re-sign (beta review B-59)
+const refuser = pool().filter((p) => p.team === "CGY" && p.id !== mine[0].id && p.contract?.yearsRemaining === 1 && p.contract.expiryStatus === "UFA" && !p.contract.extension).sort((a, b) => b.overall - a.overall)[0];
+G().setDemand({ id: refuser.id, name: refuser.name, team: "CGY", year: G().seasonYear, since: 100 });
 G().enterOffseason(teams);
 G().draftSimRest();
 G().openFreeAgency();
 const exp = G().fa!.yourExpiring;
+check(!exp.includes(refuser.id) && pool().find((p) => p.id === refuser.id)?.team === FA_TEAM, `${refuser.name}, who said he'd test free agency, is on the market in July, not on your re-sign list`);
+check(/won’t re-sign/.test(G().startTalks(refuser.id, "resign", 1) ?? ""), "and re-signing talks say he won't");
 console.log(`\nOffseason: ${exp.length} of your contracts expired`);
 if (exp.length) haggle(exp[0], "resign", "Re-signing");
 const fas = pool().filter((p) => p.team === FA_TEAM).sort((a, b) => b.overall - a.overall);
+{ // the market list's "Asking" is the price talks open at (beta review B-58: it ran up to 11% under)
+  const yr = G().fa!.year, off: string[] = [];
+  let n = 0;
+  for (const p of fas.slice(2, 22)) {
+    const mult = askMultFor(G(), p, "fa");
+    if (mult == null) continue; // he won't talk to you
+    const listed = withPrice(faAsk(p, yr), awardPremium(G().history, p.id, yr).mult * mult).capHit;
+    if (G().startTalks(p.id, "fa", 1)) continue;
+    n++;
+    const opened = talkFor(G(), p.id, "fa")!.opening.aav;
+    if (Math.abs(opened - listed) > 50_000) off.push(`${p.name} listed ${money(listed)}, opens ${money(opened)}`);
+  }
+  check(n >= 10 && off.length === 0, `the free-agent list asks what talks open at (${n} checked${off.length ? "; off: " + off.slice(0, 4).join("; ") : ""})`);
+  // and the clubs said to want him aren't the same three for everyone (B-57)
+  const sets = new Set(fas.slice(2, 22).map((p) => talkFor(G(), p.id, "fa")?.rivals.join()).filter((x) => x));
+  check(sets.size >= 5, `free agents draw interest from different clubs (${sets.size} different sets of suitors among 20)`);
+}
 haggle(fas[0].id, "fa", "Free agent");
 haggle(fas[1].id, "fa", "Free agent");
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

@@ -31,7 +31,7 @@ export function deadlineDemand(day: number, deadline: number): number {
 const ageOf = (p: LeaguePlayer) => p.age ?? 27;
 /** A player who makes a club better this spring. */
 export const helpsNow = (p: LeaguePlayer) => p.overall >= 76 && ageOf(p) >= 23;
-const expiring = (p: LeaguePlayer) => (p.contract?.yearsRemaining ?? 9) <= 1;
+const expiring = (p: LeaguePlayer) => (p.contract?.yearsRemaining ?? 9) <= 1 && !p.contract?.extension; // (signed on for more: not a rental)
 
 /**
  * What his contract costs a club beyond what he's worth, in trade value (a
@@ -44,12 +44,14 @@ const expiring = (p: LeaguePlayer) => (p.contract?.yearsRemaining ?? 9) <= 1;
  */
 export function contractBurden(p: LeaguePlayer, year: number, missFrac = 0): number {
   const c = p.contract;
-  if (!c || c.unsigned || c.entryLevel || c.yearsRemaining <= 0) return 0;
+  if (!c || c.unsigned || c.yearsRemaining <= 0 || (c.entryLevel && !c.extension)) return 0;
   let ovr = p.overall, age = ageOf(p), sum = 0;
   const pot = p.potential ?? ovr;
-  for (let y = 0; y < Math.min(8, c.yearsRemaining); y++) {
+  const ext = c.extension, own = c.entryLevel ? 0 : c.yearsRemaining; // (an entry-level deal costs nothing to take on; the extension after it can)
+  for (let y = 0; y < Math.min(9, c.yearsRemaining + (ext?.years ?? 0)); y++) {
     const worth = marketAav(Math.round(ovr), age, year + y) * (y === 0 ? 1 - Math.min(1, Math.max(0, missFrac)) : 1);
-    const over = c.capHit - worth;
+    const hit = y < c.yearsRemaining ? (y < own ? c.capHit : 0) : ext!.capHit; // the extension he's signed, once this deal ends
+    const over = hit - worth;
     if (over > 0) sum += (over / 1_000_000) * 1.5 * Math.pow(0.85, y);
     age++;
     ovr += age <= 24 ? Math.min(2, Math.max(0, (pot - ovr) / 3)) : age <= 29 ? 0 : age <= 32 ? -1 : age <= 35 ? -2 : -4;

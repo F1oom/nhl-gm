@@ -79,6 +79,11 @@ export const DATA_SEASON = 2026;
  */
 export const OPENING_GRACE = 1_500_000;
 
+/** His term for a table or a card: "1 yr, then 8 at $6.6M" when he's signed an extension (beta review B-55). */
+export function termText(c: { yearsRemaining: number; extension?: { years: number; capHit: number } } | undefined, unit = "yr"): string {
+  if (!c) return "-";
+  return c.extension ? `${c.yearsRemaining} ${unit}, then ${c.extension.years} at ${formatCap(c.extension.capHit)}` : `${c.yearsRemaining} ${unit}`;
+}
 export function formatCap(dollars: number): string {
   return `$${(dollars / 1_000_000).toFixed(2)}M`;
 }

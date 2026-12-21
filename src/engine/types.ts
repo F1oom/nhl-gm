@@ -95,6 +95,8 @@ export interface Contract {
   expiryStatus: "UFA" | "RFA"; // status when the deal expires
   /** An unsigned RFA holding out: a placeholder with no salary until he signs. */
   unsigned?: boolean;
+  /** An extension he's already signed: it starts when this deal runs out (the data's real ones; beta review B-55). */
+  extension?: { capHit: number; years: number; clause: ContractClause; expiryStatus: "UFA" | "RFA" };
 }
 
 export interface DraftPick {

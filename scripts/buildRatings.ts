@@ -149,13 +149,19 @@ console.log(`Wrote ${out.length} rated players → src/data/generated/rated.json
 // --- compact, browser-ready bundle the app imports directly ----------------
 /** A real contract from CapWages, in the game's shape. */
 function realContract(c: CapRec, age: number) {
+  const expiryStatus = c.expiry ?? (age >= 27 ? "UFA" : "RFA");
+  // a different cap hit next season is an extension he's signed (beta review B-55): this deal ends this season, then that one runs
+  if (c.nextCapHit && c.years > 1) {
+    return { capHit: c.capHit, yearsTotal: 1, yearsRemaining: 1, clause: c.clause, entryLevel: c.entryLevel, expiryStatus: c.entryLevel ? "RFA" : expiryStatus,
+      extension: { capHit: c.nextCapHit, years: Math.min(8, c.years - 1), clause: c.clause, expiryStatus } };
+  }
   return {
     capHit: c.capHit,
     yearsTotal: c.years,
     yearsRemaining: c.years,
     clause: c.clause,
     entryLevel: c.entryLevel,
-    expiryStatus: c.expiry ?? (age >= 27 ? "UFA" : "RFA"),
+    expiryStatus,
   };
 }
 /** Who starts the season hurt: injured reserve, or long-term injured reserve (cap relief). */

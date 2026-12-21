@@ -32,7 +32,7 @@ const pool = () => allPlayers({ rosters: G().rosters, playerMods: G().playerMods
 
 // --- how clubs value things --------------------------------------------------------------------
 check(deadlineDemand(100, 140) === 0 && deadlineDemand(125, 140) === 0.5 && deadlineDemand(140, 140) === 1 && deadlineDemand(141, 140) === 0, "the deadline market heats up over the last month and cools off after it");
-const vet = pool().find((p) => p.overall >= 82 && (p.age ?? 0) >= 30 && (p.contract?.yearsRemaining ?? 9) <= 1)!;
+const vet = pool().find((p) => p.overall >= 82 && (p.age ?? 0) >= 30 && (p.contract?.yearsRemaining ?? 9) <= 1 && !p.contract?.extension)!; // (one who has signed an extension isn't a rental)
 const kid = pool().find((p) => (p.age ?? 30) <= 21 && (p.potential ?? 0) >= p.overall + 8)!;
 console.log(`  ${vet.name} (${vet.age}, ${vet.overall}, a rental): a contender pays ${f1(marketValue("contender", vet, 0, "in"))} a month out, ${f1(marketValue("contender", vet, 1, "in"))} on deadline day; a rebuilder ${f1(marketValue("rebuilding", vet, 1, "in"))}`);
 check(marketValue("contender", vet, 1, "in") > 1.35 * marketValue("contender", vet, 0, "in") && marketValue("rebuilding", vet, 1, "in") < marketValue("contender", vet, 0, "in"), "contenders pay a growing premium for a rental as the deadline nears; rebuilders don't want him");
@@ -56,6 +56,10 @@ console.log(`  ${target.name} (${formatM(hit)}) to Boston: ${partner} keep half,
 check(Math.abs(after - hit * 0.25) <= 5_000, "the other club keeps half and the broker a quarter: you carry a quarter of his cap hit");
 check((G().deadCap[partner] ?? []).some((c) => c.retained && c.id === target.id) && (G().deadCap[brk.tri] ?? []).some((c) => c.retained && c.id === target.id), "both carry their share as retained salary for the rest of his deal");
 check(G().pickOwners[pick] === brk.tri && G().rosters[target.id] === "BOS", "the broker gets your pick, and the player is yours");
+{ // your trades go in the league's transactions too, beside the AI clubs' (beta review B-56)
+  const tx = G().transactions.at(-1);
+  check(!!tx && tx.teams[0] === "BOS" && tx.teams[1] === partner && tx.text.includes(target.name) && /a pick/.test(tx.text), `your trade is in the league's transactions ("${tx?.text}")`);
+}
 
 // --- deadline day: three-way deals keep everyone legal ---------------------------------------------
 while (season.phase === "regular" && currentDay(season) < deadlineStop(season)) simWith((s) => { const stop = Math.min(deadlineStop(s), currentDay(s) + 7); while (s.phase === "regular" && currentDay(s) < stop) simDay(s); });
@@ -149,6 +153,12 @@ console.log("\nThe trade block, asking prices and AI offers");
   // and the backstop: a deal that moves him anyway is refused
   const forced = { id: "forced", from: theirs.team, youSend: [], youReceive: [theirs.id], sendPicks: [], recvPicks: [], reason: "", year: G().seasonYear, phase: "season" as const, day: 0 };
   check(G().executeOffer(forced, terms) === false && G().rosters[theirs.id] !== you, "a deal that moves a player against his clause doesn't go through");
+  { // one from the block's best offers goes in the transactions too
+    const n0 = G().transactions.length;
+    const free = { ...forced, id: "free" };
+    const ok = G().executeOffer(free); // no clause terms: the deal goes through
+    check(ok && G().transactions.length === n0 + 1 && G().transactions.at(-1)!.text.includes(theirs.name), `a trade from the block's offers is in the league's transactions ("${G().transactions.at(-1)?.text}")`);
+  }
   // AI calls never price a player above his value with his contract counted
   const calls = makeOffers(ctx, new Rng(99), 12);
   const leaks = calls.flatMap((o) => [...o.youSend.map((id) => [id, o.from] as const), ...o.youReceive.map((id) => [id, you] as const)]).filter(([id, to]) => { const p = players.find((q) => q.id === id); return p && terms.block(p, to); });

@@ -13,7 +13,7 @@ import { deskFor, deadlineDay, stancesNow, advanceDeadlineHour, finishDeadline, 
 import { tradeBait, dealLine, GROUP_WORDS, type DeskDeal, type Stance } from "../engine/season/deadlineDesk.ts";
 import { currentDay } from "../engine/season/season.ts";
 import { fmtDay } from "../engine/season/calendar.ts";
-import { formatCap } from "../engine/contracts.ts";
+import { formatCap, termText } from "../engine/contracts.ts";
 import OffersPanel from "./gm/OffersPanel.tsx";
 import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
@@ -143,7 +143,7 @@ export default function DeadlinePage() {
                     <tr key={c.p.id}>
                       <td className="l"><PlayerLink id={c.p.id} name={c.p.name} /></td><td className="l"><TeamLink tri={c.p.team} /></td><td className="l dim">{c.p.pos}</td><td>{c.p.age}</td><td className="strong">{c.p.overall}</td>
                       <td className="dim">{formatCap(c.p.contract!.capHit)}</td>
-                      <td className="l small">{c.expiring ? "Pending UFA" : `${c.p.contract!.yearsRemaining} more years`}{c.p.contract!.clause !== "none" ? `, ${c.p.contract!.clause}` : ""}</td>
+                      <td className="l small">{c.expiring ? "Pending UFA" : c.p.contract!.extension ? `Extended: ${termText(c.p.contract!, "more")}` : `${c.p.contract!.yearsRemaining} more years`}{c.p.contract!.clause !== "none" ? `, ${c.p.contract!.clause}` : ""}</td>
                     </tr>
                   ))}
                 </tbody>

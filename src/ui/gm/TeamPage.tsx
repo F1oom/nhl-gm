@@ -150,7 +150,7 @@ export default function TeamPage() {
   const hurt = seasonNow && seasonNow.year === seasonYear ? activeInjuries(seasonNow).filter((i) => i.team === teamTri) : [];
   const hurtIds = new Set(hurt.map((i) => i.playerId));
   const banned = seasonNow && seasonNow.year === seasonYear ? suspendedIds(seasonNow.suspensions) : new Set<number>();
-  const expiring = roster.filter((p) => p.contract && p.contract.yearsRemaining <= 1 && !p.contract.unsigned);
+  const expiring = roster.filter((p) => p.contract && p.contract.yearsRemaining <= 1 && !p.contract.unsigned && !p.contract.extension);
   const coach = staffFor(useGm.getState(), teamTri).head;
 
   const confirmP = confirmBuyout != null ? roster.find((p) => p.id === confirmBuyout) : undefined;
@@ -218,8 +218,8 @@ export default function TeamPage() {
           {p.contract ? formatCap(p.contract.capHit) : "-"}
           {p.contract && charge(p) !== p.contract.capHit && <div className="xs accent-t" title={p.ltirRelief != null || onLtir(p) ? "On long-term injured reserve: the relief comes off his cap hit" : "Buried in the minors: only the part above the allowance counts against the cap"}>counts {formatCap(charge(p))}</div>}
         </td>
-        <td>{p.contract?.yearsRemaining ?? "-"}</td>
-        <td className="dim">{p.contract?.expiryStatus ?? ""}</td>
+        <td title={p.contract?.extension ? `Signed an extension: ${p.contract.extension.years} years at ${formatCap(p.contract.extension.capHit)} from next season` : undefined}>{p.contract?.yearsRemaining ?? "-"}{p.contract?.extension && <span className="dim xs"> +{p.contract.extension.years}</span>}</td>
+        <td className="dim">{p.contract?.extension ? "ext" : p.contract?.expiryStatus ?? ""}</td>
         <td>
           <span className={`row row-actions ${extendId === p.id || confirmBuyout === p.id ? "on" : ""}`} style={{ justifyContent: "flex-end", gap: 2 }}>
             {inMinors
@@ -230,7 +230,7 @@ export default function TeamPage() {
                   if (hurtIds.has(p.id)) return <span className="faint xs" title="An injured player can’t be sent to the minors or waived. The medical room can put him on injured reserve.">Injured</span>;
                   return <button className="btn btn-sm btn-quiet" onClick={() => openMove("down", p.id)} title={`${waiverSeason ? st.tip : "No waivers until the first game."} You pick who comes up.`}>{waive ? "Waive" : "Send down"}</button>; })()}
             {/* the CBA allows an extension only in the last year of a deal (from July 1) */}
-            {!!p.contract && p.contract.yearsRemaining === 1 && !p.contract.unsigned && (
+            {!!p.contract && p.contract.yearsRemaining === 1 && !p.contract.unsigned && !p.contract.extension && (
               <button className="btn btn-sm btn-quiet" aria-pressed={extendId === p.id} onClick={() => (extendId === p.id ? setExtendId(null) : openExtend(p))} title="Negotiate a contract extension">Extend</button>
             )}
             {canBuyout && (

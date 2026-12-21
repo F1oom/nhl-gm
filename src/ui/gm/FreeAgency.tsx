@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useGm, usePlayerPool, capUsedFor, withPrice, talkFor } from "../store.ts";
+import { useGm, usePlayerPool, capUsedFor, withPrice, talkFor, askMultFor } from "../store.ts";
 import Negotiation from "./Negotiation.tsx";
 import { QualifyingOffers, RfaDecisions, OfferSheetMarket } from "./Restricted.tsx";
 import Traits from "../Traits.tsx";
@@ -57,7 +57,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     .filter((p) => p.team === FA_TEAM && (posFilter === "All" || p.pos === posFilter))
     .sort((a, b) => b.overall - a.overall)
     .slice(0, 120), mSort, (p, k) => k === "name" ? p.name.split(" ").slice(1).join(" ") || p.name : k === "pos" ? POS_ORDER[p.pos] : k === "age" ? p.age ?? null
-      : k === "ovr" ? p.overall : k === "pot" ? p.potential ?? p.overall : withPrice(faAsk(p, fa.year), awardPremium(gmState.history, p.id, fa.year).mult).capHit);
+      : k === "ovr" ? p.overall : k === "pot" ? p.potential ?? p.overall : withPrice(faAsk(p, fa.year), awardPremium(gmState.history, p.id, fa.year).mult * (askMultFor(gmState, p, "fa") ?? 1)).capHit);
 
   const canAfford = (capHit: number) => capUsed + capHit <= SALARY_CAP;
   const finish = () => { startNextSeason(); go?.("season"); };
@@ -74,8 +74,9 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   const morale = myTeamMorale(peekSeason(), everyone);
   const resignAsk = (p: LeaguePlayer) => {
     const mo = morale?.get(p.id);
+    if (gmState.demands?.[p.id]) return { mo, mult: null, ask: null }; // he said he'd test free agency (B-59)
     const mult = mo ? moralePriceMult(mo.score) : 1;
-    return { mo, mult, ask: mult == null ? null : withPrice(faAsk(p, fa.year), mult * awardPremium(gmState.history, p.id, fa.year).mult) };
+    return { mo, mult, ask: mult == null ? null : withPrice(faAsk(p, fa.year), mult * awardPremium(gmState.history, p.id, fa.year).mult * (askMultFor(gmState, p, "resign") ?? 1)) }; // (the price talks open at)
   };
 
   const playerCells = (p: LeaguePlayer) => <>
@@ -177,7 +178,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                 <tbody>
                   {market.map((p) => {
                     // the term a new club can offer (talks cap it the same way); once you're talking, his agent's live ask
-                    const listed = withPrice(faAsk(p, fa.year, Math.min(MAX_TERM_NEW, maxExtensionYears(p.age ?? 27))), awardPremium(gmState.history, p.id, fa.year).mult);
+                    const listed = withPrice(faAsk(p, fa.year, Math.min(MAX_TERM_NEW, maxExtensionYears(p.age ?? 27))), awardPremium(gmState.history, p.id, fa.year).mult * (askMultFor(gmState, p, "fa") ?? 1)); // the price talks open at
                     const live = talkFor(gmState, p.id, "fa");
                     const ask = live?.status === "open" ? { ...listed, capHit: live.ask.aav, yearsTotal: live.ask.years } : listed;
                     const afford = canAfford(ask.capHit * 0.85); // room to work a deal

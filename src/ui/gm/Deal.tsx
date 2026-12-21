@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { TradeOffer } from "../../engine/season/offers.ts";
 import { valueOfPlayer, pickValue } from "../../engine/trades.ts";
-import { formatCap } from "../../engine/contracts.ts";
+import { formatCap, termText } from "../../engine/contracts.ts";
 import PlayerLink from "../PlayerLink.tsx";
 
 export const pickLabel = (id: string) => {
@@ -26,7 +26,7 @@ export default function Deal({ offer, byId, header, actions, worth = valueOfPlay
     <div key={p.id} style={{ padding: "2px 0" }}>
       <PlayerLink id={p.id} name={p.name} bold />{" "}
       <span className="muted small">
-        {p.pos}, {p.overall} overall{(p.potential ?? 0) > p.overall ? ` (ceiling ${p.potential})` : ""}, age {p.age}, {p.contract ? `${formatCap(p.contract.capHit)} for ${p.contract.yearsRemaining} yr` : "unsigned"}
+        {p.pos}, {p.overall} overall{(p.potential ?? 0) > p.overall ? ` (ceiling ${p.potential})` : ""}, age {p.age}, {p.contract ? `${formatCap(p.contract.capHit)} for ${termText(p.contract)}` : "unsigned"}
       </span>
     </div>
   );

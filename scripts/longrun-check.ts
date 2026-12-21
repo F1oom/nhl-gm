@@ -63,6 +63,11 @@ const snapshot = (year: number, extra: Partial<Row>): Row => {
   };
 };
 
+// signed extensions (beta review B-55): the data's run on after this season at their own cap hit, not the entry-level one for nine years
+const signed = allPlayers(G()).filter((p) => p.contract?.extension).map((p) => ({ id: p.id, name: p.name, ext: p.contract!.extension! }));
+const cheapLong = allPlayers(G()).filter((p) => p.contract && !p.contract.extension && p.contract.capHit < 1_000_000 && p.contract.yearsRemaining > 3);
+check(signed.length >= 30, `the real extensions are in the data (${signed.length}, Ostlund's among them: ${signed.some((x) => x.name === "Noah Ostlund")})`);
+check(cheapLong.length <= 3, `no deal under $1M runs more than three years (${cheapLong.map((p) => `${p.name} ${p.contract!.yearsRemaining}`).join(", ") || "none"})`);
 const start = snapshot(G().seasonYear, {});
 console.log(`start ${start.year}: dressed ${start.dressedOvr.toFixed(1)}, top-10 ${start.top10.toFixed(1)}, 90+ ${start.stars90}, ${start.players} on clubs, age ${start.age.toFixed(1)}`);
 for (let i = 0; i < N; i++) {
@@ -84,6 +89,12 @@ for (let i = 0; i < N; i++) {
   const row: Row = { ...opening, gpg, bestPts: pts[0], worstPts: pts[pts.length - 1], champ: season.playoffs?.champion ?? "?", ahlChamp: peekAhl()?.cup?.champion ?? "?",
     retired: G().retired.length - retiredBefore, drafted: G().prospects.length - prospectsBefore, secs: (Date.now() - t0) / 1000, saveKB: snapshot(year, {}).saveKB };
   rows.push(row);
+  if (i === 0) { // a summer on: each extension is his deal now
+    const now = new Map(allPlayers(G()).map((p) => [p.id, p]));
+    const live = signed.filter((x) => now.get(x.id)?.contract && now.get(x.id)!.team !== "FA" && !G().retired.includes(x.id)); // (released, a deal ends, extension and all)
+    const ok = live.filter((x) => { const c = now.get(x.id)!.contract!; return c.capHit === x.ext.capHit && c.yearsRemaining === x.ext.years && !c.extension; });
+    check(live.length > 20 && ok.length === live.length, `a summer on, every signed extension has taken over at its cap hit (${ok.length} of ${live.length}${live.length > ok.length ? `; not: ${live.filter((x) => !ok.includes(x)).slice(0, 3).map((x) => `${x.name} ${JSON.stringify(now.get(x.id)!.contract)}`).join("; ")}` : ""})`);
+  }
   console.log(`${year}: dressed ${row.dressedOvr.toFixed(1)} top-10 ${row.top10.toFixed(1)} 90+ ${row.stars90} | ${row.players} on clubs (${row.fa} FA), age ${row.age.toFixed(1)} | NHL rosters ${row.nhlMin}-${row.nhlMax}, goalies >= ${row.goaliesMin}, contracts <= ${row.contractsMax} | over cap ${row.overCap}, cap used ${(row.capAvg * 100).toFixed(0)}% | ${row.gpg.toFixed(2)} gpg, pts ${row.bestPts}-${row.worstPts} | retired ${row.retired}, drafted ${row.drafted} | Cup ${row.champ}, Calder ${row.ahlChamp} | save ${row.saveKB} KB | ${row.secs.toFixed(0)}s`);
 }
 

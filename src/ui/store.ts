@@ -10,7 +10,7 @@ import { START_TRUST, FIRED_BELOW, type OwnerGoals, type OwnerReview } from "../
 import { NORMAL_DIFFICULTY, type Difficulty } from "../engine/difficulty.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 import { openTalk, respond, type Talk, type TalkKind, type Terms } from "../engine/negotiation.ts";
-import { traitsOf, has as hasTrait } from "../engine/personality.ts";
+import { traitsOf, has as hasTrait, talkTraits } from "../engine/personality.ts";
 import { autoCaptaincy, lineKeys, linesChanged, chemistryTarget, driftChemistry, LINE_CHANGE_COST, type Captaincy } from "../engine/chemistry.ts";
 import type { Lineup as LineupT } from "../engine/types.ts";
 import { intensityGrowth, focusDeltas, type Focus, type Intensity } from "../engine/training.ts";
@@ -25,7 +25,7 @@ import { makeGmTrades } from "../engine/season/aiGm.ts";
 import { makePitch } from "../engine/season/pitches.ts";
 import type { LtirSpot } from "../engine/medical.ts";
 import { FRESH_ROOM, type RoomState } from "../engine/locker.ts";
-import { agentFor, faFit, rfaHoldoutChance } from "../engine/agents.ts";
+import { agentFor, faFit, rfaHoldoutChance, agentTalkMods } from "../engine/agents.ts";
 import { prospectFromDraft, prospectToPlayer, pipelineOffseason, entryLevelDeal, backToJunior, canSignNow, ageDec31, leagueName, type Prospect } from "../engine/pipeline.ts";
 import { nationOf as nationFor } from "../engine/intl.ts";
 import nationsTable from "../data/generated/nations.json";
@@ -310,10 +310,27 @@ export function talkFor(s: Pick<GmState, "talks" | "fa" | "draft" | "seasonYear"
   return t && t.kind === kind && t.year === talkYear(s, kind) ? t : null;
 }
 /** AI clubs that would sign a free agent at his ask: cap room, and he'd beat someone they dress at his position. */
+/**
+ * What talks with him open at, over his market price (and any mood or award premium): his traits, his agent's style and,
+ * for a free agent, how he sees your club. The lists show the price he'll really ask (beta review B-58); null when he
+ * won't talk to you at all.
+ */
+export function askMultFor(s: Pick<GmState, "owner" | "teamTri">, p: LeaguePlayer, kind: TalkKind): number | null {
+  const agent = agentFor(p.id, p.overall), own = kind !== "fa";
+  let fit = 1;
+  if (kind === "fa") {
+    const tier = s.owner.goals?.team === s.teamTri ? s.owner.goals.tier : null;
+    const f = faFit({ age: p.age ?? 27, overall: p.overall, style: agent.style, traits: traitsOf(p), club: s.teamTri ?? "", contender: tier === "contender" || tier === "playoff", rebuilding: tier === "rebuild" });
+    if (f.refuse) return null;
+    fit = f.mult;
+  }
+  return fit * talkTraits(traitsOf(p), own).askMult * agentTalkMods(agent.style, own).askMult;
+}
+
 function suitors(s: GmState, players: LeaguePlayer[], p: LeaguePlayer, aav: number): string[] {
   const cap = currentCap(s);
   const grp = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : "F");
-  const out: { tri: string; room: number }[] = [];
+  const out: { tri: string; score: number }[] = [];
   const byTeam: Record<string, LeaguePlayer[]> = {};
   for (const x of players) if (x.team && x.team !== FA_TEAM) (byTeam[x.team] ??= []).push(x);
   for (const tri in byTeam) {
@@ -322,9 +339,15 @@ function suitors(s: GmState, players: LeaguePlayer[], p: LeaguePlayer, aav: numb
     if (room < aav) continue;
     const nhl = splitRoster(byTeam[tri], aiAssignments(byTeam[tri])).nhl.filter((x) => grp(x.pos) === grp(p.pos));
     const worst = nhl.sort((a, b) => a.overall - b.overall)[0];
-    if (worst && p.overall >= worst.overall + 2) out.push({ tri, room });
+    // the clubs he'd help most come first, room counting a little, with a steady spread player to player: sorted by room
+    // alone, the same three clubs wanted every free agent all summer (beta review B-57)
+    if (worst && p.overall >= worst.overall + 2) {
+      let h = (p.id * 2654435761 + tri.charCodeAt(0) * 40503 + tri.charCodeAt(1) * 977 + tri.charCodeAt(2) * 131) >>> 0;
+      h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12;
+      out.push({ tri, score: (p.overall - worst.overall) + Math.min(4, room / 4_000_000) + ((h >>> 0) % 1000) / 1000 * 5 });
+    }
   }
-  return out.sort((a, b) => b.room - a.room).map((x) => x.tri);
+  return out.sort((a, b) => b.score - a.score).map((x) => x.tri);
 }
 
 export interface ChemistryState {
@@ -365,6 +388,16 @@ export interface Onboarding { done: string[]; hidden: boolean; tipsSeen: string[
 export const FRESH_ONBOARDING: Onboarding = { done: [], hidden: false, tipsSeen: [], tipsOff: false };
 /** One of your trades: who went where (the season it counts for: an offseason trade counts for the coming one). */
 export interface YourTrade { year: number; day?: number; offseason: boolean; team?: string /* the club you ran when you made it */; partner: string; sent: string[]; received: string[]; picksSent: number; picksReceived: number }
+/** Your trade as a line in the league's transactions, beside the AI clubs' (beta review B-56). */
+function yourTradeLine(seasonYear: number, t: YourTrade, sentIds: number[], recvIds: number[]): LeagueTransaction {
+  const short = (tri: string) => LEAGUE.teams.find((x) => x.tri === tri)?.short ?? tri;
+  const list = (names: string[], picks: number) => {
+    const all = [...names, ...(picks ? [picks === 1 ? "a pick" : `${picks} picks`] : [])];
+    return all.length <= 1 ? all[0] ?? "future considerations" : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+  };
+  return { year: seasonYear, phase: t.offseason ? "offseason" : "season", day: t.day ?? 0, teams: [t.team ?? "", t.partner], players: [sentIds[0] ?? 0, recvIds[0] ?? 0],
+    text: `${short(t.team ?? "")} trade ${list(t.sent, t.picksSent)} to ${short(t.partner)} for ${list(t.received, t.picksReceived)}` };
+}
 /** A Calder Cup: who won, who they beat, and how your affiliate did. */
 export interface AhlCupRecord { year: number; champion: string; finalist: string; yours?: string }
 export const FRESH_ARCS: ArcState = { log: [], history: {}, mid: { year: 0, done: 0 } };
@@ -1044,7 +1077,7 @@ export const useGm = create<GmState>()(
         const s = get();
         if (!s.teamTri) return "Pick a team first.";
         const hold = s.holdouts?.[playerId];
-        if (s.demands?.[playerId] && kind !== "fa") return `He’s told you he won’t re-sign: trade him, or lose him for nothing in the summer.`;
+        if (s.demands?.[playerId] && kind !== "fa") return s.fa || s.draft ? `He told you he’d test free agency, and he is: he won’t re-sign with you.` : `He’s told you he won’t re-sign: trade him, or lose him for nothing in the summer.`;
         if (hold?.kind === "ineligible") return "He missed the December 1 deadline: he can’t sign or play in the NHL this season.";
         if (hold && (hold.kind === "refuses" || hold.kind === "suspended")) return `${hold.name} isn’t talking to you: his agent wants a trade.`;
         const existing = talkFor(s, playerId, kind);
@@ -1052,6 +1085,7 @@ export const useGm = create<GmState>()(
         const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
         const p = players.find((x) => x.id === playerId);
         if (!p) return "He isn’t in the league.";
+        if (kind === "extend" && p.contract?.extension) return `${p.name} has already signed his extension: ${p.contract.extension.years} years at ${formatCap(p.contract.extension.capHit)}, from next season.`;
         if (kind === "extend" && (p.contract?.yearsRemaining ?? 0) > 1) return `${p.name} has ${p.contract!.yearsRemaining} years left: he can be extended once he’s into the last year of his deal.`;
         const year = talkYear(s, kind);
         const age = p.age ?? 27;
@@ -1534,13 +1568,16 @@ export const useGm = create<GmState>()(
         // 2) AI clubs put veterans they're sending down on the wire
         const elapsed = s.waiverClock.year === year ? Math.max(0, day - s.waiverClock.day) : 1;
         const onWire = new Set(still.map((w) => w.playerId));
+        // a club that's just claimed a player wanted him: it doesn't put him straight back on the wire (one veteran was
+        // claimed twice and waived three times in a week)
+        const claimedBy = new Map([...s.waiverLog, ...log].filter((x) => x.to && x.year === year && day - x.day < 30).map((x) => [x.playerId, x.to!]));
         if (elapsed > 0) {
           const chance = 1 - Math.pow(1 - AI_WAIVE_PER_DAY, elapsed);
           for (const tri in byTeam) {
             if (tri === s.teamTri || !rng.chance(chance)) continue;
             const roster = byTeam[tri];
             const minors = splitRoster(roster, aiAssignments(roster)).minors;
-            const pick = aiWaiverCandidate(minors, (x) => exemptOf(s, x), (id) => !!clearMarkOf(cleared[id], year) || onWire.has(id));
+            const pick = aiWaiverCandidate(minors, (x) => exemptOf(s, x), (id) => !!clearMarkOf(cleared[id], year) || onWire.has(id) || claimedBy.get(id) === tri);
             if (!pick) continue;
             still.push({ playerId: pick.id, from: tri, year, placed: day, resolves: day + AI_WAIVER_DAYS, userClaim: false });
             onWire.add(pick.id);
@@ -1790,12 +1827,14 @@ export const useGm = create<GmState>()(
           const kept = o.retained ? players.find((p) => p.id === o.retained!.id) : undefined;
           if (o.retained && kept) { contracts = { ...contracts }; deadCap = { ...deadCap }; retain(contracts, deadCap, kept, o.retained.pct, o.retained.by); }
           done = true;
+          // your trades, for the season's story, and a line in the league's transactions
+          const log: YourTrade = { team: s.teamTri ?? undefined, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: o.from,
+            sent: o.youSend.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), received: o.youReceive.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), picksSent: o.sendPicks.length, picksReceived: o.recvPicks.length };
           return {
             rosters, pickOwners, lineups, assignments, contracts, deadCap,
             tradeBlock: s.tradeBlock.filter((pid) => !moved.has(pid)),
-            // your trades, for the season's story
-            yourTrades: [...(s.yourTrades ?? []), { team: s.teamTri ?? undefined, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: o.from,
-              sent: o.youSend.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), received: o.youReceive.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), picksSent: o.sendPicks.length, picksReceived: o.recvPicks.length }].slice(-60),
+            yourTrades: [...(s.yourTrades ?? []), log].slice(-60),
+            transactions: [...s.transactions, yourTradeLine(s.seasonYear, log, o.youSend, o.youReceive)].slice(-40),
             // other offers built around the same players are off the table
             tradeOffers: remaining.filter((x) => ![...x.youSend, ...x.youReceive].some((pid) => moved.has(pid))),
           };
@@ -1901,7 +1940,7 @@ export const useGm = create<GmState>()(
         const pool = allPlayers(poolOf(s));
         const names = (ids: number[]) => ids.map((id) => pool.find((x) => x.id === id)?.name ?? `#${id}`);
         const log: YourTrade = { team: t.you, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: t.partner, sent: names(t.sendPlayers), received: names(t.recvPlayers), picksSent: t.sendPicks.length, picksReceived: t.recvPicks.length };
-        return { rosters, pickOwners, lineups, contracts, deadCap, yourTrades: [...(s.yourTrades ?? []), log].slice(-60) };
+        return { rosters, pickOwners, lineups, contracts, deadCap, yourTrades: [...(s.yourTrades ?? []), log].slice(-60), transactions: [...s.transactions, yourTradeLine(s.seasonYear, log, t.sendPlayers, t.recvPlayers)].slice(-40) };
       }),
 
       runTradeDeadline: (records) => set((s) => {
@@ -2046,9 +2085,15 @@ export const useGm = create<GmState>()(
           if (!c) continue;
           const yearsRemaining = c.yearsRemaining - 1;
           if (yearsRemaining > 0) { contracts[p.id] = { ...c, yearsRemaining }; continue; }
+          // the extension he signed takes over (beta review B-55)
+          if (c.extension) { const x = c.extension; contracts[p.id] = { capHit: x.capHit, yearsTotal: x.years, yearsRemaining: x.years, clause: x.clause, entryLevel: false, expiryStatus: x.expiryStatus }; continue; }
 
           const rfa = c.expiryStatus === "RFA";
-          if (p.team === s.teamTri) {
+          if (p.team === s.teamTri && !rfa && s.demands?.[p.id]) {
+            // he told you in the season he'd test free agency: he goes to the market, not to your re-sign list (beta review B-59)
+            contracts[p.id] = lapsedContract(c);
+            rosters[p.id] = FA_TEAM;
+          } else if (p.team === s.teamTri) {
             // your call in the Free Agency room — re-sign or let walk (an RFA: qualify him first)
             contracts[p.id] = lapsedContract(c);
             yourExpiring.push(p.id);

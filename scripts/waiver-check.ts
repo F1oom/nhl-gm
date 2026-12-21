@@ -29,6 +29,10 @@ console.log(`AI waivers over 160 days: ${s1.waiverLog.length} settled (${claimed
 console.log("examples:", s1.waiverLog.slice(0, 6).map((r) => `${r.name} ${r.from} -> ${r.to ?? "cleared"}`).join("; "));
 check(s1.waiverLog.length > 0 && claimed > 0 && claimed < s1.waiverLog.length, "AI clubs waive players over a season; some are claimed, most clear");
 check(s1.waiverLog.filter((r) => r.to).every((r) => r.to !== r.from), "nobody claims his own player back");
+{ // a club that claims a player doesn't put him straight back on the wire (a veteran was claimed twice and waived three times in a week)
+  const back = s1.waiverLog.filter((r) => s1.waiverLog.some((c) => c.to === r.from && c.playerId === r.playerId && c.year === r.year && c.day < r.day && r.day - c.day < 30 + 2));
+  check(back.length === 0, `nobody claimed is waived again by his new club within a month (${back.map((r) => `${r.name} ${r.from} day ${r.day}`).join(", ") || "none"})`);
+}
 
 // your veteran on waivers
 const mine = pool().filter((p) => p.team === "TOR").sort((a, b) => a.overall - b.overall);
