@@ -18,6 +18,8 @@ const { promiseVerdict } = await import("../src/engine/press.ts");
 const { runOwnerCheckIn, ensureOwnerGoals, floorShortfall, payrollOf, strengthRank, eliteCount } = await import("../src/ui/ownerOffice.ts");
 const { tasksFor, simTask } = await import("../src/ui/tasks.ts");
 const { askMultFor } = await import("../src/ui/store.ts");
+const { faAsk, lapsedContract } = await import("../src/engine/offseason/freeagency.ts");
+const { splitRoster } = await import("../src/engine/minors.ts");
 const { capFloorForYear } = await import("../src/engine/contracts.ts");
 const { allPlayers } = await import("../src/ui/league.ts");
 
@@ -59,19 +61,72 @@ const floor = capFloorForYear(G().seasonYear);
 const pool = () => allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir });
 const mine = pool().filter((p) => p.team === "CHI" && p.contract).sort((a, b) => b.contract!.capHit - a.contract!.capHit);
 const rosters = { ...G().rosters };
-for (const p of mine) { if (payrollOf(G(), pool()) < floor - 15e6) break; rosters[p.id] = "FA"; useGm.setState({ rosters: { ...rosters } }); }
+for (const p of mine) { if (payrollOf(G(), pool()) < floor - 15e6) break; rosters[p.id] = "GONE_TEST"; useGm.setState({ rosters: { ...rosters } }); }
+{ // an October market: veterans nobody kept and each club's best minor-leaguer (the test league starts with none)
+  const contracts = { ...G().contracts };
+  const others = pool().filter((p) => p.team && p.team !== "CHI" && p.team !== "FA" && p.team !== "GONE_TEST" && p.contract);
+  const byTeam = new Map<string, typeof others>();
+  for (const p of others) byTeam.set(p.team!, [...(byTeam.get(p.team!) ?? []), p]);
+  const market = others.filter((p) => (p.age ?? 0) >= 32 && p.overall >= 75 && p.overall <= 88);
+  for (const [, ps] of byTeam) { const m = splitRoster(ps, {}).minors.sort((a, b) => b.overall - a.overall)[0]; if (m) market.push(m); }
+  for (const p of market) { rosters[p.id] = "FA"; contracts[p.id] = lapsedContract(p.contract!); }
+  useGm.setState({ rosters: { ...rosters }, contracts });
+  console.log(`  market: ${market.length} free agents, the best ${[...market].sort((a, b) => b.overall - a.overall).slice(0, 4).map((p) => `${p.name} ${p.pos}${p.overall} (${p.age})`).join(", ")}`);
+}
 const short = floorShortfall();
 const t = tasksFor(G()).find((x) => x.kind === "floor");
 console.log(`  payroll ${(payrollOf(G(), pool()) / 1e6).toFixed(1)}M against a ${(floor / 1e6).toFixed(1)}M floor: ${t?.title}`);
 check(short > 0 && !!t, "a club under the floor has a task waiting before opening night");
 const before = new Set(pool().filter((p) => p.team === "CHI").map((p) => p.id));
+const beforeAssign = { ...G().assignments };
+const preSim = { rosters: G().rosters, contracts: G().contracts, assignments: G().assignments, deadCap: G().deadCap, inbox: G().inbox };
+const beforeNhl = new Set(splitRoster(pool().filter((p) => p.team === "CHI"), G().assignments).nhl.map((p) => p.id));
 simTask(t!);
 // simmed, the front office signs free agents to reach it (the user's call after the final beta pass), not a penalty
 const added = pool().filter((p) => p.team === "CHI" && !before.has(p.id));
+{ // B-64: each signs at his ask, and only the one that closes the gap is paid over it. B-65: whoever goes down to make room
+  // plays the same job as the man signed, and is no better than him
+  const job = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : pos === "C" ? "C" : "W");
+  const order = G().inbox.find((m) => m.id === `floor-${G().seasonYear}-CHI`)?.body ?? "";
+  const seq = [...added].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  const over = seq.filter((p) => p.contract!.capHit > faAsk(p, G().seasonYear, 1).capHit + 25_000);
+  check(over.length <= 1 && (over.length === 0 || over[0].id === seq.at(-1)!.id), `only the last signing is paid over his ask (${seq.map((p) => `${p.name} ${(p.contract!.capHit / 1e6).toFixed(2)}M, asked ${(faAsk(p, G().seasonYear, 1).capHit / 1e6).toFixed(2)}M`).join("; ")})`);
+  const down = pool().filter((p) => before.has(p.id) && p.team === "CHI" && G().assignments[p.id] === "AHL" && beforeAssign[p.id] !== "AHL" && beforeNhl.has(p.id));
+  console.log(`  sent down: ${down.map((p) => `${p.name} ${p.pos} ${p.overall}`).join(", ") || "nobody"}`);
+  const fits = (["C", "W", "D", "G"] as const).every((j) => down.filter((p) => job(p.pos) === j).length <= added.filter((p) => job(p.pos) === j).length
+    && down.filter((p) => job(p.pos) === j).every((d) => added.some((a) => job(a.pos) === j && a.overall >= d.overall)));
+  check(fits, "each send-down plays the same job as a signing, and is rated no higher");
+}
 console.log(`  simmed: signed ${added.map((p) => `${p.name} (${(p.contract!.capHit / 1e6).toFixed(2)}M)`).join(", ")}; payroll now ${(payrollOf(G(), pool()) / 1e6).toFixed(1)}M`);
 check(added.length > 0 && added.every((p) => p.contract?.yearsRemaining === 1 && G().assignments[p.id] === "NHL"), "simming it signs free agents to one-year deals, on the NHL roster");
 check(floorShortfall() === 0 && !tasksFor(G()).some((x) => x.kind === "floor") && payrollOf(G(), pool()) >= floor && !(G().deadCap.CHI ?? []).some((c) => c.floor), "payroll reaches the floor with no penalty, and the task clears");
 check(G().inbox.some((m) => m.id === `floor-${G().seasonYear}-CHI` && /salary floor/.test(m.body)), "and the inbox says who was signed");
+// a full NHL roster (B-65): each signing sends down a man at his own job, no better than him, the one whose deal comes off
+// the cap least, and the signings still close the gap
+{
+  const keep = { rosters: G().rosters, contracts: G().contracts, assignments: G().assignments, deadCap: G().deadCap, inbox: G().inbox };
+  useGm.setState(preSim);
+  const rs = { ...G().rosters }, cs = { ...G().contracts }, as = { ...G().assignments };
+  const template = pool().find((p) => p.team === "CHI" && p.contract)!.contract!;
+  const nhlNow = () => splitRoster(pool().filter((p) => p.team === "CHI"), as).nhl.length;
+  for (const p of pool().filter((p) => p.team === "FA").sort((a, b) => a.overall - b.overall)) {
+    if (nhlNow() >= 23) break;
+    rs[p.id] = "CHI"; cs[p.id] = { ...template, capHit: 800_000, yearsTotal: 1, yearsRemaining: 1, clause: "none", extension: undefined }; as[p.id] = "NHL";
+    useGm.setState({ rosters: { ...rs }, contracts: { ...cs }, assignments: { ...as } });
+  }
+  const job = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : pos === "C" ? "C" : "W");
+  const nhl0 = new Set(splitRoster(pool().filter((p) => p.team === "CHI"), G().assignments).nhl.map((p) => p.id));
+  const short0 = floorShortfall();
+  const r = G().reachFloor();
+  const got = r.signed.map((x) => pool().find((p) => p.id === x.id)!);
+  const down = pool().filter((p) => nhl0.has(p.id) && G().assignments[p.id] === "AHL");
+  console.log(`  full roster, ${(short0 / 1e6).toFixed(2)}M short: signed ${got.map((p) => `${p.name} ${p.pos}${p.overall} ${(p.contract!.capHit / 1e6).toFixed(2)}M`).join(", ")}; sent down ${down.map((p) => `${p.name} ${p.pos}${p.overall} ${((p.contract?.capHit ?? 0) / 1e6).toFixed(2)}M`).join(", ")}; penalty ${(r.penalty / 1e6).toFixed(2)}M`);
+  check(down.length > 0 && (["C", "W", "D", "G"] as const).every((j) => down.filter((p) => job(p.pos) === j).length <= got.filter((p) => job(p.pos) === j).length && down.filter((p) => job(p.pos) === j).every((d) => got.some((a) => job(a.pos) === j && a.overall >= d.overall))), "with the roster full, each send-down plays a signing's job and is rated no higher");
+  check(r.penalty === 0 && floorShortfall() === 0, "and the signings still reach the floor");
+  const over = got.filter((p) => p.contract!.capHit > faAsk(p, G().seasonYear, 1).capHit + 25_000);
+  check(over.length <= 1 && (over.length === 0 || over[0].id === got.at(-1)!.id), "only the last of them is paid over his ask");
+  useGm.setState(keep);
+}
 // with no one left worth signing, the rest is still paid as the penalty
 {
   const keep = { rosters: G().rosters, contracts: G().contracts, assignments: G().assignments, deadCap: G().deadCap, inbox: G().inbox };

@@ -1714,7 +1714,9 @@ export const useGm = create<GmState>()(
         const rosters = { ...s.rosters }, contracts = { ...s.contracts }, assignments = { ...s.assignments };
         const pool = () => allPlayers({ rosters, playerMods: s.playerMods, prospects: s.prospects, contracts, retired: s.retired, ltir: s.ltir });
         const tried = new Set<number>();
-        for (let n = 0; n < 15; n++) {
+        // the same job as the man he replaces: a winger for a winger, not a centre (beta review B-65)
+        const job = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : pos === "C" ? "C" : "W");
+        for (let n = 0; n < 60 && signed.length < 15; n++) {
           const now = pool();
           const used = capUsedFor(tri, now, assignments, tri, s.deadCap);
           const short = floor - used;
@@ -1726,15 +1728,24 @@ export const useGm = create<GmState>()(
           if (!cand) break;
           tried.add(cand.id);
           const ask = faAsk(cand, year, 1);
-          const capHit = Math.round(Math.min(ask.capHit * 1.75, Math.max(ask.capHit, short), cap - used) / 25_000) * 25_000;
-          if (capHit < ask.capHit) continue;
-          // he takes an NHL spot (a man in the minors barely counts on the cap): the weakest skater goes down if it's full
+          // he takes an NHL spot. With the roster full, a man at his position no better than him goes down, the one whose
+          // contract comes off the cap least: burying a $4M deal to sign a $1M one moves payroll away from the floor (B-65)
+          let down: LeaguePlayer | null = null, relief = 0;
           const nhl = splitRoster(mine, assignments).nhl;
           if (nhl.length >= NHL_ROSTER_MAX) {
-            const down = nhl.filter((p) => (p.pos === "G") === (cand.pos === "G") && p.overall < cand.overall).sort((a, b) => a.overall - b.overall)[0];
-            if (!down) continue;
-            assignments[down.id] = "AHL";
+            const opt = nhl.filter((p) => job(p.pos) === job(cand.pos) && p.overall <= cand.overall)
+              .map((p) => ({ p, relief: used - capUsedFor(tri, now, { ...assignments, [p.id]: "AHL" }, tri, s.deadCap) }))
+              .sort((a, b) => a.relief - b.relief || a.p.overall - b.p.overall)[0];
+            if (!opt) continue;
+            down = opt.p; relief = opt.relief;
           }
+          // he signs at his ask; only the signing that closes the gap is paid over it, up to 1.75 times (B-64: the first and
+          // best man took the whole premium, $16.5M for a 34-year-old defenceman)
+          const need = short + relief;
+          // (rounded up to close it, so a few dollars short doesn't bring in one more man at full price; the room rounded down)
+          const capHit = Math.min(Math.ceil((need <= ask.capHit * 1.75 ? Math.max(ask.capHit, need) : ask.capHit) / 25_000) * 25_000, Math.floor((cap - used + relief) / 25_000) * 25_000);
+          if (capHit < ask.capHit || capHit - relief <= 0) continue; // no room, or he buries as much as he adds
+          if (down) assignments[down.id] = "AHL";
           rosters[cand.id] = tri;
           contracts[cand.id] = { ...ask, capHit, yearsTotal: 1, yearsRemaining: 1, expiryStatus: expiryFor(cand.age ?? 27, 1) };
           assignments[cand.id] = "NHL";
