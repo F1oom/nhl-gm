@@ -714,8 +714,12 @@ export class Choreographer {
     const pace = (dist: number, easy: number) => Math.max(dist / 29, Math.min(dist / easy, Math.max(0.5, avail)));
     if (pl.setAt == null) {
       if (pl.entry === "rush" || pl.entry === "carry") {
-        // up ice and over the blue line, into the middle (a rush) or down a lane (a carry-in)
-        const x1 = (pl.entry === "rush" ? 72 : RINK.blueLine + 12) * d, y1 = pl.entry === "rush" ? (hash(seed) - 0.5) * 16 : (y0 >= 0 ? 1 : -1) * 20;
+        // up ice and over the blue line: a rush with the shot coming straight off it goes at the net where he'll shoot from;
+        // with none coming he pulls up wide, inside the line, and looks for help; a carry-in comes down a lane
+        const wide = y0 >= 0 ? 1 : -1;
+        const drive = pl.entry === "rush" && !!pl.shot && pl.shot.t - pl.got - Math.hypot(pl.shot.x - x0, pl.shot.y - y0) / 25 < 3.5;
+        const [x1, y1] = drive ? [Math.max(RINK.blueLine + 8, pl.shot!.x * d - 6) * d, pl.shot!.y]
+          : pl.entry === "rush" ? [(RINK.blueLine + 18 + hash(seed) * 10) * d, wide * (26 + hash(seed + 1) * 6)] : [(RINK.blueLine + 12) * d, wide * 20];
         const T = Math.max(0.8, pace(Math.hypot(x1 - x0, y1 - y0), pl.entry === "rush" ? 25 : 20));
         if (k < T) { const f = k / T; return { x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f, d }; }
         pl.setAt = pl.got + T;
@@ -730,10 +734,10 @@ export class Choreographer {
     // the half-wall, down low, the points, the other wall, behind the net, the high slot: a cycle round the zone
     const spots = [[66, 36], [86, 30], [34, 24], [34, -20], [64, -36], [88, -28], [95, -6], [58, 4]];
     const DWELL = 3.2, EASE = 1.4;
-    const at = (now - (pl.setAt ?? now)) / DWELL + hash(seed + 5) * 7;
+    const at = (now - (pl.setAt ?? now)) / DWELL + (pl.entry === "rush" ? EASE / DWELL : hash(seed + 5) * 7); // (a rush pulled up: on along his own wall)
     const i = Math.floor(at) % spots.length, prev = (i + spots.length - 1) % spots.length;
     const f = Math.min(1, ((at - Math.floor(at)) * DWELL) / EASE), e = f * f * (3 - 2 * f);
-    const sgn = hash(seed + 9) < 0.5 ? 1 : -1;
+    const sgn = pl.entry === "rush" ? (y0 >= 0 ? 1 : -1) : hash(seed + 9) < 0.5 ? 1 : -1;
     const sx = spots[prev][0] + (spots[i][0] - spots[prev][0]) * e, sy = spots[prev][1] + (spots[i][1] - spots[prev][1]) * e;
     return { x: sx * d, y: sy * sgn, d };
   }

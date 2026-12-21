@@ -8,6 +8,7 @@
  * To make the pictures:  node scripts/play-map-shot.mjs .cache/play-map/<label>
  */
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 const { LEAGUE } = await import("../src/ui/league.ts");
 const { buildSimTeam } = await import("../src/engine/roster.ts");
 const { simulateGame } = await import("../src/engine/sim/engine.ts");
@@ -38,6 +39,7 @@ const holds: number[] = [], zoneHolds: number[] = [], dists: number[] = [], pass
 let slotVisits = 0, slotEmpty = 0, houseVisits = 0, houseEmpty = 0, leftAndPassed = 0, shots = 0, possessions = 0, passes = 0, offN = 0, offStill = 0, throughNet = 0, turned = 0, turnedPressed = 0;
 const byRule: Record<string, number> = {}, visitsByRule: Record<string, number> = {};
 const heat = new Map<string, number>(); let heatN = 0;
+const results = createHash("sha256"); // every shot, goal and final score with its time on the show's clock: a change to the 3D view mustn't move any
 const examples: { p: Poss; at: number; from: number; to: number; who: number; roles: { n: string; side: string; g: boolean }[] }[] = [];
 
 for (const [h, a, seed] of GAMES) {
@@ -60,6 +62,7 @@ for (const [h, a, seed] of GAMES) {
   }
   const shotTimes = res.events.flatMap((e) => ((e.type === "shot" || e.type === "goal") && !e.penaltyShot ? [{ t: ch.showTime(e)!, side: e.team === h ? "home" : "away" }] : []));
   shots += shotTimes.length;
+  results.update(JSON.stringify([res.final, res.events.map((e) => [e, ch.showTime(e)])]));
   const sideOf = (r: number) => (ch.roles[r].team === h ? "home" : ch.roles[r].team === a ? "away" : "ref");
   for (const P of all) {
     possessions++;
@@ -123,6 +126,7 @@ for (const [h, a, seed] of GAMES) {
 const n = GAMES.length, r1 = (x: number) => Math.round(x * 10) / 10, pc = (a: number, b: number) => `${Math.round((100 * a) / Math.max(1, b))}%`;
 const spread = (xs: number[], u: string) => `median ${r1(quant(xs, 0.5))}${u}, mean ${r1(mean(xs))}${u}, a tenth over ${r1(quant(xs, 0.9))}${u}`;
 const lines = [
+  `Results fingerprint (events, shooters, times, scores): ${results.digest("hex").slice(0, 16)}`,
   `${n} games, ${r1(possessions / n)} possessions and ${r1(shots / n)} shot attempts a game`,
   `Carrier into the inner slot: ${r1(slotVisits / n)} times a game, ${r1(slotEmpty / n)} (${pc(slotEmpty, slotVisits)}) with no shot within ${SOON}s`,
   `  what sent him there with no shot: ${Object.entries(byRule).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pc(v, slotEmpty)}`).join(", ")}`,
