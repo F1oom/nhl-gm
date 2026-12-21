@@ -38,18 +38,19 @@ for (const [h, a, seed] of GAMES) {
   // the puck won, and the first shot by the club that won it (before the other has it back)
   ev.forEach((e, i) => { if (e.type !== "takeaway") return; ourGains++; for (let j = i + 1; j < ev.length; j++) { const n = ev[j]; if (n.type === "whistle" || n.type === "faceoff" || n.type === "takeaway") break; if (n.type === "shot" || n.type === "goal") { if (n.team === e.team) ourGain.push(n.clock - e.clock); break; } } });
   const sideOf = (role: number) => (ch.roles[role].team === h ? "home" : "away");
-  let t = 0, c = -1, from = 0, dist = 0, px = 0, py = 0, zone: Touch["z"] = "DZ", lastC = -1, lastSide = "", outside = true;
+  let t = 0, c = -1, from = 0, dist = 0, px = 0, py = 0, zone: Touch["z"] = "DZ", lastC = -1, lastSide = "", outside = true, sent = 0, passed = false, dead = 0;
   const close = (now: number) => { if (c >= 0) touches.push({ z: zone, dur: now - from, dist, D: info(ch.roles[c].id!)?.pos === "D" }); c = -1; };
   while (t < ch.length) {
     t += 0.1; const f = ch.advanceTo(t)[0]; if (!f) continue;
     const pl = inner.plan; let sk = 0; for (let i = 0; i < f.p.length; i += 5) { const role = ch.roles[f.p[i]]; if ((role.team === h || role.team === a) && role.kind !== "G" && Math.abs(f.p[i + 2]) < 43) sk++; }
     if (!pl || inner.stop || sk !== 10) { close(f.t); lastC = -1; outside = true; continue; }
     live += 0.1;
+    if (ch.tally.passes > sent) { sent = ch.tally.passes; passed = true; dead = 0; } else if (!(ch as any).has && !(ch as any).flight && (ch as any).loose && Math.hypot((ch as any).loose.vx, (ch as any).loose.vy) < 8 && (dead += 0.1) > 0.6) passed = false; // (it died short of him)
     const d = inner.dir(pl.team, inner.period), bx = f.puck[0] * d;
     // over the blue line, and how (the plan's own word for it)
     if (bx > RINK.blueLine + 1 && outside) { outside = false; if (pl.entry !== "zone") { const e = (entries[pl.entry] ??= { n: 0, five: 0, shots: 0 }); e.n++; const s = shots.filter((s) => s.side === pl.team && s.t >= f.t - 0.2); if (s.some((x) => x.t <= f.t + 5)) e.five++; e.shots += s.filter((x) => x.t < f.t + 25).length ? 1 : 0; } }
     if (bx < RINK.blueLine - 1) outside = true;
-    if (f.c !== c) { close(f.t); if (f.c >= 0) { c = f.c; from = f.t; dist = 0; const at = f.p.findIndex((v, i) => i % 5 === 0 && v === c); px = f.p[at + 1]; py = f.p[at + 2]; const x = px * inner.dir(sideOf(c), inner.period); zone = x < -RINK.blueLine ? "DZ" : x > RINK.blueLine ? "OZ" : "NZ"; if (lastC >= 0 && lastC !== c && lastSide === sideOf(c)) passes++; lastC = c; lastSide = sideOf(c); } }
+    if (f.c !== c) { close(f.t); if (f.c >= 0) { c = f.c; from = f.t; dist = 0; const at = f.p.findIndex((v, i) => i % 5 === 0 && v === c); px = f.p[at + 1]; py = f.p[at + 2]; const x = px * inner.dir(sideOf(c), inner.period); zone = x < -RINK.blueLine ? "DZ" : x > RINK.blueLine ? "OZ" : "NZ"; if (passed && lastC >= 0 && lastC !== c && lastSide === sideOf(c)) passes++; passed = false; lastC = c; lastSide = sideOf(c); } }
     else if (c >= 0) { const at = f.p.findIndex((v, i) => i % 5 === 0 && v === c); dist += Math.hypot(f.p[at + 1] - px, f.p[at + 2] - py); px = f.p[at + 1]; py = f.p[at + 2]; }
   }
 }

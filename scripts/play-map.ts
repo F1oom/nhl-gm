@@ -154,8 +154,8 @@ const X = (x: number) => (x - 10) * 4, Y = (y: number) => (42.5 - y) * 4; // fee
 const rink = `<path d="M0 0H${X(72)}A112 112 0 0 1 ${X(100)} 112V${340 - 112}A112 112 0 0 1 ${X(72)} 340H0Z" fill="#f7fafc" stroke="#34414c" stroke-width="2"/><path d="M${X(25)} 0V340" stroke="#2456a6" stroke-width="4"/><path d="M${X(89)} 14V326" stroke="#c23b3b" stroke-width="1.5"/>${[22, -22].map((y) => `<circle cx="${X(69)}" cy="${Y(y)}" r="60" fill="none" stroke="#e3a5a5"/><circle cx="${X(69)}" cy="${Y(y)}" r="4" fill="#c23b3b"/>`).join("")}<path d="M${X(89)} ${Y(3)}L${X(69)} ${Y(22)}H${X(54)}V${Y(-22)}H${X(69)}L${X(89)} ${Y(-3)}Z" fill="#f2c14e22" stroke="#d9a520" stroke-dasharray="5 4"/><rect x="${X(89)}" y="${Y(3)}" width="14" height="24" fill="#fff" stroke="#c23b3b" stroke-width="2"/>`;
 const page = (body: string, w: number) => `<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:16px;background:#fff;font:15px system-ui;color:#18212a;width:${w}px}h1{font-size:20px;margin:0 0 4px}p{margin:0 0 12px}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}figcaption{font-size:14px;margin-top:2px}figure{margin:0}svg{width:100%;display:block}</style>${body}`;
 drawn.forEach((P, n) => {
-  // from when it nears their blue line
-  const S = P.snaps.slice(Math.max(0, P.snaps.findIndex((s) => s.puck[0] * P.d > 8))), d = P.d, N = 12, roles = P.roles;
+  // from when it nears their blue line (or the last ten seconds, if that's more)
+  const S = P.snaps.slice(Math.max(0, Math.min(P.snaps.length - 100, P.snaps.findIndex((s) => s.puck[0] * P.d > 8)))), d = P.d, N = 12, roles = P.roles;
   const panels = Array.from({ length: N }, (_, i) => {
     const k = Math.round((i * (S.length - 1)) / (N - 1)), s = S[k];
     // turned so the attack goes right
@@ -163,7 +163,7 @@ drawn.forEach((P, n) => {
     const trail = S.slice(0, k + 1).map((q) => at(q.puck[0], q.puck[1]).join(",")).join(" ");
     const men = s.p.filter((q) => roles[q.r].side !== "ref" && q.x * d > 8).map((q) => { const [cx, cy] = at(q.x, q.y), mine = roles[q.r].side === P.side; return `<circle cx="${cx}" cy="${cy}" r="11" fill="${q.r === s.c ? "#e8590c" : mine ? "#1c4e9c" : "#fff"}" stroke="${mine ? "#1c4e9c" : "#5b6670"}" stroke-width="2"/><text x="${cx}" y="${cy + 4}" font-size="11" text-anchor="middle" fill="${mine ? "#fff" : "#38434d"}">${roles[q.r].g ? "G" : roles[q.r].n}</text>`; }).join("");
     const [px, py] = at(s.puck[0], s.puck[1]);
-    return `<figure><svg viewBox="0 0 364 342">${rink}<polyline points="${trail}" fill="none" stroke="#e8590c" stroke-width="2.5" opacity=".65"/>${men}<circle cx="${px}" cy="${py}" r="4.5" fill="#000"/></svg><figcaption>${(s.t - S[0].t).toFixed(1)}s, ${s.c < 0 ? "puck loose or on its way" : `#${roles[s.c].n} ${s.why ?? s.rule}`}</figcaption></figure>`;
+    return `<figure><svg viewBox="0 0 364 342">${rink}<polyline points="${trail}" fill="none" stroke="#e8590c" stroke-width="2.5" opacity=".65"/>${men}<circle cx="${px}" cy="${py}" r="4.5" fill="#000"/></svg><figcaption>${(s.t - S[0].t).toFixed(1)}s, ${s.c < 0 ? s.why ? `(${s.why})` : "puck loose or on its way" : `#${roles[s.c].n} ${s.why ?? (s.rule === "set-play loop" ? "gets it" : s.rule)}`}</figcaption></figure>`;
   });
   const shot = P.shots.length ? `shot at ${(P.shots[0] - S[0].t).toFixed(1)}s` : "no shot";
   fs.writeFileSync(`${out}/play-${n + 1}.html`, page(`<h1>${label}: ${P.game}, ${Math.floor(P.start / 60)}:${String(Math.floor(P.start % 60)).padStart(2, "0")} into the show (${shot})</h1><p>Orange: the carrier and the puck’s path. Blue: his team. White: the defenders. Dashed: the prime scoring area.</p><div class="g">${panels.join("")}</div>`, 1500));

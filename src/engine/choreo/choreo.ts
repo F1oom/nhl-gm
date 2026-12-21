@@ -277,7 +277,7 @@ interface Stop {
   zone: "DZ" | "NZ" | "OZ"; winner: "home" | "away"; taker: number;
   fx: number; fy: number; // the dot
   scorer?: number; linesman: number; fetched: boolean;
-  toss?: [number, number]; // where he let go of it for the drop
+  toss?: [number, number, number]; // where he let go of it for the drop, and how long it takes to get there
   brawl?: Brawl;
   ps?: PsPlay;
 }
@@ -338,18 +338,22 @@ export class Choreographer {
   private onIce: Record<"home" | "away", number[]> = { home: [], away: [] };
   private goalie: Record<"home" | "away", number | null> = { home: null, away: null };
   private plan: Plan | null = null;
-  private flight: { from: [number, number]; to: [number, number, number]; t0: number; t1: number; hold?: number; shot?: true; then?: { vx: number; vy: number }; next?: [number, number]; goal?: "home" | "away" } | null = null;
+  private flight: { from: [number, number]; to: [number, number, number]; t0: number; t1: number; hold?: number; shot?: true; then?: { vx: number; vy: number }; next?: [number, number]; goal?: "home" | "away"; who?: Ent /* a pass: the man it's for */ } | null = null;
   private puck: [number, number, number] = [0, 0, 0];
   private carry = -1; // the role with the puck on his stick
   private has: Ent | null = null; // who has it
-  private loose: { vx: number; vy: number } | null = null; // sliding free (off the boards, round the corners)
+  private loose: { vx: number; vy: number; drag?: number /* feet a second lost each second (a chip that dies on the wall) */ } | null = null; // sliding free (off the boards, round the corners)
   private battle = 0; // seconds of a fight for a loose puck along the boards
   private lastDrop = -9; // when the last faceoff was dropped
   private hitQ: { at: number; by: number; on: number; done: boolean }[] = [];
   /** What the timeline has shown so far (for the checks). */
+  /** Why the last man moved it (until the next one has it). */
+  private said: string | null = null;
+  /** How long the battle for a loose puck will go on (0: none yet). */
+  private fight = 0;
   /** The way the man with the puck has chosen to go, and until when he keeps to it. */
   private going: (Route & { who: Ent; at: number; until: number }) | null = null;
-  readonly tally = { hits: 0, landed: 0, dumps: 0, battles: 0, steals: 0, rebounds: 0, rims: 0, blocks: 0, passes: 0 };
+  readonly tally = { hits: 0, landed: 0, dumps: 0, battles: 0, steals: 0, rebounds: 0, rims: 0, blocks: 0, passes: 0, chips: 0, broken: 0 };
   private faceoffUntil = -1;
   private stop: Stop | null = null;
   readonly brawls: { kind: "fight" | "scrum"; ids: number[]; t0: number; t1: number }[] = []; // what the timeline has shown (for the checks)
@@ -824,7 +828,7 @@ export class Choreographer {
   }
 
   /** What the man with the puck is up to and why, for the pictures and checks (scripts/play-map.ts). */
-  get reason(): string | null { return this.has && this.going?.who === this.has ? this.going.why : null; }
+  get reason(): string | null { return !this.has ? this.said : this.going?.who === this.has ? this.going.why : null; }
 
   private step(now: number) {
     const st = this.stop;
@@ -834,6 +838,7 @@ export class Choreographer {
     const targets = new Map<Ent, [number, number]>();
     const pace = new Map<Ent, number>(); // no faster than this
     if (holding && a?.go) pace.set(holding, a.go.pace);
+    const after = new Set<Ent>(); // after a loose puck: flat out, but pulling up in time to play it
     const rush = new Set<Ent>(); // going flat out (a hit, a loose puck): no easing into the spot
 
     if (pl && a) {
@@ -902,7 +907,7 @@ export class Choreographer {
         }
         if (man === shooterE && pl.shot) {
           const ux = net[0] - m[0], uy = -m[1], ul = Math.hypot(ux, uy) || 1, side = m[1] >= 0 ? 1 : -1;
-          if (pl.shot.danger === "high") { tx = m[0] - (ux / ul) * 6 + side * 2; ty = m[1] - (uy / ul) * 6 + side * 5; } // beaten: well behind him
+          if (pl.shot.danger === "high") { tx = m[0] - (ux / ul) * 8 + side * 2; ty = m[1] - (uy / ul) * 8 + side * 5; } // beaten: well behind him
           else if (pl.shot.danger === "med") {
             tx = m[0] + (ux / ul) * 2 - (uy / ul) * 4.5 * side; ty = m[1] + (uy / ul) * 2 + (ux / ul) * 4.5 * side; // to one side, a stick in the lane
             if (now >= pl.shot.t - 0.6) this.acts.set(this.roles[p.role].id, { act: Act.Poke, until: pl.shot.t + 0.2 });
@@ -911,7 +916,8 @@ export class Choreographer {
         targets.set(p, [tx, ty]);
       }
       // the man with the puck: the nearest of them closes on him (a gap of a few feet), stick out
-      if (holding) {
+      // (a good chance: he's lost his man, and nobody else gets to him in time)
+      if (holding && !(holding === shooterE && pl.shot?.danger === "high")) {
         const pd = defenders.filter((p) => this.roles[p.role].kind !== "G" && markOf.get(p) !== shooterE).sort((u, v) => Math.hypot(u.x - holding.x, u.y - holding.y) - Math.hypot(v.x - holding.x, v.y - holding.y))[0];
         if (pd) {
           const gx = net[0] - holding.x, gy = -holding.y, gl = Math.hypot(gx, gy) || 1, gap = inZone ? 3.5 : 9;
@@ -924,18 +930,26 @@ export class Choreographer {
       // the shot's coming: the shooter heads for his spot, and the man nearest a loose puck gets it to him
       const shotSoon = !!pl.shot && now >= pl.shot.t - 3.2 && now < pl.shot.t;
       if (!this.has && shotSoon && pl.chaser === pl.shot!.id && !pl.ps) {
-        const tgt0 = this.flight ? [this.flight.to[0], this.flight.to[1]] : [this.puck[0], this.puck[1]];
+        const tgt0 = this.flight ? [this.flight.to[0], this.flight.to[1]] : [this.puck[0], this.puck[1]], me = this.ent(pl.shot!.id);
+        // (close enough to pick it up himself, he does)
+        const own = me && Math.hypot(me.x - tgt0[0], me.y - tgt0[1]) < 7;
         const mate = attackers.filter((p) => this.roles[p.role].kind !== "G" && this.roles[p.role].id !== pl.shot!.id).sort((u, v) => Math.hypot(u.x - tgt0[0], u.y - tgt0[1]) - Math.hypot(v.x - tgt0[0], v.y - tgt0[1]))[0];
-        if (mate) pl.chaser = this.roles[mate.role].id;
+        if (mate && !own) pl.chaser = this.roles[mate.role].id;
+      }
+      // somebody always goes for it: if the man who was going has gone off, or a mate's a good deal nearer now, he does
+      if (!this.has && !this.flight && !(pl.taker != null && pl.got == null && now < pl.start + 3)) {
+        const q = (p: Ent) => Math.hypot(p.x + p.vx * 0.3 - this.puck[0], p.y + p.vy * 0.3 - this.puck[1]), was = pl.chaser != null ? this.ent(pl.chaser) : undefined;
+        const near = this.skaters(att).filter((p) => !shotSoon || this.roles[p.role].id !== pl.shot!.id || p === was).sort((u, v) => q(u) - q(v))[0];
+        if (near && near !== was && (!was || !was.on || was.leaving || q(near) < q(was) - 10)) pl.chaser = this.roles[near.role].id;
       }
       if (!this.has && !shotInAir) {
         const ch = pl.chaser != null ? this.ent(pl.chaser) : undefined;
         const pv = this.loose ?? { vx: 0, vy: 0 };
         const tgt = this.flight ? this.flight.next ?? [this.flight.to[0], this.flight.to[1]] : [this.puck[0], this.puck[1]];
         const lead = (p: Ent): [number, number] => { const t = Math.min(1.2, Math.hypot(p.x - tgt[0], p.y - tgt[1]) / 28); return inRink(tgt[0] + pv.vx * t * 0.6, tgt[1] + pv.vy * t * 0.6, 1.5); };
-        if (ch && ch.on && !ch.leaving) { targets.set(ch, lead(ch)); rush.add(ch); }
+        if (ch && ch.on && !ch.leaving) { targets.set(ch, lead(ch)); rush.add(ch); if (!this.flight) after.add(ch); }
         const opp = defenders.filter((p) => this.roles[p.role].kind !== "G").sort((u, v) => Math.hypot(u.x - tgt[0], u.y - tgt[1]) - Math.hypot(v.x - tgt[0], v.y - tgt[1]))[0];
-        if (opp && Math.hypot(opp.x - tgt[0], opp.y - tgt[1]) < 40) { targets.set(opp, lead(opp)); rush.add(opp); }
+        if (opp && Math.hypot(opp.x - tgt[0], opp.y - tgt[1]) < 40) { targets.set(opp, lead(opp)); rush.add(opp); if (!this.flight) after.add(opp); }
         // a loose puck round the crease: a man from each side crashes it too, and they lean on each other
         if (Math.abs(tgt[0]) > 68 && Math.abs(tgt[1]) < 22) {
           const crash = (ps: Ent[], skip: (Ent | undefined)[]) => ps.filter((p) => this.roles[p.role].kind !== "G" && !skip.includes(p)).sort((u, v) => Math.hypot(u.x - tgt[0], u.y - tgt[1]) - Math.hypot(v.x - tgt[0], v.y - tgt[1]))[0];
@@ -1090,7 +1104,7 @@ export class Choreographer {
         for (const id of this.onIce[pl.team]) {
           const p = this.ent(id); const tg = p ? targets.get(p) : undefined;
           if (!p || !tg || p === this.has || tg[0] * d < RINK.blueLine - 6) continue;
-          if (!this.has && this.puck[0] * d > RINK.blueLine && pl.chaser === this.roles[p.role].id) continue; // going for a puck that's in: that's fine
+          if (!this.has && pl.chaser === this.roles[p.role].id && (this.puck[0] * d > RINK.blueLine || !this.flight)) continue; // going for a loose puck: that's fine
           if (pl.shot && now >= pl.shot.t - 3 && this.roles[p.role].id === pl.shot.id) continue; // the shooter, on his way to his spot (the puck's coming to him)
           targets.set(p, [(RINK.blueLine - 6) * d, tg[1]]);
         }
@@ -1120,15 +1134,20 @@ export class Choreographer {
         const dist = Math.hypot(dx, dy);
         // at a stoppage they skate to their places at the pace the time left calls for (a goalie a long way off hurries)
         const cap = st && easy.has(p) ? clamp((dist / Math.max(0.6, st.drop - 1.2 - now)) * 1.3, 5, Math.max(p.vmax, 24)) : p.side === "ref" && rush.has(p) ? 28 : p === chaser ? Math.max(p.vmax, chaseCap) : rush.has(p) ? p.vmax : Math.min(p.vmax, pace.get(p) ?? Infinity);
-        const want = rush.has(p) || (p === holding && !!a?.go && a.go.why !== "shot") ? Math.min(cap, Math.max(dist * 3, 8)) : Math.min(cap, Math.sqrt(2 * acc * 0.8 * dist), dist * 3); // brake in time to stop at the spot (unless going flat out)
+        const want = after.has(p) ? Math.min(cap, Math.sqrt(32 * dist) + 5 + (this.loose ? Math.hypot(this.loose.vx, this.loose.vy) * 0.6 : 0)) : rush.has(p) || (p === holding && !!a?.go && a.go.why !== "shot") ? Math.min(cap, Math.max(dist * 3, 8)) : Math.min(cap, Math.sqrt(2 * acc * 0.8 * dist), dist * 3); // brake in time to stop at the spot (unless going flat out)
         dvx = (dist > 0.01 ? (dx / dist) * want : 0) - p.vx;
         dvy = (dist > 0.01 ? (dy / dist) * want : 0) - p.vy;
       } else { dvx = -p.vx; dvy = -p.vy; }
       const dv = Math.hypot(dvx, dvy), lim = acc * DT;
       if (dv > lim) { dvx *= lim / dv; dvy *= lim / dv; }
       p.vx += dvx; p.vy += dvy;
+      const x0 = p.x, y0 = p.y;
       p.x += p.vx * DT; p.y += p.vy * DT;
-      if (!p.leaving && p.side !== "ref") [p.x, p.y] = inRink(p.x, p.y, 1.5);
+      if (!p.leaving && p.side !== "ref") {
+        [p.x, p.y] = inRink(p.x, p.y, 1.5);
+        const q = Math.hypot(p.x - x0, p.y - y0); // (the boards turn him; they don't speed him up)
+        if (q > 3.3) { p.x = x0 + ((p.x - x0) * 3.3) / q; p.y = y0 + ((p.y - y0) * 3.3) / q; }
+      }
       const sp = Math.hypot(p.vx, p.vy);
       if (sp > 3) p.h = (Math.atan2(p.vy, p.vx) * 180) / Math.PI;
       else p.h = (Math.atan2(this.puck[1] - p.y, this.puck[0] - p.x) * 180) / Math.PI;
@@ -1145,9 +1164,11 @@ export class Choreographer {
     if (st && !this.flight && st.fetched) {
       const L = this.ents[st.linesman];
       const hand = inRink(L.x + 0.8, L.y, 0.3);
-      if (now > st.drop - 0.35) {
-        st.toss ??= [this.puck[0], this.puck[1]];
-        const k = clamp(1 - (st.drop - now) / 0.35, 0, 1);
+      // (a long way short of the dot, he throws it the rest of the way, to his partner there)
+      const throwT = clamp(Math.hypot(hand[0] - st.fx, hand[1] - st.fy) / 70, 0.35, 1.6);
+      if (st.toss || now > st.drop - throwT) {
+        st.toss ??= [this.puck[0], this.puck[1], throwT];
+        const k = clamp(1 - (st.drop - now) / st.toss[2], 0, 1);
         this.puck = [st.toss[0] + (st.fx - st.toss[0]) * k, st.toss[1] + (st.fy - st.toss[1]) * k, Math.max(0, 3.2 * (1 - k))];
       } else this.puck = [hand[0], hand[1], 3.2];
     }
@@ -1166,10 +1187,11 @@ export class Choreographer {
   /**
    * The man with the puck reads the ice: who to pass to now, if anyone. The shot's coming: to the man who takes it (for a
    * tip, the point man who'll fire it at him) as soon as he's at his spot and open, and nobody else once it's set up; the
-   * shooter keeps it himself. Otherwise he keeps it until he's pressed (to the most open man with a clear lane, in a
-   * better spot) or has held it long enough with nothing on (a reset). Never back out of the zone to a man outside it.
+   * shooter keeps it himself. Otherwise he moves it when he's pressed or a man is free; hounded, he may chip it off the
+   * boards, force it into traffic or have it poked away ("loose": it's gone, and his club gets to it first). Never back out
+   * of the zone to a man outside it.
    */
-  private read(now: number, pl: Plan, d: number): Ent | undefined {
+  private read(now: number, pl: Plan, d: number): Ent | "loose" | undefined {
     const C = this.has!;
     const mates = this.onIce[pl.team].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && p !== C && this.roles[p.role].kind !== "G");
     const opps = this.onIce[pl.team === "home" ? "away" : "home"].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && this.roles[p.role].kind !== "G");
@@ -1192,28 +1214,102 @@ export class Choreographer {
         ? [C, ...mates].filter((m) => this.roles[m.role].kind === "D" && m !== S).sort((u, v) => u.x * d - v.x * d)[0]
         : S;
       const left = pl.shot.t - now;
-      const [early, late] = pl.shot.kind === "tip" ? [2.6, 1.0] : pl.ps ? [4.4, 2.6] : [2.2, 0.8]; // (a breakaway: sprung early)
+      const [early, late] = pl.shot.kind === "tip" ? [2.6, 1.0] : pl.ps ? [4.8, 3] : [2.4, 1.1]; // (a breakaway: sprung early)
       if (to === C) { if (left <= early + 0.4) return undefined; } // he takes it there himself (or fires the point shot for the tip)
       else if (to && to.on && !to.leaving && left <= early && left > 0.25 && legal(to)) {
-        if (open(to) > 4 || left <= late) return to; // he's there and open (or it's now or never)
+        if (open(to) > 4 || left <= late) { this.said = pl.ps ? "springs him behind the defence" : "sets up the shot"; return to; } // he's there and open (or it's now or never)
         return undefined;
       } else if (left <= early + 0.4) return undefined; // the play's set: keep it for him
     }
-    const held = now - pl.held;
-    if (held < 1.4) return undefined;
-    let pressure = Infinity;
-    for (const o of opps) pressure = Math.min(pressure, Math.hypot(o.x - C.x, o.y - C.y));
-    // pressed, he mostly protects it (back to them, along the wall) and now and then moves it
-    const pressed = pressure < 6.5 && held >= 2 && hash(Math.floor(now * 1.2) * 17 + C.role) < 0.3;
-    if (!pressed && held < pl.maxHold) return undefined;
-    // the best option: open, legal, and somewhere better (nearer their net and the middle); the shooter's left to get to his spot
+    // Otherwise a touch is a second or two: he moves it when he's hounded or a man is free, and the reason shows
+    const held = now - pl.held, u0 = C.x * d;
+    const stray = house(u0, C.y); // it came to him in the house with no shot coming: straight out of there
+    let pressure = Infinity, on: Ent | undefined;
+    for (const o of opps) { const q = Math.hypot(o.x - C.x, o.y - C.y); if (q < pressure) { pressure = q; on = o; } }
+    const pressed = pressure < 6.5;
+    if (held < (stray ? 0.2 : pressed ? Math.min(pl.maxHold, 0.6 + pl.maxHold * 0.4) : pl.maxHold)) return undefined;
+    // time for the puck to be loose for a bit before it's needed for the shot (or before the breakaway)?
+    const spare = Math.min(pl.shot ? pl.shot.t - now : Infinity, pl.ps ? pl.ps.t - 4 - now : Infinity);
+    const roll = hash(Math.round(pl.held * 10) * 7 + C.role);
     const opts = mates
-      .filter((m) => legal(m) && (!pl.shot || this.roles[m.role].id !== pl.shot.id || pl.shot.t - now < 4) && open(m) > (pressed ? 4.5 : 6))
-      .map((m) => ({ m, v: open(m) * 0.6 + m.x * d * 0.08 - Math.abs(m.y) * 0.03 }))
+      .filter((m) => legal(m) && (!pl.shot || this.roles[m.role].id !== pl.shot.id || pl.shot.t - now < 4 || inZone))
+      .map((m) => { const q = Math.hypot(m.x - C.x, m.y - C.y); return { m, o: open(m), v: Math.min(open(m), 12) * 0.6 + (inZone ? 0 : (m.x - C.x) * d * 0.09) - Math.abs(q - 28) * 0.05 + (Math.abs(m.y) < 36 ? 0.5 : 0) + hash(Math.round(pl.held * 10) + m.role * 5) * 2 }; })
       .sort((u, v) => v.v - u.v);
-    if (!opts.length) return undefined; // nothing on: he keeps it, protecting it
-    pl.maxHold = 5 + hash(Math.round(now * 10) + 7) * 3;
-    return opts[0].m;
+    const free = opts.find((o) => o.o > (pressed ? 3.4 : 5));
+    // hounded, with time to win it back: now and then it's chipped past them, forced through a crowd, or knocked off his stick
+    if (pressed && spare > 6 && (inZone || u0 < RINK.blueLine - 22) && (!free || roll < 0.6)) {
+      const way = !free ? roll : roll / 0.6;
+      if (pressure < 4 && way < 0.38 && on) {
+        const to = this.wins(pl, d, [[9, 9], [9, -9], [-9, 9], [-9, -9], [13, 0], [-13, 0], [0, 13], [0, -13]].map(([a, b]) => [C.x + a, C.y + b]));
+        if (to) { this.acts.set(this.roles[on.role].id, { act: Act.Poke, until: now + 0.3 }); this.release(now, C, to, 13, "poked off his stick", Act.Skate); return "loose"; }
+      }
+      if (way > 0.68) {
+        // a pass through traffic: a stick in the lane gets a piece of it
+        const x = opts.find((o) => o.o < 3.4);
+        const cut = x && opps.map((o) => { const X = x.m.x - this.puck[0], Y = x.m.y - this.puck[1], L2 = X * X + Y * Y || 1, k = ((o.x - this.puck[0]) * X + (o.y - this.puck[1]) * Y) / L2; return { o, k, off: Math.hypot(o.x - this.puck[0] - X * k, o.y - this.puck[1] - Y * k), at: [this.puck[0] + X * k, this.puck[1] + Y * k] as [number, number] }; }).filter((c) => c.k > 0.25 && c.k < 0.9 && c.off < 3.4 && !house(c.at[0] * d, c.at[1])).sort((u, v) => u.k - v.k)[0];
+        if (x && cut) {
+          const to = this.wins(pl, d, [[10, 8], [10, -8], [-10, 8], [-10, -8], [0, 14], [0, -14]].map(([a, b]) => [cut.at[0] + a, cut.at[1] + b]), cut.at);
+          if (to) {
+            const q = Math.hypot(cut.at[0] - this.puck[0], cut.at[1] - this.puck[1]), l = Math.hypot(to[0] - cut.at[0], to[1] - cut.at[1]) || 1, t1 = now + Math.max(0.15, q / 80);
+            this.acts.set(this.roles[C.role].id, { act: Act.Pass, until: now + 0.3 }); this.acts.set(this.roles[cut.o.role].id, { act: Act.Poke, until: t1 + 0.3 });
+            this.has = null; this.said = "forces it through traffic: a stick breaks it up";
+            this.flight = { from: [this.puck[0], this.puck[1]], to: [cut.at[0], cut.at[1], 0], t0: now, t1, then: { vx: ((to[0] - cut.at[0]) / l) * 17, vy: ((to[1] - cut.at[1]) / l) * 17 }, next: to };
+            this.tally.broken++;
+            return "loose";
+          }
+        }
+      }
+      // off the boards or down into the corner, to where one of theirs gets there first (himself, past the man on him)
+      const spots: [number, number][] = inZone ? [[84, 37], [84, -37], [97, 14], [97, -14], [60, 40], [60, -40], [44, 40], [44, -40]].map(([a, b]) => [a * d, b]) : [18, 32].flatMap((k) => [[(u0 + k) * d, 40], [(u0 + k) * d, -40]] as [number, number][]);
+      const to = this.wins(pl, d, spots.filter(([x, y]) => { const q = Math.hypot(x - C.x, y - C.y); return q > 14 && q < 62 && Math.abs(y - C.y) < 30 && (inZone || x * d < RINK.blueLine - 6) && !this.acrossNet(C.x, C.y, x, y); }));
+      if (to) { this.release(now, C, to, 0, inZone ? "hounded: puts it off the boards for a mate" : "hounded: chips it up the wall", Act.Pass); this.tally.chips++; return "loose"; }
+    }
+    if (stray && !free) {
+      const to = this.wins(pl, d, [[86, 30], [86, -30], [62, 34], [62, -34]].map(([a, b]) => [a * d, b]).filter(([x, y]) => !this.acrossNet(C.x, C.y, x, y)) as [number, number][]) ?? [84 * d, 32 * (C.y >= 0 ? 1 : -1)];
+      this.release(now, C, to as [number, number], 0, "sweeps it out to the corner", Act.Pass); this.tally.chips++; return "loose";
+    }
+    // nobody on him: he only gives it up for a man in a better place, or once he's had his look
+    if (!free || (!pressed && !stray && held < pl.maxHold * 1.6 && free.v < 9)) return undefined;
+    this.said = stray ? "nothing on in front: works it back out" : pressed ? "pressed: moves it to the open man" : (free.m.x - C.x) * d > 12 ? "a man free ahead of him" : "a man free: moves it along";
+    return free.m;
+  }
+
+  /** Would it go through the net (or the goalie) on the way there? */
+  private acrossNet(x0: number, y0: number, x1: number, y1: number): boolean {
+    for (let k = 0.1; k < 1; k += 0.1) { const x = Math.abs(x0 + (x1 - x0) * k), y = y0 + (y1 - y0) * k; if (x > 83 && x < 94 && Math.abs(y) < 6) return true; }
+    return false;
+  }
+
+  /** Of these spots, the one where the club with the puck gets to a loose puck by most (it keeps the puck: the engine says so); none if they'd lose every race. */
+  private wins(pl: Plan, d: number, spots: number[][], from: [number, number] = [this.puck[0], this.puck[1]]): [number, number] | undefined {
+    const us = this.skaters(pl.team), them = this.skaters(pl.team === "home" ? "away" : "home"), inZone = this.puck[0] * d > RINK.blueLine;
+    const first = (ps: Ent[], x: number, y: number) => Math.min(...ps.map((p) => Math.hypot(p.x + p.vx * 0.3 - x, p.y + p.vy * 0.3 - y)));
+    let best: [number, number] | undefined, bs = -3;
+    for (const [a, b] of spots) {
+      const [x, y] = inRink(a, b, 1.5), u = x * d;
+      if (house(u, y) || Math.hypot(x - from[0], y - from[1]) < 5 || (inZone ? u < RINK.blueLine + 6 : u > RINK.blueLine - 5)) continue;
+      const lead = Math.min(8, first(them, x, y) - first(us, x, y));
+      if (lead > bs) { bs = lead; best = [x, y]; }
+    }
+    return best;
+  }
+
+  /** He lets it go toward a spot (speed 0: just enough to get it there), and the nearest of his club goes after it. */
+  private release(now: number, C: Ent, to: [number, number], speed: number, why: string, act: Act) {
+    const pl = this.plan!, dx = to[0] - this.puck[0], dy = to[1] - this.puck[1], q = Math.hypot(dx, dy) || 1, sp = speed || clamp(Math.sqrt(18 * q) + 8, 22, 48);
+    if (act !== Act.Skate) this.acts.set(this.roles[C.role].id, { act, until: now + 0.3 });
+    this.loose = { vx: (dx / q) * sp, vy: (dy / q) * sp, drag: Math.max(9, (sp * sp) / (2 * (q + 3))) }; // it dies about there
+    this.has = null;
+    this.said = why;
+    const m = this.skaters(pl.team).filter((p) => p !== C || act === Act.Skate).sort((u, v) => Math.hypot(u.x - to[0], u.y - to[1]) - Math.hypot(v.x - to[0], v.y - to[1]))[0];
+    pl.chaser = m ? this.roles[m.role].id : this.roles[C.role].id;
+  }
+
+  /** He has it now: how long he'll look before moving it (a one-touch play, a look round, a carry up ice), if nobody hurries him. */
+  private touch(now: number, pl: Plan, C: Ent) {
+    const h = hash(Math.round(now * 10) + C.role * 13), inZone = this.puck[0] * this.dir(pl.team, this.period) > RINK.blueLine;
+    pl.held = now; this.said = null; this.battle = 0; this.fight = 0;
+    pl.maxHold = h < 0.12 ? 0.4 : inZone ? 1.2 + h * 1.7 : 1.5 + h * 2.4;
   }
 
   private letGo(vx: number, vy: number) { this.has = null; this.loose = { vx, vy }; }
@@ -1285,6 +1381,11 @@ export class Choreographer {
     this.carry = -1;
     if (this.flight) {
       const f = this.flight;
+      // a pass is on his stick: if he's quicker or slower than the passer thought, he reaches for it (a few feet)
+      if (f.who && f.who.on && now < f.t1 + DT) {
+        const left = Math.max(0, f.t1 - now), dx = f.who.x + f.who.vx * left - f.to[0], dy = f.who.y + f.who.vy * left - f.to[1], q = Math.hypot(dx, dy) || 1, by = Math.min(q, 14 * DT);
+        [f.to[0], f.to[1]] = inRink(f.to[0] + (dx / q) * by, f.to[1] + (dy / q) * by, 1);
+      }
       if (now <= f.t1) {
         const k = (now - f.t0) / (f.t1 - f.t0);
         this.puck = [f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k, f.to[2] * Math.sin(Math.PI * Math.min(1, k)) * 0.6 + f.to[2] * k * 0.4];
@@ -1304,6 +1405,8 @@ export class Choreographer {
         return;
       }
       this.loose = f.then ? { ...f.then } : { vx: 0, vy: 0 };
+      // on his stick: he takes it in stride
+      if (f.who && f.who.on && !f.who.leaving && Math.hypot(f.who.x - this.puck[0], f.who.y - this.puck[1]) < 5) this.loose = { vx: f.who.vx, vy: f.who.vy };
       return;
     }
     const launch = this.launches.length && now >= this.launches[0].at - 1e-9 ? this.launches.shift()! : null;
@@ -1341,14 +1444,19 @@ export class Choreographer {
         }
         // a pass: only when he reads one (pressed, held long enough, or the shooter's ready), aimed where the man will be
         const tgt = nearLine || (pl.entry === "dump" && pl.setAt == null) ? undefined : this.read(now, pl, d);
+        if (tgt === "loose") return;
         if (tgt) {
-          const dist0 = Math.hypot(tgt.x - this.puck[0], tgt.y - this.puck[1]);
-          const T = Math.max(0.15, dist0 / 90);
-          const to = inRink(tgt.x + tgt.vx * T, tgt.y + tgt.vy * T, 2);
+          let T = Math.max(0.15, Math.hypot(tgt.x - this.puck[0], tgt.y - this.puck[1]) / 90);
+          T = Math.max(0.15, Math.hypot(tgt.x + tgt.vx * T - this.puck[0], tgt.y + tgt.vy * T - this.puck[1]) / 90);
+          let to = inRink(tgt.x + tgt.vx * T, tgt.y + tgt.vy * T, 2);
+          // the shooter pulls up at his spot: it's put on his stick there, not past him
+          const S = pl.shot && this.roles[tgt.role].id === pl.shot.id && !pl.ps ? pl.shot : undefined;
+          if (S) { const l = Math.hypot(S.x - tgt.x, S.y - tgt.y), f = l < 1 ? 1 : Math.min(1, (Math.hypot(tgt.vx, tgt.vy) * T) / l); to = [tgt.x + (S.x - tgt.x) * f, tgt.y + (S.y - tgt.y) * f]; }
           this.acts.set(this.roles[this.has.role].id, { act: Act.Pass, until: now + 0.3 });
           this.has = null;
           const dx = to[0] - this.puck[0], dy = to[1] - this.puck[1], dist = Math.hypot(dx, dy) || 1;
-          this.flight = { from: [this.puck[0], this.puck[1]], to: [to[0], to[1], 0], t0: now, t1: now + T, then: { vx: (dx / dist) * 12, vy: (dy / dist) * 12 } };
+          const on = Math.max(S ? 4 : 12, (tgt.vx * dx + tgt.vy * dy) / dist + 6); // still sliding on ahead of a man in full stride
+          this.flight = { from: [this.puck[0], this.puck[1]], to: [to[0], to[1], 0], t0: now, t1: now + T, then: { vx: (dx / dist) * on, vy: (dy / dist) * on }, who: tgt };
           pl.chaser = this.roles[tgt.role].id;
           this.tally.passes++;
           return;
@@ -1362,7 +1470,7 @@ export class Choreographer {
       const tk = pl.taker != null ? this.ent(pl.taker) : undefined;
       if (tk && tk.on && Math.hypot(tk.x - this.has.x, tk.y - this.has.y) < 3.2) {
         this.acts.set(pl.taker!, { act: Act.Check, until: now + 0.4 });
-        this.has = tk; pl.got = now; pl.held = now; pl.g0 = [this.puck[0], this.puck[1]]; if (pl.entry === "zone") pl.setAt = now;
+        this.has = tk; pl.got = now; this.touch(now, pl, tk); pl.g0 = [this.puck[0], this.puck[1]]; if (pl.entry === "zone") pl.setAt = now;
         this.tally.steals++;
       } else if (!tk || !tk.on || now > pl.start + 3) {
         const c = pl.chaser != null ? this.ent(pl.chaser) : undefined;
@@ -1388,7 +1496,7 @@ export class Choreographer {
     if (this.loose) {
       const L = this.loose;
       let sp = Math.hypot(L.vx, L.vy);
-      if (sp > 0) { const nsp = Math.max(0, sp - 9 * DT); L.vx *= nsp / sp; L.vy *= nsp / sp; sp = nsp; }
+      if (sp > 0) { const nsp = Math.max(0, sp - (L.drag ?? 9) * DT); L.vx *= nsp / sp; L.vy *= nsp / sp; sp = nsp; }
       let x = this.puck[0] + L.vx * DT, y = this.puck[1] + L.vy * DT;
       const [cx, cy] = inRink(x, y, 0.2);
       if (cx !== x || cy !== y) {
@@ -1409,20 +1517,24 @@ export class Choreographer {
       const tk = pl.taker != null && pl.got == null && now < pl.start + 3 ? this.ent(pl.taker) : undefined; // a takeaway: it's his to pick up
       const by = tk ? (reach(tk) ? tk : undefined) : ch && mine.includes(ch) && reach(ch) ? ch : mine.find(reach);
       if (by) {
-        const fight = pl.entry === "dump" && pl.dumped && pl.setAt == null
-          ? this.onIce[pl.team === "home" ? "away" : "home"].map((id) => this.ent(id)).find((q) => q && q.on && this.roles[q.role].kind !== "G" && Math.hypot(q.x - this.puck[0], q.y - this.puck[1]) < 5)
+        // along the boards, with one of theirs right there: they fight for it (after a dump-in, or when there's time before the shot)
+        const forecheck = pl.entry === "dump" && pl.dumped && pl.setAt == null;
+        const wall = Math.abs(this.puck[1]) > 34 || Math.abs(this.puck[0]) > 91;
+        const fight = forecheck || (this.said && wall && !tk && (!pl.shot || pl.shot.t - now > 5) && (!pl.ps || pl.ps.t - now > 9) && pl.end - now > 1.5)
+          ? this.skaters(pl.team === "home" ? "away" : "home").find((q) => Math.hypot(q.x - this.puck[0], q.y - this.puck[1]) < 5)
           : undefined;
-        if (fight && this.battle < 1.2) {
+        if (fight && !this.fight) this.fight = forecheck ? 1.2 : 0.6 + hash(Math.round(now * 10) + by.role) * 1.4;
+        if (fight && this.battle < this.fight) {
           // they lean on each other along the boards, sticks in, before he comes out with it
           if (this.battle === 0) this.tally.battles++;
           this.battle += DT;
           this.acts.set(this.roles[by.role].id, { act: Act.Check, until: now + 0.25 });
           this.acts.set(this.roles[fight.role].id, { act: Act.Check, until: now + 0.25 });
           if (this.loose) { this.loose.vx *= 0.5; this.loose.vy *= 0.5; }
+          for (const p of [by, fight]) { p.vx *= 0.55; p.vy *= 0.55; } // dug in there
           return;
         }
-        this.battle = 0;
-        this.has = by; this.loose = null; pl.held = now;
+        this.has = by; this.loose = null; this.touch(now, pl, by);
         if (pl.taker != null && this.roles[by.role].id === pl.taker && pl.got == null) this.tally.steals++; // picked off
         if (pl.got == null) { pl.got = now; pl.g0 = [this.puck[0], this.puck[1]]; if (pl.entry === "zone") pl.setAt = now; }
         if (pl.entry === "dump" && pl.dumped && pl.setAt == null) pl.setAt = now;
