@@ -40,6 +40,7 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.l
 
 const holds: number[] = [], zoneHolds: number[] = [], dists: number[] = [], passesBefore: number[] = [], gaps: number[] = [], passGap: number[] = [];
 let slotVisits = 0, slotEmpty = 0, houseVisits = 0, houseEmpty = 0, leftAndPassed = 0, shots = 0, possessions = 0, passes = 0, offN = 0, offStill = 0, throughNet = 0, turned = 0, turnedPressed = 0;
+let homeOk = 0, homeN = 0, houseOk = 0, houseN = 0; const opened: number[] = [], closed: number[] = [];
 const byRule: Record<string, number> = {}, visitsByRule: Record<string, number> = {};
 const heat = new Map<string, number>(); let heatN = 0;
 const results = createHash("sha256"); // every shot, goal and final score with its time on the show's clock: a change to the 3D view mustn't move any
@@ -122,6 +123,17 @@ for (const [h, a, seed] of GAMES) {
       i = j + 1;
     }
     if (P.shots.length) passesBefore.push(Math.max(0, carriers - 1));
+    // the defenders, with the puck in their zone: is somebody home in front, are the men in the house covered, and does somebody come to a new carrier?
+    const foe = (q: { r: number }) => sideOf(q.r) !== P.side && sideOf(q.r) !== "ref" && ch.roles[q.r].kind !== "G";
+    for (let k = 1; k < S.length; k++) {
+      if (S[k].puck[0] * d < 30 || S[k].c < 0 || sideOf(S[k].c) !== P.side) continue;
+      const D = S[k].p.filter(foe), to = (s: Snap, r: number) => { const m = s.p.find((q) => q.r === r); return m ? Math.min(...s.p.filter(foe).map((q) => Math.hypot(q.x - m.x, q.y - m.y))) : NaN; };
+      if (k % 5 === 0) {
+        homeN++; if (D.some((q) => Math.hypot(RINK.goalLine - q.x * d, q.y) < 16)) homeOk++;
+        for (const q of S[k].p) if (sideOf(q.r) === P.side && ch.roles[q.r].kind !== "G" && q.r !== S[k].c && inHouse(q.x * d, q.y)) { houseN++; if (to(S[k], q.r) < 8) houseOk++; }
+      }
+      if (S[k - 1].c !== S[k].c && k + 10 < S.length && S[k + 10].c === S[k].c) { const u = to(S[k], S[k].c), v = to(S[k + 10], S[k].c); if (u > 8) { opened.push(u); closed.push(v); } }
+    }
     // the attackers without it, set up in the zone: moving, or standing on a mark?
     for (let k = 5; k < S.length; k += 5) {
       if (S[k].puck[0] * d < 40 || S[k].c < 0) continue;
@@ -141,9 +153,10 @@ const lines = [
   `Carrier into the whole house (to the top of the circles): ${r1(houseVisits / n)} a game, ${r1(houseEmpty / n)} (${pc(houseEmpty, houseVisits)}) with no shot`,
   `Carrier through the net's footprint: ${r1(throughNet / n)} frames a game`,
   `Hold, all: ${spread(holds, "s")}`, `Hold, in the zone: ${spread(zoneHolds, "s")}`, `Carry distance: ${spread(dists, "ft")}`,
-  `Passes: ${r1(passes / n)} a game reach a mate; passes in a possession that ends in a shot: ${spread(passesBefore, "")}, none at all ${pc(passesBefore.filter((x) => !x).length, passesBefore.length)}`,
+  `Passes: ${r1(passes / n)} times a game it goes from one man to a mate (passes, and loose pucks picked up; play-gap.ts counts the passes); before a possession’s shot, it changes hands: ${spread(passesBefore, "")}, none at all ${pc(passesBefore.filter((x) => !x).length, passesBefore.length)}`,
   `Nearest checker to the carrier in the zone: ${spread(gaps, "ft")}; when he moves it: ${spread(passGap, "ft")}`,
   `Sharp turns by a carrier in the zone: ${r1(turned / n)} a game, ${pc(turned - turnedPressed, turned)} with nobody within 8 ft`,
+  `Defending: a man home in front of the net ${pc(homeOk, homeN)} of the time; attackers in the house with a checker within 8 ft: ${pc(houseOk, houseN)}; a man who gets it in space: nearest checker ${r1(mean(opened))}ft away, a second later ${r1(mean(closed))}ft`,
   `Attackers without the puck standing still in the zone: ${pc(offStill, offN)} of the time`,
 ];
 console.log(lines.join("\n"));

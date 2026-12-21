@@ -73,6 +73,34 @@ Phases 1 and 2 are in, with a first pass at phases 3 and 4.
   - Each arena tuned by eye against broadcast footage.
   - Goal replays and outdoor weather.
 
+## How the play is decided (Dec 21, 2026)
+
+The engine decides the possession, the shot, who takes it, from where, when, and whether it goes in. `choreo.ts` decides only how the players get there, and nothing it does changes a result.
+
+- **The man with the puck** stays out of the prime scoring area unless the engine has a shot coming. He skates where there's room and help, and moves the puck after a second or two, always for a reason: he's pressed, a mate is free, or he's hounded and puts it off the boards. `Choreographer.reason` says which.
+- **His mates** each have a job that follows the puck (in front of the net, near enough to help, high, the points), dealt again when it changes hands, and look for open ice near it.
+- **The defenders** take a man each, goal-side. The nearest goes to the puck, the others sag toward the net the farther it is from their man, and they switch a beat after a pass.
+- **Loose pucks** (chips, pokes, broken-up passes) are won by the club the engine says has the puck.
+
+**Tools:**
+- `scripts/play-map.ts` draws possessions from above and counts what the carrier does. `scripts/play-map-shot.mjs` turns them into pictures.
+- `scripts/play-gap.ts` measures it against the NHL.
+- `scripts/play-check.ts` is in the check suite, so the old habits can't come back unnoticed.
+
+**A game, before and after, against the NHL:**
+
+| | Before | After | NHL |
+|---|---|---|---|
+| Carries into the inner slot with no shot coming | 153 | 0.1 | no figure |
+| Seconds a touch (5-on-5) | 4.1 | 1.8 | 1.3 |
+| Feet carried, touches over a second (F, D) | 77, 79 | 33, 31 | 38, 33 |
+| Completed passes | 387 | 405 | about 420 |
+| Attackers standing still in the zone | 63% | 10% | no figure |
+| Touches a man, per 20 minutes | 24 | 45 | 33 to 34 |
+| Play with the puck on somebody's stick | 81% | 67% | 33 to 36% |
+
+**Sources:** touches and carries from the league's tracking in 2023-24 (Iaboni et al. 2025), passes from 2021-22 (Radke et al. 2023), and shots, entries and stoppages from 50 public play-by-plays (`scripts/fetch-nhl-reference.mjs`, cached in `.cache/nhl-ref`). The league's goal tracking refuses automated requests, so it isn't used. There's no public figure for where players stand away from the puck: the jobs and the defending are judgement, not measurement.
+
 ## Players (Nov 13, 2026)
 
 The players are made in Blender (Steam install) by `scripts/blender/make_players.py`, run headless:
