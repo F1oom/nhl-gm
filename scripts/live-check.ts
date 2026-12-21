@@ -185,6 +185,43 @@ check(!!nextMine.result && !liveGame(), "a live game left open counts before any
   lb2.sim.advance(Infinity); lb2.sim.resume(); finishLiveGame();
   check(!!third.result && season.records.TOR.gp === gp0 + 1, "and finished, it counts once");
 }
+{ // left partway, then simmed instead of picked up: the rest of that same game, calls and all, not a new one (B-70)
+  const nextTor = (s: typeof season) => s.schedule.find((x) => !x.result && (x.homeTri === "TOR" || x.awayTri === "TOR"))!;
+  const sims: [string, (s: typeof season, id: number) => void][] = [
+    ["Sim it", (s, id) => { const g = s.schedule.find((x) => x.id === id)!; while (s.phase === "regular" && !g.result) simDay(s); }],
+    ["Sim a day", (s) => { simDay(s); }],
+    ["Sim a week", (s) => { const end = s.schedule[s.nextGame].day + 7; while (s.phase === "regular" && s.schedule[s.nextGame].day < end) simDay(s); }],
+  ];
+  const score = (g: { result?: { homeGoals: number; awayGoals: number; endedIn: string } }) => `${g.result?.homeGoals}-${g.result?.awayGoals} ${g.result?.endedIn}`;
+  for (const [name, run] of sims) {
+    const g = nextTor(season), gp0 = season.records.TOR.gp;
+    const lb = startLiveGame(g.id, "left")!;
+    lb.sim.advance(700); lb.sim.setTactics(lb.you, { style: "defensive" }, "goes to a trap"); lb.sim.advance(1500); lb.sim.resume(); lb.sim.advance(1900); noteClock(1880);
+    leaveLiveGame(lb);
+    simWith(() => {}); // something that plays no games
+    check(!g.result && canResumeLive(`g${g.id}`), `${name}: until something plays it, it's still there to pick up`);
+    const rest = lb.sim; // the game you were watching, played out by itself
+    while (!rest.done) { rest.resume(); rest.advance(Infinity); }
+    const want = `${rest.result!.final.home}-${rest.result!.final.away} ${rest.result!.endedIn}`;
+    simWith((s) => run(s, g.id));
+    check(score(g) === want && !canResumeLive(`g${g.id}`) && (name === "Sim a week" || season.records.TOR.gp === gp0 + 1), `${name} plays out the game you left (${score(g)}, and left alone it ends ${want})`);
+  }
+  { // the same after a reload
+    const { SEASON_SAVE_KEY } = await import("../src/ui/store.ts");
+    const g = nextTor(season);
+    const lb = startLiveGame(g.id, "reloaded")!;
+    lb.sim.advance(900); lb.sim.setTactics(lb.you, { forecheck: "aggressive" }); lb.sim.advance(1100); noteClock(1090); leaveLiveGame(lb);
+    const keep = new Map(mem);
+    const S4 = (await import("../src/ui/season/seasonSession.ts?reload-sim" as string)) as typeof import("../src/ui/season/seasonSession.ts");
+    S4.getSeason(G().seasonEpoch, G().seasonYear);
+    S4.simWith((s) => { simDay(s); });
+    const g4 = S4.peekSeason()!.schedule.find((x) => x.id === g.id)!;
+    while (!lb.sim.done) { lb.sim.resume(); lb.sim.advance(Infinity); }
+    check(score(g4) === `${lb.sim.result!.final.home}-${lb.sim.result!.final.away} ${lb.sim.result!.endedIn}`, `after a reload too (${score(g4)})`);
+    for (const k of [SEASON_SAVE_KEY, SEASON_SAVE_KEY + ".live", SEASON_SAVE_KEY + ".liveSetup"]) { const v = keep.get(k); if (v == null) mem.delete(k); else mem.set(k, v); }
+    simWith((s) => { simDay(s); }); // and this session's own copy moves on
+  }
+}
 
 // playoffs
 simWith((s) => simRegularSeason(s));
@@ -217,4 +254,19 @@ if (inIt) {
 check(po.rounds[0].every((s, i) => (s === mySeries ? s.games.length === games0[i] : s.games.length === games0[i] + 1)), "the other series play their games first");
 finish();
 check(mySeries.games.length === games0[po.rounds[0].indexOf(mySeries)] + 1, "your playoff game counts in the series");
+{ // a playoff game left partway, then the night simmed: the rest of that game, and the others don't play twice (B-70)
+  const { simPlayoffDay } = await import("../src/engine/season/playoffs.ts");
+  const was = G().teamTri;
+  const open = po.rounds[0].find((s) => !s.winner)!;
+  useGm.setState({ teamTri: open.high });
+  const n0 = po.rounds[0].map((s) => s.games.length), won = po.rounds[0].map((s) => !!s.winner), at = po.rounds[0].indexOf(open);
+  const lp = startLivePlayoff()!;
+  lp.sim.advance(1000); noteClock(980); leaveLiveGame(lp);
+  simWith((s) => simPlayoffDay(s));
+  while (!lp.sim.done) { lp.sim.resume(); lp.sim.advance(Infinity); }
+  const last = open.games.at(-1)!;
+  check(open.games.length === n0[at] + 1 && last.homeGoals === lp.sim.result!.final.home && last.awayGoals === lp.sim.result!.final.away, `a playoff game left partway is played out by "Sim a game" (${last.homeGoals}-${last.awayGoals})`);
+  check(po.rounds[0].every((s, i) => i === at || s.games.length === n0[i] + (won[i] ? 0 : 1)), "and the other series play once that night, not twice");
+  useGm.setState({ teamTri: was });
+}
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

@@ -35,6 +35,7 @@ export interface Season {
   year: number;
   seed: number;
   liveTries?: Record<string, number>; // live games started, by game: a game restarted after a reload gets a new seed (saved)
+  held?: { key: string; play: () => SimResult }; // your live game left partway: whatever sims it next plays it out from there (set for one sim, not saved)
   marquee?: MarqueeGame[]; // the season's outdoor games and Global Series (saved; seasons saved before them have none)
   marqueeFrom?: number; // a season already under way when they came in: only games from this night on moved for them (saved)
   teams: LeagueTeam[];
@@ -221,10 +222,18 @@ export function tonightsGoalies(season: Season, game: ScheduledGame): { home: Go
 /** Sim a single scheduled game: updates its result, standings, and player stats. Returns the full result (events included). */
 export function simScheduledGame(season: Season, game: ScheduledGame): SimResult | undefined {
   if (game.result) return;
+  if (season.held?.key === `g${game.id}`) return playHeld(season);
   const setup = prepareGame(season, game);
   const res = simulateGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, undefined, setup.cond);
   recordGame(season, game, setup, res);
   return res;
+}
+
+/** Play out (and record) your live game left partway. */
+export function playHeld(season: Season): SimResult {
+  const held = season.held!;
+  delete season.held;
+  return held.play();
 }
 
 /** A scheduled game is over (simmed, or coached live): result, standings, stats, injuries. */

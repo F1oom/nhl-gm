@@ -10,7 +10,7 @@ import { compactBox } from "./boxscore.ts";
 import { coachLines } from "../roster.ts";
 import type { GameResult } from "./types.ts";
 import { conferenceField, compareRecords } from "./standings.ts";
-import { accumulate, gameIntensity, playerSafety, type Season } from "./season.ts";
+import { accumulate, gameIntensity, playerSafety, playHeld, type Season } from "./season.ts";
 import { noteGame } from "./gameNotes.ts";
 import type { SimResult } from "../sim/events.ts";
 
@@ -63,8 +63,10 @@ export function simPlayoffDay(season: Season, capture?: (key: string, res: SimRe
   const po = season.playoffs;
   if (!po || po.champion) return;
   const ri = po.currentRound;
+  // your game tonight was started live and left: the other series have played theirs, so only yours is left (B-70)
+  const begun = po.rounds[ri].findIndex((s, i) => !s.winner && (season.liveTries?.[`p${ri}-${i}-${s.games.length}`] ?? 0) > 0);
   po.rounds[ri].forEach((s, i) => {
-    if (s.winner) return;
+    if (s.winner || (begun >= 0 && i !== begun)) return;
     const g = s.games.length;
     const played = simSeriesGame(season, s, ri, i);
     if (played && capture) capture(`P${ri}-${i}-${g}`, played.res, played.home, played.away);
@@ -122,6 +124,7 @@ export function prepareSeriesGame(season: Season, s: Series, roundIdx: number, s
 function simSeriesGame(season: Season, s: Series, roundIdx: number, seriesIdx: number): { res: SimResult; home: TeamId; away: TeamId } | undefined {
   if (s.winner) return;
   const setup = prepareSeriesGame(season, s, roundIdx, seriesIdx);
+  if (season.held?.key === `p${roundIdx}-${seriesIdx}-${setup.g}`) return { res: playHeld(season), home: setup.homeTri, away: setup.awayTri };
   // playoff overtime: 20-minute 5-on-5 periods until somebody scores
   const res = simulateGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, PLAYOFF_OT);
   recordSeriesGame(season, setup, res);

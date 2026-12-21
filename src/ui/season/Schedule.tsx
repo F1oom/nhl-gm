@@ -198,6 +198,7 @@ export default function Schedule() {
   // your next playoff game: your series in the current round, still undecided
   const po = season.playoffs;
   const liveSeries = po && !po.champion ? po.rounds[po.currentRound].find((s) => (s.high === you || s.low === you) && !s.winner) : undefined;
+  const begunPlayoff = !!po && !!liveSeries && canResumeLive(`p${po.currentRound}-${po.rounds[po.currentRound].indexOf(liveSeries)}-${liveSeries.games.length}`);
   const eliminated = !!po && po.rounds.flat().some((s) => (s.high === you || s.low === you) && !!s.winner && s.winner !== you);
   const othersStillPlaying = po && !po.champion && !liveSeries && !eliminated && po.rounds[po.currentRound].some((s) => !s.winner);
   const watchPlayoff = () => {
@@ -253,7 +254,7 @@ export default function Schedule() {
             : r.gameId != null && canSim ? (
               <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
                 {isNext && <button className="btn btn-sm btn-primary" onClick={() => watch(r)} title="Coach this game live from the bench">Coach live</button>}
-                <button className="btn btn-sm btn-quiet" onClick={() => simTo(r.gameId!)}>{isNext ? "Sim it" : "Sim to here"}</button>
+                <button className="btn btn-sm btn-quiet" onClick={() => simTo(r.gameId!)}>{!isNext ? "Sim to here" : canResumeLive(`g${r.gameId}`) ? "Sim the rest" : "Sim it"}</button>
               </span>
             ) : null}
         </td>
@@ -280,7 +281,7 @@ export default function Schedule() {
         sub={`${teamByTri(you)?.name}, ${seasonLabel(season.year)}. ${w}-${l}-${otl}, ${pts} points, ${played} of ${rows.length} played.`}
         actions={nextGame && canSim && nextOpp ? <>
           <button className="btn btn-primary" onClick={() => watch(nextGame)}>{nextGame.gameId != null && canResumeLive(`g${nextGame.gameId}`) ? "Pick up your live game" : "Coach next game live"}, {nextGame.home === you ? "vs" : "at"} {teamByTri(nextOpp)?.short}</button>
-          <button className="btn" onClick={() => simTo(nextGame.gameId!)}>Sim it</button>
+          <button className="btn" onClick={() => simTo(nextGame.gameId!)}>{canResumeLive(`g${nextGame.gameId}`) ? "Sim the rest" : "Sim it"}</button>
         </> : undefined}
       />
       <div className="stack">
@@ -295,8 +296,8 @@ export default function Schedule() {
               {eliminated && !po?.champion && <span className="note">Eliminated. The rest of the playoffs sim from Standings.</span>}
               <div className="tools">
                 {liveSeries && !offseason && <>
-                  <button className="btn btn-sm btn-primary" onClick={watchPlayoff}>Coach game {liveSeries.games.length + 1} live</button>
-                  <button className="btn btn-sm" onClick={simPlayoffNight}>Sim it</button>
+                  <button className="btn btn-sm btn-primary" onClick={watchPlayoff}>{begunPlayoff ? "Pick up your live game" : `Coach game ${liveSeries.games.length + 1} live`}</button>
+                  <button className="btn btn-sm" onClick={simPlayoffNight}>{begunPlayoff ? "Sim the rest" : "Sim it"}</button>
                 </>}
                 {othersStillPlaying && !offseason && <>
                   <span className="small muted">Waiting on the other series</span>

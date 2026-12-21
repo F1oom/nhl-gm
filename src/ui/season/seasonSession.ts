@@ -390,6 +390,53 @@ function savedLive(s: Season, key: string): (LiveSave & { setup: LiveSetup }) | 
   if (!ls || !setup?.home || !current || ls.epoch !== current.epoch || ls.year !== s.year || ls.key !== key || (s.liveTries?.[key] ?? 0) !== ls.tries + 1) return null;
   return { ...ls, setup };
 }
+/** Rebuild a saved live game as it stood: the same clubs and seed, every call replayed at its step. */
+function replayCalls(sim: GameSim, calls: LiveSave["calls"]) {
+  const m = sim as unknown as Record<string, (...a: unknown[]) => unknown>;
+  for (const [step, name, args] of calls) { sim.replayTo(step); m[name](...args); }
+}
+/** Play a live game out from where it stands. */
+function playOut(sim: GameSim) { while (!sim.done) { sim.resume(); sim.advance(Infinity); } return sim.result!; }
+
+/**
+ * A live game left partway (Back, or a reload) and not picked up: whatever sims it next plays it out from where you
+ * left it, your calls and all, the way leaving it does. It used to be thrown out for a new game, a free do-over when
+ * you were losing (beta review B-70). A sim that doesn't reach it leaves it saved.
+ */
+function holdSaved(s: Season) {
+  delete s.held;
+  const you = useGm.getState().teamTri;
+  let key = "";
+  try { key = (JSON.parse(saveStorage.getItem(LIVE_SAVE_KEY) ?? "null") as LiveSave | null)?.key ?? ""; } catch { return; }
+  const saved = you && key ? savedLive(s, key) : null;
+  if (!you || !saved) return;
+  if (key.startsWith("g")) {
+    const game = s.schedule.find((g) => `g${g.id}` === key);
+    if (!game || game.result || (game.homeTri !== you && game.awayTri !== you)) return;
+    s.held = { key, play: () => {
+      const setup = { ...prepareGame(s, game), ...saved.setup };
+      const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, undefined, setup.cond);
+      sim.holdAtBreaks(); sim.coachChallenges(game.homeTri === you ? "home" : "away");
+      replayCalls(sim, saved.calls);
+      const res = playOut(sim);
+      dropLive();
+      recordGame(s, game, setup, res);
+      return res;
+    } };
+  } else {
+    s.held = { key, play: () => {
+      const setup = { ...simPlayoffNightExcept(s, you, false)!, ...saved.setup };
+      const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, PLAYOFF_OT);
+      sim.holdAtBreaks(); sim.coachChallenges(setup.homeTri === you ? "home" : "away");
+      replayCalls(sim, saved.calls);
+      const res = playOut(sim);
+      dropLive();
+      recordSeriesGame(s, setup, res);
+      return res;
+    } };
+  }
+}
+
 /** Is your game tonight one you'd started and can pick up? */
 export function canResumeLive(gameKey: string): boolean { const s = current?.season; return !!s && !!savedLive(s, gameKey); }
 /** The other bench adjusts once an intermission (its calls are saved like yours, so picked up mid-break it doesn't do it twice). */
@@ -410,7 +457,7 @@ export function noteLiveClock(clock: number) {
 function liveSim(sim: GameSim, save: LiveSave, resumed: boolean, setup: LiveSetup): number | undefined {
   if (!resumed) try { saveStorage.setItem(LIVE_SETUP_KEY, packSetup(setup)); } catch { /* not saved: a reload starts the game over */ }
   const m = sim as unknown as Record<string, (...a: unknown[]) => unknown>;
-  for (const [step, name, args] of resumed ? save.calls : []) { sim.replayTo(step); m[name](...args); }
+  if (resumed) replayCalls(sim, save.calls);
   let inCall = false;
   for (const name of CALLS) {
     const call = m[name].bind(sim);
@@ -501,7 +548,7 @@ export function finishLiveGame() {
   if (!g) return;
   live = null;
   dropLive(); // it counts now: nothing to pick up
-  while (!g.sim.done) { g.sim.resume(); g.sim.advance(Infinity); }
+  playOut(g.sim);
   simWith((s) => g.record(s));
 }
 
@@ -528,7 +575,9 @@ export function simWith(fn: (s: Season) => void) {
   if (wasRegular) useGm.getState().lockRoster();
   // simming on from the morning of deadline day: the rest of the day plays out first
   if (wasRegular && currentDay(season) === deadlineDay(season.year)) finishDeadline(season);
+  holdSaved(season); // a live game left partway is played out from there if this reaches it
   fn(season);
+  delete season.held;
   // the waiver wire: claims settle and AI clubs waive players as the days pass
   if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records, gpOf: (id) => season.playerStats[id]?.gp ?? 0 });
   // the free-agent market stays open: AI clubs riddled with injuries sign someone to fill in
