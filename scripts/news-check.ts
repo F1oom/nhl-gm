@@ -44,5 +44,12 @@ check(new Set(news.map((n) => n.id)).size === news.length, "no story is filed tw
 const bigGames = G().news.slice(0, bigSim).filter((n) => ["night", "streak", "injury", "rivalry", "milestone"].includes(n.cat) && n.weight < 4).length;
 check(bigGames <= 20 && bigSim <= 45, `a long sim keeps only the biggest stories (${bigGames} game stories, against about two a day played one by one; ${bigSim} in all with the columns, deadline deals and league events)`);
 check(news.every((n) => n.title.length > 0 && n.body.length > 20), "every story has a headline and a write-up");
+{ // paces are for a season still being played, among players who've played most of it (beta review B-63)
+  const paces = news.filter((n) => n.id.includes("-col-pace-"));
+  const gps = paces.flatMap((n) => [...n.body.matchAll(/ in (\d+)/g)].map((m) => +m[1]));
+  console.log(`\n${paces.length} pace watches; the last: ${paces.at(-1)?.when}: ${paces.at(-1)?.body}`);
+  check(paces.length > 0 && paces.every((n) => n.when !== "Late regular season"), "no pace watch once the regular season is over");
+  check(paces.every((n) => { const g = [...n.body.matchAll(/ in (\d+)/g)].map((m) => +m[1]); return Math.min(...g) >= Math.max(...g) * 0.7; }), `each pace watch compares players with similar games played (${Math.min(...gps)} to ${Math.max(...gps)} across them all)`);
+}
 check((season.notes ?? []).length === 0, "game notes are cleared once read");
 console.log(fails ? `\n${fails} FAILED` : "\nall checks passed");

@@ -28,6 +28,9 @@ export function strengthRank(tri: string, players: LeaguePlayer[]): number {
   return Math.max(0, scores.findIndex((x) => x.tri === tri));
 }
 
+/** Elite skaters in their prime (94 or better, 31 or under): the ones a club is built around. */
+export const eliteCount = (tri: string, players: LeaguePlayer[]) => players.filter((p) => p.team === tri && p.pos !== "G" && p.overall >= 94 && (p.age ?? 30) <= 31).length;
+
 /** Give the owner a set of goals for the season about to be (or being) played. */
 export function ensureOwnerGoals() {
   const gm = useGm.getState();
@@ -48,7 +51,7 @@ export function ensureOwnerGoals() {
   const midHire = !!(hiredNow && rec && rec.gp > 0);
   const returning = midHire ? Object.values(gm.ltir ?? {}).filter((x) => x.team === tri && x.year === gm.seasonYear && !x.seasonEnding).reduce((s, x) => s + x.relief, 0) : 0;
   const committed = payrollOf(gm, players) + returning + (midHire ? 3e6 : 0);
-  const goals = ownerGoals(gm.seasonYear, tri, strengthRank(tri, players), LEAGUE.teams.length, capForYear(gm.seasonYear), committed, young, capFloorForYear(gm.seasonYear));
+  const goals = ownerGoals(gm.seasonYear, tri, strengthRank(tri, players), LEAGUE.teams.length, capForYear(gm.seasonYear), committed, young, capFloorForYear(gm.seasonYear), eliteCount(tri, players));
   if (!(hiredNow && rec && rec.gp > 0 && season)) { gm.setOwnerGoals(goals); return; }
   const mid = midSeasonGoals(goals, rec.gp, rec.pts);
   // each young player's games so far, league-wide (one traded in later brings games played elsewhere): only games from here count

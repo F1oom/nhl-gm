@@ -339,12 +339,14 @@ function suitors(s: GmState, players: LeaguePlayer[], p: LeaguePlayer, aav: numb
     if (room < aav) continue;
     const nhl = splitRoster(byTeam[tri], aiAssignments(byTeam[tri])).nhl.filter((x) => grp(x.pos) === grp(p.pos));
     const worst = nhl.sort((a, b) => a.overall - b.overall)[0];
-    // the clubs he'd help most come first, room counting a little, with a steady spread player to player: sorted by room
-    // alone, the same three clubs wanted every free agent all summer (beta review B-57)
+    // the clubs he'd help come first, with a steady spread player to player. Sorted by room alone, the same three clubs
+    // wanted every free agent all summer (beta review B-57); by the full upgrade over the club's weakest man, the same
+    // three clubs wanted every forward (B-57 again). So the upgrade counts only up to a point, and the hash is mixed in
+    // 32-bit integer steps (an id times a 32-bit constant overflows a double's precision and lost its low bits).
     if (worst && p.overall >= worst.overall + 2) {
-      let h = (p.id * 2654435761 + tri.charCodeAt(0) * 40503 + tri.charCodeAt(1) * 977 + tri.charCodeAt(2) * 131) >>> 0;
-      h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12;
-      out.push({ tri, score: (p.overall - worst.overall) + Math.min(4, room / 4_000_000) + ((h >>> 0) % 1000) / 1000 * 5 });
+      let h = Math.imul(p.id | 0, 0x9e3779b1) ^ Math.imul(tri.charCodeAt(0) | (tri.charCodeAt(1) << 8) | (tri.charCodeAt(2) << 16), 0x85ebca6b);
+      h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b); h ^= h >>> 16;
+      out.push({ tri, score: Math.min(5, (p.overall - worst.overall) / 2) + Math.min(2, room / 6_000_000) + ((h >>> 0) % 1000) / 1000 * 6 });
     }
   }
   return out.sort((a, b) => b.score - a.score).map((x) => x.tri);

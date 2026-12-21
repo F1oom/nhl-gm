@@ -78,6 +78,19 @@ const fas = pool().filter((p) => p.team === FA_TEAM).sort((a, b) => b.overall - 
   // and the clubs said to want him aren't the same three for everyone (B-57)
   const sets = new Set(fas.slice(2, 22).map((p) => talkFor(G(), p.id, "fa")?.rivals.join()).filter((x) => x));
   check(sets.size >= 5, `free agents draw interest from different clubs (${sets.size} different sets of suitors among 20)`);
+  // nor the same clubs for everyone at a position (B-57 again: 17 of 21 forwards had the same three, every D had Montréal)
+  const grp = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : "F");
+  const lists = fas.slice(2, 22).map((p) => ({ g: grp(p.pos), r: talkFor(G(), p.id, "fa")?.rivals ?? [] })).filter((x) => x.r.length);
+  const worst: string[] = [];
+  for (const g of ["F", "D"]) {
+    const ls = lists.filter((x) => x.g === g);
+    if (ls.length < 5) continue;
+    const freq: Record<string, number> = {}, trio: Record<string, number> = {};
+    for (const x of ls) { for (const t of x.r) freq[t] = (freq[t] ?? 0) + 1; trio[[...x.r].sort().join()] = (trio[[...x.r].sort().join()] ?? 0) + 1; }
+    const top = Object.entries(freq).sort((a, b) => b[1] - a[1])[0], topTrio = Math.max(...Object.values(trio));
+    worst.push(`${g}: ${ls.length} lists, ${top[0]} in ${top[1]}, the commonest trio ${topTrio}`);
+    check(top[1] <= ls.length * 0.6 && topTrio <= Math.max(2, ls.length * 0.3), `suitors vary within a position (${worst.at(-1)})`);
+  }
 }
 haggle(fas[0].id, "fa", "Free agent");
 haggle(fas[1].id, "fa", "Free agent");

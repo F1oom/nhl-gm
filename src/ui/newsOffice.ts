@@ -257,9 +257,13 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
       if (seats.length) add(`col-seat-${wk}`, when, "office", 2, `Hot seat: ${seats[0].coach}'s job in danger with the ${short(seats[0].tri)}`,
         seats.map((x) => { const r = season.records[x.tri]; return `${x.coach} (${full(x.tri)}, ${r.w}-${r.l}-${r.otl}): ${seatLabel(x.heat).toLowerCase()}.`; }).join(" "), seats.map((x) => x.tri));
     }
-    // the pace watch, every other week once the sample means something
-    if (day >= 50 && wk % 2 === 1) {
-      const sk = Object.values(season.playerStats).filter((s) => s.pos !== "G" && s.gp >= 20);
+    // the pace watch, every other week once the sample means something, and only while there's a season left to pace
+    // (beta review B-63: written as the season ended, it put 38 goals in 52 games above the 58 that won the race). Rates
+    // only count for players who've played most of the games: a hot month isn't a pace
+    if (day >= 50 && wk % 2 === 1 && season.phase === "regular") {
+      const all = Object.values(season.playerStats).filter((s) => s.pos !== "G");
+      const most = Math.max(0, ...all.map((s) => s.gp));
+      const sk = all.filter((s) => s.gp >= Math.max(20, most * 0.7));
       const pace = (x: number, gp: number) => Math.round((x / gp) * 84);
       const goals = [...sk].sort((a, b) => b.g / b.gp - a.g / a.gp).slice(0, 3);
       const points = [...sk].sort((a, b) => b.p / b.gp - a.p / a.gp).slice(0, 3);

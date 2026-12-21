@@ -68,11 +68,14 @@ const money = (n: number) => `$${(n / 1e6).toFixed(1)}M`;
 /**
  * Goals for a team whose roster ranks `rank` (0 = strongest) of `teams`.
  * `committed` is the payroll already on the books (a budget below it would be unfair) and
- * `young` how many players aged 23 or under the club has, NHL and minors.
+ * `young` how many players aged 23 or under the club has, NHL and minors, and `elite` how many elite skaters in their
+ * prime: a club built around two of them is trying to win now, however thin the rest of the roster is (beta review B-62:
+ * Edmonton, with McDavid and Draisaitl, was told to rebuild, and veterans wouldn't talk to it).
  */
-export function ownerGoals(year: number, team: string, rank: number, teams: number, cap: number, committed = 0, young = 3, floor = 0): OwnerGoals {
+export function ownerGoals(year: number, team: string, rank: number, teams: number, cap: number, committed = 0, young = 3, floor = 0, elite = 0): OwnerGoals {
   const pct = teams > 1 ? rank / (teams - 1) : 0.5;
-  const tier: Tier = pct <= 0.15 ? "contender" : pct <= 0.45 ? "playoff" : pct <= 0.7 ? "bubble" : "rebuild";
+  let tier: Tier = pct <= 0.15 ? "contender" : pct <= 0.45 ? "playoff" : pct <= 0.7 ? "bubble" : "rebuild";
+  if (elite >= 2 && tier === "rebuild") tier = "bubble";
   const compete: OwnerGoal =
     tier === "contender" ? { kind: "playoffRounds", rounds: 2, text: "Win two playoff rounds" }
     : tier === "playoff" ? { kind: "playoffRounds", rounds: 1, text: "Win a playoff round" }

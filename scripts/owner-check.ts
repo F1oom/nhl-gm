@@ -15,8 +15,9 @@ const { useGm } = await import("../src/ui/store.ts");
 const { getSeason } = await import("../src/ui/season/seasonSession.ts");
 const { checkIn, judge, ownerGoals, SEASON_GAMES } = await import("../src/engine/owner.ts");
 const { promiseVerdict } = await import("../src/engine/press.ts");
-const { runOwnerCheckIn, ensureOwnerGoals, floorShortfall, payrollOf } = await import("../src/ui/ownerOffice.ts");
+const { runOwnerCheckIn, ensureOwnerGoals, floorShortfall, payrollOf, strengthRank, eliteCount } = await import("../src/ui/ownerOffice.ts");
 const { tasksFor, simTask } = await import("../src/ui/tasks.ts");
+const { askMultFor } = await import("../src/ui/store.ts");
 const { capFloorForYear } = await import("../src/engine/contracts.ts");
 const { allPlayers } = await import("../src/ui/league.ts");
 
@@ -38,6 +39,18 @@ const under = judge(pay, { points: 90, gamesPlayed: 84, madePlayoffs: true, roun
 check(!under.met && under.delta < 0 && /floor/.test(under.detail), `the payroll goal fails under the floor: "${pay.text}" → ${under.detail}`);
 
 console.log("\nIn the store");
+// Edmonton (McDavid and Draisaitl, thin behind them) ranks near the bottom on a roster average, but isn't told to rebuild (B-62)
+{
+  const ps = allPlayers({ rosters: G().rosters, playerMods: G().playerMods, prospects: G().prospects, contracts: G().contracts, retired: G().retired, ltir: G().ltir });
+  G().setTeam("EDM");
+  ensureOwnerGoals();
+  const og = G().owner.goals!;
+  console.log(`  Edmonton: rank ${strengthRank("EDM", ps) + 1} of 32, ${eliteCount("EDM", ps)} elite skaters, tier ${og.tier}: ${og.goals.map((x) => x.text).join("; ")}`);
+  check(og.tier !== "rebuild" && og.goals[0].kind === "playoffRounds", "a club built around two elite stars is asked to make the playoffs, not to rebuild");
+  const vet = ps.find((p) => p.name === "Justin Faulk");
+  if (vet) check(askMultFor(G(), { ...vet, team: "FA" }, "fa") != null, "and a veteran free agent will talk to it");
+  useGm.setState((st) => ({ owner: { ...st.owner, goals: null } }));
+}
 G().setTeam("CHI");
 const season = getSeason(G().seasonEpoch, G().seasonYear);
 ensureOwnerGoals();

@@ -212,7 +212,10 @@ export default function PlayerCard() {
                   <dl className="kv" style={{ margin: 0 }}>
                     <dt>Cap hit</dt><dd className="strong">{formatCap(c.capHit)}</dd>
                     <dt>Years left</dt><dd>{c.yearsRemaining}</dd>{/* (no "of N": real deals come with only the years left, not their original length) */}
-                    <dt>When it ends</dt><dd>{c.expiryStatus === "UFA" ? "Unrestricted free agent" : "Restricted free agent"}</dd>
+                    {c.extension ? <>{/* a signed extension takes over when this deal ends (beta review B-61) */}
+                      <dt>Then</dt><dd>Extension signed: {formatCap(c.extension.capHit)} for {c.extension.years} year{c.extension.years === 1 ? "" : "s"}{c.extension.clause !== "none" ? `, with a ${c.extension.clause === "NMC" ? "no-movement" : "no-trade"} clause` : ""}</dd>
+                      <dt>When it ends</dt><dd>{c.extension.expiryStatus === "UFA" ? "Unrestricted free agent" : "Restricted free agent"}, in {c.yearsRemaining + c.extension.years} years</dd>
+                    </> : <><dt>When it ends</dt><dd>{c.expiryStatus === "UFA" ? "Unrestricted free agent" : "Restricted free agent"}</dd></>}
                     {c.clause !== "none" && <><dt>Clause</dt><dd>{c.clause === "NMC" ? "No-movement" : "No-trade"}</dd></>}
                     {c.entryLevel && <><dt>Type</dt><dd>Entry-level</dd></>}
                     {!isRetired && <><dt>Trade value</dt><dd>{full ? valueOfPlayer(p).toFixed(0) : <span className="faint" title="Scout him for a value">unknown</span>}</dd></>}
