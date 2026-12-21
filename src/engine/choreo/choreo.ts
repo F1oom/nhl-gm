@@ -249,6 +249,12 @@ interface Plan {
   ps?: { t: number; id: number; fouler: number }; // it ends in a penalty shot (or an awarded goal): the foul, the man fouled, the man who fouls him
 }
 
+/** Where the man with the puck is taking it: the spot, his top pace on the way, and the reason (what a viewer would say he's doing). */
+interface Route { x: number; y: number; pace: number; why: string }
+
+/** The prime scoring area, in the attacked end's frame: from the posts out to the dots, up to the top of the circles (a couple of feet to spare). */
+const house = (u: number, v: number) => u > 52 && u < 91 && Math.abs(v) < (u <= 69 ? 24 : 24 - ((u - 69) / 20) * 17);
+
 /** Feet: the rink's boards, with corners rounded at 28 feet. */
 const CORNER = 28;
 /** A point kept inside the boards (by `m` feet). */
@@ -341,6 +347,8 @@ export class Choreographer {
   private lastDrop = -9; // when the last faceoff was dropped
   private hitQ: { at: number; by: number; on: number; done: boolean }[] = [];
   /** What the timeline has shown so far (for the checks). */
+  /** The way the man with the puck has chosen to go, and until when he keeps to it. */
+  private going: (Route & { who: Ent; at: number; until: number }) | null = null;
   readonly tally = { hits: 0, landed: 0, dumps: 0, battles: 0, steals: 0, rebounds: 0, rims: 0, blocks: 0, passes: 0 };
   private faceoffUntil = -1;
   private stop: Stop | null = null;
@@ -696,51 +704,127 @@ export class Choreographer {
 
   // --- motion -----------------------------------------------------------------------------
 
-  /** Where the man with the puck is taking it now (feet), or where the puck is while they go for it; dump: time to dump it in. */
-  private anchor(now: number): { x: number; y: number; d: number; dump?: true } | null {
+  /** That club's skaters on the ice (not on their way off it). */
+  private skaters(side: "home" | "away"): Ent[] {
+    return this.onIce[side].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && this.roles[p.role].kind !== "G");
+  }
+
+  /**
+   * Where the play is now (feet), and where the man with the puck is taking it (go: where, how fast at most, and why);
+   * dump: time to dump it in. With the shot coming the shooter takes it to his spot, in stride. Otherwise he reads the
+   * ice (route): the shot is the only thing that sends a man into a prime scoring spot.
+   */
+  private anchor(now: number): { x: number; y: number; d: number; go?: Route; dump?: true } | null {
     const pl = this.plan;
     if (!pl) return null;
     const d = this.dir(pl.team, this.period);
-    const seed = Math.round(pl.start * 10);
-    // the shot: the shooter at his spot (a breakaway: in alone from further out)
-    if (pl.shot && now >= pl.shot.t - (pl.ps ? 4.5 : 3) && now <= pl.shot.t + 0.4) return { x: pl.shot.x, y: pl.shot.y, d };
-    if (pl.got == null || (pl.entry === "dump" && pl.dumped && pl.setAt == null)) return { x: this.puck[0], y: this.puck[1], d };
-    const k = now - pl.got;
-    const [x0, y0] = pl.g0;
-    // picked up already in the zone (a rebound, a puck that came off the boards): straight into the set play, never back out
-    if (pl.setAt == null && x0 * d > RINK.blueLine + 4) pl.setAt = pl.got;
-    // the entry is paced to be done a few seconds before the shot (up to flat out)
-    const avail = pl.shot ? pl.shot.t - 3.5 - pl.got : Infinity;
-    const pace = (dist: number, easy: number) => Math.max(dist / 29, Math.min(dist / easy, Math.max(0.5, avail)));
-    if (pl.setAt == null) {
-      if (pl.entry === "rush" || pl.entry === "carry") {
-        // up ice and over the blue line: a rush with the shot coming straight off it goes at the net where he'll shoot from;
-        // with none coming he pulls up wide, inside the line, and looks for help; a carry-in comes down a lane
-        const wide = y0 >= 0 ? 1 : -1;
-        const drive = pl.entry === "rush" && !!pl.shot && pl.shot.t - pl.got - Math.hypot(pl.shot.x - x0, pl.shot.y - y0) / 25 < 3.5;
-        const [x1, y1] = drive ? [Math.max(RINK.blueLine + 8, pl.shot!.x * d - 6) * d, pl.shot!.y]
-          : pl.entry === "rush" ? [(RINK.blueLine + 18 + hash(seed) * 10) * d, wide * (26 + hash(seed + 1) * 6)] : [(RINK.blueLine + 12) * d, wide * 20];
-        const T = Math.max(0.8, pace(Math.hypot(x1 - x0, y1 - y0), pl.entry === "rush" ? 25 : 20));
-        if (k < T) { const f = k / T; return { x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f, d }; }
-        pl.setAt = pl.got + T;
-      } else if (pl.entry === "dump") {
-        // carried to the red line, then fired in
-        const x1 = 3 * d, T = Math.max(0.6, pace(Math.abs(x1 - x0), 20));
-        if (k < T && (x1 - x0) * d > 0) { const f = k / T; return { x: x0 + (x1 - x0) * f, y: y0 * (1 - 0.3 * f), d }; }
-        return { x: this.puck[0], y: this.puck[1], d, dump: true };
-      } else pl.setAt = pl.got;
+    const C = this.has && this.has.side === pl.team ? this.has : null;
+    const at = this.flight && !this.flight.shot ? { x: this.flight.to[0], y: this.flight.to[1], d } : { x: this.puck[0], y: this.puck[1], d };
+    const mine = !!C && !!pl.shot && this.roles[C.role].id === pl.shot.id;
+    if (pl.shot && now >= pl.shot.t - (pl.ps ? 4.5 : mine ? this.shotLead(pl, C!) : 3) && now <= pl.shot.t + 0.4) {
+      if (!C || (pl.ps && !mine)) return pl.ps ? { x: pl.shot.x, y: pl.shot.y, d } : at;
+      if (mine) return { ...at, go: { x: pl.shot.x, y: pl.shot.y, pace: this.shotPace(now, pl, C), why: "shot" } };
     }
-    // set play: the puck works round the zone, easing from one spot to the next every few seconds (the carrier skates a curve, not a dart)
-    // the half-wall, down low, the points, the other wall, behind the net, the high slot: a cycle round the zone
-    const spots = [[66, 36], [86, 30], [34, 24], [34, -20], [64, -36], [88, -28], [95, -6], [58, 4]];
-    const DWELL = 3.2, EASE = 1.4;
-    const at = (now - (pl.setAt ?? now)) / DWELL + (pl.entry === "rush" ? EASE / DWELL : hash(seed + 5) * 7); // (a rush pulled up: on along his own wall)
-    const i = Math.floor(at) % spots.length, prev = (i + spots.length - 1) % spots.length;
-    const f = Math.min(1, ((at - Math.floor(at)) * DWELL) / EASE), e = f * f * (3 - 2 * f);
-    const sgn = pl.entry === "rush" ? (y0 >= 0 ? 1 : -1) : hash(seed + 9) < 0.5 ? 1 : -1;
-    const sx = spots[prev][0] + (spots[i][0] - spots[prev][0]) * e, sy = spots[prev][1] + (spots[i][1] - spots[prev][1]) * e;
-    return { x: sx * d, y: sy * sgn, d };
+    if (pl.got == null || !C || (pl.entry === "dump" && pl.dumped && pl.setAt == null)) return at;
+    // picked up already in the zone (a rebound, a puck that came off the boards), or it's in: the set play, never back out
+    if (pl.setAt == null && this.puck[0] * d > RINK.blueLine + (now - pl.got < 0.15 ? 4 : 12)) pl.setAt = now;
+    if (pl.setAt == null && pl.entry === "dump") {
+      // carried to the red line, then fired in
+      if (C.x * d > 0) return { ...at, dump: true, go: { x: C.x + 10 * d, y: C.y, pace: 20, why: "dump" } };
+      return { ...at, go: { x: 6 * d, y: C.y * 0.8, pace: this.entryPace(now, pl, 6 - C.x * d, 20), why: "dump" } };
+    }
+    if (pl.setAt == null && pl.entry === "zone") pl.setAt = now;
+    return { ...at, go: this.route(now, pl, C, d) };
   }
+
+  /** How long before the shot its taker sets off for his spot: three seconds, or as long as it takes him from further away. */
+  private shotLead(pl: Plan, p: Ent): number {
+    return Math.max(3, Math.hypot(pl.shot!.x - p.x, pl.shot!.y - p.y) / 24 + 1.4);
+  }
+
+  /** The shooter's pace to his spot: there just before the shot, in stride (not standing in the slot waiting for it). */
+  private shotPace(now: number, pl: Plan, p: Ent): number {
+    if (pl.ps) return p.vmax;
+    return clamp(Math.hypot(pl.shot!.x - p.x, pl.shot!.y - p.y) / Math.max(0.2, pl.shot!.t - (p === this.has ? 0.7 : 1.3) - now), 8, p.vmax);
+  }
+
+  /** How fast to cover this much ice on the way in: easy, or as fast as it takes to be set up a few seconds before the shot. */
+  private entryPace(now: number, pl: Plan, dist: number, easy: number): number {
+    return clamp(pl.shot ? (dist + 6) / Math.max(0.5, pl.shot.t - 4.2 - now) : 0, easy, 33);
+  }
+
+  /**
+   * The man with the puck reads the ice: where he skates next, how fast, and why. He looks a second or so ahead at the ways
+   * he could go and takes the one with the most room, away from the men on him, where a mate can help, without a hard turn
+   * for nothing. Coming up ice he picks the open lane. He keeps to it till he's there, a man steps in his way, or it's time
+   * for another look. Never into a prime scoring spot (the house) with no shot coming, and never through the net.
+   */
+  private route(now: number, pl: Plan, C: Ent, d: number): Route {
+    const g = this.going;
+    const opps = this.skaters(pl.team === "home" ? "away" : "home"), mates = this.skaters(pl.team).filter((p) => p !== C);
+    const u0 = C.x * d, v0 = C.y;
+    let press = Infinity;
+    for (const o of opps) press = Math.min(press, Math.hypot(o.x - C.x, o.y - C.y));
+    if (g && g.who === C && now < g.until) {
+      const left = Math.hypot(g.x - C.x, g.y - C.y), age = now - g.at;
+      const cut = age > 0.5 && opps.some((o) => { const k = ((o.x - C.x) * (g.x - C.x) + (o.y - C.y) * (g.y - C.y)) / (left || 1); return k > 1 && k < Math.min(left, 9) && Math.hypot(o.x - C.x - ((g.x - C.x) / (left || 1)) * k, o.y - C.y - ((g.y - C.y) / (left || 1)) * k) < 2.5; });
+      if (left > 4 && !cut) return g;
+    }
+    const seed = Math.round(now * 10) + C.role * 31;
+    // the lanes' room: the nearest of them to the line he'd skate, and to where it ends
+    const room = (u: number, v: number): [number, number] => {
+      let line = 30, end = 30;
+      const x = u * d - C.x, y = v - C.y, L2 = x * x + y * y || 1;
+      for (const o of opps) {
+        const ox = o.x + o.vx * 0.3 - C.x, oy = o.y + o.vy * 0.3 - C.y, k = clamp((ox * x + oy * y) / L2, 0.15, 1);
+        line = Math.min(line, Math.hypot(ox - x * k, oy - y * k)); end = Math.min(end, Math.hypot(ox - x, oy - y));
+      }
+      return [line, end];
+    };
+    const set = (x: number, y: number, pace: number, why: string, secs: number): Route => { this.going = { x, y, pace, why, who: C, at: now, until: now + secs }; return this.going; };
+    if (pl.setAt == null) {
+      // up ice and over the line. A rush with the shot coming straight off it goes at the net where he'll shoot from;
+      // with none coming he comes in wide and pulls up inside the line, looking for help
+      if (pl.entry === "rush" && pl.shot && this.roles[C.role].id === pl.shot.id && pl.shot.t - now - Math.hypot(pl.shot.x - C.x, pl.shot.y - C.y) / 25 < 3.5)
+        return set(Math.max(RINK.blueLine + 8, pl.shot.x * d - 6) * d, pl.shot.y, C.vmax, "drives the net: the shot’s coming", 0.6);
+      const u = Math.min(u0 + 26, RINK.blueLine + 22), lanes = [-31, -20, -8, 8, 20, 31];
+      let best = v0, bs = -Infinity;
+      for (const v of lanes) {
+        const [line, end] = room(u, v);
+        const s = Math.min(line, 12) + Math.min(end, 16) * 0.5 - Math.abs(v - v0) * 0.22 - (u > RINK.blueLine && Math.abs(v) < 12 ? 6 : 0) + hash(seed + v) * 1.5;
+        if (s > bs) { bs = s; best = v; }
+      }
+      return set(u * d, best, this.entryPace(now, pl, RINK.blueLine + 14 - u0, pl.entry === "rush" ? 25 : 20), Math.abs(best - v0) > 9 ? "cuts to the open lane" : "carries it up his lane", 1.2);
+    }
+    // in the zone
+    const here = house(u0, v0), sp = Math.hypot(C.vx, C.vy);
+    let pick: [number, number] | null = null, bs = -Infinity, open = 0;
+    for (let i = 0; i < 24; i++) {
+      const ang = (i % 12) * (Math.PI / 6) + 0.13, r = i < 12 ? 10 : 18;
+      const [px, py] = inRink((u0 + Math.cos(ang) * r) * d, v0 + Math.sin(ang) * r, 3.5), u = px * d, v = py;
+      if (u < RINK.blueLine + 6 || Math.hypot(u - u0, v - v0) < 5) continue;
+      let bad = 0;
+      for (const k of [0.25, 0.5, 0.75, 1]) {
+        const a = u0 + (u - u0) * k, b = v0 + (v - v0) * k;
+        if (a > 83 && a < 94 && Math.abs(b) < 6.5) { bad = 99; break; } // through the crease or the net
+        if (house(a, b)) bad += here ? k * 3 : 25; // out of there by the shortest way, or not in at all
+      }
+      const [line, end] = room(u, v);
+      let help = 0;
+      for (const m of mates) { const q = Math.hypot(m.x * d - u, m.y - v); if (q > 13 && q < 38) help++; }
+      const turn = sp > 4 ? 1 - ((u - u0) * C.vx * d + (v - v0) * C.vy) / (sp * Math.hypot(u - u0, v - v0)) : 0;
+      const s = Math.min(line, 10) * 1.1 + Math.min(end, 18) * 0.7 + Math.min(help, 3) * 1.4 - turn * Math.min(sp, 20) * 0.22
+        - (u < 34 ? 2.5 : 0) - (u > 90 ? 2 : 0) - (Math.abs(v) > 36 ? 1.5 : 0) - bad + hash(seed + i) * 1.5;
+      if (s > bs) { bs = s; pick = [u, v]; open = end; }
+    }
+    if (!pick) return set(C.x, C.y, 6, "protects it", 0.6);
+    // hounded he goes hard, with room he glides and looks
+    const why = here ? "nothing on there: takes it out wide" : press < 8 ? "skates away from pressure" : open > 14 ? "takes the open ice" : "holds it, waiting for help";
+    return set(pick[0] * d, pick[1], here || press < 8 ? Math.min(C.vmax, 22) : 13, why, 1.1);
+  }
+
+  /** What the man with the puck is up to and why, for the pictures and checks (scripts/play-map.ts). */
+  get reason(): string | null { return this.has && this.going?.who === this.has ? this.going.why : null; }
 
   private step(now: number) {
     const st = this.stop;
@@ -748,6 +832,8 @@ export class Choreographer {
     const pl = this.plan;
     const holding = pl && this.has && this.has.side === pl.team ? this.has : undefined;
     const targets = new Map<Ent, [number, number]>();
+    const pace = new Map<Ent, number>(); // no faster than this
+    if (holding && a?.go) pace.set(holding, a.go.pace);
     const rush = new Set<Ent>(); // going flat out (a hit, a loose puck): no easing into the spot
 
     if (pl && a) {
@@ -766,7 +852,7 @@ export class Choreographer {
       const puckIn = this.puck[0] * d > RINK.blueLine;
       const onside = (t: [number, number]): [number, number] => (puckIn || t[0] * d < RINK.blueLine - 4 ? t : [(RINK.blueLine - 4) * d, t[1]]);
       for (const p of attackers) {
-        if (p === holding) { targets.set(p, [a.x, a.y]); continue; }
+        if (p === holding) { targets.set(p, a.go ? [a.go.x, a.go.y] : [a.x, a.y]); continue; }
         const kind = this.roles[p.role].kind;
         // defencemen take the point slots, forwards the rest
         const pool = kind === "D" ? free.slice(0, 2) : free.slice(2);
@@ -774,7 +860,7 @@ export class Choreographer {
         if (pick) { free.splice(free.indexOf(pick), 1); targets.set(p, onside(pick)); }
         else targets.set(p, onside([a.x - 30 * d, (hash(p.role) - 0.5) * 30])); // a spare man trails the play
       }
-      if (pl.shot && now >= pl.shot.t - 3 && now <= pl.shot.t) { const sh = this.ent(pl.shot.id); if (sh && sh.on && !sh.leaving && sh.side === att) targets.set(sh, [pl.shot.x, pl.shot.y]); }
+      if (pl.shot && now <= pl.shot.t) { const sh = this.ent(pl.shot.id); if (sh && sh !== holding && sh.on && !sh.leaving && sh.side === att && now >= pl.shot.t - this.shotLead(pl, sh)) { targets.set(sh, [pl.shot.x, pl.shot.y]); pace.set(sh, this.shotPace(now, pl, sh)); } }
       // a breakaway: he goes in once he has the puck (until then he waits for the pass, meets it, or goes for a loose puck)
       if (pl.ps && now >= pl.ps.t - 4.5 && now <= pl.ps.t) {
         const sh = this.ent(pl.ps.id);
@@ -1033,8 +1119,8 @@ export class Choreographer {
         const dx = tg[0] - p.x, dy = tg[1] - p.y;
         const dist = Math.hypot(dx, dy);
         // at a stoppage they skate to their places at the pace the time left calls for (a goalie a long way off hurries)
-        const cap = st && easy.has(p) ? clamp((dist / Math.max(0.6, st.drop - 1.2 - now)) * 1.3, 5, Math.max(p.vmax, 24)) : p.side === "ref" && rush.has(p) ? 28 : p === chaser ? Math.max(p.vmax, chaseCap) : p.vmax;
-        const want = rush.has(p) ? Math.min(cap, Math.max(dist * 3, 8)) : Math.min(cap, Math.sqrt(2 * acc * 0.8 * dist), dist * 3); // brake in time to stop at the spot (unless going flat out)
+        const cap = st && easy.has(p) ? clamp((dist / Math.max(0.6, st.drop - 1.2 - now)) * 1.3, 5, Math.max(p.vmax, 24)) : p.side === "ref" && rush.has(p) ? 28 : p === chaser ? Math.max(p.vmax, chaseCap) : rush.has(p) ? p.vmax : Math.min(p.vmax, pace.get(p) ?? Infinity);
+        const want = rush.has(p) || (p === holding && !!a?.go && a.go.why !== "shot") ? Math.min(cap, Math.max(dist * 3, 8)) : Math.min(cap, Math.sqrt(2 * acc * 0.8 * dist), dist * 3); // brake in time to stop at the spot (unless going flat out)
         dvx = (dist > 0.01 ? (dx / dist) * want : 0) - p.vx;
         dvy = (dist > 0.01 ? (dy / dist) * want : 0) - p.vy;
       } else { dvx = -p.vx; dvy = -p.vy; }
@@ -1088,7 +1174,8 @@ export class Choreographer {
     const mates = this.onIce[pl.team].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && p !== C && this.roles[p.role].kind !== "G");
     const opps = this.onIce[pl.team === "home" ? "away" : "home"].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && this.roles[p.role].kind !== "G");
     const inZone = this.puck[0] * d > RINK.blueLine;
-    const legal = (m: Ent) => !inZone || m.x * d > RINK.blueLine + 2;
+    // onside, and not standing in the house with no shot coming (that's a pass to a man who'd have to shoot)
+    const legal = (m: Ent) => (!inZone || m.x * d > RINK.blueLine + 2) && ((!!pl.shot && this.roles[m.role].id === pl.shot.id) || !house(m.x * d, m.y));
     // how open a man is: the closest any of them is to him, or to the lane to him
     const open = (m: Ent) => {
       const ax = this.puck[0], ay = this.puck[1], bx = m.x, by = m.y, L2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1;

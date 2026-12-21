@@ -30,8 +30,11 @@ const inHouse = (x: number, y: number) => x >= 54 && x <= 89 && Math.abs(y) <= (
 const inSlot = (x: number, y: number) => x >= 69 && x <= 89 && Math.abs(y) <= Math.min(12, 22 - ((x - 69) / 20) * 19);
 const SOON = 2.5; // a shot within this many seconds is what he went there for
 
-interface Snap { t: number; puck: [number, number]; c: number; p: { r: number; x: number; y: number }[]; rule: string }
-interface Poss { game: string; side: "home" | "away"; d: number; snaps: Snap[]; shots: number[]; entry: string }
+interface Role { n: string; side: string; g: boolean }
+interface Snap { t: number; puck: [number, number]; c: number; p: { r: number; x: number; y: number }[]; rule: string; why: string | null }
+interface Poss { start: number; roles: Role[]; game: string; side: "home" | "away"; d: number; snaps: Snap[]; shots: number[]; entry: string }
+/** The possessions drawn (game, when it starts on the show's clock): always the same ones, so two runs can be laid side by side. */
+const DRAW = [["TOR-MTL 11", 159], ["NYR-BOS 33", 1607.3], ["TOR-MTL 111", 198], ["EDM-CGY 122", 2470.3], ["NYR-BOS 233", 1168]] as [string, number][];
 const quant = (xs: number[], q: number) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0; };
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
@@ -40,7 +43,8 @@ let slotVisits = 0, slotEmpty = 0, houseVisits = 0, houseEmpty = 0, leftAndPasse
 const byRule: Record<string, number> = {}, visitsByRule: Record<string, number> = {};
 const heat = new Map<string, number>(); let heatN = 0;
 const results = createHash("sha256"); // every shot, goal and final score with its time on the show's clock: a change to the 3D view mustn't move any
-const examples: { p: Poss; at: number; from: number; to: number; who: number; roles: { n: string; side: string; g: boolean }[] }[] = [];
+const examples: { p: Poss; at: number; from: number; to: number; who: number }[] = [];
+const drawn: Poss[] = [];
 
 for (const [h, a, seed] of GAMES) {
   const res = simulateGame(team(h), team(a), seed);
@@ -55,16 +59,19 @@ for (const [h, a, seed] of GAMES) {
     const f = fr[0]; if (!f) continue;
     const pl = inner.plan;
     if (!pl || inner.stop) { cur = null; key = -1; continue; }
-    if (!cur || pl.start !== key) { cur = { game: `${h}-${a} ${seed}`, side: pl.team, d: inner.dir(pl.team, inner.period), snaps: [], shots: [], entry: pl.entry }; all.push(cur); key = pl.start; }
+    if (!cur || pl.start !== key) { cur = { start: pl.start, roles: ch.roles.map((r) => ({ n: r.number != null ? String(r.number) : r.name.split(" ").at(-1)!.slice(0, 3), side: r.team === h ? "home" : r.team === a ? "away" : "ref", g: r.kind === "G" })), game: `${h}-${a} ${seed}`, side: pl.team, d: inner.dir(pl.team, inner.period), snaps: [], shots: [], entry: pl.entry }; all.push(cur); key = pl.start; }
     const rule = pl.shot && f.t >= pl.shot.t - 3 && f.t <= pl.shot.t + 0.4 ? "shot coming" : pl.setAt == null ? `entry (${pl.entry})` : pl.entry === "rush" && f.t - pl.setAt < 1.5 ? "end of the rush" : "set-play loop";
     const p: Snap["p"] = []; for (let i = 0; i < f.p.length; i += 5) p.push({ r: f.p[i], x: f.p[i + 1], y: f.p[i + 2] });
-    cur.snaps.push({ t: f.t, puck: [f.puck[0], f.puck[1]], c: f.c, p, rule });
+    cur.snaps.push({ t: f.t, puck: [f.puck[0], f.puck[1]], c: f.c, p, rule, why: (ch as unknown as { reason?: string | null }).reason ?? null });
   }
   const shotTimes = res.events.flatMap((e) => ((e.type === "shot" || e.type === "goal") && !e.penaltyShot ? [{ t: ch.showTime(e)!, side: e.team === h ? "home" : "away" }] : []));
   shots += shotTimes.length;
   results.update(JSON.stringify([res.final, res.events.map((e) => [e, ch.showTime(e)])]));
   const sideOf = (r: number) => (ch.roles[r].team === h ? "home" : ch.roles[r].team === a ? "away" : "ref");
+  // the players who came on later have numbers now
   for (const P of all) {
+    P.roles = ch.roles.map((r) => ({ n: r.number != null ? String(r.number) : r.name.split(" ").at(-1)!.slice(0, 3), side: r.team === h ? "home" : r.team === a ? "away" : "ref", g: r.kind === "G" }));
+    if (DRAW.some(([g, s]) => g === P.game && Math.abs(s - P.start) < 0.5)) drawn.push(P);
     possessions++;
     const S = P.snaps, d = P.d; if (S.length < 5) continue;
     P.shots = shotTimes.filter((s) => s.side === P.side && s.t >= S[0].t && s.t <= S[S.length - 1].t + 1.2).map((s) => s.t);
@@ -94,7 +101,7 @@ for (const [h, a, seed] of GAMES) {
               if (slot) {
                 slotEmpty++; byRule[S[k].rule] = (byRule[S[k].rule] ?? 0) + 1;
                 const out = e < j ? pos(S[j]) : null;
-                if (out && Math.hypot(RINK.goalLine - out.x * d, out.y) > 28 && j + 1 < S.length) { leftAndPassed++; examples.push({ p: P, at: S[k].t, from: Math.max(0, k - 25), to: Math.min(S.length - 1, j + 12), who: c, roles: ch.roles.map((r) => ({ n: r.number != null ? String(r.number) : r.name.split(" ").at(-1)!.slice(0, 3), side: r.team === h ? "home" : r.team === a ? "away" : "ref", g: r.kind === "G" })) }); }
+                if (out && Math.hypot(RINK.goalLine - out.x * d, out.y) > 28 && j + 1 < S.length) { leftAndPassed++; examples.push({ p: P, at: S[k].t, from: Math.max(0, k - 25), to: Math.min(S.length - 1, j + 12), who: c }); }
               } else houseEmpty++;
             }
           }
@@ -146,11 +153,9 @@ fs.writeFileSync(`${out}/numbers.txt`, lines.join("\n") + "\n");
 const X = (x: number) => (x - 10) * 4, Y = (y: number) => (42.5 - y) * 4; // feet to pixels: from just outside the far blue line to the end boards
 const rink = `<path d="M0 0H${X(72)}A112 112 0 0 1 ${X(100)} 112V${340 - 112}A112 112 0 0 1 ${X(72)} 340H0Z" fill="#f7fafc" stroke="#34414c" stroke-width="2"/><path d="M${X(25)} 0V340" stroke="#2456a6" stroke-width="4"/><path d="M${X(89)} 14V326" stroke="#c23b3b" stroke-width="1.5"/>${[22, -22].map((y) => `<circle cx="${X(69)}" cy="${Y(y)}" r="60" fill="none" stroke="#e3a5a5"/><circle cx="${X(69)}" cy="${Y(y)}" r="4" fill="#c23b3b"/>`).join("")}<path d="M${X(89)} ${Y(3)}L${X(69)} ${Y(22)}H${X(54)}V${Y(-22)}H${X(69)}L${X(89)} ${Y(-3)}Z" fill="#f2c14e22" stroke="#d9a520" stroke-dasharray="5 4"/><rect x="${X(89)}" y="${Y(3)}" width="14" height="24" fill="#fff" stroke="#c23b3b" stroke-width="2"/>`;
 const page = (body: string, w: number) => `<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:16px;background:#fff;font:15px system-ui;color:#18212a;width:${w}px}h1{font-size:20px;margin:0 0 4px}p{margin:0 0 12px}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}figcaption{font-size:14px;margin-top:2px}figure{margin:0}svg{width:100%;display:block}</style>${body}`;
-// the ones a viewer would notice: well spread over the games, the rush and the loop both
-const pick = examples.filter((e) => e.to - e.from > 45 && e.to - e.from < 130);
-const chosen = ["end of the rush", "set-play loop", "entry (rush)"].flatMap((r) => pick.filter((e) => e.p.snaps.find((s) => s.t === e.at)?.rule === r).filter((_, i) => i % 7 === 0).slice(0, 2)).slice(0, 4);
-(chosen.length ? chosen : pick.slice(0, 3)).forEach((ex, n) => {
-  const { p: P, roles } = ex, S = P.snaps.slice(ex.from, ex.to + 1), d = P.d, N = 8;
+drawn.forEach((P, n) => {
+  // from when it nears their blue line
+  const S = P.snaps.slice(Math.max(0, P.snaps.findIndex((s) => s.puck[0] * P.d > 8))), d = P.d, N = 12, roles = P.roles;
   const panels = Array.from({ length: N }, (_, i) => {
     const k = Math.round((i * (S.length - 1)) / (N - 1)), s = S[k];
     // turned so the attack goes right
@@ -158,9 +163,10 @@ const chosen = ["end of the rush", "set-play loop", "entry (rush)"].flatMap((r) 
     const trail = S.slice(0, k + 1).map((q) => at(q.puck[0], q.puck[1]).join(",")).join(" ");
     const men = s.p.filter((q) => roles[q.r].side !== "ref" && q.x * d > 8).map((q) => { const [cx, cy] = at(q.x, q.y), mine = roles[q.r].side === P.side; return `<circle cx="${cx}" cy="${cy}" r="11" fill="${q.r === s.c ? "#e8590c" : mine ? "#1c4e9c" : "#fff"}" stroke="${mine ? "#1c4e9c" : "#5b6670"}" stroke-width="2"/><text x="${cx}" y="${cy + 4}" font-size="11" text-anchor="middle" fill="${mine ? "#fff" : "#38434d"}">${roles[q.r].g ? "G" : roles[q.r].n}</text>`; }).join("");
     const [px, py] = at(s.puck[0], s.puck[1]);
-    return `<figure><svg viewBox="0 0 364 342">${rink}<polyline points="${trail}" fill="none" stroke="#e8590c" stroke-width="2.5" opacity=".65"/>${men}<circle cx="${px}" cy="${py}" r="4.5" fill="#000"/></svg><figcaption>${(s.t - S[0].t).toFixed(1)}s, ${s.c < 0 ? "puck loose or passed" : s.rule}</figcaption></figure>`;
+    return `<figure><svg viewBox="0 0 364 342">${rink}<polyline points="${trail}" fill="none" stroke="#e8590c" stroke-width="2.5" opacity=".65"/>${men}<circle cx="${px}" cy="${py}" r="4.5" fill="#000"/></svg><figcaption>${(s.t - S[0].t).toFixed(1)}s, ${s.c < 0 ? "puck loose or on its way" : `#${roles[s.c].n} ${s.why ?? s.rule}`}</figcaption></figure>`;
   });
-  fs.writeFileSync(`${out}/play-${n + 1}.html`, page(`<h1>${P.game}: #${roles[ex.who].n} goes to the net front, doesn’t shoot</h1><p>Orange: the carrier and the puck’s path. Blue: his team. White: the defenders. Dashed: the prime scoring area.</p><div class="g">${panels.join("")}</div>`, 1500));
+  const shot = P.shots.length ? `shot at ${(P.shots[0] - S[0].t).toFixed(1)}s` : "no shot";
+  fs.writeFileSync(`${out}/play-${n + 1}.html`, page(`<h1>${label}: ${P.game}, ${Math.floor(P.start / 60)}:${String(Math.floor(P.start % 60)).padStart(2, "0")} into the show (${shot})</h1><p>Orange: the carrier and the puck’s path. Blue: his team. White: the defenders. Dashed: the prime scoring area.</p><div class="g">${panels.join("")}</div>`, 1500));
 });
 const top = Math.max(...heat.values());
 const cells = [...heat].map(([k, v]) => { const [cx, cy] = k.split(",").map(Number); return `<rect x="${X(cx * 3)}" y="${Y(cy * 3 - 45 + 3)}" width="12" height="12" fill="#c92a2a" opacity="${Math.min(1, Math.sqrt(v / top)).toFixed(2)}"/>`; }).join("");
