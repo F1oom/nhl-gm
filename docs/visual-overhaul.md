@@ -1,0 +1,250 @@
+# Visual overhaul of the 3D match view
+
+The audit and the plan, written Dec 21, 2026. No visuals have been changed yet: this waits for your OK.
+
+**The goal:** it should look like a real TV hockey broadcast and still run smoothly in a browser, with no paid assets.
+
+## The short version
+
+- **What hurts most is the building, not the players.** Everything beyond the boards is black, the ice is flat grey-blue, and its lines are jagged. That fills most of the picture in the broadcast view.
+- **Several things are bugs, not missing art.** The LED ribbon boards never show, the scoreboard's text shows through from behind, jersey sleeve stripes run down the arm instead of around it, and restarting a match adds a second set of lights.
+- **There is room to add detail, if waste is cut first.** The players, the lights and the crowd are all drawn wastefully, and the view freezes for a few seconds after loading. Fixing that comes first and pays for the rest.
+- **Moving to URP isn't worth it now.** The reasons are below.
+
+## Decisions for you
+
+1. **The plan and its order.** I'd start with area 1, light and speed.
+2. **Club logos.** The files in `public/logos` are only 42 to 63 pixels across, so the logo at centre ice, 22 feet wide, is a blur. Sharper official logos aren't CC0, so I can't download them. I'd clean up the edges of the ones we have in code: crisp shapes, but small lettering stays soft. If you have bigger files, put them in `public/logos` under the same names and I'll use those.
+3. **The speed floor.** I suggest 60 frames a second on your RTX 4070 at 1080p, 30 on built-in graphics at 720p (it manages 12 to 22 today), and a build of 25 MB at most. Anything that would break one of these comes to you with its numbers first.
+
+## Where it stands: speed and size
+
+Measured on your PC (Ryzen 7 7800X3D) in a visible Edge window with no frame cap, for 4 seconds of play each. The game itself caps at 60.
+
+| Card and size | Arena | Camera | Typical frame (two runs) | Average frames a second |
+|---|---|---|---|---|
+| RTX 4070, 1920x1080 | Toronto | Broadcast | 12.5 and 15.9 ms | 48 and 29 |
+| RTX 4070, 1920x1080 | Toronto | Close-up | 9.4 and 9.4 ms | 69 and 81 |
+| RTX 4070, 1920x1080 | Winnipeg | Broadcast | 11.6 and 9.8 ms | 84 and 3 |
+| RTX 4070, 1920x1080 | Winnipeg | Close-up | 11.1 and 5.7 ms | 41 and 170 |
+| Built-in Radeon, 1280x720 | Toronto | Broadcast | 46 and 44 ms | 12 and 14 |
+| Built-in Radeon, 1280x720 | Toronto | Close-up | 48 and 46 ms | 21 and 22 |
+| Built-in Radeon, 1920x1080 | Toronto | Broadcast | 49 ms (one run) | 16 |
+
+- **Freezes drag the averages down.** With everything drawn, the longest single frame just after loading was 2.4 to 5.5 seconds on the RTX 4070 and 6 to 10 seconds on the Radeon, in the broadcast view. The 3 a second above is a run with a 7.5-second freeze in it.
+- **The freeze points to the crowd.** With the crowd left out, the longest frame was about a third of a second on both cards (one run each). I don't know yet what in the crowd causes it. I measured this in the audit page, not in the app.
+- **The Radeon stands in for a cheap laptop.** It's the graphics chip built into your processor. I haven't tested a real laptop.
+- **Repeat runs can differ by up to double**, so small gains need several runs to prove. Two earlier Toronto broadcast runs on the RTX 4070 were faster, at 7.6 and 11.7 ms.
+
+**Size:** the build is 20.6 MB: 14.9 MB of models and textures and 5.6 MB of code. The 5.7 MB in `3d-match-view.md` was from November, before the Blender players.
+
+**What costs the most,** in the broadcast view at Toronto (a normal frame is about 2,100 draw calls and 5.6 million triangles):
+
+| Left out | RTX 4070 at 1080p, typical frame | Radeon at 720p, typical frame | Draw calls |
+|---|---|---|---|
+| Nothing (two runs) | 12.5 and 15.9 ms | 46 and 44 ms | 2,100 |
+| The four spotlights and the fill light | 7.3 ms | 35 ms | 1,000 |
+| The players | 3.8 ms | 37 ms | 270 |
+| The crowd | 9.2 ms | 12 ms | 1,950 |
+
+- **Players:** each skater has about 31,000 triangles in 17 separate materials. Each material is drawn again for the shadows and for extra lights, even when he's 20 pixels tall. Together they make about 1,800 of the 2,100 draw calls.
+- **Crowd:** about 18,500 fans at 466 triangles each up close, 116 farther off. It's what holds built-in graphics back.
+- **Pixels aren't the limit.** The Radeon runs about as fast at 1080p as at 720p, so better surfaces and lighting are affordable. More triangles aren't.
+
+## What looks bad, worst first
+
+**Hurts:** 5 is the worst, judged by how bad it looks and how often it's on screen. **Area** is where the plan fixes it.
+
+| # | What | Hurts | What's wrong | Area |
+|---|---|---|---|---|
+| 1 | The stands and roof | 5 | Black. Fans float in the dark with no visible seats, aisles, stairs or walls | 1, 5 |
+| 2 | The ice | 5 | Flat grey-blue, like plastic. No real scratches, snow or mirror-like reflections. The same dull grey in all six arenas | 1, 2 |
+| 3 | Lines and circles | 5 | Jagged stair-steps in every camera. The centre line cuts through a blurry logo | 2 |
+| 4 | Lighting on the players | 5 | Dark jerseys go nearly black. Shadows are faint, so men seem to hover | 1 |
+| 5 | The boards' ads | 4 | A repeating bar and dot. No words, no brands, no dasher detail | 2 |
+| 6 | Jerseys | 4 | Sleeve and shoulder stripes run lengthwise, so Toronto's home sleeves are half white. The bottom of the number has ragged edges. The crest sits on the belly | 3 |
+| 7 | Faces and visors | 4 | The visor is a solid white band that hides the face. The helmet is a smooth ball with a bun over each ear | 3 |
+| 8 | The nets | 4 | A milky box with a white floor. No mesh, no curved frame, no padding, and it can't ripple | 2 |
+| 9 | The crowd | 4 | Mannequins: no faces, bald or with a painted cap, bare feet, all in the same seated pose | 4 |
+| 10 | The glass | 4 | Bleaches the front rows. No panes, edges, reflections or scuffs | 2 |
+| 11 | Ice-level camera | 4 | An official stands in front of the lens and fills the screen | 6 |
+| 12 | Goalies | 4 | Pads are plain white blocks. The mask is a coarse grid on the same ball helmet. The trapper is an egg | 3 |
+| 13 | Scoreboard | 4 | A dark box with the names and score. The far side's text shows through, mirrored. No clock, period or video. The underside is one glowing slab | 5 |
+| 14 | LED ribbons and suites | 4 | The ribbon boards are built but never appear, probably drawn first and then painted over by the wall behind. The suites are black | 5 |
+| 15 | Sticks | 4 | A black square rod with a flat bar for a blade. No curve or tape detail. The goalie's has no paddle | 3 |
+| 16 | Benches and penalty boxes | 3 | Empty until a player has had a shift, then players stand in rows. No doors, bottles, staff or racks. The penalty boxes are floating panes that cross the broadcast picture | 2 |
+| 17 | Officials | 3 | Sleeves are solid black instead of striped. No orange armbands | 3 |
+| 18 | On-screen graphics | 3 | A small strip that reads like a web page. No logos, no intro, lineup or goal graphics, and the pixel-style name tag doesn't match it | 8 |
+| 19 | The near seats in the broadcast view | 3 | In four of the six arenas checked, heads and sliced-off rows poke into the bottom or side of the frame | 6 |
+| 20 | Restarted matches | 3 | Playing a match back from the start, or the same two clubs again, leaves the old lights on. Each restart is brighter, up to washed out, and slower | 1 |
+| 21 | Safety netting | 3 | A patch of grid hanging in mid-air, cut off by the camera | 2 |
+| 22 | Goal moment | 3 | A red blur for a lamp. No house lights, spotlights or strobes. The replay has one angle | 6, 7 |
+| 23 | The arenas are alike | 3 | Only four differences are built: the Garden's bridges, Detroit's gondolas, Seattle's two boards and Calgary's roof | 5 |
+| 24 | Roof and lamps | 3 | A grid of over-bloomed blobs on black, no steelwork | 5 |
+| 25 | Ice spray | 2 | A few round dots | 7 |
+| 26 | Director camera | 2 | The same as broadcast, apart from shots and goals | 6 |
+| 27 | Upper decks from below or behind | 2 | See-through from behind. No game camera shows it yet, but wider shots would | 5 |
+
+## The pictures
+
+Every camera, in six arenas: Toronto (gondola, tall bowl), the Garden (bridges), Calgary (saddle roof), Seattle (two boards), Detroit (the biggest board) and Winnipeg (the smallest). The close-ups are all from Toronto.
+
+**The game's cameras**
+![Every camera](visual-overhaul/before/cameras.jpg)
+
+**The six arenas in the broadcast view, and their scoreboards**
+![Broadcast view and scoreboards](visual-overhaul/before/arenas-broadcast.jpg)
+
+**Inside the six arenas**
+![Inside the arenas](visual-overhaul/before/arenas-inside.jpg)
+
+**Ice, boards, glass, benches**
+![The rink](visual-overhaul/before/rink.jpg)
+
+**Skaters, sticks, skates**
+![Players](visual-overhaul/before/players.jpg)
+
+**Goalies, nets, the puck, officials, the goal light**
+![Goalies, nets and officials](visual-overhaul/before/goalie-net-official.jpg)
+
+**Crowd, scoreboard, roof**
+![Crowd and roof](visual-overhaul/before/crowd-roof.jpg)
+
+**On-screen graphics in the app**
+![On-screen graphics](visual-overhaul/before/on-screen-graphics.jpg)
+
+## The plan
+
+Eight areas, in this order. Each item in an area gets its own before and after from the same camera, a speed and size check, and its own commit. I stop after each area so you can check it in the game.
+
+### 1. Light and speed
+
+First because everything else is judged under it, and because it frees up the room for the rest.
+
+- **One light calculation instead of six.** The bright, even light of an arena rig, worked out once for each surface instead of redrawing it for every lamp.
+- **Bright white ice** in every arena, and the same after a restart: the leftover lights go.
+- **Dim but visible stands,** so the bowl reads as a building.
+- **Clear, soft shadows** under the players, with a darker patch where skates meet the ice.
+- **Broadcast colour:** exposure, contrast and less glow.
+- **Fewer draws a player:** his 17 materials merged into two or three, and lighter versions of him for the far cameras. The full model stays for close-ups.
+- **A cheaper crowd in the far rows,** looking as it does now. Better-looking fans come in area 4.
+- **The freeze after loading** found and fixed, if it can be.
+
+### 2. The rink
+
+- **Ice:** crisp lines at any distance, fine scratches, snow that builds up through a period, and reflections of the boards, players and lights.
+- **Logo:** centre ice cleaned up, painted under the surface.
+- **Boards:** made-up sponsors with real wordmarks, plus the dasher cap, seams and doors.
+- **Glass:** panes with edges, faint reflections and scuffs.
+- **Nets:** proper frame shape, real mesh, padding, white skirt.
+- **Benches and penalty boxes:** doors, benches, bottles, stick racks, and the scorer's table.
+- **Safety netting** that looks like fine mesh and reaches the roof.
+
+### 3. Players and sticks
+
+- **Bug fixes first:** stripes around the sleeves, numbers clear of the pants, the crest on the chest, officials' sleeves.
+- **Helmets and visors:** a real helmet shape with vents, and a clear visor so faces show.
+- **Gear:** shoulder width, gloves with cuffs and fingers, breezers, socks over shin pads, boots and blade holders.
+- **Jerseys:** cloth folds, and each club's stripe pattern in place of one pattern for all.
+- **Goalies:** shaped pads with rolls and straps, a blocker, a trapper with a pocket, a painted mask with a proper cage.
+- **Sticks:** a flat-sided shaft, a curved blade with tape, a knob, and a goalie paddle. Both hands on it depends on the animation job (see below).
+
+### 4. The crowd
+
+- **Better figures** for the near rows: hair, faces, shoes, jerseys with stripes, caps and scarves.
+- **Flat pictures of those same figures** for the far rows, so 18,500 people stay affordable.
+- **Variety:** sitting, leaning, standing, drinking, holding phones, and some empty seats.
+- **Reactions:** a goal, a big save, a hit, a near miss, and people going for the exits in a blowout.
+
+### 5. The arena
+
+- **Seats, aisles, stairs, railings and entrances,** with walls behind the top rows.
+- **LED ribbons and lit suites** showing properly.
+- **Scoreboard:** clock, period, shots, penalties, live-looking video, and a shape to suit each building.
+- **Roof:** steelwork, lamps, speakers, catwalks and banners.
+- **Each club's own features,** in groups of about eight arenas, from the notes in `arenas.ts`. Columbus's cannon and the gondolas in Montréal and Toronto are examples.
+
+### 6. Cameras
+
+- **Broadcast:** smoother pans that lead the play, less zoom hunting, and no heads in the frame.
+- **Ice level:** never blocked by an official or a player.
+- **Director:** close-ups in stoppages, bench and crowd shots.
+- **Goal replays:** two or three angles, with a wipe in and out. They fit in the pause that's already there, so the game's timing doesn't move.
+
+### 7. Effects
+
+- **Ice spray** as fine snow that catches the light and settles.
+- **The goal moment:** a proper spinning lamp, house lights down, spotlights and strobes in the club's colours, timed to the horn the app already plays. Flashing kept gentle, and off for anyone whose system asks for reduced motion.
+- **The net ripples** when the puck hits it.
+
+### 8. On-screen graphics
+
+- **A TV-style score bar** of our own design, with club logos, shots and power-play clock.
+- **Graphics** for the start of the game, goals (scorer, assists, season total), penalties and period breaks.
+- **One style** for all of it, including the name tag. No real broadcaster's look is copied.
+
+This part is in the app rather than in Unity, so it costs the 3D view almost nothing.
+
+## Is URP worth it?
+
+URP is Unity's newer drawing system. The project uses the older one, Built-in. **I recommend staying put for this job.**
+
+- **The old one is deprecated but safe for years.** Unity marked it deprecated in 6.5 and says it stays through 6.7 LTS, supported until at least the end of 2028. This project is on 6.6. ([Unity's plan](https://unity.com/topics/render-pipelines-strategy-for-2026))
+- **The move is a rewrite.** The main materials (players, crowd, everything lit) and the picture effects use features URP doesn't have. None of that work would show on screen.
+- **It doesn't fix our problem.** The slowness comes from too many materials, lights and triangles. URP groups draws better, but merging materials gets that gain here too.
+- **Its best lighting mode is risky in browsers.** A Unity forum thread reports builds using Forward+, URP's many-lights mode, [freezing in WebGL](https://discussions.unity.com/t/unity-6-urp-froward-freezes-in-webgl/1574122).
+- **What we give up:** ready-made soft shading in corners (ambient occlusion) and decals. I'd bake the first into the models.
+
+I haven't measured URP on this project. The lighting code will sit in one shared file, so a later move is easier.
+
+## Working beside the animation job
+
+That job is on branch `3d-animation`. Its round 1 is finished and waiting for you to watch it. The two overlap in a few places:
+
+| Where | Animation job | This job |
+|---|---|---|
+| `ModelSkater.cs` | All the motion | Only how he's dressed, and the stick's shape |
+| The stick | Its length, the hands on it, the puck on the blade (its round 1) | What it looks like |
+| The skeleton | Poses it | Won't change it, so their poses keep working |
+| `gear.py` | No changes expected | New gear on the same skeleton |
+| `Bridge.cs` | Puts the puck on the carrier's blade | Lights, crowd and scoreboard; the audit control |
+| `PoseRender.cs` | Extends it | Won't touch it. The audit tools here are separate |
+
+**Suggested order:**
+
+1. I do areas 1 and 2 while animation does its next round. Area 1 needs one small change in `ModelSkater.cs`, where he's dressed.
+2. Animation's round 1 is merged into `master` before I start area 3, and I bring it into this branch. The new stick then fits the corrected length and grip.
+3. Bulkier gear can make arms or legs poke through in some poses, so animation's contact sheets get run again after area 3.
+
+**Combining the builds:** the built 3D view (`public/unity`) and the generated player and crowd models aren't in git, so neither branch's build has the other's work.
+
+1. When you approve a piece, its branch merges into `master`.
+2. The other branch then merges `master` into itself.
+3. The 3D view is built once more from `master`. If gear or crowd models changed, they're made again there first.
+
+A build from either branch alone is only for checking that branch.
+
+## How to check it in the game
+
+Start the "visuals" entry in `.claude/launch.json`, or run this from the `.claude/worktrees/3d-visuals` folder:
+
+```
+node scripts/visual/serve.mjs
+```
+
+Open http://localhost:5175, choose Exhibition game, then 3D. It has its own save, so your career isn't touched.
+
+## Making the pictures and timings again
+
+```
+node --import tsx scripts/visual/scenes.ts               the six games (once)
+node scripts/visual/shots.mjs after --arenas TOR,WPG     pictures, into .cache/visual/after
+sh scripts/visual/sheets.sh after .cache/visual/sheets   contact sheets (after a run of all six arenas)
+node scripts/visual/fps.mjs                              frame times and build size
+```
+
+The same seeds, moments and cameras are used every time, with a fresh browser for each arena. Unity has a small `Audit` control for this in `Bridge.cs`, which the app never calls.
+
+## Downloaded assets
+
+None so far, and none planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.

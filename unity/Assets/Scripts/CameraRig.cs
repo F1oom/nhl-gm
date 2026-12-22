@@ -23,6 +23,7 @@ namespace Nhl3D
         string shot = "wide"; float shotUntil; Vector3 shotTarget; float shotSide;
         public string replayCam = ""; public float replaySide = 1f; // a replay's camera ("" when live)
         bool snapNext;
+        public bool held; public Vector3 heldPos, heldLook; public float heldFov = 30f; // the audit's fixed camera (Bridge.Audit)
         /// Cut to wherever the camera should be next frame (into or out of a replay).
         public void Snap() { snapNext = true; }
 
@@ -64,6 +65,12 @@ namespace Nhl3D
 
         public void Follow(Vector3 puck, Vector3 play, float dt)
         {
+            if (held)
+            {
+                transform.position = heldPos; transform.LookAt(heldLook);
+                cam.nearClipPlane = 0.2f; cam.fieldOfView = heldFov;
+                return;
+            }
             if (shot != "wide" && Time.time > shotUntil) shot = "wide";
             Vector3 pos, target; float fov;
             if (snapNext) { x = Mathf.Clamp(puck.x, -78f, 78f); xVel = 0f; focus = new Vector3(play.x, 0, play.z); focusVel = Vector3.zero; } // a cut: where the play is now, not easing over from before

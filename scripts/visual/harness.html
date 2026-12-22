@@ -1,0 +1,61 @@
+<!doctype html><meta charset="utf-8"><title>3D view audit</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<canvas id="c" tabindex="-1"></canvas>
+<script>
+// Runs the built 3D view on its own page, driven by scripts/visual/shots.mjs and fps.mjs over the browser's debugging port.
+const q = new URLSearchParams(location.search);
+const W = +(q.get("w") || 1600), H = +(q.get("h") || 900), cv = document.getElementById("c");
+cv.style.width = W + "px"; cv.style.height = H + "px";
+// what each frame draws (counted by wrapping WebGL's own calls)
+const gl = { calls: 0, tris: 0, frames: 0, busy: 0, times: [] };
+const P = WebGL2RenderingContext.prototype;
+const wrap = (n, f) => { const o = P[n]; P[n] = function (...a) { gl.calls++; gl.tris += f(a) / 3; return o.apply(this, a); }; };
+wrap("drawElements", (a) => a[1]); wrap("drawArrays", (a) => a[2]);
+wrap("drawElementsInstanced", (a) => a[1] * a[4]); wrap("drawArraysInstanced", (a) => a[2] * a[3]);
+const raf = window.requestAnimationFrame.bind(window), log = console.log.bind(console);
+let last = 0, stopped = null;
+const own = (cb) => (t) => { const b = performance.now(), before = gl.calls; cb(t); if (gl.calls > before) { gl.frames++; gl.busy += performance.now() - b; if (last) gl.times.push(b - last); last = b; } };
+window.requestAnimationFrame = (cb) => raf(own(cb));
+const st = window.setTimeout.bind(window);
+window.setTimeout = (cb, ms, ...a) => st(typeof cb === "function" ? own(() => cb(...a)) : cb, ms);
+console.log = (...a) => { if (String(a[0]).startsWith("AUDIT ")) stopped = String(a[0]); log(...a); };
+const wait = (ms) => new Promise((r) => st(r, ms));
+let u;
+const A = window.A = {
+  gl, send: (m, s) => u.SendMessage("Bridge", m, s ?? ""),
+  async boot() {
+    if (!u) {
+      const m = await (await fetch("/unity/build.json")).json(), dir = "/unity/Build/";
+      await new Promise((res, rej) => { const s = document.createElement("script"); s.src = dir + m.loader; s.onload = res; s.onerror = rej; document.body.append(s); });
+      const ready = new Promise((r) => addEventListener("nhl3d-ready", r, { once: true }));
+      u = await createUnityInstance(cv, { dataUrl: dir + m.data, frameworkUrl: dir + m.framework, codeUrl: dir + m.wasm, companyName: "NHL GM", productName: "NHL GM 3D", productVersion: "1", devicePixelRatio: +(q.get("dpr") || 1) });
+      await ready;
+    }
+  },
+  async load(home) {
+    await A.boot();
+    const s = await (await fetch(`/scenes/${home}.json`)).json();
+    for (const c of [s.setup.home, s.setup.away]) c.logo = URL.createObjectURL(await (await fetch(c.logo)).blob()); // (Unity won't fetch over plain http)
+    A.send("LoadMatch", JSON.stringify(s.setup));
+    for (let i = 0; i < s.frames.length; i += 600) A.send("PushFrames", JSON.stringify({ frames: s.frames.slice(i, i + 600), roles: [] }));
+    await wait(3500); // the logos, then the reflection
+    return true;
+  },
+  /** Plays on to a moment on the show's clock and stops there. */
+  async until(t, from, speed) {
+    stopped = null; A.send("SetClock", `${from}|${speed}|0`); A.send("Audit", `until|${t}`);
+    for (let i = 0; i < 1500 && !stopped; i++) await wait(20);
+    if (!stopped) throw new Error(`Never reached ${t} from ${from}`);
+    return stopped;
+  },
+  async frames(n) { const at = gl.frames + n; for (let i = 0; i < 400 && gl.frames < at; i++) await wait(10); return gl.frames; },
+  /** Times `ms` of play: milliseconds between frames, time spent in script a frame, draws and triangles a frame. */
+  async time(ms) {
+    Object.assign(gl, { calls: 0, tris: 0, frames: 0, busy: 0, times: [] }); last = 0;
+    const b = performance.now(); await wait(ms); const took = performance.now() - b;
+    const s = gl.times.slice().sort((x, y) => x - y), at = (k) => +(s[Math.floor(k * (s.length - 1))] ?? 0).toFixed(1);
+    return { fps: +(gl.frames / took * 1000).toFixed(1), p50: at(0.5), p95: at(0.95), p99: at(0.99), worst: at(1), script: +(gl.busy / gl.frames).toFixed(2), calls: Math.round(gl.calls / gl.frames), tris: Math.round(gl.tris / gl.frames), size: `${cv.width}x${cv.height}` };
+  },
+  gpu() { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); },
+};
+</script>

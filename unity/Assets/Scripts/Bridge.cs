@@ -6,6 +6,7 @@
 //   SetCamera(mode)   broadcast, director or ice
 //   Hold(kind)        play has stopped for a goal ("goal") or resumes (""): the goal light goes on behind the net it went in
 //   Replay(json)      replays to play at set times on the show's clock (a goal's, a period's highlights)
+//   Audit(msg)        for scripts/visual's pictures and timings only; the app never calls it
 // It tells the app it's ready through the NhlReady() plugin (Plugins/WebGL/Bridge.jslib).
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -189,6 +190,29 @@ namespace Nhl3D
 
         public void SetCamera(string mode) { rig.mode = mode; }
 
+        float auditStop = -1f; // the audit's stopping point on the show's clock (-1: none)
+
+        /// The audit's controls: "cam|x|y|z|tx|ty|tz|fov" holds the camera there and "cam" lets it go; "step|s" makes every
+        /// frame s seconds long, so each run draws the same pictures (0: real time); "until|t" stops the clock dead at t and
+        /// logs it; "fps|n" sets the frame cap (-1: none); "off|what" leaves something out, to time what it costs.
+        public void Audit(string msg)
+        {
+            var a = msg.Split('|');
+            float F(int i) => float.Parse(a[i], System.Globalization.CultureInfo.InvariantCulture);
+            if (a[0] == "cam") { rig.held = a.Length >= 8; if (rig.held) { rig.heldPos = new Vector3(F(1), F(2), F(3)); rig.heldLook = new Vector3(F(4), F(5), F(6)); rig.heldFov = F(7); } else rig.Snap(); }
+            else if (a[0] == "step") Time.captureDeltaTime = F(1);
+            else if (a[0] == "until") auditStop = F(1);
+            else if (a[0] == "fps") Application.targetFrameRate = (int)F(1);
+            else if (a[0] == "off" && world)
+            {
+                if (a[1] == "players") { foreach (var p in players) if (p) foreach (var r in p.GetComponentsInChildren<Renderer>(true)) r.enabled = false; }
+                else if (a[1] == "crowd") crowd.enabled = false;
+                else if (a[1] == "post") rig.GetComponent<PostFX>().enabled = false;
+                else if (a[1] == "shadows") foreach (var l in FindObjectsByType<Light>()) l.shadows = LightShadows.None;
+                else if (a[1] == "banks") foreach (var l in FindObjectsByType<Light>()) if (l.type == LightType.Spot || l.name == "Fill") l.enabled = false; // all but the key light
+            }
+        }
+
         public void Replay(string json)
         {
             var set = JsonUtility.FromJson<ReplaySet>(json);
@@ -311,6 +335,7 @@ namespace Nhl3D
             float target = running ? synced + (Time.time - syncedAt) * speed : synced;
             float drift = target - clock;
             if (Mathf.Abs(drift) > 1.5f) clock = target; else clock += drift * Mathf.Clamp01(dt * 0.8f);
+            if (auditStop >= 0f && clock >= auditStop) { clock = synced = auditStop; paused = true; NhlLog($"AUDIT stopped at {auditStop}"); auditStop = -1f; }
             if (timeline.Count == 0) { rig.Follow(Vector3.zero, dt); return; }
             // a replay on now? (it plays its own frames in slow motion; the live game goes on underneath)
             ReplayClip rc = null; Timeline rtl = null;

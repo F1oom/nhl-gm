@@ -23,6 +23,14 @@
       "port": 5174
     },
     {
+      "name": "visuals",
+      "runtimeExecutable": "C:\\Program Files\\nodejs\\node.exe",
+      "runtimeArgs": [
+        "scripts/visual/serve.mjs"
+      ],
+      "port": 5175
+    },
+    {
       "name": "built",
       "runtimeExecutable": "C:\\Program Files\\nodejs\\node.exe",
       "runtimeArgs": [
