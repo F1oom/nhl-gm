@@ -103,6 +103,7 @@ let maxSkater = 0, speedBad = 0, moves = 0, outBad = 0, entSamples = 0, shotNear
 const signalled: Record<string, [number, number]> = {};
 let boxIn = 0, boxOut = 0, boxOutOk = 0;
 const boxTime: number[] = [];
+let falls = 0, downWith = 0, downFor = 0; // men who go down, any who have the puck while they are, and the longest any of them's down (tenths of a second)
 let told = 0, toldOk = 0, thrown = 0, thrownOk = 0; // the timeline says who's sat in the box, and who's been thrown out
 let offside = 0, rushFrames = 0, even = 0, frameN = 0, shortOk = 0, shortN = 0, ms = 0;
 let carried = 0, carryOk = 0, carryFrames = 0;
@@ -248,6 +249,8 @@ for (const [h, a, seed] of games) {
     g[1]++;
     if (frames.slice(i0, i0 + 80).some((f) => { for (let i = 0; i < f.p.length; i += 5) if (roles[f.p[i]].team === "REF" && (what as number[]).includes(f.p[i + 4])) return true; return false; })) g[0]++;
   }
+  // a man who's down: he doesn't have the puck, and he gets up again
+  { const since = new Map<number, number>(); frames.forEach((f, k) => { const now = new Set<number>(); for (let i = 0; i < f.p.length; i += 5) if (f.p[i + 4] === Act.Down) now.add(f.p[i]); for (const r of now) { if (!since.has(r)) { since.set(r, k); falls++; } downFor = Math.max(downFor, k - since.get(r)! + 1); if (f.c === r && k > since.get(r)! + 1) downWith++; } for (const r of [...since.keys()]) if (!now.has(r)) since.delete(r); }); }
   // whoever the timeline has sat in the box isn't on the ice; a man thrown out goes to his bench and isn't seen again
   for (const f of frames) for (const r of f.b ?? []) { told++; let on = false; for (let i = 0; i < f.p.length; i += 5) if (f.p[i] === r) on = true; if (!on) toldOk++; }
   for (const e of res.events) {
@@ -328,6 +331,8 @@ console.log(`    ${boxIn} men went to the box; ${boxOutOk} of ${boxOut} came bac
 console.log(`    signalled: ${Object.entries(signalled).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", ")}`);
 check(Object.keys(signalled).length === 4 && Object.values(signalled).every(([a, b]) => a / b > 0.95), "an official signals each goal, icing, offside and penalty");
 console.log(`    ${thrownOk} of ${thrown} men thrown out left for good`);
+console.log(`    ${falls} men went down, the longest for ${(downFor / 10).toFixed(1)} s`);
+check(falls > 0 && downWith === 0 && downFor <= 26, "a man who goes down loses the puck, and gets up again");
 check(told > 0 && toldOk === told, "the timeline says who's in the box, for a view that joins partway");
 check(thrown > 0 && thrownOk === thrown, "a man thrown out goes to his bench and isn't seen again");
 check(boxOut > 5 && boxOutOk / boxOut > 0.95, "a man sent off comes back on the ice from the penalty box");

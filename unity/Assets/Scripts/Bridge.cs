@@ -436,14 +436,15 @@ namespace Nhl3D
             }
             if (d3 < 1e8f) play = (q1 * 2f + q2 + q3 + new Vector3(pk.x, 0, pk.z) * 2f) / 6f;
             // a fight, or a celebration (a goal, a shootout won): the camera goes to them, not the puck
-            int nCel = 0, nFight = 0; Vector3 cel = Vector3.zero, fc = Vector3.zero;
+            int nCel = 0, nFight = 0, nPunch = 0; Vector3 cel = Vector3.zero, fc = Vector3.zero;
             for (int i = 0; i < players.Length; i++)
             {
                 var pp = poses[i]; if (!pp.present) continue;
                 if (pp.act == Act.Celebrate) { nCel++; cel += new Vector3(pp.pos.x, 0, pp.pos.y); }
+                if (pp.act == Act.Fight) nPunch++;
                 if (pp.act == Act.Fight || pp.act == Act.Down) { nFight++; fc += new Vector3(pp.pos.x, 0, pp.pos.y); }
             }
-            if (nFight >= 2 && !inReplay) { fc /= nFight; rig.Follow(fc, fc, dt); }
+            if (nPunch >= 1 && nFight >= 2 && !inReplay) { fc /= nFight; rig.Follow(fc, fc, dt); }
             else if (nCel >= 4 && !inReplay) { cel /= nCel; rig.Follow(cel, cel, dt); }
             else rig.Follow(puck.position, play, dt);
             timeline.Trim(clock - 120f);

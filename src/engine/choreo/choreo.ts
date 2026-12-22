@@ -253,6 +253,11 @@ const REFS: Role[] = [
 interface Signal { p: Ent; act: Act; from: number; until: number; face?: [number, number] }
 /** The sign for a penalty. */
 const SIGN: Record<string, Act> = { Tripping: Act.SigTrip, Hooking: Act.SigHook, Slashing: Act.SigSlash, "High-sticking": Act.SigHigh, Holding: Act.SigHold, "Holding the stick": Act.SigHold, Interference: Act.SigInterfere, "Goaltender interference": Act.SigInterfere, Roughing: Act.SigRough, "Cross-checking": Act.SigCross, Boarding: Act.SigBoard, Charging: Act.SigBoard, Elbowing: Act.SigElbow };
+/** How long a man's down when he falls: down, a slide, and up on one knee (ModelSkater gets him the rest of the way up). */
+const DOWN = 2;
+/** The fouls that put a man on the ice: a trip always, a shove from behind, the odd hook. */
+const felled = (e: PenaltyEvent) => e.drawnBy != null && !e.offsetting && e.kind !== "bench" && e.kind !== "ps" && e.kind !== "awarded" && e.kind !== "fight"
+  && (["Tripping", "Boarding", "Cross-checking", "Charging", "Illegal check to the head"].includes(e.infraction) || (["Hooking", "Interference"].includes(e.infraction) && hash(e.clock + e.offender) < 0.4));
 const ARM_UP = 2.2; // how long the referee's arm is up before the whistle, a penalty on the way
 interface Ent { role: number; x: number; y: number; vx: number; vy: number; h: number; act: Act; vmax: number; on: boolean; leaving: "bench" | "box" | null; side: "home" | "away" | "ref" }
 interface Plan {
@@ -394,7 +399,7 @@ export class Choreographer {
   private lastDrop = -9; // when the last faceoff was dropped
   private drawAt = -9; // when the winner's stick gets it out of there: till then it's under both of theirs
   private dropper: [number, number] = [-1, 1]; // the linesman who dropped it, and which side of the dot he's on
-  private hitQ: { at: number; by: number; on: number; done: boolean }[] = [];
+  private hitQ: { at: number; by: number; on: number; big?: true; done: boolean }[] = [];
   /** What the timeline has shown so far (for the checks). */
   /** Who has which job without the puck, and where each has found open ice for now (support). */
   private jobs: { key: string; at: number; c: number; of: Map<Ent, Spot> } | null = null;
@@ -429,6 +434,8 @@ export class Choreographer {
   private gone: number[] = []; // thrown out of the game (roles)
   private lag = 0; private stopClock = Infinity; // the show's clock less the game's, and the game's while play's stopped
   private signals: Signal[] = [];
+  private fallen = new Map<Ent, number>(); // the men down on the ice, and till when: they slide, and nothing else moves them
+  private foul: { e: PenaltyEvent; at: number; done: boolean } | null = null; // the next one that'll put a man down
   private armed: { e: GameEvent; p: Ent } | null = null; // the referee with his arm up, and what for
   private acts = new Map<number, { act: Act; until: number }>();
   private end = 0;
@@ -598,7 +605,7 @@ export class Choreographer {
           // the engine counts a possession's hits at its start: spread them through it
           const room = this.plan ? this.plan.end - t : 4;
           const at = room > 3 ? t + 1.5 + hash(e.byPlayer + Math.round(t * 10)) * Math.min(8, room - 3) : t + Math.max(0.3, room * 0.5);
-          this.hitQ.push({ at, by: e.byPlayer, on: e.onPlayer, done: false });
+          this.hitQ.push({ at, by: e.byPlayer, on: e.onPlayer, big: e.big, done: false });
           break;
         }
         default: break;
@@ -692,12 +699,44 @@ export class Choreographer {
   /** The referee nearer a spot. */
   private refBy(x: number, y: number): Ent { const [a, b] = this.ents; return Math.hypot(a.x - x, a.y - y) <= Math.hypot(b.x - x, b.y - y) ? a : b; }
 
+  /** Down he goes. */
+  private fell(p: Ent, now: number) { this.fallen.set(p, now + DOWN); }
+  /** Whether the play needs him on his feet: he has the puck, it's on its way to him, or he's about to be the one doing something with it. */
+  private needed(p: Ent, now: number, soon = 4.5): boolean {
+    const id = this.roles[p.role].id, pl = this.plan;
+    if (this.has === p || this.flight?.who === p) return true;
+    if (!pl) return false;
+    return pl.chaser === id || pl.taker === id || (!!pl.shot && pl.shot.id === id && pl.shot.t < now + soon) || pl.touches.some((x, i) => i >= pl.ti && x.id === id && x.t < now + soon);
+  }
+  /** A foul that puts a man down: the one who does it gets to him, and down he goes: as the arm goes up, or at the whistle if he has the puck. */
+  private foulStep(now: number, st: Stop | null, targets: Map<Ent, [number, number]>, rush: Set<Ent>) {
+    if (!st) for (let i = this.ev; i < this.evs.length && this.showT[i] <= now + ARM_UP + 1.6; i++) {
+      const e = this.evs[i];
+      if (e.type === "whistle" || e.type === "faceoff" || e.type === "goal" || e.type === "shootout") break;
+      if (e.type === "penalty" && felled(e) && this.foul?.e !== e) { this.foul = { e, at: this.showT[i], done: false }; break; }
+    }
+    const f = this.foul;
+    if (!f || f.done) return;
+    const V = this.ent(f.e.drawnBy!), O = this.ent(f.e.offender);
+    if (!V || !O || !V.on || !O.on || V.leaving || now > f.at + 1) { f.done = true; return; }
+    const dist = Math.hypot(V.x - O.x, V.y - O.y);
+    if (st || (now >= f.at - ARM_UP && dist < 6 && !this.needed(V, now, 2.5))) {
+      f.done = true;
+      if (dist > 9) return; // (he never got to him: it's only the call)
+      this.fell(V, now);
+      if (!O.leaving) this.acts.set(f.e.offender, { act: f.e.infraction === "Tripping" || f.e.infraction === "Hooking" ? Act.Poke : Act.Check, until: now + 0.4 });
+      return;
+    }
+    if (O !== this.has && dist < 60) { targets.set(O, [V.x + V.vx * 0.25, V.y + V.vy * 0.25]); rush.add(O); }
+  }
+
   /** A penalty's on its way: his arm goes up a couple of seconds before the whistle. */
   private armUp(now: number) {
     for (let i = this.ev; i < this.evs.length && this.showT[i] <= now + ARM_UP; i++) {
       const e = this.evs[i];
       if (e.type === "whistle" || e.type === "faceoff" || e.type === "goal" || e.type === "shootout") return;
       if (e.type !== "penalty" || e.kind === "bench" || !this.signed(e) || this.armed?.e === e || brawlAt(this.s.events, this.s.events.indexOf(e))) continue;
+      if (this.foul?.e === e && !this.foul.done) return; // (not till he's done it)
       const p = this.refBy(this.puck[0], this.puck[1]);
       this.armed = { e, p };
       this.signals.push({ p, act: Act.SigArm, from: now, until: this.showT[i] + 0.9 });
@@ -731,6 +770,7 @@ export class Choreographer {
     if (!called.length || st.brawl?.kind === "fight" || st.ps) return;
     const p = this.armed && pens.includes(this.armed.e as PenaltyEvent) ? this.armed.p : this.refBy(this.puck[0], this.puck[1]);
     let t = (st.brawl ? st.brawl.t1 : s) + 0.9;
+    if (this.armed?.p !== p) add(p, Act.SigArm, s, t);
     const first = SIGN[called[0].infraction];
     for (const e of called) { const act = SIGN[e.infraction] ?? Act.SigBox; if (e !== called[0] && act === first) continue; add(p, act, t, t + 2.1, [0, -60]); t += 2.1; }
     this.signals.push({ p, act: Act.SigBox, from: t, until: t + 1, face: [0, -60] }); // (and off you go)
@@ -1263,7 +1303,7 @@ export class Choreographer {
             }
           } else if (left <= 4.5 && (p.x - D.x) * d > -6) { targets.set(p, [D.x - d * (10 + 6 * k), D.y * 0.5 + (k % 2 ? 12 : -12)]); rush.add(p); k++; }
         }
-        if (now >= pl.ps.t - 0.05) this.acts.set(pl.ps.id, { act: Act.Down, until: pl.ps.t + 1.6 });
+        if (now >= pl.ps.t - 0.05) this.acts.set(pl.ps.id, { act: Act.Down, until: pl.ps.t + DOWN });
       }
     }
     // officials, one of each to an end: a referee goes in deep there and trails the play out of it, a linesman holds the blue
@@ -1320,6 +1360,7 @@ export class Choreographer {
       if (st.brawl) this.brawlTargets(st, st.brawl, now, targets, rush, easy);
     }
     // the officials' signals: he pulls up for one, unless it's he who's getting the puck
+    this.foulStep(now, st, targets, rush);
     if (!st) this.armUp(now);
     if (this.signals.length) {
       this.signals = this.signals.filter((g) => g.until > now);
@@ -1368,7 +1409,8 @@ export class Choreographer {
           const vs = Math.hypot(V.vx, V.vy); if (vs > 30) { V.vx *= 30 / vs; V.vy *= 30 / vs; }
           H.vx *= 0.35; H.vy *= 0.35;
           this.acts.set(h.by, { act: Act.Check, until: now + 0.5 });
-          if (free(h.on)) this.acts.set(h.on, { act: Act.Hit, until: now + 0.9 });
+          if (h.big && free(h.on) && !this.needed(V, now)) this.fell(V, now); // (a big one puts him on his back, if the play can do without him)
+          else if (free(h.on)) this.acts.set(h.on, { act: Act.Hit, until: now + 0.9 });
           h.done = true; this.tally.hits++; this.tally.landed++;
           if (this.has === V && pl && V.side !== pl.team) { /* he keeps it: the engine says the possession goes on */ }
         }
@@ -1404,6 +1446,9 @@ export class Choreographer {
       if (Math.hypot(dest[0] - p.x, dest[1] - p.y) < 2.5) { p.on = false; p.leaving = null; }
     }
 
+    // the men who are down: they slide to a stop where they are
+    for (const [p, until] of this.fallen) { if (now >= until || !p.on) this.fallen.delete(p); else { targets.delete(p); rush.delete(p); } }
+
     // move everyone toward their target: a top speed, a limit on acceleration, slowing on arrival
     const frozen = now < this.faceoffUntil;
     const fb = st?.brawl, fighting = fb && fb.kind === "fight" && now >= fb.t0 && now < fb.t1 ? fb.men.slice(0, 2) : [];
@@ -1414,6 +1459,7 @@ export class Choreographer {
       let acc = p.vmax > 20 ? 20 : 12;
       const brings = !!st && (st.fetched || (st.relay ?? -1) >= 0) && p === this.ents[st.linesman]; // the linesman who'll drop it, on his way to the dot
       if (st && !tg) acc = 7; // coasting to a stop after the whistle
+      if (this.fallen.has(p)) acc = 13;
       if (p === chaser) acc = 30; // on the man he's about to haul down
       if (tg && !frozen) {
         const dx = tg[0] - p.x, dy = tg[1] - p.y;
@@ -1442,7 +1488,7 @@ export class Choreographer {
       if (sp <= 3 && brings) p.h = (Math.atan2(st.fy - p.y, st.fx - p.x) * 180) / Math.PI; // over the dot, facing it
       const role = this.roles[p.role];
       const special = role.id >= 0 ? this.acts.get(role.id) : undefined;
-      p.act = p.leaving === "box" ? Act.Box : p.leaving === "bench" ? Act.Bench : special && special.until >= now ? special.act : sp > 6 ? Act.Skate : Act.Glide;
+      p.act = this.fallen.has(p) ? Act.Down : p.leaving === "box" ? Act.Box : p.leaving === "bench" ? Act.Bench : special && special.until >= now ? special.act : sp > 6 ? Act.Skate : Act.Glide;
       if (p.side === "ref" && !brings) {
         const g = this.signals.find((x) => x.p === p && x.from <= now && x.until > now);
         if (g) { p.act = g.act; if (g.face && sp < 9) p.h = (Math.atan2(g.face[1] - p.y, g.face[0] - p.x) * 180) / Math.PI; }
@@ -1869,7 +1915,7 @@ export class Choreographer {
       const psp = this.loose ? Math.hypot(this.loose.vx, this.loose.vy) : 0;
       const mine = this.onIce[pl.team].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && this.roles[p.role].kind !== "G");
       const ch = pl.chaser != null ? this.ent(pl.chaser) : undefined;
-      const reach = (p: Ent) => Math.hypot(p.x - this.puck[0], p.y - this.puck[1]) < 2.4 && psp < 55;
+      const reach = (p: Ent) => !this.fallen.has(p) && Math.hypot(p.x - this.puck[0], p.y - this.puck[1]) < 2.4 && psp < 55;
       const tk = pl.taker != null && pl.got == null && now < pl.start + 3 ? this.ent(pl.taker) : undefined; // a takeaway: it's his to pick up
       const by = tk ? (reach(tk) ? tk : undefined) : ch && mine.includes(ch) && reach(ch) ? ch : mine.find(reach);
       if (by) {
@@ -2333,7 +2379,7 @@ export class Choreographer {
     const go = (p: Ent, tg?: [number, number], rush = false, by?: number) => { if (!p.on || moved.has(p)) return; moved.add(p); this.soMove(p, tg, now, rush, by); };
     const since = now - st.start;
     // the shooter: down where he was hauled down, sliding to a stop; then up and in alone
-    if (since < 1.6) { this.acts.set(a.e.shooter, { act: Act.Down, until: now + 0.15 }); go(sh); }
+    if (since < DOWN) { this.acts.set(a.e.shooter, { act: Act.Down, until: now + 0.15 }); go(sh); }
     else this.soShooterStep(so, a, now, go, moved, false);
     // the puck back on the dot in time for the whistle, whatever happened to it
     if (now >= a.start + SHOOTOUT.go - 0.3 && now < a.start + SHOOTOUT.go && so.puck !== "rest" && so.puck !== "stick") {

@@ -101,7 +101,7 @@ namespace Nhl3D
         {
             public string name, title;
             public float t0, t1, lead = 1.2f, height = 7.4f, facing;
-            public Man[] men; public Func<float, Vector3> puck; public int focus, cheer = -1;
+            public Man[] men; public Func<float, Vector3> puck; public int focus, cheer = -1, fall = -1;
             public Action<float> sample; // a real clip: read the timeline once for everybody
         }
 
@@ -235,7 +235,11 @@ namespace Nhl3D
                 yield return new Scene { name = "fight", title = "A fight", t0 = 0f, t1 = 1.4f, height = 9f, puck = pn, men = new[] { Mk("F", t => new Vector2(-1.45f, 0f), t => Act.Fight, heading: t => 0f), Mk("F", t => new Vector2(1.45f, 0f), t => Act.Fight, heading: t => 180f, home: false, id: 4) } };
                 yield return new Scene { name = "scrum", title = "A scrum at the net", t0 = 0f, t1 = 1.8f, height = 9.5f, puck = pn, men = new[] { Mk("F", t => new Vector2(-1.1f, 0f), t => Mathf.Repeat(t, 0.8f) < 0.45f ? Act.Check : Act.Glide, heading: t => 0f), Mk("D", t => new Vector2(1.1f, 0f), t => Mathf.Repeat(t + 0.3f, 0.8f) < 0.45f ? Act.Check : Act.Glide, heading: t => 180f, home: false, id: 4) } };
             }
-            yield return One("down", "Knocked down, getting up", -0.3f, 2.4f, t => new Vector2(Ramp(14f, 0f, 0f, 1.4f, t), 0f), ahead, Do(Act.Down, 0f, 1.6f));
+            {
+                Func<float, Vector2> back = t => new Vector2(Ramp(10f, -9f, 0f, 0.12f, Mathf.Min(t, 0.12f)) - 9f * Mathf.Max(0f, t - 0.12f) + 3.2f * Mathf.Pow(Mathf.Clamp(t - 0.12f, 0f, 1.4f), 2f), 0f);
+                yield return new Scene { name = "down-back", title = "Put on his back, getting up", t0 = -0.3f, t1 = 2.9f, height = 9f, fall = 1, puck = ahead, men = new[] { Mk("F", back, Do(Act.Down, 0f, 2f, Act.Skate), heading: t => 0f) } };
+            }
+            yield return One("down", "Tripped, getting up", -0.3f, 2.9f, t => new Vector2(Ramp(14f, 0f, 0f, 1.4f, t), 0f), ahead, Do(Act.Down, 0f, 2f, Act.Skate));
             yield return One("block", "A shot block", -0.3f, 1.8f, t => new Vector2(Ramp(12f, 0f, -0.5f, 0.3f, t), 0f), Then(Line(new Vector3(40f, 0.08f, 0f), new Vector3(3f, 1f, 0f), 0f, 0.5f), 0.5f, Line(new Vector3(3f, 1f, 0f), new Vector3(8f, 0.08f, 12f), 0.5f, 1.1f)), Do(Act.Save, 0f, 1f));
             yield return new Scene { name = "block-slide", title = "A shot block, going fast", t0 = -0.3f, t1 = 1.4f, puck = Then(Line(new Vector3(40f, 0.08f, 0f), new Vector3(8.5f, 1f, 0f), 0f, 0.5f), 0.5f, Line(new Vector3(8.5f, 1f, 0f), new Vector3(14f, 0.08f, 12f), 0.5f, 1.1f)), men = new[] { Mk("D", t => new Vector2(Ramp(18f, 6f, -0.2f, 0.9f, t), 0f), Do(Act.Save, 0f, 1f), id: 5) } };
             yield return new Scene { name = "block-stand", title = "A shot block, on his feet", t0 = -0.3f, t1 = 1.4f, puck = Then(Line(new Vector3(40f, 0.08f, 0f), new Vector3(3f, 1f, 0f), 0f, 0.5f), 0.5f, Line(new Vector3(3f, 1f, 0f), new Vector3(8f, 0.08f, 12f), 0.5f, 1.1f)), men = new[] { Mk("D", still, Do(Act.Save, 0f, 1f), id: 10) } };
@@ -442,7 +446,7 @@ namespace Nhl3D
                 foreach (var m in sc.men)
                 {
                     m.view = ModelSkater.TryMake(null, m.role, m.home, m.home ? new Color(0.05f, 0.15f, 0.45f) : new Color(0.6f, 0.08f, 0.1f), Color.white, font, m.home ? "TOR" : "MTL");
-                    if (m.view != null) m.view.cheerAs = sc.cheer;
+                    if (m.view != null) { m.view.cheerAs = sc.cheer; m.view.fallAs = sc.fall; }
                     if (m.view == null) throw new Exception("no player models in Resources/Players (scripts/blender/make_players.py makes them)");
                 }
                 var sheet = new Texture2D(S * Cols, S * 4, TextureFormat.RGB24, false);
