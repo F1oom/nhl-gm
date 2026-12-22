@@ -1185,14 +1185,15 @@ export class Choreographer {
       if (st.brawl) this.brawlTargets(st, st.brawl, now, targets, rush, easy);
     }
     // the shooter winds up just before the puck leaves his stick; a blocker steps into the lane
-    const next = this.launches[0];
+    const next = this.launches[0] ?? this.coming(now);
     if (next && next.at - now > 0) {
       const id = next.e.type === "goal" ? next.e.scorer : next.e.shooter;
       // the wind-up: a slap shot's big backswing, a wrist or snap shot loaded on the back foot, a tip just the blade down
       const ty = next.e.shotType;
       const act = ty === "slap" ? Act.Slap : ty === "tip" || ty === "deflected" ? Act.Tip : Act.Shoot;
       const wind = act === Act.Slap ? 0.75 : act === Act.Tip ? 0.25 : 0.5;
-      if (next.at - now <= wind && this.acts.get(id)?.act !== act) this.acts.set(id, { act, until: next.at + 0.6 }); // (and holds the follow-through)
+      const by = this.ent(id), his = !!by && (by === this.has || act !== Act.Shoot || Math.hypot(by.x - this.puck[0], by.y - this.puck[1]) < 5); // (a wrist shot: once the puck's got to him)
+      if (his && next.at - now <= wind && this.acts.get(id)?.act !== act) this.acts.set(id, { act, until: next.at + 0.6 }); // (and holds the follow-through)
       if (next.e.type === "shot" && next.e.result === "block" && next.at - now <= 1.2) {
         const b = this.blockerFor(next.e), sh = this.ent(id);
         if (b && sh) {
@@ -1292,6 +1293,7 @@ export class Choreographer {
       const role = this.roles[p.role];
       const special = role.id >= 0 ? this.acts.get(role.id) : undefined;
       p.act = p.leaving === "box" ? Act.Box : p.leaving === "bench" ? Act.Bench : special && special.until >= now ? special.act : sp > 6 ? Act.Skate : Act.Glide;
+      if (p.act === Act.Save && role.kind !== "G") p.h = (Math.atan2(this.puck[1] - p.y, this.puck[0] - p.x) * 180) / Math.PI; // blocking one: square to it
       // shooting: square to the net he's shooting at
       if ((p.act === Act.Shoot || p.act === Act.Slap || p.act === Act.Tip) && p.side !== "ref") { const nx = RINK.goalLine * this.dir(p.side, this.period); p.h = (Math.atan2(-p.y, nx - p.x) * 180) / Math.PI; }
     }
@@ -1310,6 +1312,16 @@ export class Choreographer {
         this.puck = [st.toss[0] + (st.fx - st.toss[0]) * k, st.toss[1] + (st.fy - st.toss[1]) * k, Math.max(0, 3.2 * (1 - k))];
       } else this.puck = [hand[0], hand[1], 3.2];
     }
+  }
+
+  /** The next shot, if it's about to go: known a moment ahead, so a man can wind up for it and another can get in front of it. */
+  private coming(now: number): { at: number; e: Extract<GameEvent, { type: "shot" | "goal" }> } | undefined {
+    for (let i = this.ev; i < this.evs.length && this.showT[i] <= now + 1.3; i++) {
+      const e = this.evs[i];
+      if (e.type === "whistle" || e.type === "faceoff" || e.type === "penalty" || e.type === "shootout") return undefined;
+      if (e.type === "shot" || e.type === "goal") return e.penaltyShot ? undefined : { at: Math.max(this.showT[i], this.flightEnd + 0.05), e };
+    }
+    return undefined;
   }
 
   /** Who blocks a shot: the man the engine names if he's out there, else the defender nearest the shooter. */

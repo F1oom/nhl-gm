@@ -51,6 +51,7 @@ namespace Nhl3D
         public bool Caught => !goalie && !official && !carrying && taking > 0.6f && soon.coming && soon.comeIn < 0.12f && puckAt.y < 1f
             && new Vector2(puckAt.x - transform.position.x, puckAt.z - transform.position.z).magnitude < 4.1f && (PuckSpot - transform.position - soon.comeAt).magnitude < 1.6f;
         bool snapShot;
+        float blocked, stungAt = -9f; int blockHow; // blocking a shot: how far down he's got, when it hit him, and how he does it (0 standing, 1 a knee, 2 both)
         float locked, lockedAt = -9f, against, facing, heave, closing, bodyTurn, hold; Vector3 holdAt; // a battle: how far he's into it, where the other man is (to his right, in front), whose shove it is
         float taking, gave = 9f, sentAt = -9f; Vector3 takeAt, takeDir, sendDir; // taking a pass: how far his blade's gone out to it, where, and how long he's had it
         bool Saving => goalie && (act == Act.Save || act == Act.Beaten);
@@ -415,7 +416,7 @@ namespace Nhl3D
 
         static float Smooth(float a, float b, float x) { float t = Mathf.Clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
 
-        public override void Snap() { first = true; downL = downR = going = 0f; wasDown = aimed = Holding = false; puckV = Vector3.zero; puckWas = puckAt; blendInit = feetInit = headInit = false; headYawV = headPitchV = 0; stopTimer = 0; accel = 0; turnRate = 0; bank = bankV = 0; }
+        public override void Snap() { first = true; locked = hold = blocked = bodyTurn = closing = 0f; lockedAt = -9f; downL = downR = going = 0f; wasDown = aimed = Holding = false; puckV = Vector3.zero; puckWas = puckAt; blendInit = feetInit = headInit = false; headYawV = headPitchV = 0; stopTimer = 0; accel = 0; turnRate = 0; bank = bankV = 0; }
 
         public override void Pose(Vector2 pos, float heading, int a, bool hasPuck, Vector3 puck, float dt)
         {
@@ -462,7 +463,7 @@ namespace Nhl3D
                 float pull = speed > 3f && !goalie ? speed * turnRate * Mathf.Deg2Rad / 32.2f : 0f;
                 var inside = speed > 0.1f ? Vector3.Cross(Vector3.up, vel / speed) : Vector3.zero;
                 float lean = Mathf.Atan(pull) * Mathf.Rad2Deg * Vector3.Dot(inside, transform.right);
-                bank = Mathf.SmoothDamp(bank, stopTimer > 0 ? 0f : Mathf.Clamp(lean, -33f, 33f), ref bankV, 0.12f, 240f, dt);
+                bank = Mathf.SmoothDamp(bank, stopTimer > 0 || blocked > 0f ? 0f : Mathf.Clamp(lean, -33f, 33f), ref bankV, 0.12f, 240f, dt);
             }
             Vector3 toPuck = puck - p; toPuck.y = 0;
             // a hockey stop: coming to a dead stop from speed, he turns sideways and digs both edges in (only easing off, he sits back on his skates)
@@ -642,6 +643,7 @@ namespace Nhl3D
                     if (rest_ == 1) { lean += 24f * e; drop += 0.35f * e; fl.x -= 0.2f * e; fr.x += 0.2f * e; } else { lean -= 9f * e; drop -= 0.2f * e; }
                 }
             }
+            Block(ref lean, ref drop, ref roll, ref coil, ref fore, ref fl, ref fr, ref yawL, ref yawR, fy, dt);
             Battle(ref lean, ref drop, ref roll, ref coil, ref fore, ref swayX, ref fl, ref fr, ref yawL, ref yawR, fy, dt);
             Knocked(ref lean, ref drop, ref roll, ref coil, ref fore, ref fl, ref fr, fy);
             float shotYaw = -coil, shift = swayX + (goalie ? across * 0.32f : inward * 0.6f);
@@ -812,6 +814,35 @@ namespace Nhl3D
             return new Vector3(at.x * outside * big, footY + (onIce ? 0f : arc * (outer ? 0.38f : 0.22f)), at.y * big);
         }
 
+        /// In front of a shot: down on a knee (going fast, on both, sliding), chest up behind it, the stick laid along the ice on one
+        /// side and a glove out on the other; or, now and then, up on his feet, square, legs together and arms in. It stings a little
+        /// when it gets him. Then up again, a leg at a time.
+        void Block(ref float lean, ref float drop, ref float roll, ref float coil, ref float fore, ref Vector3 fl, ref Vector3 fr, ref float yawL, ref float yawR, float fy, float dt)
+        {
+            bool on = !goalie && !official && act == Act.Save;
+            if (on && blocked <= 0f) { blockHow = speed > 13f ? 2 : Mathf.Repeat(seed * 7.3f + Mathf.Floor(Clock()) * 0.37f, 1f) < 0.3f ? 0 : 1; stungAt = -9f; }
+            blocked = Mathf.MoveTowards(blocked, on ? 1f : 0f, dt / (on ? 0.32f : 0.55f));
+            if (blocked <= 0f) return;
+            // (it's hit him when it's right there and turns away)
+            var to = puckAt - transform.position; to.y = 0f;
+            if (on && stungAt < 0f && to.magnitude < 3.2f && actT > 0.2f) stungAt = Clock();
+            float w = Smooth(0f, 1f, blocked), since = Clock() - stungAt, sting = stungAt > 0f && since < 0.5f ? Smooth(0f, 0.06f, since) * (1f - Smooth(0.08f, 0.5f, since)) : 0f;
+            if (blockHow == 0)
+            {
+                lean = Mathf.Lerp(lean, 20f + 8f * sting, w); drop = Mathf.Lerp(drop, 0.4f + 0.12f * sting, w); roll = Mathf.Lerp(roll, 0f, w); coil = Mathf.Lerp(coil, 14f - 16f * sting, w);
+                fl = Vector3.Lerp(fl, new Vector3(-0.32f, fy, 0.15f), w); fr = Vector3.Lerp(fr, new Vector3(0.32f, fy, -0.1f), w); fore -= 0.2f * sting * w;
+                return;
+            }
+            // one knee down, the other foot planted out in front (or both down); the hips no lower than a thigh stands on its knee
+            float knee = Mathf.Max(0f, hipY - thighLen - 0.3f);
+            lean = Mathf.Lerp(lean, 12f + 12f * sting, w); drop = Mathf.Lerp(drop, knee, w); roll = Mathf.Lerp(roll, blockHow == 1 ? 5f : 0f, w); coil = Mathf.Lerp(coil, 6f - 18f * sting, w); fore -= 0.15f * sting * w;
+            // (coming up, the front leg does it: the back foot is drawn in under him later)
+            float back = on ? w : Smooth(0.25f, 0.9f, blocked);
+            fr = Vector3.Lerp(fr, new Vector3(0.6f, fy + 0.25f, -shinLen * 0.92f), back); yawR = Mathf.Lerp(yawR, 12f, back);
+            if (blockHow == 1) { fl = Vector3.Lerp(fl, new Vector3(-0.55f, fy, 1.15f), w); yawL = Mathf.Lerp(yawL, -8f, w); }
+            else { fl = Vector3.Lerp(fl, new Vector3(-0.6f, fy + 0.25f, -shinLen * 0.92f), w); yawL = Mathf.Lerp(yawL, -12f, w); }
+        }
+
         /// Up against one of theirs, for a puck on the boards or for the ice in front of the net: low, feet wide, his weight into
         /// the man wherever he is (a shoulder, his chest, or his back end), the far leg driving. They take turns: one shoves while
         /// the other gives, and their feet keep shuffling under them.
@@ -861,7 +892,7 @@ namespace Nhl3D
             if (key != blendKey)
             {
                 blendKey = key;
-                blendRate = act == Act.Poke || act == Act.Tip ? 20f : act == Act.Pass || act == Act.Save || act == Act.Shoot || act == Act.Slap ? 15f : act == Act.Hit || act == Act.Check && drove ? 22f : 10f;
+                blendRate = blocked > 0.2f && act != Act.Save ? 7f : act == Act.Poke || act == Act.Tip ? 20f : act == Act.Pass || act == Act.Save || act == Act.Shoot || act == Act.Slap ? 15f : act == Act.Hit || act == Act.Check && drove ? 22f : 10f;
                 for (int i = 0; i < raw.Length; i++) { off[i] = shown[i] - raw[i]; offV[i] = 0; }
             }
             float e = Mathf.Exp(-blendRate * dt);
@@ -1229,6 +1260,23 @@ namespace Nhl3D
                     if (hands) lowOn = false;
                     low = Vector3.Lerp(low, holdAt + Vector3.forward * (0.12f * heave), w);
                     top = Vector3.Lerp(top, new Vector3(-0.95f, chestY - 1.2f, chestZ + 0.35f), w); end = Vector3.Lerp(end, new Vector3(-2.3f, 0.03f, 3.3f) * size, w);
+                }
+            }
+            if (blocked > 0f)
+            {
+                float w = Smooth(0f, 1f, blocked);
+                if (blockHow == 0)
+                {
+                    // the stick on the ice in front of him, the other arm in tight, the glove over what hurts
+                    if (blocked > 0.4f) lowOn = false;
+                    low = Vector3.Lerp(low, new Vector3(0.45f, chestY - 1.75f, chestZ + 0.55f), w); top = Vector3.Lerp(top, new Vector3(-0.8f, chestY - 1.35f, chestZ + 0.5f), w); end = Vector3.Lerp(end, new Vector3(-1.1f, 0.03f, 3.9f) * size, w);
+                }
+                else
+                {
+                    if (blocked > 0.4f) lowOn = false;
+                    // (his chest's a good deal lower down here)
+                    top = Vector3.Lerp(top, new Vector3(-1.35f, 1.35f, chestZ + 0.75f), w); end = Vector3.Lerp(end, new Vector3(-4.2f, 0.03f, 3.1f) * size, w);
+                    low = Vector3.Lerp(low, new Vector3(1.75f, 1.5f, chestZ + 0.55f), w);
                 }
             }
             // hit: the bottom hand comes off, the stick off the ice, both arms out for his balance
