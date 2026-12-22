@@ -521,6 +521,7 @@ namespace Nhl3D
             }
             backBlend = Mathf.MoveTowards(backBlend, backTarget, dt * 3f);
             if (backBlend > 0.5f && toPuck.sqrMagnitude > 4f) want = Quaternion.LookRotation(toPuck).eulerAngles.y;
+            if (Signalling && act != Act.SigArm) { want = 90f - heading; backBlend = Mathf.MoveTowards(backBlend, 0f, dt * 6f); }
             if (stopTimer > 0) want = velYaw + 80f * stopSide;
             if (sinceHit < 0.55f) want = knockYaw; // knocked off his line, not turning onto a new one
             if (dt > 0) yaw = Mathf.SmoothDampAngle(yaw, want, ref yawVel, stopTimer > 0 ? 0.06f : 0.14f, 900f, dt);
@@ -662,6 +663,7 @@ namespace Nhl3D
                         lean = 40f + 4f * set; drop += 0.6f + 0.1f * set; fl = new Vector3(-1.0f, fy, 0.15f); fr = new Vector3(1.0f, fy, -0.1f); yawL = -14f; yawR = 16f;
                     }
                     break;
+                case Act.SigTrip: lean = 56f; drop = 1.15f * size; roll -= 7f; fr.z += 0.45f; fl.z -= 0.3f; break; // (down to his own shin)
                 case Act.Celebrate: lean = -4f; break;
                 case Act.Fight: if (!goalie) { lean = 12f; drop += 0.3f; fl = new Vector3(-0.75f, fy, 0.35f); fr = new Vector3(0.7f, fy, -0.45f); yawL = -20f; yawR = 25f; roll = 0f; } break; // squared up, feet apart
                 case Act.Down: if (!goalie) { drop = Mathf.Max(drop, 1.9f); lean = 32f; fl = new Vector3(-0.6f, fy, -1.3f); fr = new Vector3(0.6f, fy, -1.1f); yawL = yawR = 0f; roll = 0f; } break; // on his knees
@@ -1177,7 +1179,7 @@ namespace Nhl3D
             var look = puckAt - head.position;
             var flat = look; flat.y = 0;
             float yawTo = 0f, pitchTo = 0f;
-            if (act != Act.Fight && act != Act.Down && flat.magnitude > 0.7f) // (a fighter looks at his man, straight ahead)
+            if (act != Act.Fight && act != Act.Down && !(Signalling && act >= Act.SigTrip) && flat.magnitude > 0.7f) // (a fighter looks at his man, straight ahead)
             {
                 float a = Vector3.SignedAngle(transform.forward, flat, Vector3.up), far = Mathf.Abs(a);
                 yawTo = Mathf.Sign(a) * (far < 100f ? Mathf.Min(far, 70f) : Mathf.Lerp(70f, 20f, (far - 100f) / 70f));
@@ -1684,6 +1686,7 @@ namespace Nhl3D
             holdsOut = Mathf.MoveTowards(holdsOut, act == Act.Faceoff ? 1f : 0f, dt * 2.6f); inHand = Mathf.MoveTowards(inHand, has ? 1f : 0f, dt * 4f);
             float over = Smooth(0f, 1f, holdsOut), c = Smooth(0f, 1f, inHand), e = Smooth(0f, 1f, easy) * (1f - over) * (1f - Smooth(0f, 0.4f, striding)), back = Smooth(0f, 1f, backBlend) * Smooth(3f, 9f, speed);
             float stop = Mathf.MoveTowards(stopArms, stopTimer > 0f ? 1f : 0f, dt * 5f); stopArms = stop;
+            bool sig = Signalling; signed_ = Mathf.MoveTowards(signed_, sig ? 1f : 0f, sig ? 1f : dt / 0.4f);
             for (int i = 0; i < 2; i++)
             {
                 float s = i == 0 ? -1f : 1f; Transform arm = i == 0 ? armL : armR, fore = i == 0 ? foreL : foreR, hand = i == 0 ? handL : handR, calf = i == 0 ? calfL : calfR;
@@ -1703,10 +1706,56 @@ namespace Nhl3D
                 }
                 if (i == 0) at_ = Vector3.Lerp(at_, new Vector3(-0.35f, 3.0f, -0.85f), over); // (dropping it: this one behind his back)
                 else { at_ = Vector3.Lerp(at_, new Vector3(0.95f, 2.75f, 0.75f + 0.2f * sw * w), c * (1f - over)); at_ = Vector3.Lerp(at_, new Vector3(0.12f, 2.95f, 2.35f), over); pole.y -= over; }
+                float fist = Mathf.Lerp(Mathf.Lerp(0.3f, 0.6f, w), rest_ == 2 ? 0.15f : 0.55f, e);
+                if (signed_ > 0f)
+                {
+                    // a signal: the arm swings round to it from wherever it was, and back the same way
+                    var free = (at_ - sh) / len; if (!signOn[i]) { signOn[i] = true; signAt[i] = free; signPole[i] = pole; }
+                    if (sig && Sign(s, actT, sh, len, calf, out var to, out var out_, out float grip))
+                    {
+                        float ease = 1f - Mathf.Exp(-13f * dt), turn = Mathf.Min(Vector3.Angle(signAt[i], to) * ease, 620f * dt);
+                        signAt[i] = Vector3.RotateTowards(signAt[i].normalized, to.normalized, turn * Mathf.Deg2Rad, 0f) * Mathf.Lerp(signAt[i].magnitude, to.magnitude, ease);
+                        signPole[i] = Vector3.Lerp(signPole[i], out_, ease); signGrip[i] = Mathf.Lerp(signGrip[i], grip, ease);
+                    }
+                    else if (sig) { signAt[i] = Vector3.Slerp(signAt[i], free, 1f - Mathf.Exp(-9f * dt)); signPole[i] = Vector3.Lerp(signPole[i], pole, 1f - Mathf.Exp(-9f * dt)); signGrip[i] = fist; }
+                    float on = Smooth(0f, 1f, signed_);
+                    at_ = sh + Vector3.Slerp(free, signAt[i], on) * len; pole = Vector3.Lerp(pole, signPole[i], on); fist = Mathf.Lerp(fist, signGrip[i], on);
+                }
+                else signOn[i] = false;
                 ArmIK(arm, fore, hand, transform.TransformPoint(at_), arm.position + transform.rotation * pole);
-                Curl(i == 0, Mathf.Lerp(Mathf.Lerp(0.3f, 0.6f, w), rest_ == 2 ? 0.15f : 0.55f, e));
+                Curl(i == 0, fist);
             }
             PuckSpot = handR.position + (handR.position - foreR.position).normalized * 0.32f - Vector3.up * 0.06f;
+        }
+
+        bool Signalling => official && act >= Act.SigGoal && act <= Act.SigBox;
+        float signed_; readonly bool[] signOn = new bool[2]; readonly Vector3[] signAt = new Vector3[2], signPole = new Vector3[2]; readonly float[] signGrip = new float[2];
+        /// The rulebook's signals: where this hand goes, from his shoulder, in lengths of his arm (x to his right), which way the elbow
+        /// points and how closed the hand is. False: this arm has no part in it. `s` is -1 for the left arm.
+        bool Sign(float s, float t, Vector3 sh, float len, Transform calf, out Vector3 to, out Vector3 pole, out float grip)
+        {
+            bool r = s > 0f; float beat = 0.5f + 0.5f * Mathf.Sin(t * Mathf.PI * 2f * 1.5f);
+            to = Vector3.zero; pole = new Vector3(s * 2.2f, -2f, -0.3f); grip = 0.9f;
+            switch (act)
+            {
+                case Act.SigArm: if (!r) return false; to = new Vector3(0.12f, 0.97f, 0.08f); pole = new Vector3(2f, 0f, -1.5f); grip = 0.08f; return true;
+                case Act.SigGoal: if (!r) return false; to = new Vector3(-0.06f, -0.14f, 0.97f); pole = new Vector3(1.2f, -2f, 0f); grip = 0.1f; return true;
+                case Act.SigOffside: if (!r) return false; to = new Vector3(-0.05f, 0.0f, 0.985f); pole = new Vector3(1.2f, -2f, 0f); grip = 0.08f; return true;
+                case Act.SigBox: if (!r) { to = new Vector3(-0.12f, -0.62f, 0.02f); pole = new Vector3(-3f, 0f, -1.6f); grip = 0.5f; return true; } to = new Vector3(0.05f, -0.1f, 0.96f); pole = new Vector3(1.2f, -2f, 0f); grip = 0.1f; return true;
+                case Act.SigIcing: to = r ? new Vector3(-0.5f, -0.36f, 0.5f) : new Vector3(0.48f, -0.46f, 0.38f); grip = 0.4f; return true;
+                case Act.SigWashout: { float u = Smooth(0f, 0.42f, Mathf.Repeat(t, 1.05f)) * (1f - Smooth(0.75f, 1.05f, Mathf.Repeat(t, 1.05f))); to = Vector3.Slerp(new Vector3(-s * 0.18f, -0.3f, 0.72f), new Vector3(s * 0.95f, -0.12f, 0.12f), u); pole = new Vector3(s * 1.5f, -2f, -1f); grip = 0.05f; return true; }
+                case Act.SigTrip: if (!r) return false; { var k = transform.InverseTransformPoint(calf.position) + new Vector3(0.38f, -0.55f, -0.45f + 0.95f * beat); to = (k - sh) / len; to = Vector3.ClampMagnitude(to, 0.98f); pole = new Vector3(2f, 0f, -2f); grip = 0.05f; return true; }
+                case Act.SigHook: to = new Vector3(-s * 0.05f, -0.42f + 0.05f * beat, 0.35f + 0.42f * beat); return true;
+                case Act.SigSlash: to = r ? new Vector3(-0.24f, -0.27f + 0.42f * beat, 0.52f) : new Vector3(0.36f, -0.42f, 0.62f); grip = r ? 0.05f : 0.8f; return true;
+                case Act.SigHigh: to = r ? new Vector3(-0.02f, 0.4f, 0.5f) : new Vector3(0.56f, 0.18f, 0.5f); return true;
+                case Act.SigHold: to = r ? new Vector3(-0.24f, -0.3f, 0.5f) : new Vector3(0.4f, -0.2f, 0.58f); return true;
+                case Act.SigInterfere: to = r ? new Vector3(-0.46f, 0.0f, 0.52f) : new Vector3(0.46f, 0.0f, 0.42f); return true;
+                case Act.SigRough: if (!r) return false; to = new Vector3(0.22f, -0.04f, 0.42f + 0.54f * beat); return true;
+                case Act.SigCross: to = new Vector3(-s * 0.12f, -0.2f, 0.4f + 0.54f * beat); return true;
+                case Act.SigBoard: to = r ? new Vector3(-0.2f + 0.4f * beat, -0.26f, 0.56f) : new Vector3(0.34f, -0.28f, 0.52f); grip = r ? 1f : 0.1f; return true;
+                case Act.SigElbow: to = r ? new Vector3(-0.56f, -0.42f - 0.08f * beat, 0.34f + 0.12f * beat) : new Vector3(0.42f, -0.3f, 0.5f); grip = r ? 0.2f : 0.9f; return true;
+            }
+            return false;
         }
 
         /// An official's bare hands: the fingers half closed (0 flat, 1 a fist).

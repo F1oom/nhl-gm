@@ -98,6 +98,7 @@ let playoffGame: [string, string, number] | null = null;
 for (let seed = 1; !playoffGame; seed++) if (simulateGame(team("FLA"), team("EDM"), seed, undefined, 1, PLAYOFF_OT).events.some((e) => e.type === "periodStart" && e.period >= 5)) playoffGame = ["FLA", "EDM", seed];
 
 let maxSkater = 0, speedBad = 0, moves = 0, outBad = 0, entSamples = 0, shotNear = 0, shots = 0, goalsIn = 0, goals = 0, foOk = 0, fos = 0, goalieIn = 0, goalieN = 0;
+const signalled: Record<string, [number, number]> = {};
 let boxIn = 0, boxOut = 0, boxOutOk = 0;
 const boxTime: number[] = [];
 let offside = 0, rushFrames = 0, even = 0, frameN = 0, shortOk = 0, shortN = 0, ms = 0;
@@ -234,6 +235,16 @@ for (const [h, a, seed] of games) {
   // strengths on the ice, and offside on the way in
   const poss = res.events.filter((e): e is Extract<typeof e, { type: "possession" }> => e.type === "possession");
   const holderAt = (t: number) => { let lo = 0, hi = poss.length - 1, ans = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (show(poss[m]) <= t) { ans = m; lo = m + 1; } else hi = m - 1; } return ans >= 0 ? poss[ans].team : null; };
+  // the officials signal what stopped play
+  for (const e of res.events) {
+    const what = e.type === "goal" ? [Act.SigGoal] : e.type === "whistle" && e.reason === "icing" ? [Act.SigIcing] : e.type === "whistle" && e.reason === "offside" ? [Act.SigOffside]
+      : e.type === "penalty" && e.minutes === 2 && !e.kind && !e.offsetting ? [Act.SigTrip, Act.SigHook, Act.SigSlash, Act.SigHigh, Act.SigHold, Act.SigInterfere, Act.SigRough, Act.SigCross, Act.SigBoard, Act.SigElbow, Act.SigBox] : null;
+    if (!what || (e.type === "goal" && (e.penaltyShot || e.period > 3)) || !Number.isFinite(show(e))) continue;
+    const kind = e.type === "whistle" ? e.reason : e.type, i0 = Math.round(show(e) * 10), g = signalled[kind] ??= [0, 0];
+    if (i0 + 80 >= frames.length) continue;
+    g[1]++;
+    if (frames.slice(i0, i0 + 80).some((f) => { for (let i = 0; i < f.p.length; i += 5) if (roles[f.p[i]].team === "REF" && (what as number[]).includes(f.p[i + 4])) return true; return false; })) g[0]++;
+  }
   // a man sent off goes in the box, and the next time he's on the ice he comes out of it
   for (const e of res.events) {
     if (e.type !== "penalty" || !(e.minutes > 0) || e.kind === "bench") continue;
@@ -300,6 +311,8 @@ check(goalieIn / Math.max(1, goalieN) > 0.95, "goalies are in their crease when 
 console.log(`    5-on-5 ${pct(even / frameN)} of the time; a man short on penalties ${pct(shortOk / Math.max(1, shortN))}; offside on the way in ${pct(offside / Math.max(1, rushFrames))}`);
 check(even / frameN > 0.7, "5-on-5 most of the game");
 console.log(`    ${boxIn} men went to the box; ${boxOutOk} of ${boxOut} came back out of it, after ${Math.min(...boxTime).toFixed(0)} to ${Math.max(...boxTime).toFixed(0)} s`);
+console.log(`    signalled: ${Object.entries(signalled).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", ")}`);
+check(Object.keys(signalled).length === 4 && Object.values(signalled).every(([a, b]) => a / b > 0.95), "an official signals each goal, icing, offside and penalty");
 check(boxOut > 5 && boxOutOk / boxOut > 0.95, "a man sent off comes back on the ice from the penalty box");
 check(shortOk / Math.max(1, shortN) > 0.75, "the penalized club plays a man short");
 check(offside / Math.max(1, rushFrames) < 0.05, "attackers rarely cross the blue line ahead of the puck");
