@@ -107,6 +107,7 @@ The players are made in Blender (Steam install) by `scripts/blender/make_players
 - **Bodies:** MPFB, the MakeHuman add-on, builds realistic bodies with faces, skin, eyes and eyebrows on the game-engine skeleton. The bodies and the system assets are CC0.
 - **Gear:** `scripts/blender/gear.py` models the hockey gear around each body (jersey and sleeves, breezers, socks, gloves, helmet and visor, skates with holders and blades; goalie pads, blocker, catching glove and caged mask; an official's long pants). The gear keeps the body's skin weights.
 - **Variants:** four skaters of different builds and skin tones, a goalie and an official. Each is exported to `unity/Assets/Resources/Players` (generated, so not in git).
+- **Far-off versions:** `scripts/blender/make_far.py` makes a lighter `_far` copy of each for the cameras in the stands. Run it after `make_players.py`; without the copies the full models are used everywhere.
 - **In Unity:** `ModelSkater.cs` dresses each player in his club's kit with the `NHL/Kit` shader: home dark, road white, hem, sleeve and sock stripes, his name and number on the back, and the crest on the chest. It poses the skeleton by IK with the same motion as the procedural figures, which remain as a fallback.
 
 ## Phases

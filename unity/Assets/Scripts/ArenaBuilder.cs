@@ -24,7 +24,7 @@ namespace Nhl3D
         public Material[] screenMats = new Material[0];
         /// The goal lights on the glass behind each net (0: the left net, 1: the right), and the red they throw.
         public Material[] goalLamps = new Material[2];
-        public Light[] goalGlow = new Light[2];
+        public Vector3[] goalGlow = new Vector3[2];
         List<(Vector2 p, Vector2 n)> outline;
 
         public Transform Build(ArenaData a, ClubData home, ClubData away, MonoBehaviour host)
@@ -56,7 +56,7 @@ namespace Nhl3D
             var v = new List<Vector3> { Vector3.zero }; var uv = new List<Vector2> { new Vector2(0.5f, 0.5f) }; var tri = new List<int>();
             foreach (var (p, _) in outline) { v.Add(new Vector3(p.x, 0, p.y)); uv.Add(new Vector2((p.x + HL) / (2 * HL), (p.y + HW) / (2 * HW))); }
             for (int i = 1; i < v.Count; i++) { int j = i + 1 < v.Count ? i + 1 : 1; tri.AddRange(new[] { 0, j, i }); }
-            var ice = MeshKit.Obj("Ice", root, MeshKit.Build(v, uv, tri), Mats.Lit(new Color(0.74f, 0.78f, 0.83f), 0.86f, 0f, RinkTexture.Make()), false);
+            var ice = MeshKit.Obj("Ice", root, MeshKit.Build(v, uv, tri), Mats.Lit(new Color(0.86f, 0.885f, 0.91f), 0.86f, 0f, RinkTexture.Make()), false);
             ice.GetComponent<MeshRenderer>().receiveShadows = true;
             // a dark floor under everything (the event level beyond the boards)
             MeshKit.Prim(PrimitiveType.Quad, "Floor", root, new Vector3(0, -0.05f, 0), new Vector3(420, 300, 1), Mats.Lit(new Color(0.08f, 0.08f, 0.09f)), Quaternion.Euler(90, 0, 0));
@@ -159,12 +159,7 @@ namespace Nhl3D
                 MeshKit.Prim(PrimitiveType.Cube, "LampBase", root, lampAt + new Vector3(0, 0.35f, 0), new Vector3(1.3f, 0.7f, 1.3f), Mats.Lit(new Color(0.06f, 0.06f, 0.07f), 0.5f));
                 goalLamps[k] = Mats.Glow(new Color(0.35f, 0.04f, 0.04f), new Color(0.12f, 0.01f, 0.01f));
                 MeshKit.Prim(PrimitiveType.Sphere, "GoalLight", root, lampAt + new Vector3(0, 1.05f, 0), new Vector3(1.1f, 1.1f, 1.1f), goalLamps[k]);
-                var glow = new GameObject("GoalGlow").AddComponent<Light>();
-                glow.transform.SetParent(root, false);
-                glow.transform.localPosition = lampAt + new Vector3(-4f * s, 2f, 0);
-                glow.type = LightType.Point; glow.color = new Color(1f, 0.1f, 0.06f); glow.range = 30f; glow.intensity = 0f;
-                glow.shadows = LightShadows.None; glow.enabled = false;
-                goalGlow[k] = glow;
+                goalGlow[k] = lampAt + new Vector3(-4f * s, 2f, 0);
             }
         }
 
@@ -191,15 +186,15 @@ namespace Nhl3D
         void Bowl(ArenaData a, Color homeC, Color homeC2)
         {
             float tight = Mathf.Clamp01(a.intimacy);
-            var seatMat = Mats.Lit(Color.Lerp(homeC * 0.55f, new Color(0.12f, 0.12f, 0.14f), 0.35f), 0.25f);
-            var concrete = Mats.Lit(new Color(0.22f, 0.22f, 0.24f));
-            var fascia = Mats.Lit(new Color(0.06f, 0.06f, 0.07f), 0.5f);
+            var seatMat = Mats.Lit(Color.Lerp(homeC * 0.75f, new Color(0.3f, 0.3f, 0.33f), 0.45f), 0.15f);
+            var concrete = Mats.Lit(new Color(0.42f, 0.42f, 0.44f), 0.1f);
+            var fascia = Mats.Lit(new Color(0.2f, 0.2f, 0.22f), 0.3f);
             ribbonIdle = Plates.Strip($"{home.shortName}  {home.shortName}", homeC * 0.85f, Color.white, 512, 32);
             ribbonGoal = Plates.Strip("GOAL  GOAL  GOAL", Color.white, homeC, 512, 32);
             ribbonMat = Mats.Unlit(ribbonIdle, new Color(1.6f, 1.6f, 1.6f, 1));
             ribbonMat.renderQueue = 2000; // drawn with the solid geometry
             var ribbon = ribbonMat;
-            var suiteGlass = Mats.Lit(new Color(0.05f, 0.07f, 0.1f), 0.95f, 0.3f);
+            var suiteGlass = Mats.Lit(new Color(0.16f, 0.17f, 0.2f), 0.7f);
             float off = 7f - tight * 2f, y = 3.2f;
             int suitesLeft = a.suiteRings;
             bool first = true;
@@ -372,8 +367,8 @@ namespace Nhl3D
         void Roof(ArenaData a)
         {
             float top = bowlTop + 26f;
-            var dark = Mats.Lit(new Color(0.05f, 0.05f, 0.06f));
-            var steel = Mats.Lit(new Color(0.18f, 0.18f, 0.2f), 0.4f, 0.5f);
+            var dark = Mats.Lit(new Color(0.2f, 0.2f, 0.22f), 0.05f);
+            var steel = Mats.Lit(new Color(0.38f, 0.38f, 0.41f), 0.2f);
             if (a.roof == "saddle")
             {
                 // the Saddledome's hyperbolic paraboloid: up at the ends, down at the sides
@@ -426,38 +421,16 @@ namespace Nhl3D
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogDensity = 0.0009f;
             RenderSettings.fogColor = new Color(0.07f, 0.075f, 0.09f);
-            // the bowl is dim and the ice bright, as in a broadcast
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.1f, 0.1f, 0.12f);
-            RenderSettings.ambientEquatorColor = new Color(0.35f, 0.35f, 0.38f);
-            RenderSettings.ambientGroundColor = new Color(0.45f, 0.48f, 0.52f);
-            var sun = new GameObject("Key").AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.transform.rotation = Quaternion.Euler(80, 20, 0); // the roof lights are overhead: short shadows straight under the players
-            sun.intensity = 0.85f;
-            sun.color = new Color(1f, 0.98f, 0.95f);
-            sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.55f;
-            var fill = new GameObject("Fill").AddComponent<Light>();
-            fill.type = LightType.Directional;
-            fill.transform.rotation = Quaternion.Euler(60, 205, 0);
-            fill.intensity = 0.35f;
-            fill.shadows = LightShadows.None;
-            QualitySettings.shadowDistance = 260;
-            // the light rig over the ice: four banks angled down on the zones and centre (highlights on the ice and the players' helmets)
-            foreach (var at in new[] { new Vector3(-60, 0, -10), new Vector3(60, 0, -10), new Vector3(-20, 0, 18), new Vector3(20, 0, 18) })
-            {
-                var spot = new GameObject("Bank").AddComponent<Light>();
-                spot.transform.SetParent(root, false);
-                spot.type = LightType.Spot;
-                spot.transform.position = at + Vector3.up * (bowlTop + 18f) - Vector3.forward * 30f;
-                spot.transform.LookAt(at);
-                spot.spotAngle = 70f; spot.range = bowlTop + 160f;
-                spot.intensity = 0.55f; spot.color = new Color(1f, 0.97f, 0.92f);
-                spot.shadows = LightShadows.None;
-                spot.renderMode = LightRenderMode.ForcePixel;
-                spot.cullingMask = ~(1 << Crowd.Layer);
-            }
+            // the bowl is dim and the ice bright, as in a broadcast: Shaders/Rig.cginc works the light out, and this one real
+            // light is there for its direction and for the players' shadows
+            Rig.Apply();
+            var key = new GameObject("Key").AddComponent<Light>();
+            key.transform.SetParent(root, false); // (gone with the arena when the next match loads)
+            key.type = LightType.Directional;
+            key.transform.rotation = Quaternion.Euler(76, 20, 0); // the roof lights are overhead: short shadows just under the players
+            key.intensity = 1f; key.color = Color.white;
+            key.shadows = LightShadows.Soft; key.shadowStrength = 0.85f;
+            key.shadowBias = 0.03f; key.shadowNormalBias = 0.2f;
         }
     }
 }

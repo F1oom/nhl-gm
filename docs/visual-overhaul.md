@@ -1,6 +1,6 @@
 # Visual overhaul of the 3D match view
 
-The audit and the plan, written Dec 21, 2026. No visuals have been changed yet: this waits for your OK.
+The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Area 1, light and speed, is done** and waiting for you to check it. The audit's numbers and pictures below are from before any changes.
 
 **The goal:** it should look like a real TV hockey broadcast and still run smoothly in a browser, with no paid assets.
 
@@ -10,6 +10,35 @@ The audit and the plan, written Dec 21, 2026. No visuals have been changed yet: 
 - **Several things are bugs, not missing art.** The LED ribbon boards never show, the scoreboard's text shows through from behind, jersey sleeve stripes run down the arm instead of around it, and restarting a match adds a second set of lights.
 - **There is room to add detail, if waste is cut first.** The players, the lights and the crowd are all drawn wastefully, and the view freezes for a few seconds after loading. Fixing that comes first and pays for the rest.
 - **Moving to URP isn't worth it now.** The reasons are below.
+
+## Area 1, light and speed: done (Dec 21, 2026)
+
+![Before and after](visual-overhaul/area1/before-after.jpg)
+
+**What changed**
+
+- **One light calculation** (`Shaders/Rig.cginc`, numbers in `Rig.cs`) replaces six lights. The ice throws light back up at the players, so dark jerseys read as their real colour.
+- **Whiter ice,** the same in every arena: 220 out of 255 in all six, up from 183.
+- **Stands you can see.** Seats, ledges, walls and roof beams are dim but visible. The picture's contrast step was also cutting dark greys to pure black.
+- **Clear shadows,** plus a soft dark patch under each skate.
+- **Restarted matches** no longer stack up lights.
+- **Players:** 17 materials became 3. In the far cameras each man is about 3,600 triangles instead of 31,000 (`scripts/blender/make_far.py`).
+- **Crowd:** drawn in sections, and only the ones the camera sees. Shirts are now the clubs' true colours, where they used to be washed out.
+- **The freeze after loading is gone.** The longest frame just after loading is under a tenth of a second.
+
+**Speed** (typical frame, same method as below)
+
+| Card and size | Camera | Before | After | Average frames a second, after |
+|---|---|---|---|---|
+| RTX 4070, 1920x1080 | Toronto, broadcast | 12.5 and 15.9 ms | 1.4 and 1.5 ms | 685 and 651 |
+| RTX 4070, 1920x1080 | Toronto, close-up | 9.4 and 9.4 ms | 2.0 and 2.0 ms | 483 and 475 |
+| RTX 4070, 1920x1080 | Winnipeg, broadcast | 11.6 and 9.8 ms | 1.5 and 2.0 ms | 663 and 508 |
+| Built-in Radeon, 1280x720 | Toronto, broadcast | 46 and 44 ms | 5.1 and 5.1 ms | 196 and 197 |
+| Built-in Radeon, 1920x1080 | Toronto, broadcast | 49 ms | 9.6 ms | 104 |
+
+The game still caps at 60. Broadcast draws 134 things a frame instead of about 2,100. **Size:** 22.2 MB, up from 20.6, for the far-off players.
+
+**Still there:** switching to the close-up camera can take one frame of about a tenth of a second the first time. Better light also shows up faults that the dark used to hide, such as the officials' jagged beards and the lengthwise sleeve stripes. Those are in area 3.
 
 ## Decisions for you
 

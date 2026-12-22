@@ -75,7 +75,8 @@ Shader "Hidden/NHL/PostFX"
                 c = aces(c * _Exposure) * _Tint.rgb;
                 half l = dot(c, half3(0.2126, 0.7152, 0.0722));
                 c = lerp(l.xxx, c, _Saturation);
-                c = saturate((c - 0.5) * _Contrast + 0.5);
+                c = sqrt(max(c, 0)); // contrast as the eye sees it (in linear light it cut the dark seats to black)
+                c = saturate((c - 0.5) * _Contrast + 0.5); c *= c;
                 float2 d = i.uv - 0.5;
                 c *= 1 - dot(d, d) * _Vignette;
                 return half4(c, 1);

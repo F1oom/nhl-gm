@@ -79,7 +79,8 @@ namespace Nhl3D
             crowd = new GameObject("Crowd").AddComponent<Crowd>();
             crowd.transform.SetParent(world, false);
             crowd.Fill(arena.seats, setup.arena.capacity, homeC, homeC2, awayC, awayC2);
-            crowd.viewer = rig.transform;
+            crowd.viewer = rig.Cam;
+            new GameObject("Contacts").AddComponent<Contact>().transform.SetParent(world, false);
             rig.camHeight = setup.arena.camHeight; rig.camBack = setup.arena.camBack;
             ModelSkater.Spray = MakeSpray(world);
             ringMat = Mats.Unlit(Plates.Ring(), Color.white);
@@ -113,7 +114,12 @@ namespace Nhl3D
         System.Collections.IEnumerator RenderReflection()
         {
             yield return null; yield return new WaitForSeconds(1.5f); // after the logo has loaded
-            if (arena?.reflection) arena.reflection.RenderProbe();
+            if (arena?.reflection == null) yield break;
+            crowd.everyone = true; // (the ice mirrors all sides of the bowl, not only the one the camera sees)
+            yield return null;
+            arena.reflection.RenderProbe();
+            yield return null;
+            crowd.everyone = false;
         }
 
         /// The ice spray from hockey stops: little white flecks thrown up and falling back.
@@ -209,7 +215,6 @@ namespace Nhl3D
                 else if (a[1] == "crowd") crowd.enabled = false;
                 else if (a[1] == "post") rig.GetComponent<PostFX>().enabled = false;
                 else if (a[1] == "shadows") foreach (var l in FindObjectsByType<Light>()) l.shadows = LightShadows.None;
-                else if (a[1] == "banks") foreach (var l in FindObjectsByType<Light>()) if (l.type == LightType.Spot || l.name == "Fill") l.enabled = false; // all but the key light
             }
         }
 
@@ -235,15 +240,17 @@ namespace Nhl3D
         void GoalLights()
         {
             if (arena == null) return;
+            bool lit = false;
             for (int k = 0; k < 2; k++)
             {
-                var m = arena.goalLamps[k]; var l = arena.goalGlow[k];
+                var m = arena.goalLamps[k];
                 if (m == null) continue;
                 bool on = k == lampNet && Time.time < lampUntil;
                 float spin = 0.75f + 0.25f * Mathf.Sin(Time.time * 14f);
                 m.SetColor("_Emission", on ? new Color(4.5f, 0.35f, 0.2f) * spin : new Color(0.12f, 0.01f, 0.01f));
-                if (l) { l.enabled = on; l.intensity = on ? 3.5f * spin : 0f; }
+                if (on) { Rig.GoalGlow(arena.goalGlow[k], 34f, new Color(3f, 0.25f, 0.14f) * spin); lit = true; }
             }
+            if (!lit) Rig.GoalGlow(Vector3.zero, 1f, Color.black);
         }
 
         public void SetScore(string msg)

@@ -89,6 +89,7 @@ namespace Nhl3D
             var prefab = Resources.Load<GameObject>("Players/" + variant);
             if (prefab == null) { variant = kind + "a"; prefab = Resources.Load<GameObject>("Players/" + variant); } // (a build from before the others)
             if (prefab == null) return null;
+            if (!Application.isPlaying) Rig.Apply(); // (the pose sheets have no arena to light him)
             var go = new GameObject($"{role.kind} {role.name}");
             go.transform.SetParent(parent, false);
             var s = go.AddComponent<ModelSkater>();
@@ -114,7 +115,7 @@ namespace Nhl3D
             var model = Instantiate(prefab, holder);
             model.name = variant;
             var smr = model.GetComponentInChildren<SkinnedMeshRenderer>();
-            smr.updateWhenOffscreen = true;
+            smr.updateWhenOffscreen = false;
             Transform F(string n) => Find(model.transform, n);
             pelvis = F("pelvis"); spine1 = F("spine_01"); spine2 = F("spine_02"); spine3 = F("spine_03"); head = F("head");
             thighL = F("thigh_l"); calfL = F("calf_l"); footL = F("foot_l"); thighR = F("thigh_r"); calfR = F("calf_r"); footR = F("foot_r");
@@ -125,12 +126,22 @@ namespace Nhl3D
             holder.localRotation = Quaternion.FromToRotation(fwd.normalized, Vector3.forward);
             if (!prepared.TryGetValue(variant, out var prep)) { prep = Prepare(smr, transform); prepared[variant] = prep; }
             smr.sharedMesh = prep.mesh;
+            var farSmr = FarModel(model.transform, variant); // (the same man with an eighth of the triangles, for the cameras up in the stands)
             // the blades on the ice; then to feet
             float minY = float.MaxValue;
             foreach (var v in prep.mesh.vertices) minY = Mathf.Min(minY, transform.InverseTransformPoint(smr.transform.TransformPoint(v)).y);
             holder.localPosition = new Vector3(0, -minY * M, 0);
             holder.localScale = Vector3.one * M;
             Dress(smr, variant, role, home, primary, secondary, font, prep.layout);
+            foreach (var r in new[] { smr, farSmr }) if (r) r.localBounds = Around(r);
+            if (farSmr)
+            {
+                farSmr.sharedMaterials = new[] { smr.sharedMaterials[0], smr.sharedMaterials[2] };
+                var lod = holder.gameObject.AddComponent<LODGroup>();
+                lod.SetLODs(new[] { new LOD(0.17f, new Renderer[] { smr }), new LOD(0f, new Renderer[] { farSmr }) });
+                lod.localReferencePoint = new Vector3(0, 1f, 0); lod.size = 2f;
+            }
+            Contact.Add(this, footL, footR, pelvis);
             foreach (var t in new[] { pelvis, spine1, spine2, spine3, head, thighL, calfL, footL, thighR, calfR, footR, armL, foreL, handL, armR, foreR, handR })
                 if (t) rest.Add((t, t.localRotation, t.localPosition));
             footRestL = Quaternion.Inverse(transform.rotation) * footL.rotation;
@@ -141,27 +152,100 @@ namespace Nhl3D
             lastPos = transform.position;
         }
 
+        /// The parts of him that go into the one material, by the start of their material's name in the model, each at its place
+        /// in the shader's list (Kit.shader: 0 to 5 are the uniform, 6 and 7 have textures).
+        static readonly (string name, int slot)[] Parts =
+        {
+            ("Jersey", 0), ("Pants", 2), ("Socks", 3), ("Boots", 5), ("Skin", 6), ("Eyes", 7), ("Beard", 8), ("Hair", 9), ("Gloves", 10),
+            ("Helmet", 11), ("Tongue", 12), ("Strap", 13), ("Holder", 14), ("Blade", 15), ("Cage", 15), ("Pads", 16),
+        };
+        const int Slots = 18, Plain = 17;
+        static int SlotOf(string material)
+        {
+            foreach (var (name, slot) in Parts) if (material.StartsWith(name) && !material.StartsWith("Eyebrows")) return slot;
+            return Plain;
+        }
+
+        /// The model's many materials brought down to three: him (0), his eyebrows (1, see-through at the edges) and his visor (2, clear).
+        static Mesh Merge(SkinnedMeshRenderer smr, out int[] slots)
+        {
+            var src = smr.sharedMesh; var mats = smr.sharedMaterials;
+            var v = src.vertices; var nm = src.normals; var tg = src.tangents; var uv = src.uv; var bw = src.boneWeights;
+            var nv = new List<Vector3>(); var nn = new List<Vector3>(); var nt = new List<Vector4>(); var nu = new List<Vector2>(); var nb = new List<BoneWeight>(); var ns = new List<int>();
+            var tris = new[] { new List<int>(), new List<int>(), new List<int>() };
+            for (int sm = 0; sm < src.subMeshCount; sm++)
+            {
+                string mn = sm < mats.Length && mats[sm] ? mats[sm].name : "";
+                int into = mn.StartsWith("Eyebrows") ? 1 : mn.StartsWith("Visor") ? 2 : 0, slot = into == 0 ? SlotOf(mn) : Plain;
+                var map = new Dictionary<int, int>(); // (a corner shared by two materials becomes two)
+                foreach (var i in src.GetTriangles(sm))
+                {
+                    if (!map.TryGetValue(i, out int k))
+                    {
+                        map[i] = k = nv.Count;
+                        nv.Add(v[i]); nn.Add(nm[i]); nt.Add(i < tg.Length ? tg[i] : new Vector4(1, 0, 0, 1)); nu.Add(i < uv.Length ? uv[i] : Vector2.zero); nb.Add(bw[i]); ns.Add(slot);
+                    }
+                    tris[into].Add(k);
+                }
+            }
+            var m = new Mesh { name = src.name };
+            if (nv.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.SetVertices(nv); m.SetNormals(nn); m.SetTangents(nt); m.SetUVs(0, nu);
+            m.boneWeights = nb.ToArray(); m.bindposes = src.bindposes;
+            m.subMeshCount = 3;
+            for (int k = 0; k < 3; k++) m.SetTriangles(tris[k], k);
+            m.RecalculateBounds();
+            slots = ns.ToArray();
+            return m;
+        }
+
+        static readonly Dictionary<string, Mesh> preparedFar = new Dictionary<string, Mesh>();
+        /// The far-off version of this man (scripts/blender/make_far.py), hung on the same bones; null in a build without them.
+        SkinnedMeshRenderer FarModel(Transform model, string variant)
+        {
+            var prefab = Resources.Load<GameObject>($"Players/{variant}_far");
+            if (!prefab) return null;
+            var go = Instantiate(prefab, model.parent);
+            var was = go.GetComponentInChildren<SkinnedMeshRenderer>();
+            var bones = new Transform[was.bones.Length];
+            for (int i = 0; i < bones.Length; i++) bones[i] = (was.bones[i] ? Find(model, was.bones[i].name) : null) ?? pelvis;
+            if (!preparedFar.TryGetValue(variant, out var mesh))
+            {
+                mesh = Prepare(was, transform).Item1;
+                // both stand in the same rest pose here, so each bone can take hold of this mesh where it is
+                var bind = new Matrix4x4[bones.Length];
+                for (int i = 0; i < bones.Length; i++) bind[i] = bones[i].worldToLocalMatrix * was.transform.localToWorldMatrix;
+                mesh.bindposes = bind;
+                mesh.subMeshCount = 3; var visor = mesh.GetTriangles(2); mesh.subMeshCount = 2; mesh.SetTriangles(visor, 1); // (no eyebrows out there)
+                preparedFar[variant] = mesh;
+            }
+            var far = new GameObject("Far").AddComponent<SkinnedMeshRenderer>();
+            far.transform.SetParent(model, false);
+            far.sharedMesh = mesh; far.bones = bones; far.rootBone = pelvis;
+            go.SetActive(false); Destroy(go);
+            return far;
+        }
+
+        /// Room for any pose he can get into, round his hips (so nobody has to measure him every frame).
+        static Bounds Around(SkinnedMeshRenderer r)
+        {
+            var root = r.rootBone ? r.rootBone : r.transform;
+            float unit = 1f / Mathf.Max(1e-5f, root.lossyScale.x); // a foot, in the root bone's own units
+            return new Bounds(Vector3.zero, Vector3.one * (14f * unit));
+        }
+
         /// The uniform's layout, once per model: how far each vertex is from the hem, cuff or sock bottom, and where it sits on the body.
         static (Mesh, Layout) Prepare(SkinnedMeshRenderer smr, Transform frame)
         {
-            var src = smr.sharedMesh;
-            var mesh = Instantiate(src);
-            var verts = src.vertices;
-            var bw = src.boneWeights;
+            var mesh = Merge(smr, out var slots);
+            var verts = mesh.vertices;
+            var bw = mesh.boneWeights;
             var bones = smr.bones;
             int n = verts.Length;
             var p = new Vector3[n];
             for (int i = 0; i < n; i++) p[i] = frame.InverseTransformPoint(smr.transform.TransformPoint(verts[i]));
             var part = new int[n];
-            for (int i = 0; i < n; i++) part[i] = -1;
-            var mats = smr.sharedMaterials;
-            for (int sm = 0; sm < src.subMeshCount && sm < mats.Length; sm++)
-            {
-                string mn = mats[sm] ? mats[sm].name : "";
-                int kind = mn.StartsWith("Jersey") ? 0 : mn.StartsWith("Pants") ? 2 : mn.StartsWith("Socks") ? 3 : mn.StartsWith("Boots") ? 5 : -1;
-                if (kind < 0) continue;
-                foreach (var idx in src.GetTriangles(sm)) part[idx] = kind;
-            }
+            for (int i = 0; i < n; i++) part[i] = slots[i] <= 5 ? slots[i] : -1;
             float ArmWeight(int i)
             {
                 float w = 0; var b = bw[i];
@@ -206,7 +290,7 @@ namespace Nhl3D
                     case 3: b = p[i].y - sockMin; break;
                 }
                 band.Add(new Vector4(b, by, bz, 0));
-                bind.Add(new Vector4(p[i].x, p[i].y, p[i].z, part[i] < 0 ? 4 : part[i]));
+                bind.Add(new Vector4(p[i].x, p[i].y, p[i].z, part[i] < 0 ? slots[i] : part[i]));
             }
             mesh.SetUVs(2, band);
             mesh.SetUVs(3, bind);
@@ -215,55 +299,56 @@ namespace Nhl3D
 
         void Dress(SkinnedMeshRenderer smr, string variant, RoleData role, bool home, Color primary, Color secondary, Font font, Layout lay)
         {
-            var white = new Color(0.95f, 0.95f, 0.95f);
+            var white = new Color(0.9f, 0.9f, 0.91f);
             // home clubs in their dark jerseys, visitors in white; officials in stripes and black
             Color baseC = official ? white : home ? primary : white;
             Color stripe = official ? Color.black : home ? (secondary.grayscale > 0.85f ? white : secondary) : primary;
             Color stripe2 = official ? Color.black : home ? white : secondary;
             Color dark = official ? new Color(0.05f, 0.05f, 0.05f) : primary * 0.55f + Color.black * 0.1f;
-            var mats = smr.sharedMaterials;
-            var outMats = new Material[mats.Length];
-            for (int i = 0; i < mats.Length; i++)
+            Color club = goalie ? Color.Lerp(primary, white, 0.15f) : primary, gear = new Color(0.05f, 0.05f, 0.05f);
+            Color hair = new Color(0.23f, 0.16f, 0.12f), beard = hair, brows = new Color(0.25f, 0.18f, 0.12f);
+            Texture2D skin = null; bool visor = false;
+            var prefabMats = smr.sharedMaterials;
+            foreach (var pm in prefabMats)
             {
-                string mn = mats[i] ? mats[i].name : "";
-                Material m;
-                if (mn.StartsWith("Skin")) m = Mats.Lit(Color.white, 0.32f, 0, SkinTexture(mn, variant));
-                else if (mn.StartsWith("Eyes")) m = Mats.Lit(Color.white, 0.8f, 0, Resources.Load<Texture2D>("Players/eyes"));
-                else if (mn.StartsWith("Eyebrows")) { var c = HairColor(mn, new Color(0.25f, 0.18f, 0.12f)); c.a = 0.9f; m = Mats.Unlit(Resources.Load<Texture2D>($"Players/{variant}_brows"), c); }
-                else if (mn.StartsWith("Beard") || mn.StartsWith("Hair")) m = Mats.Lit(HairColor(mn, new Color(0.23f, 0.16f, 0.12f)), 0.12f);
-                else if (mn.StartsWith("Jersey"))
-                {
-                    m = Kit(baseC, stripe, stripe2, new Vector4(0.06f, 0.13f, 0.17f, 0.2f), new Vector4(0.13f, 0.17f, 0, 0), official);
-                    jerseyMat = m;
-                    if (!official)
-                    {
-                        bool yoke = Yokes.TryGetValue(tri, out var y) && (home ? y.home : y.road);
-                        if (yoke) { m.SetColor("_Yoke", home ? secondary : primary); m.SetFloat("_YokeY", lay.shoulderY - 0.05f); }
-                        m.SetColor("_Collar", home ? (secondary.grayscale > 0.85f ? white : secondary) : primary);
-                        m.SetFloat("_NeckY", lay.neckY);
-                    }
-                    Nameplate(m, role, font, baseC, stripe, stripe2, lay);
-                }
-                else if (mn.StartsWith("Pants"))
-                {
-                    m = Kit(dark, dark, dark, Vector4.zero, Vector4.zero, false);
-                    m.SetColor("_Belt", dark * 0.6f);
-                    if (!official) m.SetColor("_Side", new Color(stripe.r, stripe.g, stripe.b, 1));
-                }
-                else if (mn.StartsWith("Socks")) m = official ? Kit(dark, dark, dark, Vector4.zero, Vector4.zero, false) : Kit(baseC, stripe, stripe2, new Vector4(0.24f, 0.3f, 0.34f, 0.37f), new Vector4(0.3f, 0.34f, 0, 0), false);
-                else if (mn.StartsWith("Gloves")) m = Mats.Lit(home ? primary : Color.Lerp(primary, secondary, 0.3f), 0.3f);
-                else if (mn.StartsWith("Helmet")) m = Mats.Lit(official ? dark : goalie ? Color.Lerp(primary, white, 0.15f) : primary, 0.85f, 0.05f);
-                else if (mn.StartsWith("Visor")) m = Mats.Glass(new Color(0.75f, 0.85f, 0.95f, 0.3f));
-                else if (mn.StartsWith("Boots")) { m = Kit(new Color(0.05f, 0.05f, 0.055f), Color.black, Color.black, Vector4.zero, Vector4.zero, false); m.SetColor("_Laces", new Color(0.92f, 0.92f, 0.92f, 1)); }
-                else if (mn.StartsWith("Tongue")) m = Mats.Lit(white, 0.4f);
-                else if (mn.StartsWith("Strap")) m = Mats.Lit(new Color(0.05f, 0.05f, 0.05f), 0.4f);
-                else if (mn.StartsWith("Holder")) m = Mats.Lit(white, 0.5f);
-                else if (mn.StartsWith("Blade") || mn.StartsWith("Cage")) m = Mats.Lit(new Color(0.82f, 0.84f, 0.88f), 0.85f, 0.9f);
-                else if (mn.StartsWith("Pads")) m = Mats.Lit(Color.Lerp(white, primary, 0.12f), 0.45f);
-                else m = Mats.Lit(new Color(0.5f, 0.5f, 0.5f), 0.3f);
-                outMats[i] = m;
+                string mn = pm ? pm.name : "";
+                if (mn.StartsWith("Skin")) skin = SkinTexture(mn, variant);
+                else if (mn.StartsWith("Eyebrows")) brows = HairColor(mn, brows);
+                else if (mn.StartsWith("Beard")) beard = HairColor(mn, beard);
+                else if (mn.StartsWith("Hair")) hair = HairColor(mn, hair);
+                else if (mn.StartsWith("Visor")) visor = true;
             }
-            smr.sharedMaterials = outMats;
+            // every part's colour and gloss (Parts has the order)
+            var slot = new Vector4[Slots];
+            void Put(int k, Color c, float gloss) { var l = c.linear; slot[k] = new Vector4(l.r, l.g, l.b, gloss); }
+            for (int k = 0; k < Slots; k++) Put(k, new Color(0.5f, 0.5f, 0.5f), 0.3f);
+            Put(0, baseC, 0.25f); Put(1, baseC, 0.25f); Put(2, dark, 0.25f); Put(3, official ? dark : baseC, 0.25f); Put(5, new Color(0.05f, 0.05f, 0.055f), 0.42f);
+            Put(6, Color.white, 0.32f); Put(7, Color.white, 0.8f); Put(8, beard, 0.12f); Put(9, hair, 0.12f);
+            Put(10, home ? primary : Color.Lerp(primary, secondary, 0.3f), 0.3f); Put(11, official ? dark : club, official ? 0.45f : 0.58f);
+            Put(12, white, 0.4f); Put(13, gear, 0.4f); Put(14, white, 0.5f); Put(15, new Color(0.82f, 0.84f, 0.88f), 0.85f); Put(16, Color.Lerp(white, primary, 0.12f), 0.45f);
+            var m = new Material(Shader.Find("NHL/Kit"));
+            m.SetVectorArray("_Slot", slot);
+            m.SetColor("_Stripe", stripe); m.SetColor("_Stripe2", stripe2);
+            m.SetVector("_BandsA", new Vector4(0.06f, 0.13f, 0.17f, 0.2f)); m.SetVector("_BandsB", new Vector4(0.13f, 0.17f, 0, 0));
+            m.SetFloat("_VStripes", official ? 26 : 0);
+            m.SetTexture("_Weave", Weave());
+            if (skin) m.SetTexture("_SkinTex", skin);
+            m.SetTexture("_EyesTex", Resources.Load<Texture2D>("Players/eyes"));
+            m.SetColor("_Belt", dark * 0.6f);
+            m.SetColor("_Laces", new Color(0.92f, 0.92f, 0.92f, 1));
+            jerseyMat = m;
+            if (!official)
+            {
+                m.SetVector("_SockA", new Vector4(0.24f, 0.3f, 0.34f, 0.37f)); m.SetVector("_SockB", new Vector4(0.3f, 0.34f, 0, 0));
+                m.SetColor("_Side", new Color(stripe.r, stripe.g, stripe.b, 1));
+                bool yoke = Yokes.TryGetValue(tri, out var y) && (home ? y.home : y.road);
+                if (yoke) { m.SetColor("_Yoke", home ? secondary : primary); m.SetFloat("_YokeY", lay.shoulderY - 0.05f); }
+                m.SetColor("_Collar", home ? (secondary.grayscale > 0.85f ? white : secondary) : primary);
+                m.SetFloat("_NeckY", lay.neckY);
+            }
+            Nameplate(m, role, font, baseC, stripe, stripe2, lay);
+            brows.a = 0.9f;
+            smr.sharedMaterials = new[] { m, Mats.Unlit(Resources.Load<Texture2D>($"Players/{variant}_brows"), brows), Mats.Glass(new Color(0.75f, 0.85f, 0.95f, visor ? 0.3f : 0f)) };
         }
 
         /// The skin texture the material names ("Skin_young_african_male": Players/skin_young_african_male, shared by the
@@ -282,16 +367,6 @@ namespace Nhl3D
             int u = materialName.IndexOf('_');
             if (u < 0 || materialName.Length < u + 7) return fallback;
             return ColorUtility.TryParseHtmlString("#" + materialName.Substring(u + 1, 6), out var c) ? c : fallback;
-        }
-
-        static Material Kit(Color b, Color s1, Color s2, Vector4 bandsA, Vector4 bandsB, bool vstripes)
-        {
-            var m = new Material(Shader.Find("NHL/Kit"));
-            m.SetColor("_Color", b); m.SetColor("_Stripe", s1); m.SetColor("_Stripe2", s2);
-            m.SetVector("_BandsA", bandsA); m.SetVector("_BandsB", bandsB);
-            m.SetFloat("_VStripes", vstripes ? 26 : 0);
-            m.SetTexture("_Weave", Weave());
-            return m;
         }
 
         public override void SetCrest(Texture tex)

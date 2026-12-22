@@ -1,4 +1,5 @@
-// The crowd: a fan in (nearly) every seat, drawn with GPU instancing in batches of 1,023.
+// The crowd: a fan in (nearly) every seat, drawn with GPU instancing, a section of seats at a time: a section the camera
+// can't see isn't drawn, and one that fills little of the picture gets the lighter models.
 // The fans are people made in Blender (scripts/blender/make_fans.py -> Resources/Crowd):
 // men and women of different builds, seated (and some standing in the back rows), each
 // with a level of detail for the near rows and one for the far rows; the farthest seats
@@ -13,21 +14,16 @@ namespace Nhl3D
 {
     public class Crowd : MonoBehaviour
     {
-        public const int Layer = 8; // the crowd's layer: the spotlights over the ice leave it out
         const float M = 3.28084f;
         public float exciteHome, exciteAway, clap; // 0..1, set by the bridge
         float shownHome, shownAway, shownClap;
-        public Transform viewer; // the camera, for the levels of detail
+        public Camera viewer; // the camera, for the sections it sees and their levels of detail
+        public bool everyone; // draw every section, whatever the camera sees (while the ice's reflection is made)
 
-        struct Fan { public Matrix4x4 m; public Vector4 shirt, skin, hair, pants, fan; public int kind; public Vector3 pos; }
-        readonly List<Fan> fans = new List<Fan>();
+        class Section { public Bounds box; public int kind; public Matrix4x4[] m; public MaterialPropertyBlock b; }
+        readonly List<Section> sections = new List<Section>();
         Mesh[] near, far; Mesh block;
         Material mat;
-        // the batches for this frame, rebuilt as the camera moves
-        readonly List<(Mesh mesh, Matrix4x4[] m, MaterialPropertyBlock b, int n)> batches = new List<(Mesh, Matrix4x4[], MaterialPropertyBlock, int)>();
-        Vector3 lastView = new Vector3(9999, 0, 0);
-        float nextLod;
-
         static readonly string[] Kinds = { "fan_m", "fan_f", "fan_h", "fan_s" };
 
         public void Fill(List<(Vector3 pos, Vector3 face)> seats, int capacity, Color home, Color home2, Color away, Color away2)
@@ -50,6 +46,12 @@ namespace Nhl3D
             float awayAngle = (float)rng.NextDouble() * Mathf.PI * 2;
             Color[] skins = { new Color(0.96f, 0.8f, 0.69f), new Color(0.92f, 0.74f, 0.6f), new Color(0.8f, 0.6f, 0.45f), new Color(0.62f, 0.44f, 0.31f), new Color(0.42f, 0.29f, 0.2f), new Color(0.3f, 0.2f, 0.14f) };
             Color[] hairs = { new Color(0.08f, 0.06f, 0.05f), new Color(0.2f, 0.13f, 0.08f), new Color(0.38f, 0.26f, 0.15f), new Color(0.75f, 0.6f, 0.38f), new Color(0.55f, 0.55f, 0.55f) };
+            var byPlace = new Dictionary<(int, int, int), (List<Matrix4x4> m, List<Vector4> a, List<Vector4> b)>();
+            Vector4 Lin(Color c) => c.linear;
+            mat.SetVectorArray("_Skins", System.Array.ConvertAll(skins, Lin));
+            var caps = new List<Vector4>(System.Array.ConvertAll(hairs, Lin)); caps.Add(Lin(home * 0.9f)); // the last one: a club cap
+            mat.SetVectorArray("_Hairs", caps);
+            mat.SetVectorArray("_Pants", new[] { Lin(new Color(0.12f, 0.14f, 0.2f)), Lin(new Color(0.1f, 0.1f, 0.1f)), Lin(new Color(0.45f, 0.4f, 0.33f)) });
             foreach (var (pos, face) in seats)
             {
                 if (rng.NextDouble() > fill) continue;
@@ -66,18 +68,36 @@ namespace Nhl3D
                 else if (r < 0.94) { shirt = away; side = -1; }
                 else { shirt = Color.HSVToRGB((float)rng.NextDouble(), 0.45f, 0.65f); side = 0; }
                 shirt *= 0.82f + (float)rng.NextDouble() * 0.25f;
-                var skin = skins[rng.Next(skins.Length)] * (0.92f + (float)rng.NextDouble() * 0.1f);
-                var hair = rng.NextDouble() < 0.18 ? (Vector4)(home * 0.9f) : (Vector4)hairs[rng.Next(hairs.Length)]; // some in a club cap
-                var pants = rng.NextDouble() < 0.6 ? new Color(0.12f, 0.14f, 0.2f) : rng.NextDouble() < 0.5 ? new Color(0.1f, 0.1f, 0.1f) : new Color(0.45f, 0.4f, 0.33f);
+                int skin = rng.Next(skins.Length); float pale = 0.84f + (float)rng.NextDouble() * 0.2f;
+                int hair = rng.NextDouble() < 0.18 ? hairs.Length : rng.Next(hairs.Length); // some in a club cap
+                int pants = rng.NextDouble() < 0.6 ? 0 : rng.NextDouble() < 0.5 ? 1 : 2;
                 // standing room at the very back
                 int kind = pos.y > maxY - 1.0f && rng.NextDouble() < 0.6 ? 3 : rng.Next(3);
                 float sc = M * (0.95f + (float)rng.NextDouble() * 0.1f);
                 var rot = Quaternion.LookRotation(face, Vector3.up) * turn * Quaternion.Euler(0, (float)(rng.NextDouble() - 0.5) * 16f, 0);
-                fans.Add(new Fan { m = Matrix4x4.TRS(pos, rot, Vector3.one * sc), shirt = shirt, skin = skin, hair = hair, pants = pants, fan = new Vector4(side, (float)rng.NextDouble(), 0, 0), kind = kind, pos = pos });
+                var key = (kind, Mathf.FloorToInt((ang + Mathf.PI) / (Mathf.PI * 2) * 23.99f), Mathf.FloorToInt(pos.y / 24f)); // a slice of the bowl, 24 ft of height at a time
+                if (!byPlace.TryGetValue(key, out var g)) byPlace[key] = g = (new List<Matrix4x4>(), new List<Vector4>(), new List<Vector4>());
+                g.m.Add(Matrix4x4.TRS(pos, rot, Vector3.one * sc));
+                var sh = shirt.linear;
+                g.a.Add(new Vector4(sh.r, sh.g, sh.b, (float)rng.NextDouble() * 0.999f + (side > 0.5f ? 2 : side < -0.5f ? 4 : 0)));
+                g.b.Add(new Vector4(skin, hair, pants, pale));
+                Count++;
             }
+            const int Most = 250; // (what fits in one draw on the web)
+            foreach (var kv in byPlace)
+                for (int i = 0; i < kv.Value.m.Count; i += Most)
+                {
+                    int n = Mathf.Min(Most, kv.Value.m.Count - i);
+                    var s = new Section { kind = kv.Key.Item1, m = kv.Value.m.GetRange(i, n).ToArray(), b = new MaterialPropertyBlock() };
+                    s.b.SetVectorArray("_FanA", kv.Value.a.GetRange(i, n)); s.b.SetVectorArray("_FanB", kv.Value.b.GetRange(i, n));
+                    s.box = new Bounds(s.m[0].GetColumn(3), Vector3.zero);
+                    foreach (var m in s.m) s.box.Encapsulate((Vector3)m.GetColumn(3));
+                    s.box.Expand(new Vector3(6, 14, 6));
+                    sections.Add(s);
+                }
         }
 
-        public int Count => fans.Count;
+        public int Count { get; private set; }
 
         static Mesh LoadMesh(string path)
         {
@@ -112,46 +132,31 @@ namespace Nhl3D
             return f.sqrMagnitude > 0.5f ? Quaternion.FromToRotation(f, Vector3.forward) : Quaternion.identity;
         }
 
-        void Rebuild()
+        readonly Plane[] planes = new Plane[6];
+        void LateUpdate()
         {
-            batches.Clear();
-            var groups = new Dictionary<Mesh, List<Fan>>();
-            var cam = viewer ? viewer.position : Vector3.zero;
-            foreach (var f in fans)
-            {
-                float d = Vector3.Distance(cam, f.pos);
-                var mesh = d < 95f ? near[f.kind] : d < 240f ? far[f.kind] : block;
-                if (!groups.TryGetValue(mesh, out var list)) groups[mesh] = list = new List<Fan>();
-                list.Add(f);
-            }
-            foreach (var kv in groups)
-            {
-                var list = kv.Value;
-                for (int i = 0; i < list.Count; i += 1023)
-                {
-                    int n = Mathf.Min(1023, list.Count - i);
-                    var ms = new Matrix4x4[n]; var sh = new Vector4[n]; var sk = new Vector4[n]; var ha = new Vector4[n]; var pa = new Vector4[n]; var fa = new Vector4[n];
-                    for (int j = 0; j < n; j++) { var f = list[i + j]; ms[j] = f.m; sh[j] = f.shirt; sk[j] = f.skin; ha[j] = f.hair; pa[j] = f.pants; fa[j] = f.fan; }
-                    var b = new MaterialPropertyBlock();
-                    b.SetVectorArray("_Color", sh); b.SetVectorArray("_Skin", sk); b.SetVectorArray("_Hair", ha); b.SetVectorArray("_Pants", pa); b.SetVectorArray("_Fan", fa);
-                    batches.Add((kv.Key, ms, b, n));
-                }
-            }
-        }
-
-        void Update()
-        {
-            if (fans.Count == 0) return;
-            if (Time.time > nextLod && viewer && (viewer.position - lastView).sqrMagnitude > 64f) { Rebuild(); lastView = viewer.position; nextLod = Time.time + 0.4f; }
-            else if (batches.Count == 0) Rebuild();
+            if (sections.Count == 0 || !viewer) return;
             shownHome = Mathf.MoveTowards(shownHome, exciteHome, Time.deltaTime * (exciteHome > shownHome ? 3f : 0.5f));
             shownAway = Mathf.MoveTowards(shownAway, exciteAway, Time.deltaTime * (exciteAway > shownAway ? 3f : 0.5f));
             shownClap = Mathf.MoveTowards(shownClap, clap, Time.deltaTime * 1.5f);
             Shader.SetGlobalFloat("_ExciteHome", shownHome);
             Shader.SetGlobalFloat("_ExciteAway", shownAway);
             Shader.SetGlobalFloat("_Clap", shownClap);
-            foreach (var (mesh, m, b, n) in batches)
-                Graphics.DrawMeshInstanced(mesh, 0, mat, m, n, b, UnityEngine.Rendering.ShadowCastingMode.Off, true, Layer);
+            GeometryUtility.CalculateFrustumPlanes(viewer, planes);
+            var at = viewer.transform.position;
+            float zoom = Mathf.Tan(viewer.fieldOfView * 0.5f * Mathf.Deg2Rad) / 0.36f; // a long lens brings them closer
+            foreach (var s in sections)
+            {
+                Mesh mesh;
+                if (everyone) mesh = block;
+                else
+                {
+                    if (!GeometryUtility.TestPlanesAABB(planes, s.box)) continue;
+                    float d = Mathf.Sqrt(s.box.SqrDistance(at)) * zoom;
+                    mesh = d < 65f ? near[s.kind] : d < 190f ? far[s.kind] : block;
+                }
+                Graphics.DrawMeshInstanced(mesh, 0, mat, s.m, s.m.Length, s.b, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+            }
         }
 
         /// A simple seated figure for the farthest seats (its colours mark the parts like the real fans').

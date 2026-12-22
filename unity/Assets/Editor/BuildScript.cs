@@ -6,7 +6,9 @@
 // builds to unity/Builds/WebGL.
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.Rendering;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -20,7 +22,7 @@ namespace Nhl3D
         public static void WebGL()
         {
             MakeScene();
-            IncludeShaders("NHL/Lit", "NHL/Glass", "NHL/Unlit", "NHL/Crowd", "NHL/Kit", "Hidden/NHL/PostFX"); // (the text shader ships with the player's built-in resources)
+            IncludeShaders("NHL/Lit", "NHL/Glass", "NHL/Unlit", "NHL/Crowd", "NHL/Kit", "NHL/Contact", "Hidden/NHL/PostFX"); // (the text shader ships with the player's built-in resources)
             PlayerSettings.productName = "NHL GM 3D";
             PlayerSettings.companyName = "NHL GM";
             PlayerSettings.runInBackground = true;
@@ -43,8 +45,16 @@ namespace Nhl3D
                 QualitySettings.realtimeReflectionProbes = true;
                 QualitySettings.shadows = ShadowQuality.All;
                 QualitySettings.shadowResolution = ShadowResolution.High;
-                QualitySettings.shadowCascades = 2;
+                QualitySettings.shadowCascades = 1; // (the camera keeps the shadows' reach short instead: CameraRig)
                 QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+                QualitySettings.lodBias = 1f;
+            }
+            // shadows looked up as each surface is drawn: cascades would mean drawing the whole building once more first, for its depth
+            foreach (var tier in new[] { GraphicsTier.Tier1, GraphicsTier.Tier2, GraphicsTier.Tier3 })
+            {
+                var ts = EditorGraphicsSettings.GetTierSettings(NamedBuildTarget.WebGL, tier);
+                ts.cascadedShadowMaps = false;
+                EditorGraphicsSettings.SetTierSettings(NamedBuildTarget.WebGL, tier, ts);
             }
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {

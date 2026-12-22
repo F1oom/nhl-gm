@@ -69,6 +69,7 @@ namespace Nhl3D
             {
                 transform.position = heldPos; transform.LookAt(heldLook);
                 cam.nearClipPlane = 0.2f; cam.fieldOfView = heldFov;
+                QualitySettings.shadowDistance = Mathf.Clamp(Vector3.Distance(heldPos, heldLook) + 45f, 60f, 260f);
                 return;
             }
             if (shot != "wide" && Time.time > shotUntil) shot = "wide";
@@ -148,6 +149,8 @@ namespace Nhl3D
             }
             transform.LookAt(look);
             cam.nearClipPlane = NearClip();
+            // shadows as far as the play and a bit beyond: the shorter their reach, the crisper they are
+            QualitySettings.shadowDistance = Mathf.Clamp(Vector3.Distance(transform.position, look) + 60f, 80f, 260f);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Mathf.Clamp(fov, 12f, 60f), Mathf.Clamp01(dt * 3f));
         }
     }

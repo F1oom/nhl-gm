@@ -1,0 +1,86 @@
+// The arena's light, in one place: every lit surface (Lit, Kit, Crowd) works out the whole rig here, once, instead of being
+// drawn again for each lamp. An arena is lit by a wide grid of lamps straight over the ice, so there are three parts: the rig
+// itself (the one real light, "Key": it casts the shadows), the soft light of all those lamps from above, and what the white
+// ice throws back up. Past the glass the rig fades and the house takes over: dim, coming from the ice side.
+// Scripts/Rig.cs sets the numbers.
+#ifndef NHL_RIG_INCLUDED
+#define NHL_RIG_INCLUDED
+#include "UnityCG.cginc"
+#include "UnityStandardUtils.cginc"
+
+half4 _RigKey, _RigSky, _RigIce, _RigHouse; // colours, in linear light
+float4 _RigGlow; half4 _RigGlowColor; // the goal light: where it is and how far it reaches (w), and its colour
+
+/// How far outside the boards a point is, in feet (0 over the ice).
+float RigOutside(float3 w)
+{
+    float2 q = abs(w.xz) - float2(72, 14.5); // the rink: 200 x 85 with 28 ft corners
+    return max(0, length(max(q, 0)) + min(max(q.x, q.y), 0) - 28);
+}
+
+/// The light falling on a surface facing n at w. `shadow` is the key's (1: lit).
+half3 RigLight(float3 w, half3 n, half3 keyDir, half shadow)
+{
+    float d = RigOutside(w);
+    half over = 1 - smoothstep(0, 30, d) * 0.94;             // the rig is aimed at the ice, and spills onto the first rows
+    over *= 1 - smoothstep(28, 60, w.y);                     // nothing above the lamps' throw but what comes back up
+    half up = n.y * 0.5 + 0.5;
+    half facing = saturate(dot(n, keyDir));
+    half3 c = _RigKey.rgb * (facing * shadow);
+    c += _RigSky.rgb * (up * lerp(1, lerp(0.55, 1, shadow), saturate(facing * 1.6))); // (in a shadow some of the soft light is gone too; not on what stands upright, where a shadow's edge is ragged)
+    c += _RigIce.rgb * ((1 - up) * exp(-max(0, w.y) * 0.03));
+    c *= over;
+    // the house: from the bright ice up into the seats
+    half3 toIce = normalize(half3(-w.x, 18 - w.y * 0.5, -w.z * 1.6) + half3(0, 0.001, 0));
+    half face = saturate(dot(n, toIce) * 0.6 + 0.4);
+    c += _RigHouse.rgb * (face * saturate(d * 0.05) / (1 + d * 0.006));
+    // the goal light
+    float3 g = _RigGlow.xyz - w; float gd = length(g);
+    half fall = saturate(1 - gd / max(_RigGlow.w, 0.01));
+    c += _RigGlowColor.rgb * (fall * fall * saturate(dot(n, g / max(gd, 0.01)) * 0.7 + 0.3));
+    return c;
+}
+
+/// What a surface mirrors: the arena's reflection picture, sharper the glossier it is.
+half3 RigMirror(float3 w, half3 n, half3 v, half gloss)
+{
+    float3 r = reflect(-v, n);
+    r = BoxProjectedCubemapDirection(r, w, unity_SpecCube0_ProbePosition, unity_SpecCube0_BoxMin, unity_SpecCube0_BoxMax);
+    half rough = 1 - gloss;
+    half4 e = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, r, rough * (1.7 - 0.7 * rough) * 6);
+    return DecodeHDR(e, unity_SpecCube0_HDR);
+}
+
+/// How much of it, for a surface of this gloss seen from this angle (Lazarov's fit).
+half3 RigSheen(half3 f0, half gloss, half nv)
+{
+    half4 r = (1 - gloss) * half4(-1, -0.0275, -0.572, 0.022) + half4(1, 0.0425, 1.04, -0.04);
+    half a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    half2 ab = half2(-1.04, 1.04) * a + r.zw;
+    return f0 * ab.x + saturate(ab.y);
+}
+
+struct RigOut
+{
+    fixed3 Albedo; fixed3 Normal; half3 Emission; half Metallic; half Smoothness; half Specular; fixed Alpha;
+    half Cloth;    // 1: woven, catching a soft light round its edges
+    float3 World;
+};
+
+half4 LightingRig(RigOut s, half3 viewDir, half atten)
+{
+    half3 n = normalize(s.Normal), v = viewDir;
+    half nv = saturate(dot(n, v));
+    half3 light = RigLight(s.World, n, _WorldSpaceLightPos0.xyz, atten);
+    half3 f0 = lerp(half3(0.04, 0.04, 0.04), s.Albedo, s.Metallic);
+    half3 c = s.Albedo * (1 - s.Metallic) * light;
+    c += s.Cloth * (s.Albedo * 0.2 + 0.05) * light * pow(1 - nv, 3);
+    // the lamps' own highlight, then everything else the surface mirrors
+    half3 h = normalize(_WorldSpaceLightPos0.xyz + v);
+    half pw = exp2(s.Smoothness * 9 + 1);
+    half over = 1 - smoothstep(0, 40, RigOutside(s.World));
+    c += f0 * _RigKey.rgb * (pow(saturate(dot(n, h)), pw) * (pw + 2) * 0.06 * atten * over * (1 - s.Cloth));
+    c += RigMirror(s.World, n, v, s.Smoothness) * RigSheen(f0, s.Smoothness, nv) * ((1 - s.Cloth * 0.8) * (0.25 + 0.75 * over)); // (out in the seats the picture, taken at centre ice, is only a guess)
+    return half4(c, 1);
+}
+#endif

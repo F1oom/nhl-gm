@@ -8,7 +8,7 @@ namespace Nhl3D
     [RequireComponent(typeof(Camera))]
     public class PostFX : MonoBehaviour
     {
-        public float threshold = 1.2f, knee = 0.5f, bloom = 0.5f, exposure = 0.88f, contrast = 1.06f, saturation = 1.08f, vignette = 0.55f;
+        public float threshold = 1.9f, knee = 0.4f, bloom = 0.28f, exposure = 0.88f, contrast = 1.03f, saturation = 0.96f, vignette = 0.3f;
         public Color tint = new Color(1f, 0.99f, 0.97f);
         Material mat;
         const int Levels = 5;
