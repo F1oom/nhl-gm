@@ -16,6 +16,8 @@ namespace Nhl3D
     {
         public float floorY; // the floor he stands on (the ice, or the bench's floor)
         public Vector2 velocity; // his velocity (feet a second, on the ice), from the timeline's curve
+        public bool carrying; // the puck is his (hasPuck is also true of a man standing over a loose one)
+        public bool puckFree; // nobody has it
         public abstract void Pose(Vector2 pos, float heading, int act, bool hasPuck, Vector3 puck, float dt);
         public virtual void SetCrest(Texture tex) { }
         /// The picture jumps in time (into or out of a replay): no smoothing across it.
@@ -48,6 +50,9 @@ namespace Nhl3D
         public static ParticleSystem Spray;
         /// The clock the animations run on (the contact sheets put their own in: batch mode's doesn't move).
         public static System.Func<float> Clock = () => Time.time;
+        /// Where the puck sits on his blade while he carries it (PuckOnBlade draws it there).
+        public Vector3 PuckSpot { get; private set; }
+        float dribble, cup = 1f, reachFor, seed = -1f; Vector3 looseAt; // the puck from side to side, which side of it the blade is on (1 behind it on the forehand, -1 the backhand), and how much he's going after a loose one
         Material jerseyMat;
         string tri = "";
 
@@ -147,6 +152,7 @@ namespace Nhl3D
             footY = transform.InverseTransformPoint(footL.position).y;
             pelvisY = transform.InverseTransformPoint(pelvis.position).y;
             size = pelvisY / 3.6f;
+            seed = Mathf.Repeat(role.id * 0.618f, 1f) * 50f;
             stickLen = goalie ? 4.7f * size : 4.8f * size;
             gripRestL = HandAxes(handL, F("index_01_l"), F("pinky_01_l"), out palm);
             gripRestR = HandAxes(handR, F("index_01_r"), F("pinky_01_r"), out palm);
@@ -451,6 +457,9 @@ namespace Nhl3D
             // about two pushes a second at full speed (a full left-right cycle about once a second), quicker from a standstill
             float cadence = back ? 0.55f + 0.03f * speed : 0.35f + 0.026f * speed + 0.7f * accW;
             phase += dt * cadence * Mathf.PI * 2f;
+            // quick hands standing still, longer pushes at speed, and never quite the same twice
+            float mood = Mathf.PerlinNoise(seed, Clock() * 0.7f);
+            dribble += dt * Mathf.PI * 2f * Mathf.Lerp(1.5f, 0.75f, k) * Mathf.Lerp(0.55f, 1.35f, mood);
             float drop = goalie ? 0.75f : official ? 0.08f + 0.2f * k : 0.32f + 0.4f * k + 0.15f * accW; // the knees bend deeper the faster he goes
             float lean = goalie ? 14f : official ? 6f + 10f * k : back ? 14f : 18f + 23f * k + 12f * accW;
             float roll = Mathf.Clamp(-turnRate * speed * 0.0045f, -22f, 22f); // into the turn
@@ -490,10 +499,10 @@ namespace Nhl3D
             float shotYaw = 0f, shift = 0f;
             ShotBody(ref lean, ref drop, ref shotYaw, ref shift, ref fl, ref fr, fy);
             // the arms, as he'd like them; then everything eased in from whatever he was doing before
-            bool lowOn = Reach(hasPuck, strideW, drop, lean, out var top, out var low, out var end);
+            bool lowOn = Reach(hasPuck, dt, strideW, drop, lean, out var top, out var low, out var end);
             Set(P.Drop, drop); Set(P.Lean, lean); Set(P.Roll, roll); Set(P.YawL, yawL); Set(P.YawR, yawR); Set(P.Twist, shotYaw); Set(P.Shift, shift);
             Set(P.FlX, fl); Set(P.FrX, fr); Set(P.TopX, top); Set(P.LowX, low); Set(P.BladeX, end); Set(P.Grip, lowOn ? 1f : 0f);
-            Blend(act * 16 + (stopTimer > 0 ? 8 : 0) + (lowOn ? 4 : 0) + (back ? 2 : 0) + (hasPuck ? 1 : 0), dt);
+            Blend(act * 16 + (stopTimer > 0 ? 8 : 0) + (lowOn ? 4 : 0) + (back ? 2 : 0) + (carrying ? 1 : 0), dt);
             drop = shown[(int)P.Drop]; lean = shown[(int)P.Lean]; roll = shown[(int)P.Roll]; shift = shown[(int)P.Shift]; shotYaw = shown[(int)P.Twist];
             fl = Shown(P.FlX); fr = Shown(P.FrX); fl.y = Mathf.Max(fl.y, fy - 0.05f); fr.y = Mathf.Max(fr.y, fy - 0.05f);
 
@@ -666,6 +675,8 @@ namespace Nhl3D
                 float a = Vector3.SignedAngle(transform.forward, flat, Vector3.up), far = Mathf.Abs(a);
                 yawTo = Mathf.Sign(a) * (far < 100f ? Mathf.Min(far, 70f) : Mathf.Lerp(70f, 20f, (far - 100f) / 70f));
                 pitchTo = Mathf.Clamp(-Mathf.Atan2(look.y, flat.magnitude) * Mathf.Rad2Deg, -25f, 40f) * 0.6f * (1f - Smooth(100f, 150f, far));
+                // he carries it with his head up, and a glance down now and then
+                if (carrying) { pitchTo *= Mathf.Lerp(0.15f, 0.9f, Smooth(0.52f, 0.7f, Mathf.PerlinNoise(seed + 20f, Clock() * 0.8f))); yawTo *= 0.4f; }
             }
             yawTo = Mathf.Clamp(yawTo - chestYaw, -75f, 75f); // (his shoulders may be turned already)
             if (!headInit) { headInit = true; headYaw = yawTo; headPitch = pitchTo; headYawV = headPitchV = 0f; }
@@ -678,7 +689,7 @@ namespace Nhl3D
 
         /// Where he'd like his hands and the heel of his blade (his frame), and whether the bottom hand is on the stick. The
         /// top hand is the left, on the butt; a goalie's stick hand is his right.
-        bool Reach(bool hasPuck, float strideW, float drop, float lean, out Vector3 top, out Vector3 low, out Vector3 end)
+        bool Reach(bool hasPuck, float dt, float strideW, float drop, float lean, out Vector3 top, out Vector3 low, out Vector3 end)
         {
             // the top hand: in front of his hip, wherever his chest has got to
             float chestY = 4.4f * size - drop, chestZ = Mathf.Sin(lean * 0.6f * Mathf.Deg2Rad) * 0.9f;
@@ -690,8 +701,23 @@ namespace Nhl3D
             float s = Mathf.Sin(phase);
             low = new Vector3(0.75f + 0.35f * s, chestY - 1.2f + 0.25f * Mathf.Abs(s), chestZ + 0.35f + 0.75f * s);
             if (goalie) low = new Vector3(-1.2f, chestY - 1.3f, chestZ + 0.9f); // the catching glove
-            else if (hasPuck && act != Act.Shoot && act != Act.Pass) end.x = Mathf.Sin(phase * 1.3f) * 0.9f + 0.5f; // stickhandling
+            else if (carrying && act != Act.Pass)
+            {
+                // stickhandling: from side to side in front of him, the blade behind it one way and then hopping over to bring it back
+                float wide = Mathf.Lerp(0.62f, 0.3f, Mathf.Clamp01(speed / 24f)) * Mathf.Lerp(0.5f, 1.35f, Mathf.PerlinNoise(seed + 9f, Clock() * 0.6f));
+                var at = new Vector3((0.75f + wide * Mathf.Sin(dribble)) * size, 0f, (3.55f + 0.25f * Mathf.Sin(dribble * 0.5f) - 0.2f * Mathf.Abs(Mathf.Sin(dribble))) * size);
+                float side = Mathf.Clamp(-Mathf.Cos(dribble) * 2.2f, -1f, 1f);
+                cup = side;
+                end = Heel(at, top, side) + Vector3.up * (0.16f * (1f - side * side));
+            }
             else if (!hasPuck && speed > 16f && strideW > 0.6f && act == Act.Skate) lowOn = false;
+            if (!carrying && act != Act.Pass) cup = 1f;
+            // a loose puck within reach: his blade goes to it
+            var loose = transform.InverseTransformPoint(puckAt);
+            bool near = !goalie && !carrying && puckFree && loose.y < 0.6f && loose.z > 0.8f && new Vector2(loose.x, loose.z).magnitude < 6.2f && (act == Act.Glide || act == Act.Skate || act == Act.Check);
+            reachFor = Mathf.MoveTowards(reachFor, near ? 1f : 0f, dt * 6f);
+            if (near) looseAt = reachFor < 0.2f ? loose : Vector3.Lerp(looseAt, loose, 1f - Mathf.Exp(-dt * 25f));
+            if (reachFor > 0f && !goalie) end = Vector3.Lerp(end, Heel(looseAt, top, 1f), reachFor * reachFor * (3f - 2f * reachFor));
             switch (act)
             {
                 case Act.Shoot: if (!goalie) { ShotKeys(WristKeys, actT, out top, out end); top.y *= size; } break; // a wrist or snap shot
@@ -733,6 +759,14 @@ namespace Nhl3D
                 case Act.Down: if (!goalie) { lowOn = false; top = new Vector3(-0.9f, 0.35f, 1.3f); low = new Vector3(0.9f, 0.35f, 1.2f); end = new Vector3(0.6f, 0.03f, 5.8f); } break; // hands on the ice, the stick under one of them
             }
             return lowOn;
+        }
+
+        /// Where the heel goes to have the puck in the middle of the blade, on one side of it or the other (his frame).
+        static Vector3 Heel(Vector3 puck, Vector3 top, float side)
+        {
+            var f = puck - top; f.y = 0; f.Normalize();
+            var r = new Vector3(f.z, 0f, -f.x);
+            return new Vector3(puck.x, 0.03f, puck.z) - f * 0.55f + r * (0.16f * side);
         }
 
         /// The hands and the stick. The stick is one length and never bends: with the blade on the ice the top hand goes where
@@ -784,6 +818,11 @@ namespace Nhl3D
                 blade.localRotation = Quaternion.Euler(-Mathf.Lerp(45f, dip, 1f - Smooth(0.2f, 1f, blade.position.y - ice)), 0, 0);
                 if (!goalie)
                 {
+                    // the puck, in the middle of the blade (a slap shot: lying where he'll hit it, till he does)
+                    var bf = along; bf.y = 0; bf.Normalize();
+                    var br = new Vector3(bf.z, 0f, -bf.x);
+                    PuckSpot = act == Act.Slap ? transform.TransformPoint(new Vector3(2.1f, 0f, 3.2f)) : blade.position + bf * 0.55f - br * (0.16f * cup);
+                    PuckSpot = new Vector3(PuckSpot.x, floorY + 0.08f, PuckSpot.z);
                     // the bottom hand, a comfortable way down the shaft: as far as his arm gets
                     var from = top - armB.position;
                     float bb = Vector3.Dot(from, along), cc = from.sqrMagnitude - reachB * reachB, disc = bb * bb - cc;

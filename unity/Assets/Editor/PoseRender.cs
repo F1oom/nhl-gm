@@ -92,7 +92,7 @@ namespace Nhl3D
         // --- contact sheets of any animation ------------------------------------------------------
 
         /// Where a man is and what he's doing at a moment.
-        struct Now { public Vector2 pos, vel; public float heading; public int act; public bool has, on; }
+        struct Now { public Vector2 pos, vel; public float heading; public int act; public bool has, on, carry, free; }
 
         class Man { public RoleData role; public bool home = true; public Func<float, Now> at; public ModelSkater view; public Measure m; }
 
@@ -114,7 +114,7 @@ namespace Nhl3D
                 var p = pos(t); var v = (pos(t + e) - pos(t - e)) / (2f * e);
                 // he faces where he's going; standing, the puck (as the position layer has it)
                 float h = heading != null ? heading(t) : v.magnitude > 3f ? Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg : puck != null ? Mathf.Atan2(puck(t).z - p.y, puck(t).x - p.x) * Mathf.Rad2Deg : 0f;
-                return new Now { pos = p, vel = v, heading = h, act = act != null ? act(t) : v.magnitude > 6f ? Act.Skate : Act.Glide, has = has != null && has(t), on = true };
+                return new Now { pos = p, vel = v, heading = h, act = act != null ? act(t) : v.magnitude > 6f ? Act.Skate : Act.Glide, has = has != null && has(t), carry = has != null && has(t), free = !(has != null && has(t)), on = true };
             };
             return man;
         }
@@ -243,7 +243,7 @@ namespace Nhl3D
             var men = near.Select(i => new Man
             {
                 role = c.roles[i], home = c.roles[i].team == "home",
-                at = t => { Read(t); var p = poses[i]; return new Now { pos = p.pos, vel = p.vel, heading = p.heading, act = p.act, on = p.present, has = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f }; },
+                at = t => { Read(t); var p = poses[i]; return new Now { pos = p.pos, vel = p.vel, heading = p.heading, act = p.act, on = p.present, carry = i == carrier, free = carrier < 0, has = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f }; },
             }).ToArray();
             return new Scene { name = c.name, title = c.name, t0 = c.t0, t1 = c.t1, lead = 1.2f, height = 10f, facing = f.heading, men = men, focus = 0, puck = t => { Read(t); return new Vector3(pk.x, 0.08f + pk.y, pk.z); } };
         }
@@ -360,10 +360,12 @@ namespace Nhl3D
             var rt = new RenderTexture(S, S, 24) { antiAliasing = 4 }; cam.targetTexture = rt;
             var shot = new Texture2D(S, S, TextureFormat.RGB24, false);
             float clock = 0f; ModelSkater.Clock = () => clock;
+            var onBlade = new PuckOnBlade();
             var csv = new StringBuilder(Measure.Head + "\n");
             foreach (var sc in scenes)
             {
                 UnityEngine.Random.InitState(7);
+                onBlade.Snap();
                 clock += 100f; // (nobody's stick is still on the ice from the last fight)
                 foreach (var m in sc.men)
                 {
@@ -381,20 +383,23 @@ namespace Nhl3D
                     if (!first && dt < 1e-3f) dt = 1e-3f;
                     if (!first) t += dt;
                     clock = start + t;
-                    puck.position = sc.puck(t);
+                    var raw = sc.puck(t); ModelSkater carrier = null;
                     foreach (var m in sc.men)
                     {
                         var n = m.at(t);
                         m.view.gameObject.SetActive(n.on);
                         if (!n.on) continue;
                         m.view.velocity = n.vel.sqrMagnitude > 1e-6f ? n.vel : new Vector2(1e-3f, 0f); // (at exactly nothing he works it out from where he last was: the origin, the first time)
-                        m.view.Pose(n.pos, n.heading, n.act, n.has, puck.position, dt);
+                        m.view.carrying = n.carry; m.view.puckFree = n.free && !sc.men.Any(o => o != m && o.at(t).carry);
+                        m.view.Pose(n.pos, n.heading, n.act, n.has, n.carry && !first ? puck.position : raw, dt);
+                        if (n.carry) carrier = m.view;
                     }
+                    puck.position = onBlade.Place(raw, carrier, dt);
                     foreach (var m in sc.men)
                     {
                         if (!m.view.gameObject.activeSelf) continue;
                         m.m ??= new Measure(m.view);
-                        m.m.Step(m.view.transform, dt, t - sc.t0, t >= sc.t0 && !first, m.at(t).has, puck.position, sc.men.Where(o => o != m && o.m != null && o.view.gameObject.activeSelf).Select(o => o.m));
+                        m.m.Step(m.view.transform, dt, t - sc.t0, t >= sc.t0 && !first, m.at(t).carry, puck.position, sc.men.Where(o => o != m && o.m != null && o.view.gameObject.activeSelf).Select(o => o.m));
                     }
                     first = false;
                     if (t < due - 1e-4f) continue;

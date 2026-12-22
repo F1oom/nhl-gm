@@ -25,6 +25,7 @@ namespace Nhl3D
 
         MatchSetup setup;
         readonly Timeline timeline = new Timeline();
+        readonly PuckOnBlade onBlade = new PuckOnBlade();
         readonly List<RoleData> roles = new List<RoleData>();
         PlayerView[] players = new PlayerView[0];
         Texture homeLogo, awayLogo;
@@ -320,20 +321,15 @@ namespace Nhl3D
             if (inReplay != wasReplay)
             {
                 foreach (var s in players) if (s) s.Snap();
-                puckTrail.Clear(); rig.Snap();
+                puckTrail.Clear(); rig.Snap(); onBlade.Snap();
                 wasReplay = inReplay;
             }
             rig.replayCam = inReplay ? rc.cam : ""; rig.replaySide = inReplay ? Mathf.Sign(rc.side == 0 ? 1 : rc.side) : 1f;
             float t = inReplay ? Mathf.Clamp(rc.start + (clock - rc.from) * rc.speed, rtl.First, rtl.Last) : Mathf.Clamp(clock, timeline.First, timeline.Last);
             (inReplay ? rtl : timeline).Sample(t, poses, out var pk, out _, out int carrier);
             float rate = inReplay ? rc.speed : 1f; // game time per show second
-            puck.position = new Vector3(pk.x, 0.08f + pk.y, pk.z);
-            // the streak shows while the puck is really moving (a shot, a hard pass), not while it's carried
-            float puckSpeed = gameDtPeek(clock) * rate > 1e-4f ? Vector3.Distance(puck.position, lastPuck) / (gameDtPeek(clock) * rate) : 0f;
-            puckTrail.transform.position = puck.position;
-            puckTrail.emitting = puckSpeed > 45f && puckSpeed < 400f;
-            if (puckSpeed >= 400f) puckTrail.Clear(); // a jump (a faceoff, a seek), not a shot
-            lastPuck = puck.position;
+            var puckRaw = new Vector3(pk.x, 0.08f + pk.y, pk.z);
+            float puckDt = gameDtPeek(clock) * rate;
             float gameDt = Mathf.Max(0f, clock - prevClock) * rate; // the game time that passed this frame (slower in a replay)
             prevClock = clock;
             bool homeCheer = false, awayCheer = false;
@@ -358,13 +354,21 @@ namespace Nhl3D
                 if (!show) continue;
                 s.floorY = 0f;
                 bool hasPuck = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f;
-                s.velocity = p.vel;
-                s.Pose(p.pos, p.heading, p.act, hasPuck, puck.position, Mathf.Max(gameDt, 1e-4f));
+                s.velocity = p.vel; s.carrying = i == carrier; s.puckFree = carrier < 0;
+                s.Pose(p.pos, p.heading, p.act, hasPuck, i == carrier ? puck.position : puckRaw, Mathf.Max(gameDt, 1e-4f));
                 if (p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
                 if (p.act == Act.Fight && !inReplay) fightUntil = Time.time + 2.5f;
                 if ((p.act == Act.Shoot || p.act == Act.Slap) && rig.mode == "director" && !inReplay) rig.Cue("shot", new Vector3(p.pos.x, 0, p.pos.y), p.pos.x >= 0 ? 1f : -1f); // behind the net he's shooting at
                 if (p.act == Act.Celebrate && !inReplay) rig.Cue("goal", new Vector3(p.pos.x, 0, p.pos.y), Mathf.Sign(p.pos.x) >= 0 ? 1f : -1f);
             }
+            // the puck, on the blade of the man who has it
+            puck.position = onBlade.Place(puckRaw, carrier >= 0 && carrier < players.Length && poses[carrier].present ? players[carrier] as ModelSkater : null, gameDt);
+            // the streak shows while the puck is really moving (a shot, a hard pass), not while it's carried
+            float puckSpeed = puckDt > 1e-4f ? Vector3.Distance(puck.position, lastPuck) / puckDt : 0f;
+            puckTrail.transform.position = puck.position;
+            puckTrail.emitting = carrier < 0 && puckSpeed > 45f && puckSpeed < 400f;
+            if (puckSpeed >= 400f) puckTrail.Clear(); // a jump (a faceoff, a seek), not a shot
+            lastPuck = puck.position;
             CarrierTag(carrier, dt);
             GoalLights();
             // the building: the home fans up for a home goal, the visitors' fans for theirs; clapping when play is near a net
