@@ -107,7 +107,7 @@ namespace Nhl3D
                 // close: trailing the play at head height, a little to the near side
                 // trailing the play at head height from the near side, kept clear of the nets
                 pos = new Vector3(Mathf.Clamp(focus.x - 16f, -78f, 78f), 7.5f, Mathf.Clamp(focus.z - 15f, -38f, 30f));
-                if (squared > 0f) { var at = focus + sideOn * 15f; pos = Vector3.Lerp(pos, new Vector3(Mathf.Clamp(at.x, -86f, 86f), 6.5f, Mathf.Clamp(at.z, -38f, 38f)), Mathf.SmoothStep(0f, 1f, squared)); }
+                if (squared > 0f) { var at = focus + Quaternion.Euler(0f, 36f, 0f) * sideOn * 16f; /* (a linesman comes in square to them: not from behind him) */ pos = Vector3.Lerp(pos, new Vector3(Mathf.Clamp(at.x, -86f, 86f), 8.5f, Mathf.Clamp(at.z, -38f, 38f)), Mathf.SmoothStep(0f, 1f, squared)); }
                 target = new Vector3(focus.x, 3f, focus.z);
                 fov = 42f;
             }

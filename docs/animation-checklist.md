@@ -157,6 +157,14 @@ Still to be seen: in the middle of a five-man hug an elbow sometimes flicks roun
 
 Still to be seen: when a deke goes across his body, or two men are right up against each other in a fight, an arm sometimes moves too fast for a frame or two. In open play a deke can take the stick through his own legs for a moment.
 
+**Round 11 (Dec 22, 2026): done, waiting to be watched in a game.** That's every item on the list.
+
+31. **Scrums.** They used to stand side by side facing the same way, twitching. Now everybody finds a man: two or three pairs, nose to nose in front of the net, gloves and sticks still in hand, a fistful of sweater each. Every second or so one gives the other a two-handed shove and he reels back and comes in again, and now and then it's a glove in the face. The rest drift in to watch. A linesman goes to each of the first and last pairs, gets in between with a hand on each man, and holds them apart. Three new act tags in `choreo.ts`: a hold, a shove, and a linesman getting in between (he does it in a fight as well).
+
+**Also closed:** in Close-up the camera goes round to the side of two men squared up, so neither has his back to it (after round 10 it could end up behind one of them and hide the punches). It stands off at an angle and a little higher, so the linesman coming in doesn't block the view.
+
+Still to be seen: an arm sometimes moves too fast for a frame or two as he lets go or shoves, and where the sticks cross between two men they can touch a leg.
+
 ## What's wrong everywhere
 
 These show in almost every sheet, so they come first.
@@ -207,24 +215,24 @@ These show in almost every sheet, so they come first.
 
 ## The checklist
 
-**Have** works and needs polish. **Rough** is there but wrong. **Missing** has no animation of its own. A tick means it has been redone and approved.
+**Have** works and needs polish. **Rough** is there but wrong. **Missing** has no animation of its own. A tick means it has been redone and approved. Everything has now been redone; the ticks wait for a look in a game.
 
 **Skating**
 - [ ] Forward stride: have (8)
-- [ ] Backward: rough (3)
-- [ ] Starts: rough (8)
-- [ ] Stops: rough (11)
-- [ ] Turns: rough (4)
-- [ ] Crossovers: rough (4)
-- [ ] Gliding and standing: rough (9)
-- [ ] Forward to backward and back again: rough (3)
+- [ ] Backward: have (3)
+- [ ] Starts: have (8)
+- [ ] Stops: have (11)
+- [ ] Turns: have (4)
+- [ ] Crossovers: have (4)
+- [ ] Gliding and standing: have (9)
+- [ ] Forward to backward and back again: have (3)
 
 **Puck**
-- [ ] Stickhandling: rough (2)
-- [ ] Passing: rough (10)
-- [ ] Receiving: missing (10)
-- [ ] Wrist shot: rough (12)
-- [ ] Snap shot: missing, shown as a wrist shot (12)
+- [ ] Stickhandling: have (2)
+- [ ] Passing: have (10)
+- [ ] Receiving: have (10)
+- [ ] Wrist shot: have (12)
+- [ ] Snap shot: have (12)
 - [ ] Slap shot: have (18)
 - [ ] One-timer: have, as a slap shot that meets the pass (18)
 - [ ] Backhand: have (26)
@@ -232,30 +240,30 @@ These show in almost every sheet, so they come first.
 - [ ] Dekes: have (29)
 
 **Contact**
-- [ ] Giving a check: rough (5)
-- [ ] Taking a hit: missing (5)
-- [ ] Hits into the boards: missing (5)
+- [ ] Giving a check: have (5)
+- [ ] Taking a hit: have (5)
+- [ ] Hits into the boards: have (5)
 - [ ] Falling and getting up: have (27)
 - [ ] Poke check: have (15)
 - [ ] Shot block: have (14)
-- [ ] Battles on the boards and at the net: rough (13)
+- [ ] Battles on the boards and at the net: have (13)
 
 **Goalie**
-- [ ] Stance: rough (6)
-- [ ] Butterfly: rough (6)
-- [ ] Glove save: missing (7)
-- [ ] Blocker save: missing (7)
-- [ ] Pad save: missing (7)
+- [ ] Stance: have (6)
+- [ ] Butterfly: have (6)
+- [ ] Glove save: have (7)
+- [ ] Blocker save: have (7)
+- [ ] Pad save: have (7)
 - [ ] Side-to-side push: have (19)
 - [ ] Covering the puck: have (20)
-- [ ] Recovery: missing (6)
+- [ ] Recovery: have (6)
 
 **Other**
 - [ ] Faceoffs: have (16)
 - [ ] Linesman's puck drop: have (17)
 - [ ] Celebrations: have (25)
 - [ ] Fights: have (30)
-- [ ] Scrums: rough (31), the only one left
+- [ ] Scrums: have (31)
 - [ ] Line changes: have (21)
 - [ ] Sitting on the bench: have (21)
 - [ ] Penalty box: have (22)
