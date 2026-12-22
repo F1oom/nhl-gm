@@ -269,6 +269,9 @@ namespace Nhl3D
             yield return One("line-change", "Off at a line change", 0f, 2f, t => new Vector2(Ramp(18f, 3f, 0.6f, 1.8f, t), 0f), t => new Vector3(-40f, 0.08f, -20f), t => Act.Bench);
             yield return One("official-skate", "An official skating, 16 ft/s", 0f, 1.4f, Go(16f), t => new Vector3(16f * t + 20f, 0.08f, 15f), kind: "ref");
             yield return One("official-stand", "An official standing", 0f, 2f, still, t => new Vector3(20f, 0.08f, 0f), kind: "ref");
+            yield return One("official-back", "An official backing up, 12 ft/s", 0f, 1.6f, t => new Vector2(-12f * t, 0f), t => new Vector3(-12f * t + 40f, 0.08f, 8f), kind: "ref");
+            yield return One("official-turn", "An official, forward to backward to standing", 0f, 4f, t => new Vector2(Ramp(15f, 1f, 1.8f, 3.4f, t), 0f), t => new Vector3(24f - 30f * t, 0.08f, 14f), kind: "ref");
+            yield return new Scene { name = "official-rest", title = "Officials with the puck far away", t0 = -1f, t1 = 3f, height = 11f, puck = t => new Vector3(50f, 0.08f, 4f), men = new[] { 1, 0, 2, 3 }.Select(i => Mk(i < 2 ? "ref" : "lines", t => new Vector2(i * 0.6f, i == 1 ? 0f : i == 0 ? -3.4f : (i - 1f) * 3.4f), id: -1 - i, puck: t => new Vector3(50f, 0.08f, 4f))).ToArray() };
         }
 
         [Serializable] class RealClip { public string name; public int focus; public float t0, t1; public RoleData[] roles; public FrameData[] frames; }

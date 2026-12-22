@@ -105,7 +105,7 @@ The engine decides the possession, the shot, who takes it, from where, when, and
 
 The players are made in Blender (Steam install) by `scripts/blender/make_players.py`, run headless:
 - **Bodies:** MPFB, the MakeHuman add-on, builds realistic bodies with faces, skin, eyes and eyebrows on the game-engine skeleton. The bodies and the system assets are CC0.
-- **Gear:** `scripts/blender/gear.py` models the hockey gear around each body (jersey and sleeves, breezers, socks, gloves, helmet and visor, skates with holders and blades; goalie pads, blocker, catching glove and caged mask; an official's long pants). The gear keeps the body's skin weights.
+- **Gear:** `scripts/blender/gear.py` models the hockey gear around each body (jersey and sleeves, breezers, socks, gloves, helmet and visor, skates with holders and blades; goalie pads, blocker, catching glove and caged mask; an official's long pants and bare hands). The gear keeps the body's skin weights.
 - **Variants:** four skaters of different builds and skin tones, a goalie and an official. Each is exported to `unity/Assets/Resources/Players` (generated, so not in git).
 - **In Unity:** `ModelSkater.cs` dresses each player in his club's kit with the `NHL/Kit` shader: home dark, road white, hem, sleeve and sock stripes, his name and number on the back, and the crest on the chest. It poses the skeleton by IK with the same motion as the procedural figures, which remain as a fallback.
 - **Checking the animations:** `Nhl3D.PoseRender.Sheets` draws any of them as a contact sheet. What there is, what's missing and what's next is in [animation-checklist.md](animation-checklist.md).

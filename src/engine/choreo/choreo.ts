@@ -426,7 +426,7 @@ export class Choreographer {
   private soState: SoState | null = null;
 
   constructor(private s: ChoreoSetup) {
-    REFS.forEach((_r, i) => this.ents.push({ role: i, x: [0, 0, -25, 25][i], y: [-38, 38, -40, 40][i], vx: 0, vy: 0, h: 0, act: Act.Glide, vmax: 24, on: true, leaving: null, side: "ref" }));
+    REFS.forEach((_r, i) => this.ents.push({ role: i, x: [30, -30, 25, -25][i], y: [-39, 39, -39.6, 39.6][i], vx: 0, vy: 0, h: 0, act: Act.Glide, vmax: 24, on: true, leaving: null, side: "ref" }));
     this.refreshEnd();
   }
 
@@ -1172,10 +1172,12 @@ export class Choreographer {
         if (now >= pl.ps.t - 0.05) this.acts.set(pl.ps.id, { act: Act.Down, until: pl.ps.t + 1.6 });
       }
     }
-    // officials: the referees along the boards near play, the linesmen on the blue lines
+    // officials, one of each to an end: a referee goes in deep there and trails the play out of it, a linesman holds the blue
+    // line and comes up toward the middle when they're all down the other end
     const px = this.puck[0];
-    const ad = a?.d ?? 1;
-    const off = [[clamp(px + 12 * ad, -82, 82), -39], [clamp(px - 45 * ad, -60, 60), 39], [clamp(px - 25 * ad, -27, 27), -41], [clamp(px - 50 * ad, -27, 27), 41]];
+    const refAt = (d: number) => { const u = px * d; return d * clamp(u + 40 - 26 * clamp((u + 10) / 60, 0, 1), -18, 80); };
+    const lineAt = (d: number) => d * clamp(26 + Math.min(0, px * d + 20) * 0.45, 3, 26);
+    const off = [[refAt(1), -39], [refAt(-1), 39], [lineAt(1), -39.6], [lineAt(-1), 39.6]];
     for (let i = 0; i < 4; i++) targets.set(this.ents[i], off[i] as [number, number]);
     if (this.dropper[0] >= 0 && now < this.lastDrop + 1.4) { const L = this.ents[this.dropper[0]]; targets.set(L, [L.x, L.y + 8 * this.dropper[1]]); } // (he's just dropped it: back out of the way first)
     // a stoppage: coast to a stop (a goal's scorers celebrate), then everyone to his place for the faceoff
@@ -1211,7 +1213,7 @@ export class Choreographer {
         if (st.fetched || G !== L) { targets.set(L, dot); easy.add(L); }
       } else targets.delete(L);
       const other = this.ents[st.linesman === 2 ? 3 : 2];
-      if (st.fetched || this.roles[other.role] !== this.roles[st.relay ?? -1]) { targets.set(other, [clamp(Math.sign(st.fx || 1) * RINK.blueLine, -27, 27), st.fy >= 0 ? -40 : 40]); easy.add(other); }
+      if (st.fetched || this.roles[other.role] !== this.roles[st.relay ?? -1]) { targets.set(other, [clamp(Math.sign(st.fx || 1) * RINK.blueLine, -27, 27), st.fy >= 0 ? -39.6 : 39.6]); easy.add(other); }
       targets.set(this.ents[0], [clamp(st.fx + 18 * Math.sign(st.fx || 1), -82, 82), -39]); easy.add(this.ents[0]);
       targets.set(this.ents[1], [clamp(st.fx - 30 * Math.sign(st.fx || 1), -60, 60), 39]); easy.add(this.ents[1]);
       if (st.brawl) this.brawlTargets(st, st.brawl, now, targets, rush, easy);

@@ -27,8 +27,8 @@ const count: Record<string, number> = {};
 const bump = (k: string) => { count[k] = (count[k] ?? 0) + 1; };
 
 /** The clips wanted, a name and how many: each is the first ones found, spread over the games. */
-const WANT: Record<string, number> = { knocked: 3, Beaten: 2, hit: 2, stop: 2, pivot: 1, crossover: 2, "pass-receive": 2, Slap: 1, Shoot: 2, Tip: 1, Poke: 1, Save: 6, Faceoff: 1, Celebrate: 1, battle: 1, block: 3, bench: 1, box: 1, "box-out": 1, Fight: 1, Down: 1, carry: 2, "linesman-drop": 1, "ref-skate": 1, scrum: 1 };
-const LEN: Record<string, [number, number]> = { knocked: [0.8, 1.2], hit: [0.8, 1.2], stop: [0.6, 1.2], pivot: [0.5, 1.2], crossover: [0.5, 1.2], "pass-receive": [0.5, 1.5], Slap: [0.2, 1.3], Shoot: [0.2, 1.3], Save: [0.5, 1.6], Beaten: [0.5, 1.8], Faceoff: [0.8, 3], Celebrate: [0.3, 3], Fight: [1, 3], Down: [0.6, 3], bench: [-2, 6.5], box: [2, 5], "box-out": [3.5, 2.5], "linesman-drop": [2.5, 0.8], scrum: [0.5, 2.5], carry: [0, 2], "ref-skate": [0, 2] };
+const WANT: Record<string, number> = { knocked: 3, Beaten: 2, hit: 2, stop: 2, pivot: 1, crossover: 2, "pass-receive": 2, Slap: 1, Shoot: 2, Tip: 1, Poke: 1, Save: 6, Faceoff: 1, Celebrate: 1, battle: 1, block: 3, bench: 1, box: 1, "box-out": 1, Fight: 1, Down: 1, carry: 2, "linesman-drop": 1, "ref-skate": 2, "ref-back": 2, "lines-skate": 1, "ref-stand": 1, scrum: 1 };
+const LEN: Record<string, [number, number]> = { knocked: [0.8, 1.2], hit: [0.8, 1.2], stop: [0.6, 1.2], pivot: [0.5, 1.2], crossover: [0.5, 1.2], "pass-receive": [0.5, 1.5], Slap: [0.2, 1.3], Shoot: [0.2, 1.3], Save: [0.5, 1.6], Beaten: [0.5, 1.8], Faceoff: [0.8, 3], Celebrate: [0.3, 3], Fight: [1, 3], Down: [0.6, 3], bench: [-2, 6.5], box: [2, 5], "box-out": [3.5, 2.5], "linesman-drop": [2.5, 0.8], scrum: [0.5, 2.5], carry: [0, 2], "ref-skate": [0.5, 3.5], "ref-back": [1, 3], "lines-skate": [0.5, 3.5], "ref-stand": [1.5, 3.5] };
 const got: Record<string, number> = {};
 const outDir = process.argv[2] ?? "unity/Logs/clips";
 fs.rmSync(outDir, { recursive: true, force: true }); fs.mkdirSync(outDir, { recursive: true });
@@ -96,8 +96,9 @@ for (const [h, a, seed] of GAMES) {
         else if (way === "backward" && sp > 10) clip("pivot", i, r);
         else if (way === "crossover turn" && sp > 14) clip("crossover", i, r);
         else if (has && way.startsWith("stride")) clip("carry", i, r);
-        else if (role.kind === "ref" && way === "skating" && sp > 8) clip("ref-skate", i, r);
       }
+      // the officials, wherever they are: one of them getting going, one coming to a stand
+      if (calm && began && !skater && role.kind !== "G" && pd < 90) clip(way === "skating" ? (dot < -0.4 ? "ref-back" : role.kind === "ref" ? "ref-skate" : "lines-skate") : "ref-stand", i, r);
       was.set(r, { x, y, sp, dir, acc, turn, way: key, act, stopT, back, since: 0 });
     }
   });
