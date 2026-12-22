@@ -7,9 +7,9 @@
  *  - a period break and the end: goals by period, and shots;
  *  - a penalty shot and a shootout: who's shooting on whom, then how it went.
  *
- * Times are on the show's clock (useMatchPlayback), so a pause holds a graphic and Live gives each one its seconds.
- * Faster than Live, the stoppages go by quickly: a goal's graphic then stays as long as play is held on it, and
- * past Watch only the goals, the shootout, a coached game's intermissions and the final are shown.
+ * Times are on the show's clock (useMatchPlayback), so a pause holds a graphic and 1× (real time) gives each one its seconds.
+ * Faster than that, the stoppages go by quickly: a goal's graphic then stays as long as play is held on it, and
+ * past 4× only the goals, the shootout, a coached game's intermissions and the final are shown.
  */
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { ShootoutView, Stoppage } from "./useMatchPlayback.ts";
@@ -125,7 +125,7 @@ export function graphicNow(m: Moment): Graphic | null {
 /** The score bar's tab while play is dead: why. */
 export function whistleNow(m: Moment): string | null {
   const s = m.stoppage;
-  if (!s || m.speed > 15 || replayNow(m.sent, m.show)) return null;
+  if (!s || m.speed > 16 || replayNow(m.sent, m.show)) return null;
   const who = s.team ? `, ${m.short(s.team)}` : "";
   switch (s.cause) {
     case "fight": return "Fight";

@@ -3,31 +3,13 @@ import { boxAt } from "../engine/sim/penaltyBox.ts";
 import type { SimResult, GameEvent } from "../engine/sim/events.ts";
 import type { GameSim } from "../engine/sim/engine.ts";
 import { PS, SHOOTOUT, brawlAt, deadBefore, penaltyShotAt, penaltyShotTimes, shootoutDecided, shootoutOver, shootoutPlan, totalDead } from "../engine/choreo/choreo.ts";
-import { saveStorage } from "./saveStore.ts";
+import { GOAL_HOLD_MS, GOAL_LAG, savedSpeed, saveSpeed, type PlaybackView } from "./playbackSpeed.ts";
 
 /** How far a live game is simmed ahead of what you see, in game seconds: your calls land about a shift later. */
 const LIVE_LEAD = 20;
 
-/** Playback speeds, in game seconds per real second. */
-export const SPEEDS = [
-  { label: "Live", v: 1, title: "Real time, as on television (the 3D view’s default)" },
-  { label: "Watch", v: 6, title: "A period takes about three and a half minutes" },
-  { label: "Slow", v: 15, title: "A period takes about a minute and a half" },
-  { label: "Normal", v: 45, title: "A period takes about half a minute" },
-  { label: "Fast", v: 120, title: "A period takes about ten seconds" },
-];
-const SPEED_KEY = "nhl-gm-playback-speed";
-/** The speed you last picked (remembered in this browser), else Normal. */
-function savedSpeed(): number {
-  try { const v = Number(saveStorage.getItem(SPEED_KEY)); return SPEEDS.some((s) => s.v === v) ? v : 45; } catch { return 45; }
-}
-/** How long play stops on a goal, in real milliseconds, so you see who scored. */
-export const GOAL_HOLD_MS = 2600;
 /** How long, in game seconds, a shot stays on the rink: a couple of real seconds at any speed (longer for a goal). */
 export const shotLife = (speed: number, goal: boolean) => Math.min(goal ? 180 : 120, Math.max(goal ? 4.5 : 3.5, speed * (goal ? 4 : 2.2)));
-
-/** Show seconds from a goal (the shot leaving the stick) to the puck in the net and the goal counting on screen. */
-const GOAL_LAG = 0.6;
 
 export interface ActivePenalty { team: string; offender: number; endsAt: number }
 /** Play is dead: why (a whistle's reason, a goal, a period about to start, a fight or scrum, a penalty shot) and the club responsible for a whistle. */
@@ -83,7 +65,7 @@ export interface PlaybackControls {
  * At every faceoff after the opening one play is dead first (a whistle, a goal,
  * a period about to start): the game clock stops while the show's clock runs on
  * through the stoppage's dead time (`DEAD`, in show seconds, so a few seconds at
- * Live and a blink at Fast), the way a broadcast shows the whistle, the change
+ * 1× and a blink at 16×), the way a broadcast shows the whistle, the change
  * and the line-up before the puck drops.
  *
  * A shootout runs on the show's clock after overtime's horn (engine/choreo
@@ -98,11 +80,13 @@ export function useMatchPlayback(
   homeTri: string,
   awayTri: string,
   live?: { sim: GameSim; onBreak: () => void; startAt?: number },
+  view: PlaybackView = "2d", // each view keeps its own speed
 ): [PlaybackState, PlaybackControls] {
   const [clock, setClock] = useState(0);
   const [running, setRunning] = useState(false);
-  const [speed, setSpeedState] = useState(savedSpeed);
-  const setSpeed = (v: number) => { setSpeedState(v); try { saveStorage.setItem(SPEED_KEY, String(v)); } catch { /* not saved: fine */ } };
+  const [speeds, setSpeeds] = useState(() => ({ "2d": savedSpeed("2d"), "3d": savedSpeed("3d") }));
+  const speed = speeds[view];
+  const setSpeed = (v: number) => { setSpeeds((s) => ({ ...s, [view]: v })); saveSpeed(view, v); };
   const raf = useRef(0);
   const last = useRef(0);
   const clockRef = useRef(0); // the clock the loop works from (the state follows it)

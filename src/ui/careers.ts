@@ -21,7 +21,7 @@ import { PREFIX, summarize, type BackupFile, type Store } from "./backup.ts";
 import { skipMenuOnce } from "./nav.ts";
 
 /** Your view settings: kept when you switch careers. */
-export const VIEW_KEYS = ["nhl-gm-rink-dim", "nhl-gm-3d-cam", "nhl-gm-pbp-shots", "nhl-gm-playback-speed", "nhl-gm-sound"];
+export const VIEW_KEYS = ["nhl-gm-rink-dim", "nhl-gm-3d-cam", "nhl-gm-pbp-shots", "nhl-gm-playback-speed", "nhl-gm-speed-2d", "nhl-gm-speed-3d", "nhl-gm-sound"];
 /** How many season copies each career keeps. */
 export const SEASON_COPIES = 3;
 

@@ -218,7 +218,7 @@ export function useArenaSound(s: SoundState, homeTri: string, on: boolean) {
     // a jump (skipping ahead): no burst of everything at once
     if (fresh.length > 40) { a.crowd(0.3); return; }
     const detail = s.speed <= 6; // shots, saves, whistles and hits only when you can follow them
-    const goals = s.speed <= 15;
+    const goals = s.speed <= 16;
     for (const e of fresh) {
       switch (e.type) {
         case "goal":

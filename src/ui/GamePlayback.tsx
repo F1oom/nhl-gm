@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GameSim } from "../engine/sim/engine.ts";
 import type { SimResult } from "../engine/sim/events.ts";
-import { useMatchPlayback, SPEEDS } from "./useMatchPlayback.ts";
+import { useMatchPlayback } from "./useMatchPlayback.ts";
+import { SPEEDS, speedTitle, timeLeft } from "./playbackSpeed.ts";
 import { teamColor, barColor } from "./teamColors.ts";
 import { teamByTri } from "./league.ts";
 import { nationName } from "../engine/intl.ts";
@@ -44,23 +45,16 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   // the 2D rink or the 3D view (remembered in this browser); national teams have no arena, so 2D only
   const [dim, setDimState] = useState<"2d" | "3d">(() => { try { return saveStorage.getItem("nhl-gm-rink-dim") === "3d" ? "3d" : "2d"; } catch { return "2d"; } });
   const setDim = (d: "2d" | "3d") => { setDimState(d); try { saveStorage.setItem("nhl-gm-rink-dim", d); } catch { /* not saved: fine */ } };
-  const live3d = useRef(false);
-  const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}), startAt: resumeAt } : undefined);
+  const clubs = !!teamByTri(homeTri) && !!teamByTri(awayTri); // (the break's tournaments are between nations)
+  const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}), startAt: resumeAt } : undefined, dim === "3d" && clubs ? "3d" : "2d");
   useEffect(() => { if (autoplay && !resumeAt) controls.play(); }, [result, live]); // eslint-disable-line react-hooks/exhaustive-deps
-  // the 3D view plays in real time (players skating at their real speed); you can still pick a faster speed
-  useEffect(() => {
-    if (dim === "3d" && clubs && !live3d.current) { live3d.current = true; if (state.speed > 1) controls.setSpeed(1); }
-    if (dim !== "3d") live3d.current = false;
-  }, [dim]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onControls?.({ play: controls.play, pause: controls.pause, running: state.running, clock: state.clock, period: state.period, periodElapsed: state.periodElapsed }); }); // eslint-disable-line react-hooks/exhaustive-deps
   const events = live ? live.liveEvents : result?.events ?? [];
   const final = live ? live.result : result ?? null;
   const otLength = live ? live.otLength : result?.otLength;
 
-  // national teams (the break's tournaments) aren't clubs
   const homeMeta = teamByTri(homeTri) ?? { name: nationName(homeTri), short: nationName(homeTri) };
   const awayMeta = teamByTri(awayTri) ?? { name: nationName(awayTri), short: nationName(awayTri) };
-  const clubs = !!teamByTri(homeTri) && !!teamByTri(awayTri);
   const hc = teamColor(homeTri).primary;
   const ac = teamColor(awayTri).primary;
   const hb = barColor(homeTri), ab = barColor(awayTri); // read on the dark panels
@@ -71,6 +65,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
     return m;
   }, [events, events.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const left = timeLeft(state, state.speed);
   const boxLocked = (hideBoxUntilDone && !state.done) || !final;
   // the 3D view's score bar: the period's clock, shots on goal, and a power play's time left
   const bug = ((): ScoreBug => {
@@ -156,8 +151,9 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
           : live && live.onBreak && state.clock >= (live.liveEvents.at(-1)?.clock ?? 0) ? null // at the break: the intermission card starts the next period (the sim runs ahead, so not before you're there)
           : <button className="btn btn-primary" onClick={state.done ? controls.restart : controls.play}>{state.done ? "Replay" : "Play"}</button>}
         <div className="seg" role="radiogroup" aria-label="Playback speed">
-          {SPEEDS.map((s) => <button key={s.v} type="button" role="radio" aria-checked={state.speed === s.v} title={s.title} onClick={() => controls.setSpeed(s.v)}>{s.label}</button>)}
+          {SPEEDS.map((v) => <button key={v} type="button" role="radio" aria-checked={state.speed === v} aria-label={v === 1 ? "1×, real time" : `${v}×`} title={speedTitle(v)} onClick={() => controls.setSpeed(v)}>{v === 1 ? "1× real time" : `${v}×`}</button>)}
         </div>
+        {left && <span className="gp-left" title="An estimate for the rest of regulation, with a usual number of stoppages and goals">{left}</span>}
         <button className="btn btn-quiet" onClick={controls.skipToEnd} disabled={state.done} title={live ? "Plays out the rest of the game with things as they are" : undefined}>{live ? "Sim to the end" : "Skip to the end"}</button>
         <span className="spacer" />
         <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => setSound(!sound)} title="The crowd, the goal horn, the whistle and the shots">{sound ? "Sound on" : "Sound off"}</button>
