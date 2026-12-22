@@ -66,6 +66,23 @@ This round the 3D view started reading a second or so ahead in the frames it alr
 11. **Hockey stop.** Only a man who comes to a dead stop from speed does one: skates thrown across, leaning back hard against it, knees deep, snow off the front of the blades. A man who's only easing off sits back on his skates.
 12. **Wrist and snap shots.** The puck goes back with the blade, his weight comes through onto the front foot, the back skate lifts and the blade finishes pointing at the net. A man in stride, or in a hurry, takes a shorter snap shot. On a rebound he no longer winds up after the puck has gone.
 
+**Round 5 (Dec 21, 2026): done, waiting to be watched in a game.** Measured in clips of real play, before and after:
+
+| | After round 4 | After round 5 |
+|---|---|---|
+| Two men standing inside each other (moments, over 35 clips) | 557 | 70 |
+| Blocked shots with a man seen blocking them, a game | none of about 31 | about 31 |
+| Shots and wind-ups on screen, a game (wrist, snap and slap) | 52 s | 109 s |
+| Stick through a body | 4.7% of the time | 4.6% of the time |
+| Skates sliding sideways | 1.88 ft a second | 1.91 ft a second |
+| Men with a joint that snaps (over 3,000° a second) | 0 | 0 |
+
+13. **Battles on the boards and at the net.** Men are kept shoulder to shoulder instead of inside each other. Each leans his weight into the other, feet wide, the far leg driving, and they take turns shoving. With the puck elsewhere he puts a hand on his man. Sticks swing round other men where there's room; in a crowd they still go through.
+14. **Shot block.** Down on a knee, or sliding on both if he's moving fast, or now and then on his feet; the stick along the ice, a flinch as it hits him, and up a leg at a time.
+15. **Poke check.** A one-handed lunge at the puck itself, the blade sweeping through it, then drawn back.
+
+**A fix to round 4 too:** `choreo.ts` only started a shooter's wind-up, and sent the blocker into the lane, once the shot had already gone, so neither was ever seen. It looks a moment ahead now. Results are unchanged.
+
 ## What's wrong everywhere
 
 These show in almost every sheet, so they come first.
@@ -146,7 +163,7 @@ These show in almost every sheet, so they come first.
 - [ ] Hits into the boards: missing (5)
 - [ ] Falling and getting up: rough (27)
 - [ ] Poke check: have (15)
-- [ ] Shot block: missing (14)
+- [ ] Shot block: have (14)
 - [ ] Battles on the boards and at the net: rough (13)
 
 **Goalie**
