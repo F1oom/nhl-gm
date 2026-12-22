@@ -50,6 +50,22 @@ Shots, poke checks, celebrations and the fall got new arm paths to suit the rigi
 8. **Stride and starts.** From a standstill he drops low and runs his first few strides on turned-out skates. At speed the free arm swings, the shoulders turn with each push and he sinks into it.
 9. **Gliding and standing.** Everyone breathes, shifts his weight and moves his hands a little. With the puck far away, a man standing still eases up: some stand tall with a hand off the stick, some bend over with it across their knees, and a goalie comes up out of his crouch.
 
+**Round 4 (Dec 21, 2026): done, waiting to be watched in a game.** Measured over 102 men in clips of real play, before and after:
+
+| | After round 3 | After round 4 |
+|---|---|---|
+| Skates sliding sideways | 2.27 ft a second | 1.88 ft a second |
+| Puck from the middle of the blade while he has it | 0.7 ft | 0.5 ft |
+| Hockey stops, a game | about 3,200 | about 600 |
+| Men with a joint that snaps (over 3,000° a second) | 0 | 0 |
+| Stick through a body | 4.6% of the time | 4.7% of the time |
+
+This round the 3D view started reading a second or so ahead in the frames it already has, so a man can get ready for what's about to happen. The game itself didn't change.
+
+10. **Passing and receiving.** The passer draws the puck back and sweeps it toward the man it's going to, off his forehand or his backhand, and the blade follows it. The man getting it turns, has his blade out where the puck will arrive, and gives with it as it lands.
+11. **Hockey stop.** Only a man who comes to a dead stop from speed does one: skates thrown across, leaning back hard against it, knees deep, snow off the front of the blades. A man who's only easing off sits back on his skates.
+12. **Wrist and snap shots.** The puck goes back with the blade, his weight comes through onto the front foot, the back skate lifts and the blade finishes pointing at the net. A man in stride, or in a hurry, takes a shorter snap shot. On a rebound he no longer winds up after the puck has gone.
+
 ## What's wrong everywhere
 
 These show in almost every sheet, so they come first.
