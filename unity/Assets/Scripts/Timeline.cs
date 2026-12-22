@@ -10,6 +10,23 @@ namespace Nhl3D
 {
     public struct Pose { public Vector2 pos; public Vector2 vel; public float heading; public int act; public bool present; }
 
+    /// What's about to happen to a man with the puck in it, read from the frames that are already here: he can load up for a
+    /// pass before it goes, and have his blade where one's going to get to him.
+    public struct Soon
+    {
+        public bool passing, coming;
+        public float passIn, comeIn; // seconds till it leaves his stick, and till one gets to him
+        public Vector3 passDir, comeAt, comeDir; // which way it goes; where it comes within his reach (from him, the rink's axes), and which way it's going there
+        /// Where a puck coming in along `dir` (past him or to him) and ending up at `at` first comes within `reach` of him.
+        public static Vector3 Meet(Vector3 at, Vector3 dir, float reach)
+        {
+            at.y = 0f; dir.y = 0f; dir.Normalize();
+            if (at.magnitude > reach) return at.normalized * reach;
+            float b = Vector3.Dot(at, dir);
+            return at - dir * (b + Mathf.Sqrt(Mathf.Max(0f, b * b - at.sqrMagnitude + reach * reach)));
+        }
+    }
+
     public class Timeline
     {
         readonly List<FrameData> frames = new List<FrameData>();
@@ -107,6 +124,41 @@ namespace Nhl3D
                 into[role].heading = h;
                 into[role].act = act;
                 into[role].present = true;
+            }
+        }
+
+        static Vector3 Puck(FrameData f) => new Vector3(f.puck[0], f.puck[2], f.puck[1]);
+
+        /// The next pass and who gets it, for everyone at time t (`carrier` as Sample gave it).
+        public void Ahead(float t, int carrier, Soon[] into)
+        {
+            for (int i = 0; i < into.Length; i++) into[i] = default;
+            bool gone = carrier < 0;
+            for (int j = IndexAt(t) + 1; j < frames.Count && frames[j].t < t + 1.3f && !frames[j].cut; j++)
+            {
+                var f = frames[j];
+                if (!gone)
+                {
+                    if (f.c == carrier) continue;
+                    gone = true;
+                    if (f.t < t + 0.5f && carrier < into.Length && Find(f, carrier, out _, out _, out int act) && act == Act.Pass)
+                    {
+                        var d = j + 1 < frames.Count && !frames[j + 1].cut ? Puck(frames[j + 1]) - Puck(f) : Puck(f) - Puck(frames[j - 1]); d.y = 0f;
+                        into[carrier].passing = d.sqrMagnitude > 0.5f; into[carrier].passIn = Mathf.Max(0f, f.t - 0.05f - t); into[carrier].passDir = d.normalized; // (the puck is somebody's till half way between two frames)
+                    }
+                }
+                if (f.c < 0) continue;
+                // the last of its flight: the frame it got to him in
+                for (int k = j; f.c < into.Length && k > 0 && k > j - 5 && !frames[k].cut; k--)
+                {
+                    if (!Find(frames[k], f.c, out var p1, out _, out _) || !Find(frames[k - 1], f.c, out var p0, out _, out _)) break;
+                    var a = Puck(frames[k]) - new Vector3(p1.x, 0f, p1.y); var d = a - (Puck(frames[k - 1]) - new Vector3(p0.x, 0f, p0.y)); d.y = 0f;
+                    if (d.magnitude < 25f * (frames[k].t - frames[k - 1].t)) continue;
+                    if (a.y > 1.5f) break;
+                    into[f.c].coming = true; into[f.c].comeIn = frames[k].t - t; into[f.c].comeDir = d.normalized; into[f.c].comeAt = Soon.Meet(a, d, 3.75f);
+                    break;
+                }
+                break;
             }
         }
 

@@ -24,7 +24,7 @@ namespace Nhl3D
 #endif
 
         MatchSetup setup;
-        readonly Timeline timeline = new Timeline();
+        readonly Timeline timeline = new Timeline(); Soon[] soon = new Soon[0];
         readonly PuckOnBlade onBlade = new PuckOnBlade();
         readonly List<RoleData> roles = new List<RoleData>();
         PlayerView[] players = new PlayerView[0];
@@ -327,6 +327,8 @@ namespace Nhl3D
             rig.replayCam = inReplay ? rc.cam : ""; rig.replaySide = inReplay ? Mathf.Sign(rc.side == 0 ? 1 : rc.side) : 1f;
             float t = inReplay ? Mathf.Clamp(rc.start + (clock - rc.from) * rc.speed, rtl.First, rtl.Last) : Mathf.Clamp(clock, timeline.First, timeline.Last);
             (inReplay ? rtl : timeline).Sample(t, poses, out var pk, out _, out int carrier);
+            if (soon.Length != poses.Length) soon = new Soon[poses.Length];
+            (inReplay ? rtl : timeline).Ahead(t, carrier, soon);
             float rate = inReplay ? rc.speed : 1f; // game time per show second
             var puckRaw = new Vector3(pk.x, 0.08f + pk.y, pk.z);
             float puckDt = gameDtPeek(clock) * rate;
@@ -354,7 +356,7 @@ namespace Nhl3D
                 if (!show) continue;
                 s.floorY = 0f;
                 bool hasPuck = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f;
-                s.velocity = p.vel; s.carrying = i == carrier; s.puckFree = carrier < 0;
+                s.velocity = p.vel; s.carrying = i == carrier; s.puckFree = carrier < 0; s.soon = soon[i];
                 s.Pose(p.pos, p.heading, p.act, hasPuck, i == carrier ? puck.position : puckRaw, Mathf.Max(gameDt, 1e-4f));
                 if (p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
                 if (p.act == Act.Fight && !inReplay) fightUntil = Time.time + 2.5f;
@@ -363,7 +365,7 @@ namespace Nhl3D
             }
             // the puck, on the blade of the man who has it
             var has = carrier >= 0 && carrier < players.Length && poses[carrier].present ? players[carrier] as ModelSkater : null;
-            if (!has) for (int i = 0; i < players.Length; i++) if (players[i] is ModelSkater g && g.Holding && poses[i].present) { has = g; break; } // (or in the goalie's glove)
+            if (!has) for (int i = 0; i < players.Length; i++) if (players[i] is ModelSkater g && (g.Holding || g.Caught) && poses[i].present) { has = g; break; } // (or in the goalie's glove, or just got to a man's stick)
             puck.position = onBlade.Place(puckRaw, has, gameDt);
             // the streak shows while the puck is really moving (a shot, a hard pass), not while it's carried
             float puckSpeed = puckDt > 1e-4f ? Vector3.Distance(puck.position, lastPuck) / puckDt : 0f;
