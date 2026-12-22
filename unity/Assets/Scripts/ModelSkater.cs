@@ -1695,7 +1695,7 @@ namespace Nhl3D
                         // the puck pushed right out to one side of him, then hauled across in front of his skates to the other
                         bool left = act == Act.Deke; float over = Smooth(0.27f, 0.54f, DekeT), out_ = Smooth(0f, 0.2f, DekeT);
                         Vector3 right = new Vector3(2.9f, 0f, 2.9f), wide = new Vector3(-2.1f, 0f, 2.7f), mid = new Vector3(0.75f, 0f, 3.5f);
-                        var at = Vector3.Lerp(Vector3.Lerp(mid, left ? right : wide, out_), left ? wide : right, over); at.z -= 0.9f * Mathf.Sin(over * Mathf.PI);
+                        var at = Vector3.Lerp(Vector3.Lerp(mid, left ? right : wide, out_), left ? wide : right, over); at.z -= 0.25f * Mathf.Sin(over * Mathf.PI);
                         at *= size;
                         float x = Mathf.InverseLerp(2.9f, -2.1f, at.x / size);
                         top = Vector3.Lerp(new Vector3(-0.35f, chestY - 0.95f, chestZ + 0.6f), new Vector3(0.45f, chestY - 0.85f, chestZ + 0.85f), x);
