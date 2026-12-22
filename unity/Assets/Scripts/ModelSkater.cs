@@ -39,6 +39,7 @@ namespace Nhl3D
         bool blendInit; int blendKey = -1; float blendRate = 10f;
         Quaternion shinL, shinR, ankleL, ankleR; float hipY, thighLen, shinLen; // a goalie's legs: which way his pads face, and how he folds down onto them
         float downL, downR, setYaw; bool upLeft, wasDown;
+        float quiet, easy, sway, breath, slack; int rest_; float restAt; // standing about: how relaxed he is, and how he stands when he is
         Vector3 puckWas, puckV, aim; bool aimed; float going, heldFor, toGlove, toBlocker, toChest, kickL, kickR, across; // a shot at him: where it'll reach him (his frame), and what he puts there
         /// The puck's in his glove, or smothered against his chest: it's drawn there (PuckSpot).
         public bool Holding { get; private set; }
@@ -502,6 +503,7 @@ namespace Nhl3D
             if (dt > 0) yaw = Mathf.SmoothDampAngle(yaw, want, ref yawVel, stopTimer > 0 ? 0.06f : 0.14f, 900f, dt);
             transform.rotation = Quaternion.Euler(0, yaw, 0);
             if (goalie) Read(puck, dt);
+            Idle(dt);
             Animate(hasPuck, dt);
         }
 
@@ -581,7 +583,7 @@ namespace Nhl3D
                     drop += 0.45f; lean = 15f; roll = -stopSide * 14f;
                 }
             }
-            float coil = 0f, fore = 0f; // his shoulders turned, and his weight ahead of his feet
+            float swayX = 0f, coil = 0f, fore = 0f; // his shoulders turned, and his weight ahead of his feet
             switch (act)
             {
                 case Act.Lineup: // coming in: knees bent, coiled behind a shoulder
@@ -606,8 +608,23 @@ namespace Nhl3D
                 case Act.Down: if (!goalie) { drop = Mathf.Max(drop, 1.9f); lean = 32f; fl = new Vector3(-0.6f, fy, -1.3f); fr = new Vector3(0.6f, fy, -1.1f); yawL = yawR = 0f; roll = 0f; } break; // on his knees
             }
             // a shot: the body loads, then goes through it
+            {
+                // (as he slows down; at speed the stride does all this)
+                float idle = (1f - Smooth(3f, 12f, speed)) * (act == Act.Glide || act == Act.Skate || act == Act.Faceoff ? 1f : 0.3f) * (Saving ? 0f : 1f), e = Smooth(0f, 1f, easy);
+                lean += 1.3f * breath * idle; drop += 0.015f * breath * idle; idle *= slack; drop += 0.05f * sway * idle;
+                if (official) { roll += 1.5f * sway * idle; swayX = 0.12f * sway * idle; }
+                else if (goalie) { roll += 2f * sway * idle; swayX = 0.16f * sway * idle; lean -= 14f * e; drop -= 0.55f * size * e; fl.x += 0.25f * e; fr.x -= 0.25f * e; }
+                else
+                {
+                    roll -= 2.5f * sway * idle; swayX = 0.2f * sway * idle;
+                    // coasting: a skate slides a little ahead, then the other
+                    float ahead = (Mathf.PerlinNoise(seed + 50f, Clock() * 0.45f) - 0.5f) * 1.1f * (1f - strideW) * (act == Act.Glide || act == Act.Skate ? 1f : 0f) * Smooth(0.8f, 3f, speed) * slack;
+                    fl.z += ahead; fr.z -= ahead;
+                    if (rest_ == 1) { lean += 24f * e; drop += 0.35f * e; fl.x -= 0.2f * e; fr.x += 0.2f * e; } else { lean -= 9f * e; drop -= 0.2f * e; }
+                }
+            }
             Knocked(ref lean, ref drop, ref roll, ref coil, ref fore, ref fl, ref fr, fy);
-            float shotYaw = -coil, shift = goalie ? across * 0.32f : inward * 0.6f;
+            float shotYaw = -coil, shift = swayX + (goalie ? across * 0.32f : inward * 0.6f);
             ShotBody(ref lean, ref drop, ref shotYaw, ref shift, ref fl, ref fr, fy);
             // the arms, as he'd like them; then everything eased in from whatever he was doing before
             bool lowOn = Reach(hasPuck, dt, strideW, drop, lean, out var top, out var low, out var end);
@@ -656,6 +673,22 @@ namespace Nhl3D
         void Set(P i, float v) => raw[(int)i] = v;
         void Set(P i, Vector3 v) { raw[(int)i] = v.x; raw[(int)i + 1] = v.y; raw[(int)i + 2] = v.z; }
         Vector3 Shown(P i) => new Vector3(shown[(int)i], shown[(int)i + 1], shown[(int)i + 2]);
+
+        /// Nobody stands like a statue: he breathes, his weight goes from skate to skate, his hands are never quite still. And
+        /// with nothing going on (he's standing, the puck's a long way off) he eases out of his ready stance: upright, a hand
+        /// off the stick; or bent over with it across his knees, getting his wind back. Each man his own way, for a while.
+        void Idle(float dt)
+        {
+            float t = Clock();
+            breath = Mathf.Sin(t * (1.5f + 0.35f * Mathf.Repeat(seed, 1f)) + seed);
+            sway = (Mathf.PerlinNoise(seed + 40f, t * 0.35f) - 0.5f) * 2f;
+            var to = puckAt - transform.position; to.y = 0;
+            slack = carrying ? 0.15f : 0.25f + 0.75f * Smooth(8f, 30f, to.magnitude); // (close to the puck he's set, and there are legs about)
+            bool still = speed < (goalie ? 5f : 1.6f) && !carrying && !Saving && (act == Act.Glide || act == Act.Skate) && to.magnitude > (goalie ? 105f : 60f);
+            quiet = still ? quiet + dt : 0f;
+            easy = Mathf.MoveTowards(easy, quiet > 1.2f ? 1f : 0f, dt * (still ? 0.7f : 2.5f));
+            if (easy <= 0f && t > restAt) { rest_ = Mathf.PerlinNoise(seed + 60f, t * 0.05f) > 0.52f ? 1 : 0; restAt = t + 4f; }
+        }
 
         /// A goalie reading a shot: where it's going to reach him, and what goes there. A glove to his left, the blocker to his
         /// right, a pad along the ice, his chest for the rest. (One that's going to beat him: he's late, and short.)
@@ -970,6 +1003,28 @@ namespace Nhl3D
                 top = new Vector3(-0.1f, chestY - 0.55f, chestZ + 1.15f);
                 end = new Vector3((0.55f + 1.8f * sweep) * size, 0.03f, 4.6f * size);
                 low = new Vector3(1.25f, chestY - 0.95f, chestZ + 0.55f + 0.15f * s);
+            }
+            {
+                // small restless movements of the hands and the blade, and how he holds it when he's at ease
+                float idle = (1f - Smooth(3f, 12f, speed)) * (carrying ? 0f : 1f), e = Smooth(0f, 1f, easy), t = Clock();
+                idle *= slack;
+                float a = Mathf.PerlinNoise(seed + 70f, t * 0.6f) - 0.5f, b = Mathf.PerlinNoise(seed + 80f, t * 0.5f) - 0.5f;
+                end += new Vector3(a * 1.1f, 0f, b * 0.7f) * idle; top += new Vector3(a * 0.15f, b * 0.12f, a * 0.1f) * idle; low += new Vector3(b * 0.2f, a * 0.2f, b * 0.1f) * idle;
+                if (e > 0f && goalie)
+                {
+                    low = Vector3.Lerp(low, new Vector3(-0.95f, chestY - 1.75f, chestZ + 0.55f), e);
+                }
+                else if (e > 0f && !official && rest_ == 1)
+                {
+                    // the stick across his knees, both hands on it
+                    top = Vector3.Lerp(top, new Vector3(-0.85f, 2.25f * size, chestZ + 0.35f), e); var over = new Vector3(3.4f * size, 2.15f * size, chestZ + 0.75f); end = new Vector3(Mathf.Lerp(end.x, over.x, e), Mathf.Lerp(end.y, over.y, e * e), Mathf.Lerp(end.z, over.z, e)); // (round to the side, and up)
+                }
+                else if (e > 0f && !official)
+                {
+                    lowOn = lowOn && e < 0.35f;
+                    top = Vector3.Lerp(top, new Vector3(-0.8f, chestY - 0.95f, chestZ + 0.6f), e); end = Vector3.Lerp(end, new Vector3(-0.3f, 0.03f, 3.6f * size), e);
+                    low = Vector3.Lerp(low, new Vector3(1.0f, chestY - 1.75f, chestZ + 0.05f), e);
+                }
             }
             if (floorY > 0.1f && !goalie)
             {

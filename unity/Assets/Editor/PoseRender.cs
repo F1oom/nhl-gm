@@ -152,6 +152,9 @@ namespace Nhl3D
 
             // skating
             yield return One("stand", "Standing, waiting", 0f, 2.2f, still, ahead);
+            yield return One("stand-easy", "Standing, the puck far away", -1.2f, 3.1f, still, t => new Vector3(80f, 0.08f, 10f));
+            yield return new Scene { name = "stand-easy-2", title = "The same, another man", t0 = -1.2f, t1 = 3.1f, height = 9.5f, puck = t => new Vector3(80f, 0.08f, 10f), men = new[] { Mk("F", still, id: 9, puck: t => new Vector3(80f, 0.08f, 10f)) } };
+            yield return One("goalie-easy", "Goalie: the puck at the other end", 0f, 3.3f, still, t => new Vector3(150f, 0.08f, 10f), kind: "G");
             yield return One("stride-fast", "Forward stride, 28 ft/s", 0f, 1f, Go(28f), t => new Vector3(28f * t + 30f, 0.08f, 0f));
             yield return One("stride-easy", "Forward stride, 14 ft/s", 0f, 1.4f, Go(14f), t => new Vector3(14f * t + 30f, 0.08f, 0f));
             yield return One("glide", "Gliding, 5 ft/s", 0f, 1.6f, Go(5f), ahead);
