@@ -177,7 +177,7 @@ namespace Nhl3D
             for (int i = 0; next != null && i + 4 < next.p.Length; i += 5)
             {
                 int role = (int)next.p[i], what = (int)next.p[i + 4];
-                if (what != Act.Shoot && what != Act.Slap || role < 0 || role >= into.Length) continue;
+                if (what != Act.Shoot && what != Act.Slap && what != Act.Backhand || role < 0 || role >= into.Length) continue;
                 for (int j = Mathf.Max(0, i0 - 1); j + 1 < frames.Count && j < i0 + 9 && !frames[j + 1].cut; j++)
                 {
                     if (!Find(frames[j], role, out var p0, out _, out _) || !Find(frames[j + 1], role, out var p1, out _, out _)) break;

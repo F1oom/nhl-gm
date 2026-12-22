@@ -444,18 +444,18 @@ namespace Nhl3D
             // (a goal: he finishes his shot before he knows it's in; and the others take a moment to)
             if (a == Act.Celebrate && act != a)
             {
-                if ((act == Act.Shoot && actT < 0.85f) || (act == Act.Slap && actT < 1.15f) || (act == Act.Tip && actT < 0.55f)) a = act;
-                else if (act != Act.Shoot && act != Act.Slap && act != Act.Tip && (cheerWait += dt) < Mathf.PerlinNoise(seed + 60f, 0.5f) * 0.6f) a = act;
+                if (((act == Act.Shoot || act == Act.Backhand) && actT < 0.85f) || (act == Act.Slap && actT < 1.15f) || (act == Act.Tip && actT < 0.55f)) a = act;
+                else if (act != Act.Shoot && act != Act.Backhand && act != Act.Slap && act != Act.Tip && (cheerWait += dt) < Mathf.PerlinNoise(seed + 60f, 0.5f) * 0.6f) a = act;
             }
             else cheerWait = 0f;
             if (a != act)
             {
-                if (a == Act.Celebrate) { scored = act == Act.Shoot || act == Act.Slap || act == Act.Tip; cheer = cheerAs >= 0 ? cheerAs : Random.Range(0, 3); hug = 0f; }
+                if (a == Act.Celebrate) { scored = act == Act.Shoot || act == Act.Backhand || act == Act.Slap || act == Act.Tip; cheer = cheerAs >= 0 ? cheerAs : Random.Range(0, 3); hug = 0f; }
                 if (a == Act.Hit) { knock = Vector3.zero; knockFrom = vel; knockYaw = yaw; sinceHit = 0f; }
                 if (a == Act.Check) drove = act == Act.Lineup; // (a man just leaning on another, in a battle, hasn't come at him)
                 if (a == Act.Shoot) snapShot = speed > 15f || Mathf.PerlinNoise(seed + 90f, Clock() * 3f) > 0.55f; // in stride he snaps it; with time, he drags it
                 wasAct = act; act = a; actStart = Clock(); actT = 0f;
-                if (soon.shooting && (act == Act.Shoot || act == Act.Slap)) actT = Mathf.Max(0f, (act == Act.Slap ? 0.72f : 0.47f) - soon.shotIn); // (no time to wind up: a rebound, a quick one. The blade goes through it when it goes)
+                if (soon.shooting && (act == Act.Shoot || act == Act.Backhand || act == Act.Slap)) actT = Mathf.Max(0f, (act == Act.Slap ? 0.72f : 0.47f) - soon.shotIn); // (no time to wind up: a rebound, a quick one. The blade goes through it when it goes)
                 hurried = act == Act.Slap && actT > 0.5f; // (with no wind-up behind it he doesn't come through as hard)
                 if (Saving && going < 0.2f) aimed = false;
             }
@@ -487,7 +487,7 @@ namespace Nhl3D
             }
             Vector3 toPuck = puck - p; toPuck.y = 0;
             // a hockey stop: coming to a dead stop from speed, he turns sideways and digs both edges in (only easing off, he sits back on his skates)
-            if (stopTimer <= 0 && accel < -14f && speed > 15f && slowest < 4f && sinceHit > 0.9f && act != Act.Lineup && act != Act.Check && act != Act.Shoot && act != Act.Slap && !goalie && !Holding && act != Act.Bench && act != Act.Box)
+            if (stopTimer <= 0 && accel < -14f && speed > 15f && slowest < 4f && sinceHit > 0.9f && act != Act.Lineup && act != Act.Check && act != Act.Shoot && act != Act.Backhand && act != Act.Slap && !goalie && !Holding && act != Act.Bench && act != Act.Box)
             {
                 stopTimer = 0.9f; stopT = 0f;
                 stopSide = Vector3.Cross(vel, toPuck).y >= 0 ? 1f : -1f;
@@ -986,7 +986,7 @@ namespace Nhl3D
             if (key != blendKey)
             {
                 blendKey = key;
-                blendRate = blocked > 0.2f && act != Act.Save ? 7f : wasAct == Act.Poke && (act == Act.Glide || act == Act.Skate) ? 8f : act == Act.Poke ? 16f : act == Act.Tip ? 20f : act == Act.Pass || act == Act.Save || act == Act.Shoot || act == Act.Slap ? 15f : act == Act.Hit || act == Act.Check && drove ? 22f : 10f;
+                blendRate = blocked > 0.2f && act != Act.Save ? 7f : wasAct == Act.Poke && (act == Act.Glide || act == Act.Skate) ? 8f : act == Act.Poke ? 16f : act == Act.Tip ? 20f : act == Act.Pass || act == Act.Save || act == Act.Shoot || act == Act.Backhand || act == Act.Slap ? 15f : act == Act.Hit || act == Act.Check && drove ? 22f : 10f;
                 for (int i = 0; i < raw.Length; i++) { off[i] = shown[i] - raw[i]; offV[i] = 0; }
             }
             float e = Mathf.Exp(-blendRate * dt);
@@ -1052,6 +1052,19 @@ namespace Nhl3D
             (0.74f, new Vector3(-0.85f, 3.2f, 1.0f), new Vector3(0.2f, 1.1f, 5.2f)),
             (1.05f, new Vector3(-0.5f, 3.25f, 1.05f), new Vector3(0.7f, 0.4f, 4.6f)),
         };
+        /// A backhand: the puck pulled across to his other side, back beside his foot, swept through off the back of the blade
+        /// and lifted, his top hand pulling away across him.
+        static readonly (float t, Vector3 hand, Vector3 blade)[] BackKeys =
+        {
+            (0f, new Vector3(-0.3f, 3.3f, 1.1f), new Vector3(1.0f, 0.03f, 3.4f)),
+            (0.16f, new Vector3(-0.05f, 3.35f, 1.35f), new Vector3(-1.1f, 0.03f, 3.0f)),
+            (0.32f, new Vector3(0.45f, 3.35f, 1.35f), new Vector3(-2.2f, 0.03f, 0.9f)),
+            (0.4f, new Vector3(0.45f, 3.3f, 1.4f), new Vector3(-2.1f, 0.03f, 1.2f)),
+            (0.5f, new Vector3(0.1f, 3.25f, 1.25f), new Vector3(-1.2f, 0.03f, 3.3f)),
+            (0.6f, new Vector3(-0.25f, 3.3f, 1.2f), new Vector3(0.0f, 0.8f, 4.7f)),
+            (0.78f, new Vector3(-0.55f, 3.5f, 1.25f), new Vector3(1.1f, 2.1f, 5.0f)),
+            (1.1f, new Vector3(-0.5f, 3.3f, 1.1f), new Vector3(1.0f, 0.8f, 4.5f)),
+        };
         static readonly (float t, Vector3 hand, Vector3 blade)[] SlapKeys =
         {
             (0f, new Vector3(-0.3f, 3.3f, 1.1f), new Vector3(1.0f, 0.03f, 3.6f)),
@@ -1113,6 +1126,17 @@ namespace Nhl3D
                 fl = new Vector3(-0.6f, fy, 0.35f + 0.45f * rel); fr = new Vector3(0.75f - 0.15f * kick, fy + 0.55f * kick, -0.4f - 1.1f * kick);
                 return;
             }
+            else if (act == Act.Backhand)
+            {
+                // the other way about: his stick-side shoulder leads, the weight's back on his other foot, and he unwinds through
+                // it, up onto the front one
+                float load = Smooth(0f, 0.34f, t), rel = Smooth(0.38f, 0.6f, t), done = Smooth(0.8f, 1.15f, t);
+                yawOut = -40f * load + 58f * rel - 12f * done;
+                lean += 9f * load + 3f * rel - 6f * done; drop += (0.45f * load - 0.25f * rel) * (1f - 0.6f * done); shift = (-0.4f * load + 0.72f * rel) * (1f - done);
+                float kick = Smooth(0.48f, 0.7f, t) * (1f - Smooth(0.85f, 1.12f, t));
+                fr = new Vector3(0.6f, fy, 0.35f + 0.4f * rel); fl = new Vector3(-0.75f + 0.15f * kick, fy + 0.35f * kick, -0.4f - 0.8f * kick);
+                return;
+            }
             else if (act == Act.Slap)
             {
                 // side on to the net with the weight on his back leg; he steps into it, everything comes through, and the back skate
@@ -1151,7 +1175,7 @@ namespace Nhl3D
         {
             s = 9f; ang = 0f;
             if (goalie || official) return 0f;
-            if (carrying && soon.passing && act != Act.Shoot && act != Act.Slap && act != Act.Tip) { s = -soon.passIn; sendDir = soon.passDir; sentAt = Clock(); }
+            if (carrying && soon.passing && act != Act.Shoot && act != Act.Backhand && act != Act.Slap && act != Act.Tip) { s = -soon.passIn; sendDir = soon.passDir; sentAt = Clock(); }
             else if (act == Act.Pass) { s = actT; if (Clock() - actT - sentAt > 0.2f) sendDir = Vector3.zero; } // (one nobody saw coming: straight ahead)
             else return 0f;
             var d = sendDir == Vector3.zero ? Vector3.forward : transform.InverseTransformDirection(sendDir);
@@ -1391,6 +1415,7 @@ namespace Nhl3D
             switch (act)
             {
                 case Act.Shoot: if (!goalie) { ShotKeys(snapShot ? SnapKeys : WristKeys, actT, out top, out end); top.y *= size; } break; // a wrist or snap shot
+                case Act.Backhand: if (!goalie) { ShotKeys(BackKeys, actT, out top, out end); top.y *= size; cup = 1f - 2f * Smooth(0.04f, 0.16f, actT); } break;
                 case Act.Slap: if (!goalie) { ShotKeys(SlapKeys, actT, out top, out end); top.y *= size; } break; // a slap shot
                 case Act.Tip: if (!goalie) { float f = Smooth(0.25f, 0.4f, actT); end = Vector3.Lerp(new Vector3(0.6f, 0.03f, 3.4f), new Vector3(-0.3f, 0.5f, 3.6f), f); } break; // the blade down in front, a flick
                 case Act.Poke:
@@ -1713,7 +1738,7 @@ namespace Nhl3D
             if (near.Count > 0 && floorY < 0.1f && act != Act.Bench && act != Act.Box && act != Act.Fight && act != Act.Faceoff && act != Act.Celebrate)
             {
                 // (a man shooting, passing or poking has somewhere to put it: only a little)
-                float most = act == Act.Shoot || act == Act.Slap || act == Act.Tip || act == Act.Poke || Sending(out _, out _) > 0.3f ? 24f : 72f;
+                float most = act == Act.Shoot || act == Act.Backhand || act == Act.Slap || act == Act.Tip || act == Act.Poke || Sending(out _, out _) > 0.3f ? 24f : 72f;
                 float Room(float a)
                 {
                     var e = Quaternion.AngleAxis(a, Vector3.up) * d; float r = 9f; var from = top + e * 0.1f; var to = top + e;

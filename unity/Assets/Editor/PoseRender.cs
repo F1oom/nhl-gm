@@ -168,7 +168,7 @@ namespace Nhl3D
             Func<float, Vector3> puck0 = t => new Vector3(1.6f, 0.08f, 0f);
             Scene One(string name, string title, float t0, float t1, Func<float, Vector2> pos, Func<float, Vector3> pk, Func<float, int> act = null, Func<float, bool> has = null, string kind = "F", Func<float, float> heading = null) =>
                 new Scene { name = name, title = title, t0 = t0, t1 = t1, puck = pk,
-                    height = new[] { "wrist", "wrist-moving", "slap", "one-timer", "celebrate", "poke" }.Contains(name) ? 9.5f : 7.4f, men = new[] { Mk(kind, pos, act, has, heading, puck: pk) } };
+                    height = new[] { "wrist", "wrist-moving", "backhand", "backhand-moving", "slap", "one-timer", "celebrate", "poke" }.Contains(name) ? 9.5f : 7.4f, men = new[] { Mk(kind, pos, act, has, heading, puck: pk) } };
 
             // skating
             yield return One("stand", "Standing, waiting", 0f, 2.2f, still, ahead);
@@ -206,6 +206,8 @@ namespace Nhl3D
             yield return One("wrist", "Wrist or snap shot", 0f, 1.25f, still, Shot(0.5f, 3f), Do(Act.Shoot, 0f, 1.1f), t => t < 0.5f, heading: net);
             yield return new Scene { name = "snap", title = "The same, another man", t0 = 0f, t1 = 1.25f, height = 9.5f, puck = Shot(0.5f, 3f), men = new[] { Mk("F", still, Do(Act.Shoot, 0f, 1.1f), t => t < 0.5f, net, id: 8, puck: Shot(0.5f, 3f)) } };
             yield return One("wrist-moving", "Wrist shot in stride", -0.2f, 1.2f, Go(16f), Then(Carried(Go(16f)), 0.5f, Line(new Vector3(9.6f, 0.08f, 0f), new Vector3(49.6f, 3f, 0f), 0.5f, 0.8f)), Do(Act.Shoot, 0f, 1.1f, Act.Skate), t => t < 0.5f, heading: net);
+            yield return One("backhand", "Backhand", 0f, 1.25f, still, Then(puck0, 0.5f, Line(new Vector3(3.6f, 0.08f, 1.2f), new Vector3(41.6f, 3f, 0f), 0.5f, 0.8f)), Do(Act.Backhand, 0f, 1.1f), t => t < 0.5f, heading: net);
+            yield return One("backhand-moving", "Backhand in stride", -0.2f, 1.2f, Go(16f), Then(Carried(Go(16f)), 0.5f, Line(new Vector3(11.6f, 0.08f, 1.2f), new Vector3(49.6f, 3f, 0f), 0.5f, 0.8f)), Do(Act.Backhand, 0f, 1.1f, Act.Skate), t => t < 0.5f, heading: net);
             yield return One("slap", "Slap shot", 0f, 1.5f, still, Shot(0.75f, 3f), Do(Act.Slap, 0f, 1.35f), t => t < 0.75f, heading: net);
             yield return One("one-timer", "One-timer (a pass, then a slap shot)", 0f, 1.4f, still, Then(Line(new Vector3(10f, 0.08f, 45f), new Vector3(1.6f, 0.08f, 0f), 0.15f, 0.75f), 0.75f, Line(new Vector3(1.6f, 0.08f, 0f), new Vector3(41.6f, 3f, 0f), 0.75f, 1.05f)), Do(Act.Slap, 0f, 1.35f), t => false, heading: net);
             yield return One("tip", "A tip in front", -0.1f, 0.9f, still, Then(Line(new Vector3(-45f, 0.08f, 0f), new Vector3(1.4f, 0.6f, 0f), -0.15f, 0.25f), 0.25f, Line(new Vector3(1.4f, 0.6f, 0f), new Vector3(12f, 2.5f, 1f), 0.25f, 0.37f)), Do(Act.Tip, 0f, 0.85f), heading: net);

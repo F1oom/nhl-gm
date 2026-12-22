@@ -301,11 +301,12 @@ namespace Nhl3D
             Vector3 b = goalie ? new Vector3(0.15f, 0.05f, 1.7f) : new Vector3(0.75f, 0.05f, 2.5f);
             bool rightOn = true;
             Vector3 lh = Vector3.zero, rh = Vector3.zero; bool freeHands = false;
-            if (!goalie && hasPuck && act != Act.Shoot && act != Act.Pass) b.x = Mathf.Sin(phase * 1.6f) * 1.1f + 0.3f; // stickhandling
+            if (!goalie && hasPuck && act != Act.Shoot && act != Act.Backhand && act != Act.Pass) b.x = Mathf.Sin(phase * 1.6f) * 1.1f + 0.3f; // stickhandling
             else if (!goalie && !hasPuck && speed > 20f && act == Act.Skate) rightOn = false; // one hand on it, the other arm pumping
             float far = Mathf.Abs(transform.position.x) < 60f ? 1f : 0f; // a long way out: a slap shot
             switch (act)
             {
+                case Act.Backhand: b = Vector3.Lerp(new Vector3(-1.8f, 0.05f, 0.8f), new Vector3(0.3f, 0.9f, 3.4f), Mathf.Clamp01(since / 0.4f)); break;
                 case Act.Shoot:
                 {
                     float f = Mathf.Clamp01(since / (far > 0 ? 0.55f : 0.35f));

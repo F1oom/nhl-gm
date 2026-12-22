@@ -391,7 +391,7 @@ namespace Nhl3D
                 s.Pose(bodies[i].pos, p.heading, p.act, hasPuck, i == carrier ? puck.position : puckRaw, Mathf.Max(gameDt, 1e-4f));
                 if (p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
                 if (p.act == Act.Fight && !inReplay) fightUntil = Time.time + 2.5f;
-                if ((p.act == Act.Shoot || p.act == Act.Slap) && rig.mode == "director" && !inReplay) rig.Cue("shot", new Vector3(p.pos.x, 0, p.pos.y), p.pos.x >= 0 ? 1f : -1f); // behind the net he's shooting at
+                if ((p.act == Act.Shoot || p.act == Act.Slap || p.act == Act.Backhand) && rig.mode == "director" && !inReplay) rig.Cue("shot", new Vector3(p.pos.x, 0, p.pos.y), p.pos.x >= 0 ? 1f : -1f); // behind the net he's shooting at
                 if (p.act == Act.Celebrate && !inReplay) rig.Cue("goal", new Vector3(p.pos.x, 0, p.pos.y), Mathf.Sign(p.pos.x) >= 0 ? 1f : -1f);
             }
             // the puck, on the blade of the man who has it
