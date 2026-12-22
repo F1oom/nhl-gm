@@ -96,7 +96,7 @@ import type { GameEvent } from "../sim/events.ts";
 import type { Position, TeamId } from "../types.ts";
 
 export const RINK = { halfLength: 100, halfWidth: 42.5, goalLine: 89, blueLine: 25, dotX: 69, dotY: 22 };
-export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, Faceoff: 6, Bench: 7, Celebrate: 8, Box: 9, Fight: 10, Down: 11, Slap: 12, Tip: 13, Poke: 14 } as const;
+export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, Faceoff: 6, Bench: 7, Celebrate: 8, Box: 9, Fight: 10, Down: 11, Slap: 12, Tip: 13, Poke: 14, Lineup: 15, Hit: 16 } as const; // (Lineup: closing on a man to hit him; Hit: the man who takes it)
 export type Act = (typeof Act)[keyof typeof Act];
 export interface Role { id: number; team: TeamId | "REF"; kind: "F" | "D" | "G" | "ref" | "lines"; pos?: Position; name: string; number?: number | null }
 /** One moment: the puck (x, y, height) and every entity on the ice as [role index, x, y, heading in degrees, act]. `cut`: play stopped and everyone reset (a faceoff): no motion to blend across. */
@@ -1215,6 +1215,9 @@ export class Choreographer {
         if (dist > 65) { if (now >= h.at) { h.done = true; this.tally.hits++; } continue; }
         targets.set(H, [V.x + V.vx * 0.2, V.y + V.vy * 0.2]); rush.add(H);
         if (now >= h.at - 0.9 && V !== this.has) targets.set(V, [V.x + V.vx * 0.15, V.y + V.vy * 0.15]);
+        // (labels for the picture only, and never over something he's already doing)
+        const free = (id: number) => { const s = this.acts.get(id); return !s || s.until < now || s.act === Act.Lineup; };
+        if (dist < 11 && free(h.by)) this.acts.set(h.by, { act: Act.Lineup, until: now + 0.15 });
         if (dist < 3.4) {
           // contact: he's knocked away, the hitter stops short
           const ux = (V.x - H.x) / (dist || 1), uy = (V.y - H.y) / (dist || 1);
@@ -1222,6 +1225,7 @@ export class Choreographer {
           const vs = Math.hypot(V.vx, V.vy); if (vs > 30) { V.vx *= 30 / vs; V.vy *= 30 / vs; }
           H.vx *= 0.35; H.vy *= 0.35;
           this.acts.set(h.by, { act: Act.Check, until: now + 0.5 });
+          if (free(h.on)) this.acts.set(h.on, { act: Act.Hit, until: now + 0.9 });
           h.done = true; this.tally.hits++; this.tally.landed++;
           if (this.has === V && pl && V.side !== pl.team) { /* he keeps it: the engine says the possession goes on */ }
         }

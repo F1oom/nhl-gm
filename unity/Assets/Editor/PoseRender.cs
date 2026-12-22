@@ -188,13 +188,13 @@ namespace Nhl3D
                 Func<float, Vector2> vic = t => new Vector2(3.2f + (t < 0f ? 6f * t : 14f * t - 4f * Mathf.Clamp(t, 0, 1) * Mathf.Clamp(t, 0, 1)), 0f);
                 Func<float, Vector2> hit = t => new Vector2(t < 0f ? 24f * t : 8.4f * t, 0f);
                 Func<float, Vector3> pk = t => new Vector3(vic(t).x + 1.6f, 0.08f, 0f);
-                yield return new Scene { name = "hit", title = "A hit, and the man taking it", t0 = -0.4f, t1 = 1f, height = 9.5f, puck = pk, men = new[] { Mk("F", hit, Do(Act.Check, 0f, 0.5f, Act.Skate), puck: pk), Mk("F", vic, null, yes, home: false, id: 4, puck: pk) } };
+                yield return new Scene { name = "hit", title = "A hit, and the man taking it", t0 = -0.4f, t1 = 1f, height = 9.5f, puck = pk, men = new[] { Mk("F", hit, t => t < -0.35f ? Act.Skate : t < 0f ? Act.Lineup : t < 0.5f ? Act.Check : Act.Skate, puck: pk), Mk("F", vic, Do(Act.Hit, 0f, 0.9f, Act.Skate), yes, home: false, id: 4, puck: pk) } };
                 // into the boards: the rink's near side, seen along it and from the ice
                 const float B = -42.5f;
                 Func<float, Vector2> vb = t => new Vector2(12f * Mathf.Min(t, 0.1f) + 3f * Mathf.Clamp(t - 0.1f, 0f, 0.6f), Mathf.Max(B + 1.5f, B + 3.5f - 10f * Mathf.Max(0f, t)));
                 Func<float, Vector2> hb = t => new Vector2(12f * Mathf.Min(t, 0.1f), t < 0f ? B + 6.5f - 20f * t : Mathf.Max(B + 4f, B + 6.5f - 8f * t));
                 Func<float, Vector3> pb = t => new Vector3(vb(t).x + 1.6f, 0.08f, vb(t).y);
-                yield return new Scene { name = "hit-boards", title = "A hit into the boards", t0 = -0.3f, t1 = 1.1f, height = 9.5f, facing = 180f, puck = pb, men = new[] { Mk("F", hb, Do(Act.Check, 0f, 0.5f, Act.Skate), puck: pb), Mk("F", vb, null, yes, home: false, id: 4, puck: pb) } };
+                yield return new Scene { name = "hit-boards", title = "A hit into the boards", t0 = -0.3f, t1 = 1.1f, height = 9.5f, facing = 180f, puck = pb, men = new[] { Mk("F", hb, t => t < -0.35f ? Act.Skate : t < 0f ? Act.Lineup : t < 0.5f ? Act.Check : Act.Skate, puck: pb), Mk("F", vb, Do(Act.Hit, 0f, 0.9f, Act.Skate), yes, home: false, id: 4, puck: pb) } };
                 Func<float, Vector2> b1 = t => new Vector2(-1.2f, B + 2f), b2 = t => new Vector2(1.6f, B + 2.4f);
                 Func<float, Vector3> pw = t => new Vector3(0.2f, 0.08f, B + 0.6f);
                 yield return new Scene { name = "board-battle", title = "A battle along the boards", t0 = 0f, t1 = 1.8f, height = 9.5f, facing = 180f, puck = pw, men = new[] { Mk("F", b1, t => Mathf.Repeat(t, 1.1f) < 0.8f ? Act.Check : Act.Glide, puck: pw), Mk("D", b2, t => Mathf.Repeat(t, 0.9f) < 0.6f ? Act.Check : Act.Glide, home: false, id: 4, puck: pw) } };
