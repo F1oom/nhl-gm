@@ -24,6 +24,19 @@ What the 3D view's players, goalies and officials can do, how it looks, and what
 
 Shots, poke checks, celebrations and the fall got new arm paths to suit the rigid stick, but they keep their own places in the list. Sticks still pass through other players in a crowd, about as often as before: that's item 13.
 
+**Round 2 (Dec 21, 2026): done, waiting to be watched in a game.** The same clips of real play, 69 men. The skate measure was corrected this round (it misread a skate tilted on its edge), so round 1 was measured again the same way:
+
+| | After round 1 | After round 2 |
+|---|---|---|
+| Skates sliding sideways | 2.75 ft a second | 2.69 ft a second |
+| Fastest any joint moves | 2,800° a second | 2,400° a second |
+| Fastest a goalie's joint moves | 1,600° a second | 640° a second |
+| Stick through a body | 3.2% of the time | 3.4% of the time |
+
+4. **Turns and crossovers.** He leans as far as the turn asks for (up to 33°), hips inside and skates outside, eyes level. In a tight turn the outside skate crosses over the inside one.
+5. **Hits.** The hitter comes in low behind a shoulder and drives up through his man. The man hit is thrown the way he's sent, puts a foot out to catch himself, and the boards stop him. Two new labels in `choreo.ts`, `Lineup` and `Hit`, say who's who; results are unchanged. About 33 of a game's 38 hits show it. Nobody is knocked down yet: that's item 27.
+6. **Goalie.** A deep crouch with the glove open and the blocker to the shooter; both knees down together with the pads flat along the ice; up again a leg at a time. Beaten, he no longer spins round to face his own net.
+
 ## What's wrong everywhere
 
 These show in almost every sheet, so they come first.
