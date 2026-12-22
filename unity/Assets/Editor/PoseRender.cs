@@ -101,7 +101,7 @@ namespace Nhl3D
         {
             public string name, title;
             public float t0, t1, lead = 1.2f, height = 7.4f, facing;
-            public Man[] men; public Func<float, Vector3> puck; public int focus;
+            public Man[] men; public Func<float, Vector3> puck; public int focus, cheer = -1;
             public Action<float> sample; // a real clip: read the timeline once for everybody
         }
 
@@ -253,7 +253,19 @@ namespace Nhl3D
                 Func<float, Vector3> dot = t => t < 0.85f ? new Vector3(0f, 2.7f, 0.4f) : t < 1.2f ? new Vector3(0f, 0.08f + 2.62f * (1f - (t - 0.85f) * (t - 0.85f) / 0.1225f), 0.4f * (1.2f - t) / 0.35f) : new Vector3(-Mathf.Max(0f, t - 1.4f) * 24f, 0.08f, -Mathf.Max(0f, t - 1.4f) * 10f);
                 yield return new Scene { name = "faceoff", title = "A faceoff, and the linesman's drop", t0 = 0f, t1 = 2.1f, height = 10f, puck = dot, men = new[] { Mk("F", t => new Vector2(-2.9f, 0f), Do(Act.Faceoff, -1f, 1.75f), heading: t => 0f), Mk("F", t => new Vector2(2.9f, 0f), Do(Act.Faceoff, -1f, 1.75f), heading: t => 180f, home: false, id: 4), Mk("lines", t => new Vector2(0f, 3f + 6f * Mathf.Pow(Mathf.Max(0f, t - 1.45f), 2f)), Do(Act.Faceoff, -0.4f, 1.4f), heading: t => -90f, id: -3) } };
             }
-            yield return One("celebrate", "Celebrating a goal", 0f, 2.6f, Go(9f), ahead, Do(Act.Celebrate, 0f, 6f));
+            // a goal: how each man shows it (by himself), then all five together
+            Func<float, int> goalAct = t => t < 0f ? Act.Skate : t < 0.62f ? Act.Shoot : Act.Celebrate;
+            for (int i = 0; i < 3; i++)
+            {
+                int k = i; yield return new Scene { name = "celebrate-" + (i + 1), title = "Shoots, scores, celebrates", t0 = 0.4f, t1 = 3.7f, height = 10.5f, cheer = k, puck = Then(Carried(Go(9f)), 0.5f, Line(new Vector3(6f, 0.08f, 0f), new Vector3(46f, 2f, 0f), 0.5f, 0.8f, 1f)), men = new[] { Mk("F", Go(9f), goalAct, t => t < 0.5f, id: 3 + i, puck: Carried(Go(9f))) } };
+            }
+            {
+                Func<float, Vector2> sc = t => new Vector2(Ramp(12f, 0f, 0.8f, 3f, t), 0f);
+                Func<float, Vector2> To(float ang, float from, float land) => t => { var d = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)); return sc(t) + d * (2.7f + from * Mathf.Pow(Mathf.Max(0f, land - t) / land, 1.6f)); };
+                Func<float, Vector3> inNet = t => new Vector3(60f, 0.08f, 10f);
+                yield return new Scene { name = "celebrate-all", title = "Five men, a goal", t0 = 0.5f, t1 = 5.2f, height = 13f, puck = inNet, men = new[] { Mk("F", sc, goalAct, id: 3), Mk("F", To(0.6f, 24f, 2f), Do(Act.Celebrate, 0.62f, 9f, Act.Skate), id: 4), Mk("F", To(2.3f, 34f, 2.5f), Do(Act.Celebrate, 0.62f, 9f, Act.Skate), id: 5), Mk("D", To(3.6f, 45f, 3f), Do(Act.Celebrate, 0.62f, 9f, Act.Skate), id: 6), Mk("D", To(5.2f, 55f, 3.4f), Do(Act.Celebrate, 0.62f, 9f, Act.Skate), id: 7) } };
+            }
+            yield return One("goalie-celebrate", "Goalie: he's won it", -0.3f, 2.5f, still, t => new Vector3(20f, 0.08f, 0f), Do(Act.Celebrate, 0f, 9f), kind: "G");
 {
                 // on the bench: sat there; off the ice, over the boards and down; up, over and away
                 float hw = ArenaBuilder.HW; Func<float, Vector3> play = t => new Vector3(-30f + 12f * t, 0.08f, 0f);
@@ -428,6 +440,7 @@ namespace Nhl3D
                 foreach (var m in sc.men)
                 {
                     m.view = ModelSkater.TryMake(null, m.role, m.home, m.home ? new Color(0.05f, 0.15f, 0.45f) : new Color(0.6f, 0.08f, 0.1f), Color.white, font, m.home ? "TOR" : "MTL");
+                    if (m.view != null) m.view.cheerAs = sc.cheer;
                     if (m.view == null) throw new Exception("no player models in Resources/Players (scripts/blender/make_players.py makes them)");
                 }
                 var sheet = new Texture2D(S * Cols, S * 4, TextureFormat.RGB24, false);

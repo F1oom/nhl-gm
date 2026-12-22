@@ -44,6 +44,8 @@ namespace Nhl3D
         bool blendInit; int blendKey = -1; float blendRate = 10f;
         Quaternion shinL, shinR, ankleL, ankleR; float hipY, thighLen, shinLen; // a goalie's legs: which way his pads face, and how he folds down onto them
         float downL, downR, setYaw; bool upLeft, wasDown;
+        float cheerWait, cheerW, hug, frameDt; readonly Vector3[] elbows = new Vector3[2]; bool scored, home; int cheer; public int cheerAs = -1; // (cheerAs: for the test sheets)
+        ModelSkater mate; Vector3 hugAt, hugOver; // a goal: how he shows it, and the man he's got his arms round
         float quiet, easy, sway, breath, slack; int rest_; float restAt; // standing about: how relaxed he is, and how he stands when he is
         Vector3 puckWas, puckV, aim; bool aimed; float going, heldFor, toGlove, toBlocker, toChest, kickL, kickR, across; // a shot at him: where it'll reach him (his frame), and what he puts there
         /// The puck's in his glove, or smothered against his chest: it's drawn there (PuckSpot).
@@ -146,6 +148,7 @@ namespace Nhl3D
 
         void Build(GameObject prefab, string variant, RoleData role, bool home, Color primary, Color secondary, Font font)
         {
+            this.home = home;
             holder = new GameObject("Model").transform;
             holder.SetParent(transform, false);
             var model = Instantiate(prefab, holder);
@@ -438,8 +441,16 @@ namespace Nhl3D
             speed = vel.magnitude;
             transform.position = p;
             lastPos = p;
+            // (a goal: he finishes his shot before he knows it's in; and the others take a moment to)
+            if (a == Act.Celebrate && act != a)
+            {
+                if ((act == Act.Shoot && actT < 0.85f) || (act == Act.Slap && actT < 1.15f) || (act == Act.Tip && actT < 0.55f)) a = act;
+                else if (act != Act.Shoot && act != Act.Slap && act != Act.Tip && (cheerWait += dt) < Mathf.PerlinNoise(seed + 60f, 0.5f) * 0.6f) a = act;
+            }
+            else cheerWait = 0f;
             if (a != act)
             {
+                if (a == Act.Celebrate) { scored = act == Act.Shoot || act == Act.Slap || act == Act.Tip; cheer = cheerAs >= 0 ? cheerAs : Random.Range(0, 3); hug = 0f; }
                 if (a == Act.Hit) { knock = Vector3.zero; knockFrom = vel; knockYaw = yaw; sinceHit = 0f; }
                 if (a == Act.Check) drove = act == Act.Lineup; // (a man just leaning on another, in a battle, hasn't come at him)
                 if (a == Act.Shoot) snapShot = speed > 15f || Mathf.PerlinNoise(seed + 90f, Clock() * 3f) > 0.55f; // in stride he snaps it; with time, he drags it
@@ -452,6 +463,7 @@ namespace Nhl3D
             if (soon.drawing && drawn < 0f) { drawn = -soon.drawIn; drawTo = transform.InverseTransformDirection(soon.drawDir); } else drawn = act != Act.Faceoff ? -9f : drawn > -9f ? drawn + dt : drawn;
             slid = Mathf.MoveTowards(slid, act == Act.Slap && actT > 0.5f && actT < 0.95f ? 1f : 0f, dt * 3f); // (a slap shot: his bottom hand slides down the stick as it comes through)
             choke = Mathf.MoveTowards(choke, act == Act.Faceoff && !official ? 1f : 0f, dt * 3f);
+            frameDt = dt; cheerW = Mathf.MoveTowards(cheerW, act == Act.Celebrate ? 1f : 0f, dt * 5f);
             sinceHit += dt;
             if (act == Act.Hit && sinceHit < 0.25f) { var j = v - knockFrom; if (j.magnitude > knock.magnitude) knock = Vector3.ClampMagnitude(j, 14f); }
             bool thrown = sinceHit < 0.7f || act == Act.Lineup || act == Act.Check; // (a collision isn't him braking or turning)
@@ -521,6 +533,13 @@ namespace Nhl3D
             }
             backBlend = Mathf.MoveTowards(backBlend, backTarget, dt * 3f);
             if (backBlend > 0.5f && toPuck.sqrMagnitude > 4f) want = Quaternion.LookRotation(toPuck).eulerAngles.y;
+            if (act == Act.Celebrate)
+            {
+                Mates(dt);
+                backBlend = Mathf.MoveTowards(backBlend, 0f, dt * 6f); if (speed <= 2f) want = yaw;
+                if (mate) { var to = mate.transform.position - p; float m = new Vector2(to.x, to.z).magnitude; if (m > 0.4f && m < 7f) want = Mathf.LerpAngle(want, Quaternion.LookRotation(new Vector3(to.x, 0f, to.z)).eulerAngles.y, (1f - Smooth(5f, 11f, speed)) * (1f - Smooth(5f, 7f, m))); } // (as he pulls up, he turns to him)
+            }
+            else { hug = 0f; mate = null; }
             if (Signalling && act != Act.SigArm) { want = 90f - heading; backBlend = Mathf.MoveTowards(backBlend, 0f, dt * 6f); }
             if (stopTimer > 0) want = velYaw + 80f * stopSide;
             if (sinceHit < 0.55f) want = knockYaw; // knocked off his line, not turning onto a new one
@@ -664,7 +683,7 @@ namespace Nhl3D
                     }
                     break;
                 case Act.SigTrip: lean = 56f; drop = 1.15f * size; roll -= 7f; fr.z += 0.45f; fl.z -= 0.3f; break; // (down to his own shin)
-                case Act.Celebrate: lean = -4f; break;
+                case Act.Celebrate: CheerBody(ref lean, ref drop, ref roll, ref coil, ref fl, ref fr, fy); break;
                 case Act.Fight: if (!goalie) { lean = 12f; drop += 0.3f; fl = new Vector3(-0.75f, fy, 0.35f); fr = new Vector3(0.7f, fy, -0.45f); yawL = -20f; yawR = 25f; roll = 0f; } break; // squared up, feet apart
                 case Act.Down: if (!goalie) { drop = Mathf.Max(drop, 1.9f); lean = 32f; fl = new Vector3(-0.6f, fy, -1.3f); fr = new Vector3(0.6f, fy, -1.1f); yawL = yawR = 0f; roll = 0f; } break; // on his knees
             }
@@ -1173,10 +1192,87 @@ namespace Nhl3D
 
         /// His eyes on the puck, at the speed a head turns. Behind him he can't follow it: he looks back over the shoulder it
         /// went by, and less and less the further round it is, so there's never a jump from one shoulder to the other.
+        /// A goal: who he goes to (the scorer, if he's near; the scorer, whoever's first to him), and how nearly he's got there.
+        void Mates(float dt)
+        {
+            ModelSkater best = null; float least = 99f;
+            foreach (var v in near)
+                if (v is ModelSkater o && o && o != this && o.act == Act.Celebrate && o.home == home && o.gameObject.activeSelf)
+                {
+                    float d = Vector3.Distance(o.transform.position, transform.position) - (o.scored ? 2.5f : 0f) - (o == mate ? 1f : 0f);
+                    if (d < least) { least = d; best = o; }
+                }
+            mate = best;
+            var to = mate ? mate.transform.position - transform.position : Vector3.zero;
+            bool close = mate && to.magnitude < (hug > 0f ? 4.6f : 3.9f) && actT > 0.5f && Vector3.Angle(transform.forward, to) < (hug > 0f ? 75f : 55f);
+            hug = Mathf.MoveTowards(hug, close ? 1f : 0f, dt / 0.45f);
+        }
+
+        /// The body in a celebration: a pump of the fist with a knee up, or arms up and his weight back; then bouncing in the hug.
+        void CheerBody(ref float lean, ref float drop, ref float roll, ref float coil, ref Vector3 fl, ref Vector3 fr, float fy)
+        {
+            float t = actT, h = Smooth(0f, 1f, hug);
+            lean = Mathf.Lerp(lean, 2f, 0.75f);
+            if (goalie) { drop *= 0.55f; lean = 6f; }
+            else if (cheer == 1 && scored)
+            {
+                // two big pumps, up off one skate for the first
+                float p = Pump(t), first = Smooth(0.12f, 0.34f, t) * (1f - Smooth(0.55f, 0.85f, t));
+                lean += 16f * p; drop += 0.35f * p; coil += 20f * p; roll -= 5f * p;
+                fr = Vector3.Lerp(fr, new Vector3(0.45f, fy + 1.15f, 0.75f), first * (1f - h));
+            }
+            else { lean -= 6f * (1f - h); roll += 3f * Mathf.Sin(t * 5.3f + seed) * (1f - h); }
+            // all together: leaning in on each other, bouncing
+            lean = Mathf.Lerp(lean, 13f, h); drop += (0.16f + 0.13f * Mathf.Sin(Clock() * 8.5f + seed)) * h;
+        }
+        static float Pump(float t) => Mathf.Max(Smooth(0.2f, 0.42f, t) * (1f - Smooth(0.55f, 0.8f, t)), Smooth(0.95f, 1.12f, t) * (1f - Smooth(1.25f, 1.5f, t)));
+
+        /// His hands and stick in a celebration (his frame).
+        void CheerHands(float dt, float chestY, float chestZ, ref Vector3 top, ref Vector3 low, ref Vector3 end)
+        {
+            float t = actT, beat = Mathf.Sin(t * 7.5f + seed);
+            var up = new Vector3(-1.05f, chestY + 2.15f + 0.14f * beat, chestZ + 0.55f); var upEnd = up + new Vector3(-1.5f - 0.35f * beat, 4.1f, 0.5f);
+            var free = new Vector3(1.15f, chestY + 2.05f - 0.16f * beat, chestZ + 0.6f);
+            if (cheer == 1 || !scored && cheer == 0)
+            {
+                // the stick held out low, the other fist pulled in; then up they go
+                float p = scored ? Pump(t) : Mathf.Max(0f, Mathf.Sin(t * 9f)) * (1f - Smooth(1.2f, 1.6f, t)), later = scored ? Smooth(1.5f, 1.9f, t) : Smooth(1.6f, 2.1f, t) * 0.4f;
+                var fist = Vector3.Lerp(new Vector3(1.0f, chestY + 0.75f, chestZ + 1.35f), new Vector3(0.85f, chestY - 1.0f, chestZ + 0.65f), p);
+                var wide = new Vector3(-1.45f, chestY - 0.5f, chestZ + 0.8f);
+                top = Vector3.Lerp(wide, up, later); end = Vector3.Lerp(wide + new Vector3(-2.6f, 1.2f, 3.2f), upEnd, later); low = Vector3.Lerp(fist, free, later);
+            }
+            else if (cheer == 2)
+            {
+                // the stick straight up in one hand, the other arm out to them
+                top = up; end = upEnd; float call = 0.5f + 0.5f * Mathf.Sin(t * 4.2f);
+                low = new Vector3(1.75f - 0.3f * call, chestY + 0.15f + 0.45f * call, chestZ + 1.35f);
+            }
+            else { top = up; end = upEnd; low = free; }
+            if (goalie)
+            {
+                // (his stick's in his right hand, his catching glove's the left)
+                top = new Vector3(1.4f, chestY + 2.3f + 0.12f * beat, chestZ + 0.65f); end = top + new Vector3(0.9f, 2.6f, 1.2f); low = new Vector3(-1.4f, chestY + 2.4f - 0.12f * beat, chestZ + 0.6f);
+            }
+            if (hug <= 0f || !mate) return;
+            // arms round him: the free one round his back (or patting his helmet), the stick up behind his shoulder
+            float h = Smooth(0.1f, 1f, hug);
+            var him = transform.InverseTransformPoint(Vector3.Lerp(mate.spine3.position, mate.head.position, 0.25f)); var flat = new Vector3(him.x, 0f, him.z); float m = Mathf.Max(0.5f, flat.magnitude);
+            // (no further round than his arms go in front of him)
+            var f = Quaternion.Euler(0f, Mathf.Clamp(Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg, -18f, 40f), 0f) * Vector3.forward; var r = new Vector3(f.z, 0f, -f.x); m = Mathf.Clamp(m, 1.3f, 2.4f);
+            bool pat = !scored && !goalie && cheer == 1;
+            var round = f * (m + 0.45f) + r * 0.72f + Vector3.up * (him.y - 0.1f);
+            if (pat) { var hd = transform.InverseTransformPoint(mate.head.position); round = hd + r * 0.25f - f * 0.15f + Vector3.up * (0.75f + 0.22f * Mathf.Max(0f, Mathf.Sin(Clock() * 13f))); }
+            var over = f * (m + 0.1f) - r * 0.85f + Vector3.up * (him.y + 0.35f);
+            float ease = hug < 0.12f ? 1f : 1f - Mathf.Exp(-dt / 0.08f); hugAt = Vector3.Lerp(hugAt, round, ease); hugOver = Vector3.Lerp(hugOver, over, ease); over = hugOver;
+            if (goalie) { low = Vector3.Lerp(low, f * (m + 0.2f) - r * 0.95f + Vector3.up * him.y, h); top = Vector3.Lerp(top, f * (m - 0.1f) + r * 1.1f + Vector3.up * him.y, h); end = Vector3.Lerp(end, top + new Vector3(0.6f, 2.8f, 0.4f), h); return; }
+            low = Vector3.Lerp(low, hugAt, h); top = Vector3.Lerp(top, over, h); end = Vector3.Lerp(end, over - r * 0.9f + new Vector3(0f, 4.2f, 0f) + f * 0.6f, h);
+        }
+
         void Look(float dt)
         {
             if (!head) return;
             var look = puckAt - head.position;
+            if (act == Act.Celebrate) look = (mate ? mate.head.position : transform.position + transform.forward * 9f + Vector3.up * (4.9f * size)) - head.position;
             var flat = look; flat.y = 0;
             float yawTo = 0f, pitchTo = 0f;
             if (act != Act.Fight && act != Act.Down && !(Signalling && act >= Act.SigTrip) && flat.magnitude > 0.7f) // (a fighter looks at his man, straight ahead)
@@ -1337,15 +1433,7 @@ namespace Nhl3D
                         top = new Vector3(-0.5f, chestY - 0.75f, chestZ + 0.75f + 0.5f * f); end = new Vector3(1.5f * size, 0.03f + 0.5f * f, 3.3f * size);
                     }
                     break;
-                case Act.Celebrate:
-                    if (!goalie)
-                    {
-                        // both arms up, the stick in one of them
-                        lowOn = false;
-                        top = new Vector3(-1.0f, chestY + 2.4f, 0.5f); low = new Vector3(1.0f, chestY + 2.5f, 0.6f);
-                        end = top + new Vector3(-1.2f, 4.2f, 0.6f);
-                    }
-                    break;
+                case Act.Celebrate: lowOn = false; CheerHands(dt, chestY, chestZ, ref top, ref low, ref end); break;
                 case Act.Save:
                 case Act.Beaten:
                     if (goalie)
@@ -1660,7 +1748,18 @@ namespace Nhl3D
             at += transform.forward * (1.6f * Mathf.Max(0f, 1.3f * size - Vector3.Distance(at, upper.position)));
             float high = Smooth(-1f, 1f, at.y - upper.position.y);
             var pole = upper.position + transform.right * (2.6f * side) - Vector3.up * Mathf.Lerp(1.4f, 0.2f, high) - transform.forward * Mathf.Lerp(1.8f, 0.3f, high);
+            if (cheerW > 0f && !goalie) pole = Vector3.Lerp(pole, upper.position + transform.right * (1.7f * side) - Vector3.up * 1.7f + transform.forward * 0.7f, Smooth(0f, 1f, cheerW)); // (arms anywhere from his waist to over his head: the elbow down and out, so it can't turn over)
             if (choke > 0f && upper == armL) pole = Vector3.Lerp(pole, upper.position - transform.right * 2.6f + Vector3.up * 1.5f + transform.forward * 0.5f, Smooth(0f, 1f, choke)); // (over a faceoff: his top elbow up and out)
+            {
+                // (in a crush of men the hands go everywhere: the elbow comes round after them, it doesn't jump from one side to the other)
+                int a = upper == armL ? 0 : 1; var to = (at - upper.position).normalized; var want = Vector3.ProjectOnPlane(pole - upper.position, to).normalized;
+                if (cheerW > 0f && elbows[a].sqrMagnitude > 0.1f && want.sqrMagnitude > 0.1f)
+                {
+                    var was = Vector3.ProjectOnPlane(transform.TransformDirection(elbows[a]), to).normalized;
+                    if (was.sqrMagnitude > 0.1f) { want = Quaternion.AngleAxis(Mathf.Clamp(Vector3.SignedAngle(was, want, to), -540f * frameDt, 540f * frameDt), to) * was; pole = upper.position + want * 2.6f; }
+                }
+                elbows[a] = transform.InverseTransformDirection(want);
+            }
             ArmIK(upper, fore, hand, at, pole);
             for (int i = 0; i < 2; i++)
             {
