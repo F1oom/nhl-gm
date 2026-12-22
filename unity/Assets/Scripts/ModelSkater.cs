@@ -26,12 +26,19 @@ namespace Nhl3D
     {
         const float M = 3.28084f; // the models are in metres, the rink in feet
         public bool goalie, official;
-        Transform holder, pelvis, spine1, spine2, spine3, head, thighL, calfL, footL, thighR, calfR, footR, armL, foreL, handL, armR, foreR, handR, stick, blade;
+        Transform holder, pelvis, spine1, spine2, spine3, neck, head, thighL, calfL, footL, thighR, calfR, footR, armL, foreL, handL, armR, foreR, handR, stick, blade;
         readonly List<(Transform t, Quaternion r, Vector3 p)> rest = new List<(Transform, Quaternion, Vector3)>();
         Quaternion footRestL, footRestR; float footY, pelvisY;
         float phase, speed, speedRaw, accel, yaw, yawVel, velYaw, turnRate, actStart, backBlend, stopTimer, stopSide = 1f;
         Vector3 lastPos, vel, puckAt;
-        Vector3 curL, curR, curEnd; bool handsInit; // the hands and the stick blade, smoothed in his own frame
+        // blending: what's asked for this frame, what's shown, and the difference, which dies away after he starts something new
+        enum P { Drop, Lean, Roll, YawL, YawR, Twist, Shift, FlX, FlY, FlZ, FrX, FrY, FrZ, TopX, TopY, TopZ, LowX, LowY, LowZ, BladeX, BladeY, BladeZ, Grip, Count }
+        readonly float[] raw = new float[(int)P.Count], shown = new float[(int)P.Count], off = new float[(int)P.Count], offV = new float[(int)P.Count];
+        bool blendInit; int blendKey = -1; float blendRate = 10f;
+        float boardTurn, chestYaw, headYaw, headPitch, headYawV, headPitchV; // the head turns at a head's speed
+        Vector3 footWasL, footWasR, footVelL, footVelR; bool feetInit, headInit; // the skates on the ice: which way each is travelling
+        float size = 1f, stickLen = 4.8f, reachL, reachR, palm; // his height against the average man's, his stick, his arms
+        Quaternion gripRestL, gripRestR; // each hand's own axes: down the fingers, and across the knuckles to the first finger
         float punchSeed = -1f;
         float actT; // game seconds into what he's doing now (a shot's wind-up and release line up with the puck at any speed)
         float lastFight = -99f; // when he last had his gloves off (the stick stays on the ice until he's off to the box)
@@ -118,7 +125,7 @@ namespace Nhl3D
             var smr = model.GetComponentInChildren<SkinnedMeshRenderer>();
             smr.updateWhenOffscreen = true;
             Transform F(string n) => Find(model.transform, n);
-            pelvis = F("pelvis"); spine1 = F("spine_01"); spine2 = F("spine_02"); spine3 = F("spine_03"); head = F("head");
+            pelvis = F("pelvis"); spine1 = F("spine_01"); spine2 = F("spine_02"); spine3 = F("spine_03"); neck = F("neck_01"); head = F("head");
             thighL = F("thigh_l"); calfL = F("calf_l"); footL = F("foot_l"); thighR = F("thigh_r"); calfR = F("calf_r"); footR = F("foot_r");
             armL = F("upperarm_l"); foreL = F("lowerarm_l"); handL = F("hand_l"); armR = F("upperarm_r"); foreR = F("lowerarm_r"); handR = F("hand_r");
             // face him down +z (his toes point where he's going), then lay out the uniform in his frame, in metres
@@ -133,12 +140,18 @@ namespace Nhl3D
             holder.localPosition = new Vector3(0, -minY * M, 0);
             holder.localScale = Vector3.one * M;
             Dress(smr, variant, role, home, primary, secondary, font, prep.layout);
-            foreach (var t in new[] { pelvis, spine1, spine2, spine3, head, thighL, calfL, footL, thighR, calfR, footR, armL, foreL, handL, armR, foreR, handR })
+            foreach (var t in new[] { pelvis, spine1, spine2, spine3, neck, head, thighL, calfL, footL, thighR, calfR, footR, armL, foreL, handL, armR, foreR, handR })
                 if (t) rest.Add((t, t.localRotation, t.localPosition));
             footRestL = Quaternion.Inverse(transform.rotation) * footL.rotation;
             footRestR = Quaternion.Inverse(transform.rotation) * footR.rotation;
             footY = transform.InverseTransformPoint(footL.position).y;
             pelvisY = transform.InverseTransformPoint(pelvis.position).y;
+            size = pelvisY / 3.6f;
+            stickLen = goalie ? 4.7f * size : 4.8f * size;
+            gripRestL = HandAxes(handL, F("index_01_l"), F("pinky_01_l"), out palm);
+            gripRestR = HandAxes(handR, F("index_01_r"), F("pinky_01_r"), out palm);
+            reachL = (foreL.position - armL.position).magnitude + (handL.position - foreL.position).magnitude;
+            reachR = (foreR.position - armR.position).magnitude + (handR.position - foreR.position).magnitude;
             if (!official) MakeStick();
             lastPos = transform.position;
         }
@@ -316,21 +329,43 @@ namespace Nhl3D
             m.SetTexture("_SleeveTex", Plates.Number(role.number.ToString(), ink, outline, 128, 104));
         }
 
+        /// A hand's own axes as it hangs in the model (z down the fingers, y across the knuckles to the first finger), and how
+        /// far the middle of the palm is from the wrist.
+        static Quaternion HandAxes(Transform hand, Transform index, Transform pinky, out float palm)
+        {
+            var knuckles = (index.position + pinky.position) / 2f - hand.position;
+            palm = knuckles.magnitude * 0.8f;
+            return Quaternion.Inverse(hand.rotation) * Quaternion.LookRotation(knuckles, index.position - pinky.position);
+        }
+
+        /// His stick: rigid, from the butt (its origin) down the shaft (z) to the heel. The blade runs on from the heel in the
+        /// same plane as the shaft, away from him, curved a little to the forehand (the left: they all shoot right).
         void MakeStick()
         {
             stick = new GameObject("Stick").transform; stick.SetParent(transform, false);
-            var tape = Mats.Lit(goalie ? Color.white : new Color(0.07f, 0.07f, 0.08f), 0.55f);
-            MeshKit.Prim(PrimitiveType.Cube, "Shaft", stick, new Vector3(0, 0, 0.5f), new Vector3(goalie ? 0.11f : 0.08f, goalie ? 0.12f : 0.1f, 1f), tape);
-            blade = new GameObject("Blade").transform; blade.SetParent(stick, false); blade.localPosition = new Vector3(0, 0, 1f);
-            MeshKit.Prim(PrimitiveType.Cube, "BladeMesh", blade, new Vector3(goalie ? -0.55f : -0.42f, 0.02f, 0.05f), new Vector3(goalie ? 1.2f : 0.95f, goalie ? 0.36f : 0.24f, 0.06f), tape);
-            MeshKit.Prim(PrimitiveType.Cube, "Tape", blade, new Vector3(goalie ? -0.55f : -0.42f, 0.02f, 0.05f), new Vector3(goalie ? 1.0f : 0.7f, goalie ? 0.3f : 0.2f, 0.065f), Mats.Lit(Color.white, 0.4f));
+            var shaft = Mats.Lit(goalie ? new Color(0.92f, 0.92f, 0.92f) : new Color(0.07f, 0.07f, 0.08f), 0.55f);
+            var tape = Mats.Lit(goalie ? new Color(0.92f, 0.92f, 0.92f) : new Color(0.05f, 0.05f, 0.05f), 0.25f);
+            var white = Mats.Lit(new Color(0.9f, 0.9f, 0.9f), 0.3f);
+            MeshKit.Prim(PrimitiveType.Cube, "Shaft", stick, new Vector3(0, 0, stickLen / 2f), new Vector3(0.07f, 0.1f, stickLen), shaft);
+            MeshKit.Prim(PrimitiveType.Cube, "Knob", stick, new Vector3(0, 0, 0.2f), new Vector3(0.095f, 0.125f, 0.4f), white);
+            if (goalie) MeshKit.Prim(PrimitiveType.Cube, "Paddle", stick, new Vector3(0, 0.05f, stickLen - 1.05f), new Vector3(0.085f, 0.3f, 2.1f), shaft);
+            blade = new GameObject("Blade").transform; blade.SetParent(stick, false); blade.localPosition = new Vector3(0, 0, stickLen);
+            float h = goalie ? 0.36f : 0.25f, piece = goalie ? 0.44f : 0.36f;
+            var at = new Vector3(0, h / 2f, -0.06f);
+            for (int i = 0; i < 3; i++)
+            {
+                var turn = Quaternion.Euler(0, -3f - 8f * i, 0);
+                var seg = MeshKit.Prim(PrimitiveType.Cube, "BladeMesh", blade, at + turn * new Vector3(0, 0, piece / 2f), new Vector3(0.055f, h - (i == 2 ? 0.04f : 0f), piece + 0.02f), tape);
+                seg.transform.localRotation = turn;
+                at += turn * new Vector3(0, 0, piece);
+            }
         }
 
         // --- posing him ---------------------------------------------------------------------
 
         static float Smooth(float a, float b, float x) { float t = Mathf.Clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
 
-        public override void Snap() { first = true; stopTimer = 0; accel = 0; turnRate = 0; }
+        public override void Snap() { first = true; blendInit = feetInit = headInit = false; headYawV = headPitchV = 0; stopTimer = 0; accel = 0; turnRate = 0; }
 
         public override void Pose(Vector2 pos, float heading, int a, bool hasPuck, Vector3 puck, float dt)
         {
@@ -349,7 +384,7 @@ namespace Nhl3D
             transform.position = p;
             lastPos = p;
             if (a != act) { act = a; actStart = Clock(); actT = 0f; } else actT += dt;
-            if (act == Act.Fight || act == Act.Down) lastFight = Clock();
+            if (act == Act.Fight) lastFight = Clock();
             // how fast his direction of travel is turning (degrees a second)
             if (speed > 2f)
             {
@@ -416,8 +451,8 @@ namespace Nhl3D
             // about two pushes a second at full speed (a full left-right cycle about once a second), quicker from a standstill
             float cadence = back ? 0.55f + 0.03f * speed : 0.35f + 0.026f * speed + 0.7f * accW;
             phase += dt * cadence * Mathf.PI * 2f;
-            float drop = goalie ? 0.75f : official ? 0.08f + 0.2f * k : 0.15f + 0.55f * k + 0.15f * accW; // the knees bend deeper the faster he goes
-            float lean = goalie ? 14f : official ? 6f + 10f * k : back ? 8f : 10f + 30f * k + 12f * accW;
+            float drop = goalie ? 0.75f : official ? 0.08f + 0.2f * k : 0.32f + 0.4f * k + 0.15f * accW; // the knees bend deeper the faster he goes
+            float lean = goalie ? 14f : official ? 6f + 10f * k : back ? 14f : 18f + 23f * k + 12f * accW;
             float roll = Mathf.Clamp(-turnRate * speed * 0.0045f, -22f, 22f); // into the turn
             float fy = footY;
             Vector3 fl, fr; float yawL = 0, yawR = 0;
@@ -454,47 +489,120 @@ namespace Nhl3D
             // a shot: the body loads, then goes through it
             float shotYaw = 0f, shift = 0f;
             ShotBody(ref lean, ref drop, ref shotYaw, ref shift, ref fl, ref fr, fy);
+            // the arms, as he'd like them; then everything eased in from whatever he was doing before
+            bool lowOn = Reach(hasPuck, strideW, drop, lean, out var top, out var low, out var end);
+            Set(P.Drop, drop); Set(P.Lean, lean); Set(P.Roll, roll); Set(P.YawL, yawL); Set(P.YawR, yawR); Set(P.Twist, shotYaw); Set(P.Shift, shift);
+            Set(P.FlX, fl); Set(P.FrX, fr); Set(P.TopX, top); Set(P.LowX, low); Set(P.BladeX, end); Set(P.Grip, lowOn ? 1f : 0f);
+            Blend(act * 16 + (stopTimer > 0 ? 8 : 0) + (lowOn ? 4 : 0) + (back ? 2 : 0) + (hasPuck ? 1 : 0), dt);
+            drop = shown[(int)P.Drop]; lean = shown[(int)P.Lean]; roll = shown[(int)P.Roll]; shift = shown[(int)P.Shift]; shotYaw = shown[(int)P.Twist];
+            fl = Shown(P.FlX); fr = Shown(P.FrX); fl.y = Mathf.Max(fl.y, fy - 0.05f); fr.y = Mathf.Max(fr.y, fy - 0.05f);
+
             var right = transform.right; var fwd = transform.forward;
             // the weight shifts over the gliding leg with each push
             pelvis.position += Vector3.down * drop + right * (Mathf.Sin(phase) * 0.1f * strideW * (1f - backBlend) + shift);
             pelvis.rotation = Quaternion.AngleAxis(lean * 0.3f, right) * Quaternion.AngleAxis(roll, fwd) * pelvis.rotation;
             float twist = Mathf.Sin(phase) * 7f * strideW; // the shoulders turn against the hips
+            // two hands on a stick: the bottom hand's shoulder comes forward and down to it
+            float two = goalie || official ? 0f : shown[(int)P.Grip];
+            chestYaw = 0f;
             foreach (var (sp, f) in new[] { (spine1, 0.25f), (spine2, 0.25f), (spine3, 0.2f) })
-                if (sp) sp.rotation = Quaternion.AngleAxis(twist * f * 2f + shotYaw * f * 1.4f, Vector3.up) * Quaternion.AngleAxis(lean * f, right) * sp.rotation;
-            IK(thighL, calfL, footL, transform.TransformPoint(fl), thighL.position + fwd * 4f + right * -0.5f);
-            IK(thighR, calfR, footR, transform.TransformPoint(fr), thighR.position + fwd * 4f + right * 0.5f);
+            {
+                if (!sp) continue;
+                float turn = twist * f * 2f + shotYaw * f * 1.4f - 18f * f * two;
+                chestYaw += turn;
+                sp.rotation = Quaternion.AngleAxis(turn, Vector3.up) * Quaternion.AngleAxis(-11f * f * two, fwd) * Quaternion.AngleAxis(lean * f, right) * sp.rotation;
+            }
+            var wl = transform.TransformPoint(fl); var wr = transform.TransformPoint(fr);
+            yawL = shown[(int)P.YawL]; yawR = shown[(int)P.YawR];
+            bool edges = !goalie && stopTimer <= 0 && act != Act.Fight && act != Act.Down;
+            Edge(wl, fl.y - fy, edges, dt, ref footWasL, ref footVelL, ref yawL);
+            Edge(wr, fr.y - fy, edges, dt, ref footWasR, ref footVelR, ref yawR);
+            feetInit = true;
+            IK(thighL, calfL, footL, wl, thighL.position + fwd * 4f + right * -0.5f);
+            IK(thighR, calfR, footR, wr, thighR.position + fwd * 4f + right * 0.5f);
             footL.rotation = transform.rotation * Quaternion.Euler(0, yawL, 0) * footRestL;
             footR.rotation = transform.rotation * Quaternion.Euler(0, yawR, 0) * footRestR;
-            if (act != Act.Fight && act != Act.Down) Look(dt); // (a fighter looks at his man, straight ahead)
+            Look(dt);
             if (official) { Officials(k); return; }
-            Hands(hasPuck, k, since, strideW, dt);
+            Hands(dt);
+        }
+
+        void Set(P i, float v) => raw[(int)i] = v;
+        void Set(P i, Vector3 v) { raw[(int)i] = v.x; raw[(int)i + 1] = v.y; raw[(int)i + 2] = v.z; }
+        Vector3 Shown(P i) => new Vector3(shown[(int)i], shown[(int)i + 1], shown[(int)i + 2]);
+
+        /// Eases from one thing to the next. When what he's doing changes (`key`), the difference between how he stands and how
+        /// the new action has him is kept, and dies away smoothly over a few tenths of a second: nothing snaps, and the new
+        /// action still runs on its own time underneath (a shot leaves when it should).
+        void Blend(int key, float dt)
+        {
+            if (!blendInit) { blendInit = true; blendKey = key; for (int i = 0; i < raw.Length; i++) { off[i] = offV[i] = 0; shown[i] = raw[i]; } return; }
+            if (key != blendKey)
+            {
+                blendKey = key;
+                blendRate = act == Act.Poke || act == Act.Tip ? 20f : act == Act.Pass || act == Act.Save || act == Act.Shoot || act == Act.Slap ? 15f : 10f;
+                for (int i = 0; i < raw.Length; i++) { off[i] = shown[i] - raw[i]; offV[i] = 0; }
+            }
+            float e = Mathf.Exp(-blendRate * dt);
+            for (int i = 0; i < raw.Length; i++)
+            {
+                float x = off[i], v = offV[i] + blendRate * x;
+                off[i] = (x + v * dt) * e; offV[i] = (offV[i] - blendRate * v * dt) * e;
+                shown[i] = raw[i] + off[i];
+            }
+        }
+
+        /// A blade on the ice runs along its own length: turn the skate to the way it's really travelling (heel first is as
+        /// good as toe first), so it never slides sideways. In the air it keeps the turn the stride gives it.
+        void Edge(Vector3 at, float lift, bool on, float dt, ref Vector3 was, ref Vector3 vel, ref float yawOut)
+        {
+            if (!feetInit) { was = at; vel = this.vel; }
+            if (dt > 1e-5f) vel = Vector3.Lerp(vel, (at - was) / dt, 1f - Mathf.Exp(-dt / 0.03f));
+            was = at;
+            var v = transform.InverseTransformDirection(vel); v.y = 0;
+            float w = on ? Smooth(1.5f, 4f, v.magnitude) * (1f - Smooth(0.05f, 0.3f, lift)) : 0f;
+            if (w <= 0f) return;
+            float a = Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg;
+            if (a > 90f) a -= 180f; else if (a < -90f) a += 180f;
+            yawOut = Mathf.Lerp(yawOut, Mathf.Clamp(a, -60f, 60f), w);
         }
 
         /// A shot's key poses (his frame: x to his stick side, y up, z at the net), in game seconds into it: where his top
-        /// hand is and where the blade is. A wrist shot draws the puck back past his back foot, sweeps it through and
-        /// finishes pointing at the net; a slap shot takes the blade up behind his head, comes down through the ice and
-        /// finishes high.
+        /// hand is and where the heel of the blade is. A wrist shot draws the puck back beside his back foot, sweeps it
+        /// through and finishes pointing at the net; a slap shot takes the blade up behind him, comes down through the ice
+        /// and finishes high. (They're a stick's length apart, give or take: Hands() makes it exact.)
         static readonly (float t, Vector3 hand, Vector3 blade)[] WristKeys =
         {
-            (0f, new Vector3(-0.05f, 3.5f, 0.9f), new Vector3(0.8f, 0.05f, 2.6f)),
-            (0.4f, new Vector3(0.15f, 3.7f, 0.2f), new Vector3(1.5f, 0.05f, -1.3f)),
-            (0.6f, new Vector3(0.1f, 3.4f, 1.2f), new Vector3(0.6f, 0.1f, 2.9f)),
-            (0.95f, new Vector3(-0.2f, 4.3f, 1.5f), new Vector3(0.3f, 3.1f, 5.3f)),
+            (0f, new Vector3(-0.3f, 3.3f, 1.1f), new Vector3(1.0f, 0.03f, 3.6f)),
+            (0.33f, new Vector3(-0.3f, 3.4f, 1.3f), new Vector3(2.7f, 0.03f, -0.3f)),
+            (0.5f, new Vector3(-0.9f, 3.3f, 0.9f), new Vector3(1.6f, 0.03f, 2.9f)),
+            (0.62f, new Vector3(-0.7f, 3.5f, 1.0f), new Vector3(0.3f, 1.0f, 4.7f)),
+            (0.95f, new Vector3(-0.5f, 3.7f, 1.2f), new Vector3(-0.5f, 2.6f, 5.5f)),
         };
         static readonly (float t, Vector3 hand, Vector3 blade)[] SlapKeys =
         {
-            (0f, new Vector3(-0.05f, 3.5f, 0.9f), new Vector3(0.8f, 0.05f, 2.6f)),
-            (0.6f, new Vector3(0.4f, 4.7f, 0.1f), new Vector3(2.1f, 7.4f, -2.2f)),
-            (0.76f, new Vector3(0.0f, 3.3f, 0.9f), new Vector3(0.8f, 0.0f, 2.3f)),
-            (1.15f, new Vector3(-0.3f, 4.5f, 1.4f), new Vector3(0.0f, 5.0f, 5.3f)),
+            (0f, new Vector3(-0.3f, 3.3f, 1.1f), new Vector3(1.0f, 0.03f, 3.6f)),
+            (0.27f, new Vector3(0.1f, 3.6f, 1.3f), new Vector3(3.9f, 2.0f, -0.6f)),
+            (0.55f, new Vector3(0.5f, 3.9f, 1.4f), new Vector3(3.6f, 6.6f, -1.6f)),
+            (0.67f, new Vector3(-0.1f, 3.6f, 1.2f), new Vector3(3.8f, 2.0f, -0.4f)),
+            (0.75f, new Vector3(-0.8f, 3.3f, 0.9f), new Vector3(1.8f, 0.0f, 2.8f)),
+            (0.86f, new Vector3(-0.7f, 3.6f, 1.0f), new Vector3(-0.1f, 1.6f, 5.0f)),
+            (1.15f, new Vector3(-0.2f, 4.2f, 1.1f), new Vector3(-1.6f, 4.8f, 5.2f)),
         };
+        /// Through every key without stopping at any (a blade goes through the puck, it doesn't stop on it).
         static void ShotKeys((float t, Vector3 hand, Vector3 blade)[] keys, float t, out Vector3 hand, out Vector3 blade)
         {
-            int i = 0;
-            while (i < keys.Length - 2 && t > keys[i + 1].t) i++;
-            float f = Smooth(keys[i].t, keys[i + 1].t, t);
-            hand = Vector3.Lerp(keys[i].hand, keys[i + 1].hand, f);
-            blade = Vector3.Lerp(keys[i].blade, keys[i + 1].blade, f);
+            int i = 0, n = keys.Length;
+            while (i < n - 2 && t > keys[i + 1].t) i++;
+            float span = keys[i + 1].t - keys[i].t, u = Mathf.Clamp01((t - keys[i].t) / span), u2 = u * u, u3 = u2 * u;
+            Vector3 Curve(System.Func<int, Vector3> at)
+            {
+                Vector3 Slope(int k) => k <= 0 || k >= n - 1 ? Vector3.zero : (at(k + 1) - at(k - 1)) / (keys[k + 1].t - keys[k - 1].t);
+                return (2 * u3 - 3 * u2 + 1) * at(i) + (u3 - 2 * u2 + u) * span * Slope(i) + (3 * u2 - 2 * u3) * at(i + 1) + (u3 - u2) * span * Slope(i + 1);
+            }
+            hand = Curve(k => keys[k].hand);
+            blade = Curve(k => keys[k].blade);
+            blade.y = Mathf.Max(blade.y, 0.03f);
         }
 
         /// A shot, through the body: a wrist or snap shot loads on the back leg with the shoulders turned away, then
@@ -545,85 +653,204 @@ namespace Nhl3D
             return Vector3.Lerp(pushed, land, e) + Vector3.up * Mathf.Sin(r * Mathf.PI) * (0.16f + 0.18f * k);
         }
 
+        /// His eyes on the puck, at the speed a head turns. Behind him he can't follow it: he looks back over the shoulder it
+        /// went by, and less and less the further round it is, so there's never a jump from one shoulder to the other.
         void Look(float dt)
         {
             if (!head) return;
             var look = puckAt - head.position;
-            if (look.sqrMagnitude < 0.5f) return;
             var flat = look; flat.y = 0;
-            float yawH = Mathf.Clamp(Vector3.SignedAngle(transform.forward, flat, Vector3.up), -65f, 65f);
-            float pitch = Mathf.Clamp(-Mathf.Atan2(look.y, flat.magnitude) * Mathf.Rad2Deg, -25f, 40f);
-            head.rotation = Quaternion.AngleAxis(yawH, Vector3.up) * Quaternion.AngleAxis(pitch * 0.6f, transform.right) * head.rotation;
+            float yawTo = 0f, pitchTo = 0f;
+            if (act != Act.Fight && act != Act.Down && flat.magnitude > 0.7f) // (a fighter looks at his man, straight ahead)
+            {
+                float a = Vector3.SignedAngle(transform.forward, flat, Vector3.up), far = Mathf.Abs(a);
+                yawTo = Mathf.Sign(a) * (far < 100f ? Mathf.Min(far, 70f) : Mathf.Lerp(70f, 20f, (far - 100f) / 70f));
+                pitchTo = Mathf.Clamp(-Mathf.Atan2(look.y, flat.magnitude) * Mathf.Rad2Deg, -25f, 40f) * 0.6f * (1f - Smooth(100f, 150f, far));
+            }
+            yawTo = Mathf.Clamp(yawTo - chestYaw, -75f, 75f); // (his shoulders may be turned already)
+            if (!headInit) { headInit = true; headYaw = yawTo; headPitch = pitchTo; headYawV = headPitchV = 0f; }
+            headYaw = Mathf.SmoothDamp(headYaw, yawTo, ref headYawV, 0.13f, 420f, dt);
+            headPitch = Mathf.SmoothDamp(headPitch, pitchTo, ref headPitchV, 0.13f, 300f, dt);
+            // the neck takes some of it
+            if (neck) neck.rotation = Quaternion.AngleAxis(headYaw * 0.35f, Vector3.up) * Quaternion.AngleAxis(headPitch * 0.3f, transform.right) * neck.rotation;
+            head.rotation = Quaternion.AngleAxis(headYaw * (neck ? 0.65f : 1f), Vector3.up) * Quaternion.AngleAxis(headPitch * (neck ? 0.7f : 1f), transform.right) * head.rotation;
         }
 
-        void Hands(bool hasPuck, float k, float since, float strideW, float dt)
+        /// Where he'd like his hands and the heel of his blade (his frame), and whether the bottom hand is on the stick. The
+        /// top hand is the left, on the butt; a goalie's stick hand is his right.
+        bool Reach(bool hasPuck, float strideW, float drop, float lean, out Vector3 top, out Vector3 low, out Vector3 end)
         {
-            // where the blade should be (his frame), and whether the bottom hand is on the stick
-            Vector3 b = goalie ? new Vector3(0.15f, 0.05f, 1.7f) : new Vector3(0.7f, 0.05f, 2.4f);
-            bool rightOn = true, freeHands = false, shotHands = false;
-            Vector3 lh = Vector3.zero, rh = Vector3.zero;
-            if (!goalie && hasPuck && act != Act.Shoot && act != Act.Pass) b.x = Mathf.Sin(phase * 1.3f) * 0.9f + 0.3f; // stickhandling
-            else if (!goalie && !hasPuck && speed > 16f && strideW > 0.6f && act == Act.Skate) rightOn = false; // one hand on it, the other arm swinging
+            // the top hand: in front of his hip, wherever his chest has got to
+            float chestY = 4.4f * size - drop, chestZ = Mathf.Sin(lean * 0.6f * Mathf.Deg2Rad) * 0.9f;
+            top = goalie ? new Vector3(0.95f, chestY - 1.35f, chestZ + 0.95f) : new Vector3(-0.45f, chestY - 0.6f, chestZ + 0.7f);
+            end = goalie ? new Vector3(0.45f, 0.03f, 1.9f) : new Vector3(1.0f * size, 0.03f, 3.7f * size);
+            low = Vector3.zero;
+            bool lowOn = !goalie;
+            // skating hard without the puck: one hand on it, the other arm swinging across him with the stride
+            float s = Mathf.Sin(phase);
+            low = new Vector3(0.75f + 0.35f * s, chestY - 1.2f + 0.25f * Mathf.Abs(s), chestZ + 0.35f + 0.75f * s);
+            if (goalie) low = new Vector3(-1.2f, chestY - 1.3f, chestZ + 0.9f); // the catching glove
+            else if (hasPuck && act != Act.Shoot && act != Act.Pass) end.x = Mathf.Sin(phase * 1.3f) * 0.9f + 0.5f; // stickhandling
+            else if (!hasPuck && speed > 16f && strideW > 0.6f && act == Act.Skate) lowOn = false;
             switch (act)
             {
-                case Act.Shoot: ShotKeys(WristKeys, actT, out lh, out b); shotHands = true; break; // a wrist or snap shot
-                case Act.Slap: ShotKeys(SlapKeys, actT, out lh, out b); shotHands = true; break; // a slap shot
-                case Act.Tip: b = actT < 0.25f ? new Vector3(0.15f, 0.05f, 2.1f) : Vector3.Lerp(new Vector3(0.15f, 0.05f, 2.1f), new Vector3(-0.35f, 0.4f, 2.3f), Smooth(0.25f, 0.4f, actT)); break; // the blade down in front, a flick
-                case Act.Poke: b = Vector3.Lerp(new Vector3(0.6f, 0.05f, 2.4f), new Vector3(0.2f, 0.05f, 4.1f), Smooth(0f, 0.15f, actT)); rightOn = false; break; // a stick check, one-handed
-                case Act.Pass: b = Vector3.Lerp(new Vector3(1.2f, 0.05f, 1.0f), new Vector3(-0.1f, 0.05f, 3.0f), Mathf.Clamp01(since / 0.35f)); break;
-                case Act.Faceoff: b = new Vector3(0.1f, 0.05f, 2.4f); break;
-                case Act.Celebrate:
-                    freeHands = true;
-                    lh = new Vector3(-0.8f, 7.0f, 0.5f); rh = new Vector3(0.9f, 7.2f, 0.6f);
-                    b = new Vector3(1.4f, 8.2f, 1.0f);
+                case Act.Shoot: if (!goalie) { ShotKeys(WristKeys, actT, out top, out end); top.y *= size; } break; // a wrist or snap shot
+                case Act.Slap: if (!goalie) { ShotKeys(SlapKeys, actT, out top, out end); top.y *= size; } break; // a slap shot
+                case Act.Tip: if (!goalie) { float f = Smooth(0.25f, 0.4f, actT); end = Vector3.Lerp(new Vector3(0.6f, 0.03f, 3.4f), new Vector3(-0.3f, 0.5f, 3.6f), f); } break; // the blade down in front, a flick
+                case Act.Poke:
+                    if (!goalie)
+                    {
+                        // a stick check, one-handed: the arm straight out behind it
+                        float f = Smooth(0f, 0.15f, actT);
+                        top = Vector3.Lerp(top, new Vector3(-0.2f, chestY - 0.5f, chestZ + 2.2f), f); end = Vector3.Lerp(end, new Vector3(0.3f, 0.03f, 6.4f), f);
+                        lowOn = false;
+                    }
                     break;
-                case Act.Save: if (goalie) b = new Vector3(0.2f, 0.05f, 1.3f); break;
+                case Act.Pass: if (!goalie) end = Vector3.Lerp(new Vector3(1.9f, 0.03f, 2.2f), new Vector3(-0.3f, 0.25f, 4.3f), Mathf.Clamp01(actT / 0.3f)); break;
+                case Act.Faceoff: if (!goalie) end = new Vector3(0.3f, 0.03f, 3.3f); break;
+                case Act.Celebrate:
+                    if (!goalie)
+                    {
+                        // both arms up, the stick in one of them
+                        lowOn = false;
+                        top = new Vector3(-1.0f, chestY + 2.4f, 0.5f); low = new Vector3(1.0f, chestY + 2.5f, 0.6f);
+                        end = top + new Vector3(-1.2f, 4.2f, 0.6f);
+                    }
+                    break;
+                case Act.Save: if (goalie) { top = new Vector3(1.0f, 2.0f, 1.2f); end = new Vector3(0.3f, 0.03f, 1.6f); low = new Vector3(-1.4f, 3.0f, 1.2f); } break;
                 case Act.Fight:
                 {
                     // a fist in his sweater, the other cocked and thrown at his head
-                    freeHands = true;
+                    lowOn = false;
                     if (punchSeed < 0f) punchSeed = Random.value; // his own rhythm
                     float pt = Mathf.Repeat(Clock() * 1.5f + punchSeed, 1f);
                     float thrown = pt < 0.22f ? pt / 0.22f : pt < 0.42f ? 1f - (pt - 0.22f) / 0.2f : 0f;
-                    lh = new Vector3(-0.15f, 4.4f, 1.5f);
-                    rh = Vector3.Lerp(new Vector3(0.75f, 5.0f, 0.15f), new Vector3(0.15f, 5.3f, 2.1f), thrown);
-                    b = rh;
+                    top = new Vector3(-0.15f, 4.4f, 1.5f);
+                    low = Vector3.Lerp(new Vector3(0.75f, 5.0f, 0.15f), new Vector3(0.15f, 5.3f, 2.1f), Smooth(0f, 1f, thrown));
+                    end = top + new Vector3(0.5f, -2f, 3f);
                     break;
                 }
-                case Act.Down: freeHands = true; lh = new Vector3(-0.8f, 0.45f, 1.0f); rh = new Vector3(0.8f, 0.45f, 1.1f); b = rh; break; // hands on the ice
+                case Act.Down: if (!goalie) { lowOn = false; top = new Vector3(-0.9f, 0.35f, 1.3f); low = new Vector3(0.9f, 0.35f, 1.2f); end = new Vector3(0.6f, 0.03f, 5.8f); } break; // hands on the ice, the stick under one of them
             }
-            // a shot: both hands on the stick, the bottom one a hand's width down the shaft from the top one
-            if (shotHands) { freeHands = true; rh = lh + (b - lh).normalized * 1.35f; }
-            var chest = spine3 ? spine3 : pelvis;
-            Vector3 top = freeHands ? rh : transform.InverseTransformPoint(chest.position + transform.TransformVector(goalie ? new Vector3(0.45f, -0.5f, 0.8f) : new Vector3(-0.25f, -0.75f, 0.75f)));
-            if (!freeHands) { if (goalie) rh = top; else { lh = top; rh = top + (b - top) * 0.38f; } }
-            if (goalie) lh = act == Act.Save ? new Vector3(-1.3f, 3.3f, 1.1f) : new Vector3(-1.15f, 2.4f, 1.0f);
-            if (!rightOn && !freeHands)
+            return lowOn;
+        }
+
+        /// The hands and the stick. The stick is one length and never bends: with the blade on the ice the top hand goes where
+        /// that puts it (sliding down the shaft when it's in close, as a real one does); in the air the blade goes where the
+        /// hands send it. If his arm can't get there, the blade gives.
+        void Hands(float dt)
+        {
+            var top = transform.TransformPoint(Shown(P.TopX)); var low = transform.TransformPoint(Shown(P.LowX)); var end = transform.TransformPoint(Shown(P.BladeX));
+            float grip = shown[(int)P.Grip], ice = floorY + 0.03f;
+            end.y = Mathf.Max(end.y, ice);
+            var armT = goalie ? armR : armL; var armB = goalie ? armL : armR;
+            float reachT = (goalie ? reachR : reachL) * 0.98f + palm * 0.8f, reachB = (goalie ? reachL : reachR) * 0.98f + palm * 0.8f;
+            bool has = stick && Clock() - lastFight > 18f; // the gloves and stick come off for a fight
+            if (stick) stick.gameObject.SetActive(has);
+            Vector3 InReach(Vector3 p, Vector3 from, float r) => from + Vector3.ClampMagnitude(p - from, r);
+            top = InReach(top, armT.position, reachT);
+            var along = (end - top).normalized;
+            if (has)
             {
-                // the free arm swings across the body with the stride
-                float s = Mathf.Sin(phase);
-                rh = new Vector3(0.55f + 0.45f * s, 2.3f, 0.55f + 0.5f * Mathf.Abs(s));
+                float held = goalie ? stickLen - 2.35f * size : 0.15f; // from the butt to the middle of the top hand (a goalie's is at the top of the paddle)
+                float slack = goalie ? 0.3f : 0.9f; // how far down he can slide it
+                float len = stickLen - held, onIce = 1f - Smooth(0.1f, 0.9f, end.y - ice);
+                for (int i = 0; i < 5; i++)
+                {
+                    var d = top - end; float m = Mathf.Max(0.01f, d.magnitude), want = Mathf.Clamp(m, len - slack, len);
+                    top = Vector3.Lerp(top, end + d / m * want, onIce);
+                    top = InReach(top, armT.position, reachT);
+                }
+                float far = Mathf.Clamp((end - top).magnitude, len - slack, len);
+                along = (end - top).normalized;
+                var tip = top + along * far;
+                if (onIce > 0f)
+                {
+                    // still on the ice, wherever that leaves it: in or out along it
+                    float h = Mathf.Clamp(top.y - ice, 0f, len * 0.98f);
+                    far = Mathf.Clamp(far, Mathf.Min(len, Mathf.Sqrt(h * h + 1.2f)), len);
+                    float need = Mathf.Sqrt(Mathf.Max(0.01f, far * far - h * h));
+                    var f = end - top; f.y = 0; f = f.sqrMagnitude > 1e-4f ? f.normalized : transform.forward;
+                    var flat = top + f * need; flat.y = top.y - h;
+                    tip = Vector3.Lerp(tip, flat, onIce);
+                }
+                tip = OffBoards(top, tip, dt);
+                along = (tip - top).normalized;
+                far = Mathf.Clamp((tip - top).magnitude, len - slack, len);
+                stick.position = top + along * (far - stickLen);
+                stick.rotation = Quaternion.LookRotation(along, Mathf.Abs(along.y) > 0.98f ? transform.forward : Vector3.up);
+                // the blade flat on the ice (a stick's lie is about 45 degrees; it's only cheated a little either side)
+                float dip = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(along.y, -1f, 1f)) * Mathf.Rad2Deg, 25f, 70f);
+                blade.localRotation = Quaternion.Euler(-Mathf.Lerp(45f, dip, 1f - Smooth(0.2f, 1f, blade.position.y - ice)), 0, 0);
+                if (!goalie)
+                {
+                    // the bottom hand, a comfortable way down the shaft: as far as his arm gets
+                    var from = top - armB.position;
+                    float bb = Vector3.Dot(from, along), cc = from.sqrMagnitude - reachB * reachB, disc = bb * bb - cc;
+                    float down = Mathf.Clamp(disc > 0f ? -bb + Mathf.Sqrt(disc) : -bb, 0.5f, 1.35f * size);
+                    low = Vector3.Lerp(low, top + along * down, grip);
+                }
             }
-            // smooth it all in his own frame (quicker for a shot or a pass)
-            float rate = act == Act.Shoot || act == Act.Slap || act == Act.Tip || act == Act.Poke || act == Act.Pass ? 30f : 9f;
-            float a = handsInit ? 1f - Mathf.Exp(-dt * rate) : 1f;
-            handsInit = true;
-            curL = Vector3.Lerp(curL, lh, a); curR = Vector3.Lerp(curR, rh, a); curEnd = Vector3.Lerp(curEnd, b, a);
-            IK(armL, foreL, handL, transform.TransformPoint(curL), armL.position + transform.right * -2.5f - transform.forward * 2.5f);
-            IK(armR, foreR, handR, transform.TransformPoint(curR), armR.position + transform.right * 2.5f - transform.forward * 2.5f);
-            // the stick from where his top hand actually got to (an arm can't always reach the mark), to the blade
-            var topHand = goalie ? handR : handL;
-            var wTop = topHand ? topHand.position : transform.TransformPoint(goalie ? curR : curL);
-            var wEnd = transform.TransformPoint(curEnd);
-            var along = wEnd - wTop;
-            float len = Mathf.Max(0.5f, along.magnitude);
-            if (stick) stick.gameObject.SetActive(Clock() - lastFight > 18f); // the gloves and stick come off for a fight
-            if (stick)
+            else grip = 0f;
+            // each glove closes on the shaft: the palm at it, the thumb side toward the blade
+            if (goalie) { Arm(armR, foreR, handR, gripRestR, top, along, has ? 1f : 0f, 1f); Arm(armL, foreL, handL, gripRestL, low, along, 0f, -1f); }
+            else { Arm(armL, foreL, handL, gripRestL, top, along, has ? 1f : 0f, -1f); Arm(armR, foreR, handR, gripRestR, low, along, grip, 1f); }
+        }
+
+        /// How far inside the boards a place is (feet; less than nothing is through them).
+        static float Inside(Vector3 p)
+        {
+            const float r = 28f;
+            float x = Mathf.Abs(p.x) - (ArenaBuilder.HL - r), z = Mathf.Abs(p.z) - (ArenaBuilder.HW - r);
+            return r - (x > 0f && z > 0f ? Mathf.Sqrt(x * x + z * z) : Mathf.Max(x, z));
+        }
+
+        /// The stick swung round, along the boards, when it would go through them: the way it's already turned, or else
+        /// whichever way is shorter.
+        Vector3 OffBoards(Vector3 top, Vector3 tip, float dt)
+        {
+            float want = 0f;
+            var d = tip - top; var f = new Vector3(d.x, 0, d.z); float m = f.magnitude;
+            if (m > 0.3f && floorY < 0.1f && act != Act.Bench && act != Act.Box && Inside(top) > 0f)
             {
-                stick.position = wTop;
-                stick.rotation = Quaternion.LookRotation(along / len, Vector3.up);
-                stick.localScale = new Vector3(1f, 1f, len);
-                blade.localScale = new Vector3(1f, 1f, 1f / len);
+                var reach = f / m * (m + 1.05f); // to the toe of the blade
+                bool Clear(float a) => Inside(top + Quaternion.AngleAxis(a, Vector3.up) * reach) > 0.15f;
+                float Turn(float side)
+                {
+                    float a = 0f;
+                    while (a < 150f && !Clear(a * side)) a += 10f;
+                    if (a <= 0f || a >= 150f) return a;
+                    float lo = a - 10f, hi = a;
+                    for (int i = 0; i < 6; i++) { float mid = (lo + hi) / 2f; if (Clear(mid * side)) hi = mid; else lo = mid; }
+                    return hi;
+                }
+                if (!Clear(0f))
+                {
+                    if (Mathf.Abs(boardTurn) > 4f) want = Turn(Mathf.Sign(boardTurn)) * Mathf.Sign(boardTurn);
+                    else { float r = Turn(1f), l = Turn(-1f); want = r <= l + 15f ? r : -l; } // (to his forehand if there's little in it)
+                }
+            }
+            boardTurn = headInit && dt > 0f ? Mathf.MoveTowards(boardTurn, want, 500f * dt) : want;
+            return Mathf.Abs(boardTurn) < 0.01f ? tip : top + Quaternion.AngleAxis(boardTurn, Vector3.up) * d;
+        }
+
+        /// An arm to a palm's place, the hand turned round the shaft (as much as `grip`); the elbow out, down and back.
+        void Arm(Transform upper, Transform fore, Transform hand, Quaternion axes, Vector3 at, Vector3 shaft, float grip, float side)
+        {
+            float high = Smooth(-1f, 1f, at.y - upper.position.y);
+            var pole = upper.position + transform.right * (2.6f * side) - Vector3.up * Mathf.Lerp(1.4f, 0.2f, high) - transform.forward * Mathf.Lerp(1.8f, 0.3f, high);
+            ArmIK(upper, fore, hand, at, pole);
+            for (int i = 0; i < 2; i++)
+            {
+                var straight = hand.rotation;
+                // (across the shaft the way his forearm comes to it, but always from outside in: it can't flip over)
+                var fingers = (hand.position - fore.position).normalized * 0.6f + transform.right * -side + transform.forward * 0.4f;
+                var across = fingers - shaft * Vector3.Dot(fingers, shaft);
+                var turned = across.sqrMagnitude > 0.01f ? Quaternion.LookRotation(across, shaft) * Quaternion.Inverse(axes) : straight;
+                var rot = Quaternion.Slerp(straight, turned, grip);
+                var wrist = at - rot * axes * Vector3.forward * palm;
+                ArmIK(upper, fore, hand, wrist, pole);
+                hand.rotation = rot;
             }
         }
 
@@ -632,6 +859,29 @@ namespace Nhl3D
             float sw = Mathf.Sin(phase) * 0.9f * k;
             IK(armL, foreL, handL, transform.TransformPoint(new Vector3(-0.95f, 2.3f, -sw)), armL.position - transform.right * 2.5f - transform.forward * 2.5f);
             IK(armR, foreR, handR, transform.TransformPoint(new Vector3(0.95f, 2.3f, sw)), armR.position + transform.right * 2.5f - transform.forward * 2.5f);
+        }
+
+        /// An arm: like IK, but the elbow only bends as a hinge does. Turning each bone the shortest way (fine for a leg, which
+        /// never strays far from how it hangs) flips an arm over when it folds or goes up.
+        static void ArmIK(Transform a, Transform b, Transform c, Vector3 target, Vector3 pole)
+        {
+            if (!a || !b || !c) return;
+            Vector3 u = b.position - a.position, l = c.position - b.position, pa = a.position;
+            float l1 = u.magnitude, l2 = l.magnitude;
+            var to = target - pa;
+            float d = Mathf.Clamp(to.magnitude, Mathf.Abs(l1 - l2) + 0.15f, (l1 + l2) * 0.995f);
+            var dir = to.sqrMagnitude > 1e-6f ? to.normalized : Vector3.down;
+            var hinge = Vector3.Cross(dir, pole - pa);
+            if (hinge.sqrMagnitude < 1e-6f) hinge = Vector3.Cross(dir, Vector3.up);
+            hinge.Normalize();
+            float cos = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
+            var mid = pa + Quaternion.AngleAxis(Mathf.Acos(cos) * Mathf.Rad2Deg, hinge) * dir * l1;
+            var end = pa + dir * d;
+            var was = Vector3.Cross(u, l);
+            if (was.sqrMagnitude < 1e-6f) { IK(a, b, c, target, pole); return; }
+            a.rotation = Quaternion.LookRotation(mid - pa, -hinge) * Quaternion.Inverse(Quaternion.LookRotation(u, was)) * a.rotation;
+            l = c.position - b.position;
+            b.rotation = Quaternion.LookRotation(end - mid, -hinge) * Quaternion.Inverse(Quaternion.LookRotation(l, Vector3.Cross(b.position - pa, l))) * b.rotation;
         }
 
         /// Two-bone IK in world space: turn a then b (from their rest pose) so c reaches the target, the middle joint toward the pole.

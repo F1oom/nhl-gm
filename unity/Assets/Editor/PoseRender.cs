@@ -252,13 +252,13 @@ namespace Nhl3D
 
         class Measure
         {
-            Transform[] joints; Quaternion[] was; Transform footL, footR, ballL, ballR, handL, handR, head, pelvis, chest, thighL, thighR, stick, blade; Vector3 lastL, lastR; bool begun; float footY;
+            Transform[] joints; Quaternion[] was; Transform footL, footR, ballL, ballR, handL, handR, knuckleA, knuckleB, head, pelvis, chest, thighL, thighR, stick, blade; Vector3 lastL, lastR; bool begun; float footY;
             public float slide, slideN, stickMin = 99f, stickMax, grip, gripN, puckGap, puckN, snap, snapAt, through, throughN, wall, under, stickOn; public string snapOf = "-";
             public Measure(ModelSkater s)
             {
                 Transform F(string n) => s.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == n);
                 footL = F("foot_l"); footR = F("foot_r"); ballL = F("ball_l"); ballR = F("ball_r"); handL = F("hand_l"); handR = F("hand_r"); head = F("head"); pelvis = F("pelvis"); chest = F("spine_03"); thighL = F("thigh_l"); thighR = F("thigh_r");
-                stick = F("Stick"); blade = F("Blade");
+                knuckleA = F("index_01_r"); knuckleB = F("pinky_01_r"); stick = F("Stick"); blade = F("Blade");
                 joints = new[] { "pelvis", "spine_01", "spine_03", "head", "thigh_l", "thigh_r", "calf_l", "calf_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r" }.Select(F).Where(t => t).ToArray();
                 was = new Quaternion[joints.Length];
                 footY = Mathf.Min(footL.position.y, footR.position.y);
@@ -302,9 +302,10 @@ namespace Nhl3D
                 bool hit = false, out_ = Outside(head.position) || Outside(handL.position) || Outside(handR.position) || Outside(footL.position) || Outside(footR.position);
                 if (stick && stick.gameObject.activeSelf)
                 {
-                    Vector3 a = stick.position, b = stick.position + stick.forward * stick.localScale.z; float len = (b - a).magnitude;
+                    Vector3 a = stick.position, b = blade.position; float len = (b - a).magnitude;
                     stickOn++; stickMin = Mathf.Min(stickMin, len); stickMax = Mathf.Max(stickMax, len);
-                    grip += Gap(handR.position, handR.position + Vector3.up * 0.01f, a, b); gripN++;
+                    var palm = Vector3.Lerp(handR.position, (knuckleA.position + knuckleB.position) / 2f, 0.8f);
+                    grip += Gap(palm, palm + Vector3.up * 0.01f, a, b); gripN++;
                     var from = Vector3.Lerp(a, b, 0.12f);
                     foreach (var o in others.Append(this))
                     {
@@ -312,7 +313,7 @@ namespace Nhl3D
                     }
                     if (Outside(b)) out_ = true;
                     if (b.y < -0.25f) under++;
-                    var mid = blade.position - stick.right * 0.42f;
+                    var mid = blade.position + blade.forward * 0.5f;
                     if (has) { puckGap += new Vector2(mid.x - puck.x, mid.z - puck.z).magnitude; puckN++; }
                 }
                 if (hit) through++;
