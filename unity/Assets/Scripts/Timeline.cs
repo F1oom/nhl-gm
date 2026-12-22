@@ -110,6 +110,25 @@ namespace Nhl3D
             }
         }
 
+        /// Where a camera following the puck should be pointing at time t: its place averaged over a stretch from just before to
+        /// just after, most weight in the middle, so the pan is one smooth curve that's already turning when the play does.
+        /// `deep`: how far into a zone it is (0 to 1), over a longer stretch. Nothing is read across a stop where everyone reset.
+        public Vector3 Lead(float t, float rate, out float deep)
+        {
+            deep = 0; if (frames.Count == 0) return Vector3.zero;
+            int i0 = IndexAt(t); float from = frames[i0].t, w0 = 0, w1 = 0, near = 0; Vector3 sum = Vector3.zero;
+            float mid = t + 0.65f * rate, half = 1.25f * rate, midZ = t + 0.8f * rate, halfZ = 3.2f * rate;
+            void Take(FrameData f, float weigh)
+            {
+                float a = (f.t - mid) / half, b = (f.t - midZ) / halfZ;
+                if (Mathf.Abs(a) < 1f) { float k = 0.5f + 0.5f * Mathf.Cos(Mathf.PI * a); k *= weigh; sum += new Vector3(f.puck[0], 0, f.puck[1]) * k; w0 += k; }
+                if (Mathf.Abs(b) < 1f) { float k = (0.5f + 0.5f * Mathf.Cos(Mathf.PI * b)) * weigh; near += Mathf.InverseLerp(38f, 74f, Mathf.Abs(f.puck[0])) * k; w1 += k; }
+            }
+            for (int i = i0; i >= 0 && frames[i].t > midZ - halfZ; i--) { Take(frames[i], 1f); if (frames[i].cut) break; }
+            for (int i = i0 + 1; i < frames.Count && frames[i].t < midZ + halfZ && !frames[i].cut; i++) Take(frames[i], 1f);
+            deep = w1 > 0 ? near / w1 : 0; return w0 > 0 ? sum / w0 : new Vector3(frames[i0].puck[0], 0, frames[i0].puck[1]);
+        }
+
         /// Drop frames well behind the playhead (keeps memory flat over a long game).
         public void Trim(float before)
         {

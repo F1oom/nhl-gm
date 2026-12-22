@@ -39,6 +39,7 @@ const A = window.A = {
     for (const c of [s.setup.home, s.setup.away]) c.logo = URL.createObjectURL(await (await fetch(c.logo.replace(/logos\/(?!hd)/, "logos/hd/"))).blob()); // (Unity won't fetch over plain http)
     A.send("LoadMatch", JSON.stringify(s.setup));
     for (let i = 0; i < s.frames.length; i += 600) A.send("PushFrames", JSON.stringify({ frames: s.frames.slice(i, i + 600), roles: [] }));
+    if (s.stops && !q.get("bare")) { A.send("Stops", JSON.stringify({ stops: s.stops })); A.send("Replay", JSON.stringify({ clips: s.clips })); }
     await wait(3500); // the logos, then the reflection
     return true;
   },

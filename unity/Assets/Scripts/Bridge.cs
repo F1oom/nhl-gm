@@ -68,7 +68,7 @@ namespace Nhl3D
             if (world) Destroy(world.gameObject);
             world = new GameObject("World").transform;
             timeline.Clear(); roles.Clear(); players = new PlayerView[0]; poses = new Pose[0];
-            replays.Clear(); wasReplay = false;
+            replays.Clear(); wasReplay = false; rig.director.Clear(); rig.fade.Clear(); rig.men.Clear();
             foreach (var tg in tags.Values) if (tg) Destroy(tg);
             tags.Clear(); tagRole = -1; tagAlpha = 0;
             homeLogo = awayLogo = null;
@@ -180,7 +180,7 @@ namespace Nhl3D
                 IceMirror.Show(view.gameObject);
                 next[i].gameObject.SetActive(false);
             }
-            players = next;
+            players = rig.views = next;
             poses = new Pose[roles.Count];
         }
 
@@ -222,6 +222,7 @@ namespace Nhl3D
             if (a[0] == "cam") { rig.held = a.Length >= 8; if (rig.held) { rig.heldPos = new Vector3(F(1), F(2), F(3)); rig.heldLook = new Vector3(F(4), F(5), F(6)); rig.heldFov = F(7); } else rig.Snap(); }
             else if (a[0] == "step") Time.captureDeltaTime = F(1);
             else if (a[0] == "until") auditStop = F(1);
+            else if (a[0] == "watch") watching = a[1] == "1";
             else if (a[0] == "fps") Application.targetFrameRate = (int)F(1);
             else if (a[0] == "lod" && crowd) { crowd.full = F(1); crowd.lighter = F(2); }
             else if (a[0] == "off" && world)
@@ -232,6 +233,38 @@ namespace Nhl3D
                 else if (a[1] == "post") rig.GetComponent<PostFX>().enabled = false;
                 else if (a[1] == "shadows") foreach (var l in FindObjectsByType<Light>()) l.shadows = LightShadows.None;
             }
+        }
+
+        /// The stoppages coming up, for the director to plan his shots (Director.cs).
+        public void Stops(string json) { foreach (var s in JsonUtility.FromJson<StopSet>(json).stops) rig.director.Plan(s); }
+
+        /// The wipe into and out of each replay (one long one across the gap between two).
+        void Wipes()
+        {
+            ReplayClip near = null; float k = 0, best = 9f; float pace = Mathf.Max(1f, speed), lead = Wipe.Lead * pace;
+            foreach (var (c, _) in replays) foreach (float edge in new[] { c.from, c.to }) { float d = (clock - edge) / lead; if (Mathf.Abs(d) < Mathf.Abs(best)) { best = d; near = c; k = d; } }
+            // the gap between two highlights is shorter than a wipe out and a wipe in: it stays across
+            if (near != null) foreach (var (c, _) in replays) foreach (var (e, _) in replays) if (c.to <= clock && clock <= e.from && e.from - c.to < lead * 2.2f) { near = e; best = k = 0; }
+            if (near == null || Mathf.Abs(best) >= 1f) { if (wipe) wipe.enabled = false; return; }
+            if (!wipe) wipe = rig.gameObject.AddComponent<Wipe>();
+            bool home = near.team != "away"; wipe.Show(k, home ? homeC : awayC, home ? homeC2 : awayC2, home ? homeLogo : awayLogo);
+        }
+        Wipe wipe; int wasAngle;
+
+        bool watching;
+        /// For scripts/visual/camera.mjs: where the camera is each frame, where the puck is in its picture, how much of the picture
+        /// the biggest man fills, and whether a man much nearer the camera hides the puck.
+        void Watch(float t, bool replay)
+        {
+            var c = rig.Cam; var v = c.WorldToViewportPoint(puck.position); var p = c.transform.position; var e = c.transform.eulerAngles; float most = 0; bool hid = false;
+            for (int i = 0; i < players.Length; i++)
+            {
+                if (!poses[i].present || players[i] == null || rig.Unseen(i)) continue;
+                var at = new Vector3(poses[i].pos.x, 0, poses[i].pos.y); var lo = c.WorldToViewportPoint(at); var hi = c.WorldToViewportPoint(at + Vector3.up * 6.2f); if (hi.z < 0.5f) continue;
+                float w = 1.2f / (hi.z * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad) * c.aspect) / 2f, x0 = Mathf.Clamp01(hi.x - w), x1 = Mathf.Clamp01(hi.x + w), y0 = lo.z < 0.1f ? 0 : Mathf.Clamp01(lo.y), y1 = Mathf.Clamp01(hi.y);
+                most = Mathf.Max(most, (x1 - x0) * Mathf.Max(0, y1 - y0)); hid |= hi.z < v.z * 0.6f && v.x > x0 && v.x < x1 && v.y > y0 && v.y < y1;
+            }
+            NhlLog(string.Format(System.Globalization.CultureInfo.InvariantCulture, "CAM {0:F3} {1:F4} {2:F3} {3:F3} {4:F4} {5:F3} {6:F3} {7:F3} {8:F3} {9:F3} {10} {11}", t, p.x, p.y, p.z, Mathf.DeltaAngle(0, e.y), Mathf.DeltaAngle(0, e.x), c.fieldOfView, v.z > 0 ? v.x : -9, v.y, most, hid ? 1 : 0, replay ? 1 : 0));
         }
 
         public void Replay(string json)
@@ -330,7 +363,7 @@ namespace Nhl3D
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || setup == null || tagRole < 0 || tagRole >= roles.Count || tagAlpha <= 0.01f || rig == null || !rig.Cam) return;
+            if (Event.current.type != EventType.Repaint || setup == null || tagRole < 0 || tagRole >= roles.Count || tagAlpha <= 0.01f || rig == null || !rig.Cam || wipe && wipe.enabled) return;
             var sp = rig.Cam.WorldToScreenPoint(tagFeet);
             if (sp.z <= 0f) return; // behind the camera
             // off the edge of the picture: no tag pinned to the side for someone you can't see
@@ -364,17 +397,18 @@ namespace Nhl3D
             ReplayClip rc = null; Timeline rtl = null;
             foreach (var (c, tl) in replays) if (clock >= c.from && clock < c.to) { rc = c; rtl = tl; break; }
             replays.RemoveAll(r => clock > r.c.to + 5f);
-            bool inReplay = rc != null;
-            if (inReplay != wasReplay)
+            bool inReplay = rc != null; float replayT = 0; int angle = 0; Director.Angle view = default;
+            if (inReplay) view = Director.Replay(rc, clock, out replayT, out angle);
+            if (inReplay != wasReplay || angle != wasAngle)
             {
                 foreach (var s in players) if (s) s.Snap();
                 puckTrail.Clear(); rig.Snap();
-                wasReplay = inReplay;
+                wasReplay = inReplay; wasAngle = angle;
             }
-            rig.replayCam = inReplay ? rc.cam : ""; rig.replaySide = inReplay ? Mathf.Sign(rc.side == 0 ? 1 : rc.side) : 1f;
-            float t = inReplay ? Mathf.Clamp(rc.start + (clock - rc.from) * rc.speed, rtl.First, rtl.Last) : Mathf.Clamp(clock, timeline.First, timeline.Last);
+            rig.replayCam = inReplay ? view.cam : ""; rig.replaySide = inReplay ? Mathf.Sign(rc.side == 0 ? 1 : rc.side) : 1f;
+            float t = inReplay ? Mathf.Clamp(replayT, rtl.First, rtl.Last) : Mathf.Clamp(clock, timeline.First, timeline.Last);
             (inReplay ? rtl : timeline).Sample(t, poses, out var pk, out _, out int carrier);
-            float rate = inReplay ? rc.speed : 1f; // game time per show second
+            float rate = inReplay ? view.speed : 1f; // game time per show second
             puck.position = new Vector3(pk.x, 0.08f + pk.y, pk.z);
             // the streak shows while the puck is really moving (a shot, a hard pass), not while it's carried
             float puckSpeed = gameDtPeek(clock) * rate > 1e-4f ? Vector3.Distance(puck.position, lastPuck) / (gameDtPeek(clock) * rate) : 0f;
@@ -433,6 +467,11 @@ namespace Nhl3D
                 else if (d < d3) { d3 = d; q3 = w; }
             }
             if (d3 < 1e8f) play = (q1 * 2f + q2 + q3 + new Vector3(pk.x, 0, pk.z) * 2f) / 6f;
+            // for the cameras: who's where, and the pan
+            rig.men.Clear(); rig.clock = clock; rig.carrier = carrier;
+            for (int i = 0; i < players.Length; i++) if (poses[i].present) rig.men.Add(new Man { pos = poses[i].pos, vel = poses[i].vel, heading = poses[i].heading, act = poses[i].act, role = i, id = roles[i].team == "ref" ? -1 : roles[i].id, home = roles[i].team == "home", official = roles[i].team == "ref", goalie = roles[i].kind == "G" });
+            rig.fade.Warm(rig.men.Count > 0);
+            rig.lead = (inReplay ? rtl : timeline).Lead(t, inReplay ? rate : Mathf.Max(1f, speed), out rig.deep);
             // a fight, or a celebration (a goal, a shootout won): the camera goes to them, not the puck
             int nCel = 0, nFight = 0; Vector3 cel = Vector3.zero, fc = Vector3.zero;
             for (int i = 0; i < players.Length; i++)
@@ -441,10 +480,12 @@ namespace Nhl3D
                 if (pp.act == Act.Celebrate) { nCel++; cel += new Vector3(pp.pos.x, 0, pp.pos.y); }
                 if (pp.act == Act.Fight || pp.act == Act.Down) { nFight++; fc += new Vector3(pp.pos.x, 0, pp.pos.y); }
             }
+            rig.fight = nFight >= 2 && !inReplay; rig.party = !rig.fight && nCel >= 4 && !inReplay; Wipes();
             if (nFight >= 2 && !inReplay) { fc /= nFight; rig.Follow(fc, fc, dt); }
             else if (nCel >= 4 && !inReplay) { cel /= nCel; rig.Follow(cel, cel, dt); }
             else rig.Follow(puck.position, play, dt);
             arena.screens.Tick(Time.time < homeCheerUntil && !inReplay, play, rig.Cam, inReplay != filmedReplay); filmedReplay = inReplay;
+            if (watching) Watch(clock, inReplay);
             timeline.Trim(clock - 120f);
         }
     }

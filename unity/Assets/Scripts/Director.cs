@@ -1,0 +1,120 @@
+// The TV truck: which camera is on in a stoppage or a replay, and where a camera on the ice can stand so nobody is in its way.
+//  - A stoppage (the app sends when each starts and when the puck is dropped, Bridge.Stops): a close-up of whoever it's about,
+//    the bench, the crowd or the building, then the game camera again well before the faceoff.
+//  - A replay: the same moment from two or three cameras, slower each time, inside the time the app gives it.
+// Everything runs on the show's clock, so it pauses with the game and comes out the same each time.
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Nhl3D
+{
+    /// One man on the ice this frame, as far as a camera cares.
+    public struct Man { public Vector2 pos, vel; public float heading; public int role, id, act; public bool home, official, goalie; }
+
+    public class Director
+    {
+        /// What to show from one time to another on the show's clock.
+        public struct Shot { public float from, to; public string kind; public int id; public bool home; public int seed; }
+
+        // --- stoppages ------------------------------------------------------------------------------
+
+        const float Back = 3.4f; // the game camera is on this long before the puck is dropped
+        readonly List<Shot> shots = new List<Shot>();
+        public void Clear() { shots.Clear(); }
+
+        /// The shots for a stoppage. Real broadcasts hold one for two to four seconds.
+        public void Plan(StopData s)
+        {
+            float end = s.to - Back, t = s.from; int seed = Mathf.Abs((int)(s.from * 7f)); bool home = s.team != "away"; int n = 0;
+            int Who(int k) => s.who != null && k < s.who.Length ? s.who[k] : -1;
+            void Add(string kind, float secs, int id = -1, bool? of = null) { if (t + 1.8f > end) return; float to = Mathf.Min(t + secs, end); shots.Add(new Shot { from = t, to = to, kind = kind, id = id, home = of ?? home, seed = seed + n++ }); t = to; }
+            switch (s.cause)
+            {
+                case "goal":
+                    t += 0.9f; Add("man", 2.9f, Who(0)); if (s.replay > t) { float was = end; end = s.replay; Add(home ? "crowd" : "bench", 9f); end = was; }
+                    t = Mathf.Max(t, s.replayEnd); Add("man", 2.8f, Who(1), !home); if (seed % 2 == 0) Add("bench", 2.6f);
+                    break;
+                case "period": t = Mathf.Max(t, s.replayEnd); Add("building", 3.6f); break;
+                case "fight": t = s.to - 13f; Add("crowd", 2.8f, -1, true); Add("bench", 2.6f); break; // (the fight itself is Fight, below)
+                case "scrum": t = s.to - 9.5f; Add("bench", 2.8f); break;
+                case "penaltyShot": break;
+                default:
+                    t += 1.5f; if (Who(0) >= 0) Add("man", 3f, Who(0)); int k = seed % 3; Add(k == 0 ? "bench" : k == 1 ? "crowd" : "man", 2.6f, Who(1)); break;
+            }
+        }
+
+        /// The shot on now in a stoppage, if any.
+        public bool Now(float clock, out Shot shot)
+        {
+            for (int i = shots.Count - 1; i >= 0; i--) { if (shots[i].to < clock - 90f) { shots.RemoveAt(i); continue; } if (clock >= shots[i].from && clock < shots[i].to) { shot = shots[i]; return true; } }
+            shot = default; return false;
+        }
+
+        /// A fight: mostly from beside them, with the game camera now and then.
+        public static bool FightClose(float clock) => Mathf.Repeat(clock, 13f) < 8.5f;
+
+        // --- replays --------------------------------------------------------------------------------
+
+        public struct Angle { public string cam; public float share, start, speed; } // how much of the replay's time it has; where it starts (seconds from the moment) and how slow it is
+
+        // the whole play from the game side, then low behind the net, then from over the crease
+        static readonly Angle[] Goal = { A("side", 0.41f, -3.15f, 0.88f), A("net", 0.325f, -1.0f, 0.56f), A("over", 0.265f, -0.35f, 0.44f) };
+        static readonly Angle[] GoalLow = { A("ice", 0.41f, -3.15f, 0.88f), A("net", 0.325f, -1.0f, 0.56f), A("over", 0.265f, -0.35f, 0.44f) };
+        // a period's highlights have less to spare: two
+        static readonly Angle[] Reel = { A("side", 0.55f, -3.1f, 0.78f), A("net", 0.45f, -1.0f, 0.5f) };
+        static readonly Angle[] ReelLow = { A("ice", 0.55f, -3.1f, 0.78f), A("over", 0.45f, -0.8f, 0.45f) };
+        static Angle A(string cam, float share, float start, float speed) => new Angle { cam = cam, share = share, start = start, speed = speed };
+
+        /// Which camera a replay is on, and the moment it shows. `n` changes at each cut.
+        public static Angle Replay(ReplayClip c, float clock, out float t, out int n)
+        {
+            var set = c.cam == "goal" ? (Mathf.Abs((int)c.at) % 2 == 0 ? Goal : GoalLow) : c.cam == "reel" ? Reel : ReelLow;
+            float whole = c.to - c.from, on = clock - c.from; n = 0;
+            while (n < set.Length - 1 && on >= set[n].share * whole) { on -= set[n].share * whole; n++; }
+            t = c.at + set[n].start + on * set[n].speed; return set[n];
+        }
+
+        // --- where to stand --------------------------------------------------------------------------
+
+        /// How much the men are in the way between a camera and what it films (0: a clear view), now and as they're about to be.
+        public static float Blocked(Vector2 cam, Vector2 at, IList<Man> men, int subject)
+        {
+            float sum = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                float ahead = k * 0.45f; Vector2 to = at - cam; float far = to.magnitude; if (far < 1f) return 9f; to /= far;
+                for (int i = 0; i < men.Count; i++)
+                {
+                    var m = men[i]; if (m.role == subject) continue;
+                    Vector2 d = m.pos + m.vel * ahead - cam; float along = Vector2.Dot(d, to); if (along < 0.3f || along > far - 1.5f) continue;
+                    float off = Mathf.Abs(d.x * to.y - d.y * to.x), wide = 1.8f + along * 0.06f; // (a body, his stick, and a bit)
+                    float near = 1f + 2f * Mathf.InverseLerp(16f, 4f, along);
+                    sum += Mathf.Clamp01(1.6f - off / wide) * near * (k == 0 ? 1.2f : 0.8f);
+                    if (along < 12f) sum += Mathf.InverseLerp(0.9f, 0.1f, off / along) * Mathf.InverseLerp(12f, 4f, along); // or just big in the picture
+                }
+            }
+            return sum;
+        }
+
+        /// The nearest place to p that's inside the boards (rounded corners and all) by a margin.
+        public static Vector2 Inside(Vector2 p, float by)
+        {
+            const float C = ArenaBuilder.CORNER; var mid = new Vector2(Mathf.Clamp(p.x, C - ArenaBuilder.HL, ArenaBuilder.HL - C), Mathf.Clamp(p.y, C - ArenaBuilder.HW, ArenaBuilder.HW - C));
+            var out_ = p - mid; return mid + Vector2.ClampMagnitude(out_, C - by);
+        }
+
+        /// The best place to film a man from: in front of him rather than behind, with nobody between, inside the glass or out over the near seats.
+        public static Vector2 FaceOn(Man m, IList<Man> men, float far)
+        {
+            Vector2 at = m.pos + m.vel * 0.8f, best = at + new Vector2(0, -far); float least = 1e9f; float h = m.heading * Mathf.Deg2Rad; Vector2 face = new Vector2(Mathf.Cos(h), Mathf.Sin(h));
+            for (int k = 0; k < 24; k++)
+            {
+                float a = k * Mathf.PI / 12f; Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a)), p = at + dir * far;
+                var q = Inside(p, 4f); float short_ = Vector2.Distance(p, q); p = q; if (Vector2.Distance(p, at) < far * 0.5f) continue; dir = (p - at).normalized;
+                float cost = short_ * 0.03f + Blocked(p, at, men, m.role) * 1.3f + (1f - Mathf.Cos(Mathf.Acos(Mathf.Clamp(Vector2.Dot(dir, face), -1f, 1f)) - 0.45f)) * 1.6f; // (a little to one side of straight on)
+                if (cost < least) { least = cost; best = p; }
+            }
+            return best;
+        }
+    }
+}

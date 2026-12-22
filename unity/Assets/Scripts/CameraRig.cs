@@ -1,12 +1,14 @@
 // The cameras:
-//  - broadcast: the main game camera, high at centre ice opposite the benches (each
-//    arena's height and distance from its profile), panning with the puck and zooming in
-//    a little on play in a zone;
-//  - director: cuts like a TV truck: the broadcast view, low behind the net on a shot,
-//    and a tight shot of the scorer while play stops after a goal;
-//  - ice: low along the near boards behind the glass, following the puck.
-// And for replays (whatever the mode): low behind the net the play went at, or at ice level along the
-// boards, cutting in and out (no glide across the jump in time).
+//  - broadcast: the main game camera, high at centre ice opposite the benches (each arena's height and distance from its
+//    profile). Its operator knows the play: the timeline is worked out ahead, so the pan is a smooth curve through where the
+//    puck is about to be (Timeline.Lead) rather than a chase after it, and the zoom moves only when play settles in a zone;
+//  - director: cuts like a TV truck (Director.cs): the game camera, low behind the net on a shot, and in a stoppage close-ups,
+//    the bench, the crowd and the building;
+//  - ice: low at the near boards, sliding along them to wherever nobody is in the way;
+//  - close: at head height, trailing the play.
+// A replay has its own cameras (whatever the mode): the play from the side or at ice level, low behind the net, and over the crease.
+// A change of camera is a cut. A man right up against a low camera fades out of its picture (Fade.cs).
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Nhl3D
@@ -18,14 +20,22 @@ namespace Nhl3D
         Camera cam;
         public Camera Cam => cam;
         Vector3 look, lookVel, posVel;
-        float x, xVel;
         Vector3 focus, focusVel; // the point of play, easing after the puck (it flies on passes and shots; a camera shouldn't)
-        string shot = "wide"; float shotUntil; Vector3 shotTarget; float shotSide;
         public string replayCam = ""; public float replaySide = 1f; // a replay's camera ("" when live)
-        bool snapNext;
+        bool snapNext; string on = ""; // the camera that's on: a change of it is a cut
         public bool held; public Vector3 heldPos, heldLook; public float heldFov = 30f; // the audit's fixed camera (Bridge.Audit)
         /// Cut to wherever the camera should be next frame (into or out of a replay).
         public void Snap() { snapNext = true; }
+
+        // what the bridge knows this frame
+        public readonly List<Man> men = new List<Man>(); // everybody on the ice
+        public readonly Director director = new Director(); public readonly Fade fade = new Fade();
+        public Vector3 lead; public float deep; // where the pan should be, and how far into a zone play is for a while (0 to 1)
+        public float clock; public int carrier = -1; public bool fight, party; // the show's clock; a fight or a celebration on: `play` is the middle of it
+        Vector3 pan, panVel; float span = 118f, spanVel, spanTo = 118f; // the game camera's, kept going while another is on
+        float began; // when it was cut to, on the show's clock
+        float slide, slideTo, slideVel; // how far the ice-level camera has gone along the boards to see past somebody
+        float shotUntil = -1, shotNext, shotSide; Vector3 manAt, manFrom, spot; float goalUntil = -1; Vector3 goalAt; float goalSide;
 
         void Awake()
         {
@@ -40,12 +50,12 @@ namespace Nhl3D
             gameObject.AddComponent<PostFX>();
         }
 
-        /// A moment for the director to cut to: "shot" (behind the net the puck is going at), "goal" (on the scorer).
+        /// A moment for the director to cut to: "shot" (behind the net the puck is going at), "goal" (on the scorer, when no stoppage is planned: the last goal of a game).
         public void Cue(string what, Vector3 at, float side)
         {
             if (mode != "director") return;
-            shot = what; shotTarget = at; shotSide = side;
-            shotUntil = Time.time + (what == "goal" ? 3.2f : 2.2f);
+            if (what == "goal") { if (goalUntil < clock - 20f || goalUntil > clock + 20f) { goalAt = at; goalSide = side; goalUntil = clock + 3.2f; } else if (clock < goalUntil) goalAt = at; }
+            else if (clock >= shotNext || clock < shotNext - 30f) { shotSide = side; shotUntil = clock + 2.4f; shotNext = clock + 9f; } // (not again for a rebound: a truck lets a shot breathe)
         }
 
         public void Follow(Vector3 puck, float dt) => Follow(puck, puck, dt);
@@ -57,11 +67,34 @@ namespace Nhl3D
         {
             Vector3 p = transform.position, f = transform.forward;
             Vector3 edge;
-            if (p.z < -ArenaBuilder.HW - 4f) edge = new Vector3(p.x, 9f, -ArenaBuilder.HW - 2.5f); // the near side
+            if (p.z < -ArenaBuilder.HW - 4f) edge = new Vector3(p.x, 4.4f, -ArenaBuilder.HW - 1.2f); // the near side, its glass and all
             else if (Mathf.Abs(p.x) > ArenaBuilder.HL + 2f) edge = new Vector3(Mathf.Sign(p.x) * (ArenaBuilder.HL + 1.5f), 8f, p.z); // behind an end
-            else return 1f;
+            else return cam.fieldOfView < 20f ? 2f : 1f;
             return Mathf.Max(1f, Vector3.Dot(edge - p, f) - 0.5f);
         }
+
+        /// The game camera, `wide` feet of ice across its picture.
+        void GameView(Vector3 at, float wide, out Vector3 pos, out Vector3 target, out float fov)
+        {
+            // broadcast: across from the benches at press level; tighter when play is deep in a zone
+            pos = new Vector3(at.x * 0.55f, camHeight, -(ArenaBuilder.HW + camBack));
+            target = new Vector3(at.x, 0f, Mathf.Clamp(at.z * 0.35f, -10f, 14f) + 4f - 14f * Mathf.InverseLerp(-22f, -37f, at.z));
+            float dist = Vector3.Distance(pos, new Vector3(at.x, 0f, 4f)); // (not to where it points: the zoom would twitch as play goes back and forth across the ice)
+            fov = 2f * Mathf.Atan(wide / 2f / dist) * Mathf.Rad2Deg / Mathf.Max(0.9f, cam.aspect) * 1.05f;
+            // tilt up just enough that the bottom edge of the frame is the near boards (the seats between
+            // the camera and the ice are clipped away below, and would otherwise show as a dark band)
+            // (Hanging.Clear works out from the same sums how low a scoreboard can hang)
+            Vector3 to = target - pos;
+            float horiz = new Vector2(to.x, to.z).magnitude;
+            float toBoards = (-ArenaBuilder.HW - pos.z) * horiz / Mathf.Max(1f, to.z);
+            float low = Mathf.Lerp(4f, 0.5f, Mathf.InverseLerp(-22f, -37f, at.z)); // (down over the near boards a little when the play is along them)
+            float maxPitch = Mathf.Atan2(pos.y - low, toBoards) * Mathf.Rad2Deg - Mathf.Clamp(fov, 12f, 60f) / 2f;
+            float pitch = Mathf.Atan2(-to.y, horiz) * Mathf.Rad2Deg;
+            if (pitch > maxPitch) target.y = pos.y - Mathf.Tan(maxPitch * Mathf.Deg2Rad) * horiz;
+        }
+
+        /// The lens that shows `tall` feet from top to bottom at a distance.
+        static float Lens(float tall, float far) => 2f * Mathf.Atan(tall / 2f / Mathf.Max(1f, far)) * Mathf.Rad2Deg;
 
         public void Follow(Vector3 puck, Vector3 play, float dt)
         {
@@ -70,88 +103,191 @@ namespace Nhl3D
                 transform.position = heldPos; transform.LookAt(heldLook);
                 cam.nearClipPlane = 0.2f; cam.fieldOfView = heldFov;
                 QualitySettings.shadowDistance = Mathf.Clamp(Vector3.Distance(heldPos, heldLook) + 45f, 60f, 260f);
+                Shader.SetGlobalFloat("_Through", 0); Clear(true, dt, -1); on = "";
                 return;
             }
-            if (shot != "wide" && Time.time > shotUntil) shot = "wide";
-            Vector3 pos, target; float fov;
-            if (snapNext) { x = Mathf.Clamp(puck.x, -78f, 78f); xVel = 0f; focus = new Vector3(play.x, 0, play.z); focusVel = Vector3.zero; } // a cut: where the play is now, not easing over from before
-            x = Mathf.SmoothDamp(x, Mathf.Clamp(puck.x, -78f, 78f), ref xVel, 0.55f); // (0.9 trailed a rush out of the frame)
+            // which camera is on
+            bool live = replayCam == ""; Director.Shot shot = default; string now = mode;
+            if (!live) now = "replay " + replayCam;
+            else if (mode == "director")
+            {
+                now = "broadcast";
+                if (fight) { if (Director.FightClose(clock)) now = "fight"; }
+                else if (director.Now(clock, out shot))
+                {
+                    int k = shot.kind == "man" ? Find(shot.id) : -1;
+                    if (shot.kind == "man" && (k < 0 || Mathf.Abs(men[k].pos.y) > ArenaBuilder.HW - 1.5f)) shot.kind = "bench"; // (he's gone off: the camera stays with his bench)
+                    if (shot.kind == "bench" && Benched(shot.home) < 4) shot.kind = "crowd"; // (hardly anybody there yet)
+                    now = shot.kind == "bench" ? $"bench {shot.home}" : $"{shot.kind} {shot.from:F1}";
+                }
+                else if (clock < shotUntil && clock > shotUntil - 3f) now = "shot";
+                else if (clock < goalUntil && clock > goalUntil - 4f) now = "goal";
+            }
+            bool cut = snapNext || now != on; bool first = snapNext; on = now; snapNext = false; if (cut) began = clock; float into = clock - began;
+
+            // the game camera's pan and zoom, always going: it's ready when it's cut to
+            Vector3 aim = fight || party ? play : lead; aim.x = Mathf.Clamp(aim.x, -78f, 78f); aim.y = 0;
+            float want = fight ? 64f : party ? 84f : Mathf.Lerp(118f, 92f, deep);
+            if (Mathf.Abs(want - spanTo) > 6f || want >= 117.9f && spanTo > 112f || want <= 92.1f && spanTo < 98f || fight || party) spanTo = want; // (it leaves a small change alone)
+            if (first) { pan = aim; panVel = Vector3.zero; span = spanTo = want; spanVel = 0; focus = new Vector3(play.x, 0, play.z); focusVel = Vector3.zero; slideTo = slide = Slide(puck, 0); slideVel = 0; }
+            pan = Vector3.SmoothDamp(pan, aim, ref panVel, Mathf.Lerp(0.3f, 0.9f, Mathf.InverseLerp(12f, 60f, Vector3.Distance(pan, aim))), Mathf.Infinity, Mathf.Max(dt, 1e-5f));
+            span = Mathf.SmoothDamp(span, spanTo, ref spanVel, 1.3f, Mathf.Infinity, Mathf.Max(dt, 1e-5f));
             focus = Vector3.SmoothDamp(focus, new Vector3(play.x, 0, play.z), ref focusVel, 0.6f);
-            if (replayCam == "net")
+
+            Vector3 pos, target; float fov, ease = 0.35f; bool rigid = false; int subject = -1;
+            if (now == "replay side") { GameView(lead, 62f, out pos, out target, out fov); rigid = true; }
+            else if (now == "replay net")
             {
                 // low behind the glass at the end the play went to, looking back up the ice
-                pos = new Vector3(replaySide * 104f, 8.5f, Mathf.Clamp(puck.z * 0.25f, -8f, 8f) - 6f);
-                target = new Vector3(puck.x, 1.8f, puck.z);
-                fov = 36f;
+                pos = new Vector3(replaySide * 104f, 8.5f, Mathf.Clamp(lead.z * 0.25f, -8f, 8f) - 6f);
+                target = Vector3.Lerp(new Vector3(replaySide * 84f, 2f, 0f), new Vector3(puck.x, 1.8f, puck.z), 0.6f);
+                fov = 34f; ease = 0.3f;
             }
-            else if (replayCam == "ice")
+            else if (now == "replay over")
+            {
+                // up over the crease, looking down into the net
+                pos = new Vector3(replaySide * 72f, 23f, 0f);
+                target = new Vector3(replaySide * 83.5f, 0f, Mathf.Clamp(puck.z * 0.2f, -4f, 4f));
+                fov = 43f;
+            }
+            else if (now == "replay ice")
             {
                 // low on the near side, close behind the play and facing the net it's going at, looking down a
                 // little so the frame is the ice and the players rather than the crowd across
-                pos = new Vector3(Mathf.Clamp(focus.x - replaySide * 18f, -88f, 88f), 6.5f, Mathf.Max(-ArenaBuilder.HW + 3f, focus.z - 28f));
-                target = new Vector3(focus.x + replaySide * 5f, 0.6f, focus.z);
-                fov = 42f;
+                pos = new Vector3(Mathf.Clamp(lead.x - replaySide * 22f + slide, -88f, 88f), 6.5f, Mathf.Max(-ArenaBuilder.HW + 3f, lead.z - 30f));
+                target = new Vector3(Mathf.Lerp(lead.x, puck.x, 0.35f) + replaySide * 4f, 1.2f, Mathf.Lerp(lead.z, puck.z, 0.35f));
+                fov = 40f;
             }
-            else if (mode == "ice")
+            else if (now == "ice")
             {
-                pos = new Vector3(x * 0.92f, 5.2f, -ArenaBuilder.HW + 1.8f); // just inside the glass, at the boards
-                target = new Vector3(puck.x, 1.5f, puck.z);
-                fov = 48f;
+                // just inside the glass, at the boards
+                pos = new Vector3(Mathf.Clamp(lead.x * 0.92f + slide, -90f, 90f), 5.4f, -ArenaBuilder.HW + 1.8f);
+                { var p = Director.Inside(new Vector2(pos.x, pos.z), 1.8f); pos.x = p.x; pos.z = p.y; } // (round the corner of the rink)
+                target = Vector3.Lerp(new Vector3(lead.x, 2f, lead.z), new Vector3(puck.x, 2f, puck.z), 0.25f);
+                fov = 46f; ease = 0.3f;
             }
-            else if (mode == "close")
+            else if (now == "close")
             {
                 // close: trailing the play at head height, a little to the near side
                 // trailing the play at head height from the near side, kept clear of the nets
                 pos = new Vector3(Mathf.Clamp(focus.x - 16f, -78f, 78f), 7.5f, Mathf.Clamp(focus.z - 15f, -38f, 30f));
                 target = new Vector3(focus.x, 3f, focus.z);
-                fov = 42f;
+                fov = 42f; ease = 0.7f;
+                // (turned toward the puck, and wide enough to have it in, when it gets away from the men)
+                if (!fight && !party)
+                {
+                    var p = new Vector3(lead.x, 1.5f, lead.z); target = Vector3.Lerp(target, p, 0.55f);
+                    fov = Mathf.Clamp(Vector3.Angle(target - transform.position, p - transform.position) * 1.7f + 12f, 42f, 58f);
+                }
             }
-            else if (mode == "director" && shot == "shot")
+            else if (now == "shot")
             {
                 // low behind the net, looking back up the ice at the shooter
                 pos = new Vector3(shotSide * 104f, 9f, -10f);
-                target = new Vector3(puck.x, 2f, puck.z);
-                fov = 38f;
+                target = Vector3.Lerp(new Vector3(shotSide * 80f, 2f, 0f), new Vector3(puck.x, 2f, puck.z), 0.6f);
+                fov = 38f; ease = 0.3f;
             }
-            else if (mode == "director" && shot == "goal")
+            else if (now == "goal")
             {
-                pos = shotTarget + new Vector3(-shotSide * 14f, 6f, -16f);
+                pos = goalAt + new Vector3(-goalSide * 14f, 6f, -16f);
                 // kept inside the rink: from out past the boards the glass and the crowd fill the frame
                 pos.x = Mathf.Clamp(pos.x, -ArenaBuilder.HL + 6f, ArenaBuilder.HL - 6f);
                 pos.z = Mathf.Clamp(pos.z, -ArenaBuilder.HW + 4f, ArenaBuilder.HW - 4f);
-                target = shotTarget + Vector3.up * 3.5f;
+                target = goalAt + Vector3.up * 3.5f;
                 fov = 34f;
             }
-            else
+            else if (now == "fight")
             {
-                // broadcast: across from the benches at press level; tighter when play is deep in a zone
-                float deep = Mathf.InverseLerp(30f, 80f, Mathf.Abs(puck.x));
-                pos = new Vector3(x * 0.55f, camHeight, -(ArenaBuilder.HW + camBack));
-                target = new Vector3(Mathf.Lerp(x, puck.x, 0.6f), 0f, Mathf.Clamp(puck.z * 0.35f, -10f, 14f) + 4f);
-                float dist = Vector3.Distance(pos, target);
-                float span = Mathf.Lerp(118f, 92f, deep); // feet of ice across the frame
-                fov = 2f * Mathf.Atan(span / 2f / dist) * Mathf.Rad2Deg / Mathf.Max(0.9f, cam.aspect) * 1.05f;
-                // tilt up just enough that the bottom edge of the frame is the near boards (the seats between
-                // the camera and the ice are clipped away below, and would otherwise show as a dark band)
-                Vector3 to = target - pos;
-                float horiz = new Vector2(to.x, to.z).magnitude;
-                float toBoards = (-ArenaBuilder.HW - pos.z) * horiz / Mathf.Max(1f, to.z);
-                float maxPitch = Mathf.Atan2(pos.y - 4f, toBoards) * Mathf.Rad2Deg - Mathf.Clamp(fov, 12f, 60f) / 2f;
-                float pitch = Mathf.Atan2(-to.y, horiz) * Mathf.Rad2Deg;
-                if (pitch > maxPitch) target.y = pos.y - Mathf.Tan(maxPitch * Mathf.Deg2Rad) * horiz;
+                if (cut) { var two = new Man { pos = new Vector2(play.x, play.z), role = -1, heading = -90f }; var ring = men.FindAll(m => (m.pos - two.pos).sqrMagnitude > 25f); var p = Director.FaceOn(two, ring, 24f); spot = new Vector3(p.x, 6.4f, p.y) - play; }
+                pos = play + spot; pos.y = 6.4f; { var p = Director.Inside(new Vector2(pos.x, pos.z), 4f); pos.x = p.x; pos.z = p.y; }
+                target = new Vector3(play.x, 3.3f, play.z); fov = Lens(9.5f, Vector3.Distance(pos, target)); ease = 0.6f;
             }
-            bool cut = snapNext || (mode == "director" && replayCam == "" && Vector3.Distance(transform.position, pos) > 60f);
-            if (cut) { transform.position = pos; look = target; posVel = Vector3.zero; lookVel = Vector3.zero; if (snapNext) cam.fieldOfView = Mathf.Clamp(fov, 12f, 60f); snapNext = false; }
+            else if (shot.kind == "man")
+            {
+                // a long lens on one man, from in front of him, going part of the way with him
+                var m = men[Find(shot.id)]; subject = m.role; var at = new Vector3(m.pos.x, 0, m.pos.y);
+                if (cut) { var p = Director.FaceOn(m, men, 27f); manAt = at; manFrom = new Vector3(p.x, 6f, p.y); }
+                pos = manFrom + (at - manAt) * 0.6f; { var p = Director.Inside(new Vector2(pos.x, pos.z), 4f); pos.x = p.x; pos.z = p.y; }
+                target = at + new Vector3(m.vel.x, 0, m.vel.y) * 0.12f + Vector3.up * 4f; float far = Mathf.Max(9f, Vector3.Distance(pos, target));
+                fov = Lens(Mathf.Lerp(6.4f, 5.6f, into / 3f), far); ease = 0.18f;
+            }
+            else if (shot.kind == "bench")
+            {
+                float bx = shot.home ? -21f : 21f, e = into / 3f;
+                pos = new Vector3(bx * 0.45f + bx * 0.12f * e, 7.4f, ArenaBuilder.HW - 18f); target = new Vector3(bx, 5.6f, ArenaBuilder.HW + 4f); fov = 28f - 2f * e; rigid = true;
+            }
+            else if (shot.kind == "crowd")
+            {
+                // the fans across the ice, from over it (the home side's are everywhere; the visitors' are at one end)
+                float cx = (shot.seed % 4) switch { 0 => -58f, 1 => 40f, 2 => -38f, _ => 60f }, e = into / 3f;
+                pos = new Vector3(cx * 0.72f + 2.5f * e, 15f, 8f); target = new Vector3(cx + 1.5f * e, 14f, ArenaBuilder.HW + 22f); fov = 21f - 1.5f * e; rigid = true;
+            }
+            else if (shot.kind == "building")
+            {
+                float e = into / 3.6f, s = shot.seed % 2 == 0 ? 1f : -1f;
+                pos = new Vector3((-86f + 8f * e) * s, 46f - 3f * e, -44f); target = new Vector3((30f + 6f * e) * s, 20f, 26f); fov = 66f; rigid = true;
+            }
+            else { GameView(pan, span, out pos, out target, out fov); rigid = true; now = on = "broadcast"; }
+
+            // the ice-level cameras slide along to see past anybody in the way
+            if (now == "ice" || now == "replay ice")
+            {
+                if (cut) { slide = slideTo = Slide(puck, 0); slideVel = 0; if (now == "ice") pos.x = Mathf.Clamp(lead.x * 0.92f + slide, -90f, 90f); }
+                else slideTo = Slide(puck, slideTo);
+                slide = Mathf.SmoothDamp(slide, slideTo, ref slideVel, 0.55f, Mathf.Infinity, Mathf.Max(dt, 1e-5f));
+            }
+            fov = Mathf.Clamp(fov, 5f, 68f);
+            if (cut) { transform.position = pos; look = target; posVel = lookVel = Vector3.zero; cam.fieldOfView = fov; }
+            else if (rigid) { transform.position = pos; look = target; posVel = lookVel = Vector3.zero; cam.fieldOfView = fov; } // (these are smooth already)
             else
             {
-                transform.position = Vector3.SmoothDamp(transform.position, pos, ref posVel, replayCam != "" ? 0.3f : mode == "broadcast" ? 0.6f : mode == "close" ? 0.7f : 0.35f);
-                look = Vector3.SmoothDamp(look, target, ref lookVel, 0.25f);
+                transform.position = Vector3.SmoothDamp(transform.position, pos, ref posVel, ease);
+                look = Vector3.SmoothDamp(look, target, ref lookVel, Mathf.Min(ease, 0.28f));
+                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, fov, 1f - Mathf.Exp(-dt * 2.5f));
             }
             transform.LookAt(look);
             cam.nearClipPlane = NearClip();
             // shadows as far as the play and a bit beyond: the shorter their reach, the crisper they are
             QualitySettings.shadowDistance = Mathf.Clamp(Vector3.Distance(transform.position, look) + 60f, 80f, 260f);
-            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Mathf.Clamp(fov, 12f, 60f), Mathf.Clamp01(dt * 3f));
+            Shader.SetGlobalFloat("_Through", now == "broadcast" || now == "replay side" ? 1 : 0); // (the fans in front of the ice aren't drawn: Crowd.cginc)
+            Clear(transform.position.y > 14f, dt, subject, cut, now == "fight" || shot.kind == "man" ? new Vector2(look.x, look.z) : (Vector2?)null);
+        }
+
+        /// How many of a side's players are at the bench.
+        int Benched(bool home) { int n = 0; for (int i = 0; i < views.Length; i++) if (views[i] && views[i].gameObject.activeSelf && views[i].transform.position.z > ArenaBuilder.HW && views[i].transform.position.x < 0 == home) n++; return n; }
+
+        int Find(int id) { for (int i = 0; i < men.Count; i++) if (men[i].id == id && id >= 0) return i; return -1; }
+
+        /// How far along the boards from its usual place the ice-level camera sees the puck best.
+        float Slide(Vector3 puck, float was)
+        {
+            float best = 0, least = 1e9f, home = lead.x * 0.92f; Vector2 at = new Vector2(puck.x, puck.z);
+            for (int k = -8; k <= 8; k++)
+            {
+                float s = k * 4f, x = home + s; if (Mathf.Abs(x) > 90f) continue;
+                var from = new Vector2(x, -ArenaBuilder.HW + 1.8f); float far = Vector2.Distance(from, at);
+                float cost = Director.Blocked(from, at, men, far < 20f ? carrier : -1) + s * s * 0.0012f + Mathf.Abs(s - was) * 0.022f + Mathf.Max(0f, 17f - far) * 0.12f; // (not so near that the man with it fills the picture)
+                if (cost < least) { least = cost; best = s; }
+            }
+            return best;
+        }
+
+        // --- the men by the lens ---------------------------------------------------------------------
+
+        public PlayerView[] views = new PlayerView[0];
+        /// Whether somebody is left out of the picture (too near the lens).
+        public bool Unseen(int role) => role < views.Length && views[role] && fade.Gone(views[role]);
+        void Clear(bool all, float dt, int subject, bool cut = true, Vector2? closeUp = null)
+        {
+            var c = transform.position; var eye = new Vector2(c.x, c.z); Vector2 to = closeUp.HasValue ? closeUp.Value - eye : Vector2.up; float far = to.magnitude; to /= Mathf.Max(far, 0.01f);
+            for (int i = 0; i < men.Count; i++)
+            {
+                var m = men[i]; if (m.role >= views.Length || !views[m.role]) continue;
+                float d = Vector2.Distance(m.pos, new Vector2(c.x, c.z)); bool his = m.role == subject || m.role == carrier; float least = (his ? 4f : 8f) + (Unseen(m.role) ? 1.5f : 0f);
+                // (in a close-up, nor anybody who steps in front of whoever it's of)
+                float along = Vector2.Dot(m.pos - eye, to); bool inFront = closeUp.HasValue && !his && along > 0f && along < far - 4.5f && Mathf.Abs((m.pos - eye).x * to.y - (m.pos - eye).y * to.x) < (Unseen(m.role) ? 3f : 2.3f);
+                fade.To(views[m.role], all || d > least && !inFront ? 1f : 0f, dt, cut); // (all there or not: nobody half there for long)
+            }
         }
     }
 }

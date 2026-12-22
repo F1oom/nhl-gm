@@ -9,8 +9,8 @@
  *
  * Like a broadcast it has a scorebug (the score, the period and its clock,
  * shots, a power play's time left) and replays: every goal again in slow
- * motion from behind the net while play is stopped after it, and at the start
- * of each period the last one's goals and best saves. It keeps the frames
+ * motion from three cameras while play is stopped after it, and at the start
+ * of each period the last one's goals and best saves from two. It keeps the frames
  * around each of those moments as the timeline is worked out, and tells Unity
  * when on the show's clock to play each one (engine/choreo REPLAY).
  * The camera can be the broadcast view, the director's cuts or ice level.
@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { ShootoutView, Stoppage } from "./useMatchPlayback.ts";
 import { Choreographer, PS, REPLAY, deadBefore, highlightsBefore, replayLength, stopCause, type Frame, type Role } from "../engine/choreo/choreo.ts";
+import { stopPlan, type StopPlan } from "../engine/choreo/broadcast.ts";
 import { arenaFor, arenaForUnity } from "../engine/arenas.ts";
 import { teamColor } from "./teamColors.ts";
 import { playerById, teamByTri } from "./league.ts";
@@ -131,6 +132,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   const clips = useRef(new Map<GameEvent, { at: number; frames: Frame[]; done: boolean }>());
   const scanned = useRef(0);
   const sentKeys = useRef(new Set<GameEvent>());
+  const sentStops = useRef(new Set<GameEvent>());
   const [sent, setSent] = useState<Sent[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "missing" | "offline" | "error">("loading");
   const [progress, setProgress] = useState(0);
@@ -182,7 +184,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     choreo.current = c;
     pushed.current = 0;
     sentRoles.current = c.roles.length;
-    clips.current = new Map(); scanned.current = 0; sentKeys.current = new Set(); setSent([]);
+    clips.current = new Map(); scanned.current = 0; sentKeys.current = new Set(); sentStops.current = new Set(); setSent([]);
     u.SendMessage("Bridge", "LoadMatch", JSON.stringify({
       arena: arenaForUnity(homeTri, bannersFor(homeTri)),
       home: club(homeTri), away: club(awayTri),
@@ -207,6 +209,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     if (frames.length || roles.length) u.SendMessage("Bridge", "PushFrames", JSON.stringify({ frames, roles }));
     keepClips(c, frames);
     sendReplays(u, c);
+    sendStops(u, c);
   }
 
   /** The moments worth a replay (goals and the best saves) as the timeline reaches them, and the frames around each. */
@@ -228,7 +231,8 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
 
   /** Tell Unity when to play each replay: a goal's in the stoppage after it, a period's highlights at the start of the next. */
   function sendReplays(u: UnityInstance, c: Choreographer) {
-    const out: { from: number; to: number; speed: number; start: number; cam: string; side: number; frames: Frame[] }[] = [];
+    const out: { from: number; to: number; at: number; cam: string; side: number; team: string; frames: Frame[] }[] = [];
+    const whose = (tri: string) => (tri === homeTri ? "home" : "away");
     const add: Sent[] = [];
     const name = (id: number) => playerById(id)?.name ?? "";
     const sideOf = (clip: { at: number; frames: Frame[] }) => { const f = clip.frames.find((x) => x.t >= clip.at) ?? clip.frames[clip.frames.length - 1]; return f && f.puck[0] < 0 ? -1 : 1; };
@@ -244,7 +248,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
         const clip = g && clips.current.get(g);
         if (!g || g.type !== "goal" || !clip || !clip.done) return;
         const from = clip.at + REPLAY.goalAt;
-        out.push({ from, to: from + replayLength(REPLAY.goalSpeed), speed: REPLAY.goalSpeed, start: clip.at - REPLAY.before, cam: "net", side: sideOf(clip), frames: clip.frames });
+        out.push({ from, to: from + replayLength(REPLAY.goalSpeed), at: clip.at, cam: "goal", side: sideOf(clip), team: whose(g.team), frames: clip.frames });
         add.push({ from, to: from + replayLength(REPLAY.goalSpeed), title: "Replay", line: `${name(g.scorer)} scores`, tri: g.team });
         sentKeys.current.add(f);
       } else if (cause === "period") {
@@ -255,7 +259,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
         moments.forEach((m, k) => {
           const clip = list[k]!;
           const len = replayLength(REPLAY.reelSpeed);
-          out.push({ from, to: from + len, speed: REPLAY.reelSpeed, start: clip.at - REPLAY.before, cam: k % 2 ? "net" : "ice", side: sideOf(clip), frames: clip.frames });
+          out.push({ from, to: from + len, at: clip.at, cam: k % 2 ? "reel2" : "reel", side: sideOf(clip), team: whose(m.type === "goal" || m.team !== homeTri ? (m.type === "goal" ? m.team : homeTri) : awayTri), frames: clip.frames });
           add.push({ from, to: from + len, title: `${periodName(m.period)}${m.period >= 4 ? "" : " period"} highlights`, line: m.type === "goal" ? `Goal: ${name(m.scorer)}` : `Save: ${name(m.goalie)} on ${name(m.shooter)}`, tri: m.type === "goal" ? m.team : (m.team === homeTri ? awayTri : homeTri) });
           from += len + REPLAY.gap;
         });
@@ -263,6 +267,19 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
       }
     });
     if (out.length) { u.SendMessage("Bridge", "Replay", JSON.stringify({ clips: out })); setSent((s) => [...s, ...add]); }
+  }
+
+  /** Tell Unity's director about each stoppage before it comes. */
+  function sendStops(u: UnityInstance, c: Choreographer) {
+    const stops: StopPlan[] = [], events = startedOn.current;
+    events.forEach((f, i) => {
+      if (f.type !== "faceoff" || sentStops.current.has(f)) return;
+      const drop = c.showTime(f);
+      if (drop == null) return;
+      sentStops.current.add(f);
+      if (drop > 0) stops.push(stopPlan(events, i, drop, homeTri, (e) => c.showTime(e)));
+    });
+    if (stops.length) u.SendMessage("Bridge", "Stops", JSON.stringify({ stops }));
   }
 
   // follow the playback

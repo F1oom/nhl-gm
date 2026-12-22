@@ -32,7 +32,7 @@ Shader "NHL/CrowdFar"
                 float mirrored = 1 - 2 * Bit(fc.y, 8), turn = atan2(dot(to, side), dot(to, fwd)) * mirrored, view = floor(abs(turn) / 0.7853982 + 0.5), flip = mirrored * (turn < 0 ? -1 : 1);
                 bool sits = pose < 8.5; float top = sits ? 1.52 : _Frame.z; float2 q = float2(v.vertex.x, lerp(_Frame.y, top, v.vertex.y));
                 float3 right = cross(float3(0, 1, 0), -to), w = at + (right * (q.x * 2 * _Frame.x) + float3(0, q.y + f.hop, 0)) * size;
-                if (f.gone > 0.5) w = at;
+                if (f.gone > 0.5 || InTheWay(at)) w = at;
                 float cell = (fc.z * 18 + pose) * 5 + view, row = floor((cell + 0.5) / _Cell.z), col = cell - row * _Cell.z;
                 o.uv = float2((col + 0.5 + q.x * flip) * _Cell.x, (row + (q.y - _Frame.y) / (_Frame.z - _Frame.y)) * _Cell.y);
                 half3 light = RigLight(w, normalize(to * 0.8 + float3(0, 0.75, 0)), _WorldSpaceLightPos0.xyz, 1);

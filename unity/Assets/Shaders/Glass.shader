@@ -5,6 +5,7 @@ Shader "NHL/Glass"
     {
         _Color ("Tint", Color) = (0.85,0.92,1,0.08)
         _Rim ("Rim", Range(0,1)) = 0.35
+        [HideInInspector] _Fade ("A faded man's visor", Float) = 1
         _Edge ("A visor: its lower edge, and the lights in it", Range(0,1)) = 0
     }
     SubShader
@@ -20,7 +21,7 @@ Shader "NHL/Glass"
             #pragma fragment frag
             #include "UnityCG.cginc"
             fixed4 _Color;
-            half _Rim, _Edge;
+            half _Rim, _Edge; float _Fade;
             struct v2f { float4 pos : SV_POSITION; float3 n : TEXCOORD0; float3 v : TEXCOORD1; float2 uv : TEXCOORD2; };
             v2f vert (appdata_base v)
             {
@@ -47,7 +48,7 @@ Shader "NHL/Glass"
                     c.a = max(c.a, max(rows * 0.30, edge * 0.42)) * _Edge;
                     c.rgb = lerp(c.rgb, float3(1.0, 1.0, 1.0), max(rows, edge * 0.6));
                 }
-                return c;
+                c.a *= _Fade * _Fade; return c;
             }
             ENDCG
         }

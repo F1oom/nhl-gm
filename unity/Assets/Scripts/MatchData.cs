@@ -88,15 +88,24 @@ namespace Nhl3D
     }
 
     /// A replay: frames from the timeline around a moment, played in slow motion while the show's clock is
-    /// between `from` and `to` (clip time = start + (clock - from) * speed), from a replay camera at the
+    /// between `from` and `to`, from two or three cameras (Director.Replay). The play went at the
     /// end of the ice `side` (+1 or -1) points to.
     [Serializable]
     public class ReplayClip
     {
-        public float from, to, speed = 0.5f, start, side = 1;
-        public string cam = "net"; // net (low behind the net) or ice (along the boards at ice level)
+        public float from, to, at, side = 1; // `at`: the moment itself (the shot), on the timeline
+        public string cam = "goal"; // goal, or a period's highlights: reel and reel2 by turns
+        public string team = "home"; // whose colours the wipe is in
         public FrameData[] frames = new FrameData[0];
     }
+
+    /// A stoppage: when it starts and when the puck is dropped, on the show's clock; why, whose moment it is and who it's about
+    /// (player ids); and when the replays in it start and end (0: none).
+    [Serializable]
+    public class StopData { public float from, to, replay, replayEnd; public string cause = "", team = ""; public int[] who = new int[0]; }
+
+    [Serializable]
+    public class StopSet { public StopData[] stops = new StopData[0]; }
 
     [Serializable]
     public class ReplaySet { public ReplayClip[] clips = new ReplayClip[0]; }

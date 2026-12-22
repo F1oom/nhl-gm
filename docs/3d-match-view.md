@@ -39,13 +39,15 @@ React playback (clock, speed, pause) ───────── SendMessage ─
 
 ## Cameras
 
-- **Broadcast (default):** high at centre ice, opposite the benches, following the puck and zooming with play. Each arena's height and distance come from its profile.
-- **Director:** cuts like FM's cinematic camera:
-  - a wide shot at faceoffs;
-  - low behind the net on chances;
-  - a close-up of the scorer and the celebration after a goal;
-  - a replay of each goal from another angle.
-- **Ice level:** low along the boards behind the glass, as in broadcast rinkside shots.
+- **Broadcast (default):** high at centre ice, opposite the benches. The timeline runs ahead of the clock, so it pans in one smooth curve to where the puck is going (`Timeline.Lead`) and zooms only when play settles in a zone. Each arena's height and distance come from its profile.
+- **Director:** cuts like a TV truck (`Director.cs`):
+  - the broadcast camera in play, and low behind the net on chances;
+  - in a stoppage, a close-up of whoever it's about, then the bench, the crowd or the building. The app sends each stoppage before it comes (`Stops`, from `src/engine/choreo/broadcast.ts`);
+  - from beside the two men in a fight.
+- **Ice level:** low at the near boards, sliding along them to see past anybody in the way.
+- **Close-up:** at head height, trailing the play.
+- **Replays, in every mode:** a goal from three cameras, a period's highlights from two each, with a wipe in and out (`Wipe.cs`).
+- A man right up against a low camera fades out of the picture (`Fade.cs`).
 
 ## Arena research (32 of 32)
 

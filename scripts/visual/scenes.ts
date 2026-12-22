@@ -9,6 +9,8 @@ const { LEAGUE } = await import("../../src/ui/league.ts");
 const { buildSimTeam } = await import("../../src/engine/roster.ts");
 const { simulateGame } = await import("../../src/engine/sim/engine.ts");
 const { Choreographer } = await import("../../src/engine/choreo/choreo.ts");
+const { stopPlan } = await import("../../src/engine/choreo/broadcast.ts");
+const { REPLAY, replayLength } = await import("../../src/engine/choreo/choreo.ts");
 const { ARENAS, arenaForUnity } = await import("../../src/engine/arenas.ts");
 const { teamColor } = await import("../../src/ui/teamColors.ts");
 const history = JSON.parse(fs.readFileSync("src/data/generated/history.json", "utf8")) as { champions: Record<string, string> };
@@ -44,6 +46,13 @@ for (const [home, away, seed] of process.argv.includes("--arenas") ? [] : GAMES)
     home: club(home), away: club(away),
     roles: c.roles.map((r) => ({ id: r.id, team: r.team === "REF" ? "ref" : r.team === home ? "home" : "away", kind: r.kind, number: r.number ?? -1, name: r.name })),
   };
-  fs.writeFileSync(`.cache/visual/scenes/${home}.json`, JSON.stringify({ setup, frames, goalAt, saves }));
-  console.log(`${home}-${away}: ${frames.length} frames to ${frames.at(-1)!.t.toFixed(0)} s, first goal ${goalAt.toFixed(1)}, big saves ${saves.slice(0, 4).map((s) => s.toFixed(0)).join(" ")}`);
+  // the stoppages and the goals' replays, as Match3D sends them
+  const last = frames.at(-1)!.t, stops = res.events.flatMap((e, i) => { const drop = e.type === "faceoff" ? c.showTime(e) : null; return drop && drop < last ? [stopPlan(res.events, i, drop, home, (x) => c.showTime(x))] : []; });
+  const clips = res.events.flatMap((e) => {
+    const at = e.type === "goal" ? c.showTime(e) : null; if (e.type !== "goal" || at == null || at + 20 > last) return [];
+    const near = frames.filter((f) => f.t >= at - REPLAY.before && f.t <= at + REPLAY.after), after = near.find((f) => f.t >= at) ?? near.at(-1)!, from = at + REPLAY.goalAt;
+    return [{ from, to: from + replayLength(REPLAY.goalSpeed), at, cam: "goal", side: after.puck[0] < 0 ? -1 : 1, team: e.team === home ? "home" : "away", frames: near }];
+  });
+  fs.writeFileSync(`.cache/visual/scenes/${home}.json`, JSON.stringify({ setup, frames, goalAt, saves, stops, clips }));
+  console.log(`${home}-${away}: ${frames.length} frames to ${frames.at(-1)!.t.toFixed(0)} s, stops ${stops.map((s) => `${s.cause}@${s.from.toFixed(0)}`).join(" ")}, first goal ${goalAt.toFixed(1)}, big saves ${saves.slice(0, 4).map((s) => s.toFixed(0)).join(" ")}`);
 }

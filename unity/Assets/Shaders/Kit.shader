@@ -39,6 +39,7 @@ Shader "NHL/Kit"
         _Laces ("Laces (boots; alpha 0 = none)", Color) = (1,1,1,0)
         _Weave ("Fabric normal map", 2D) = "bump" {}
         _Folds ("Folds of the cloth (alpha: height)", 2D) = "bump" {}
+        _Fade ("How much of him is there (by a low camera)", Range(0,1)) = 1
         _WeaveTile ("Fabric tiling", Float) = 60
         _WeaveStrength ("Fabric depth", Float) = 0.6
         _VStripes ("Vertical stripes (officials)", Float) = 0
@@ -54,12 +55,13 @@ Shader "NHL/Kit"
         CGPROGRAM
         #pragma surface surf Rig keepalpha vertex:vert addshadow noforwardadd noambient novertexlights nolightmap nodynlightmap nodirlightmap noshadowmask nometa exclude_path:deferred exclude_path:prepass
         #pragma target 3.0
+        #pragma multi_compile_fragment _ NHL_FADE // (on only while somebody is part faded: Fade.cs)
         #include "Rig.cginc"
         #define SLOTS 22
         float4 _Slot[SLOTS]; // rgb in linear light, a: gloss
         fixed4 _Stripe, _Stripe2, _Yoke, _Collar, _Belt, _Side, _Laces, _ArmColor, _ChestColor;
         float4 _BandsA, _BandsB, _SockA, _SockB, _BackRect, _FrontRect, _SleeveRect, _Arm, _Chest;
-        float _YokeY, _NeckY, _WeaveTile, _WeaveStrength, _VStripes;
+        float _Fade, _YokeY, _NeckY, _WeaveTile, _WeaveStrength, _VStripes;
         sampler2D _BackTex, _FrontTex, _SleeveTex, _Weave, _Folds, _SkinTex, _EyesTex;
         struct Input { float4 band; float4 bind; float2 gearUV; float3 worldPos; }; // (not "uv...": surface shaders read those as texture names)
         void vert (inout appdata_full v, out Input o)
@@ -73,6 +75,9 @@ Shader "NHL/Kit"
         fixed4 decal(sampler2D t, float2 uv) { return all(uv > 0) && all(uv < 1) ? tex2D(t, uv) : fixed4(0,0,0,0); }
         void surf (Input IN, inout RigOut o)
         {
+            #ifdef NHL_FADE
+            if (_Fade < 0.995) { float4 q = mul(UNITY_MATRIX_VP, float4(IN.worldPos, 1)); float2 px = floor((q.xy / q.w * 0.5 + 0.5) * _ScreenParams.xy); clip(_Fade - 0.004 - frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))))); }
+            #endif
             float part = IN.bind.w;
             float3 p = IN.bind.xyz;
             float b = IN.band.x;

@@ -1,6 +1,6 @@
 # Visual overhaul of the 3D match view
 
-The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks), 4 (the crowd) and 5 (the arena) are done.** Area 5 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
+The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks), 4 (the crowd), 5 (the arena) and 6 (the cameras) are done.** Area 6 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
 
 **The goal:** it should look like a real TV hockey broadcast and still run smoothly in a browser, with no paid assets.
 
@@ -184,6 +184,53 @@ One run each for area 5. On the Radeon the slowest one frame in twenty takes 15 
 - The scoreboards hang higher than some real ones, to stay out of the game camera's picture.
 - The cannon doesn't fire and the shark doesn't come down. Those belong with the goal moment in area 7.
 
+## Area 6, the cameras: done (Dec 22, 2026)
+
+![Before and after](visual-overhaul/area6/before-after.jpg)
+![The director and the replays](visual-overhaul/area6/director.jpg)
+
+**What changed**
+
+- **Broadcast** (`CameraRig.cs`): the game's moves are worked out ahead of time, so the camera now pans along a smooth curve to where the puck is going instead of chasing it. It zooms only when play settles in a zone. Fans whose heads would be in front of the ice aren't drawn, and the camera tips down when play is along the near boards.
+- **Ice level:** the camera slides along the boards to see past anyone in the way. Anyone who still comes within about 8 feet of the lens fades out.
+- **Director** (`Director.cs`): in a stoppage it cuts to the man it's about (the scorer, the beaten goalie, a penalized player), the bench, the crowd or the building. Fights are shot from beside the two men. The game camera is back at least 3.4 seconds before the puck drops.
+- **Goal replays:** three cameras, one after another: the play from the side or from ice level, low behind the net, then over the crease. A period's highlights get two each. They fill the same pause as before, so the game's timing hasn't moved.
+- **The wipe** (`Wipe.cs`): a slanted sweep in the club's colours with its crest, into and out of each replay. It's our own design.
+- **Close-up** also got better: the puck leaves its picture less often.
+
+Replays, the wipe and the fading work in every camera mode. This answers rows 11, 19 and 26 of the audit's table, and the replay half of 22.
+
+**How the cameras move** (the same minute of play in Toronto, New York and Calgary, measured by `scripts/visual/camera.mjs`)
+
+| Camera | What | Before | Now |
+|---|---|---|---|
+| Broadcast | How sharply it turns, degrees a second each second (95th percentile) | 31 to 36 | 7 to 10 |
+| Broadcast | Times a minute the zoom changes direction | 20 to 27 | 8 to 12 |
+| Broadcast | Puck out of the picture | 0 to 6% of the time | 0 to 0.8% |
+| Ice level | Somebody in front of the puck | 13 to 16% | 5 to 6% |
+| Ice level | One man filling over 15% of the picture | 6 to 13% | 0.3 to 4% |
+| Close-up | Puck out of the picture | 26 to 32% | 2 to 12% |
+
+**Speed** (Toronto, one run each, frames a second)
+
+| Card and size | View | Area 5 | Area 6 |
+|---|---|---|---|
+| RTX 4070, 1920x1080 | Broadcast | 580 | 584 |
+| RTX 4070, 1920x1080 | Ice level | 374 | 509 |
+| RTX 4070, 1920x1080 | Close-up | 464 | 461 |
+| Built-in Radeon, 1280x720 | Broadcast | 119 | 118 |
+| Built-in Radeon, 1280x720 | Ice level | 101 | 120 |
+| Built-in Radeon, 1280x720 | Close-up | 93 | 91 |
+
+The ice-level camera's gain is mostly that it now stands somewhere else and sees less. **Size:** 23.6 MB, up from 23.5.
+
+**Still there**
+
+- **Ice level isn't clear every moment.** A man farther than 8 feet away can still cross in front of the puck.
+- In the lowest buildings a sliver of empty near seats shows in the bottom corner when play is deep in that end.
+- The ice-level and close-up cameras turn quickly when the puck goes past them.
+- The director shows the crowd in place of a bench that hardly anyone has sat on yet, early in a game. Joining the animation job fills the benches.
+
 ## The trial join with the animation job
 
 ![This branch and the two joined](visual-overhaul/area4/joined.jpg)
@@ -198,7 +245,7 @@ On Dec 22, 2026 I joined `3d-visuals` and `3d-animation` in a throwaway folder a
 
 1. **The plan and its order.** I'd start with area 1, light and speed.
 2. **Club logos.** The files in `public/logos` are only 42 to 63 pixels across, so the logo at centre ice, 22 feet wide, is a blur. Sharper official logos aren't CC0, so I can't download them. **Done in area 2:** the ones we have are cleaned up in code (`scripts/visual/logos.mjs`, into `public/logos/hd`), but they’re still soft at centre ice. If you have bigger files, put them in `public/logos` under the same names and I'll run it again: anything 256 pixels or wider is used as it is.
-3. **The speed floor.** I suggest 60 frames a second on your RTX 4070 at 1080p, 30 on built-in graphics at 720p (it managed 12 to 22 at the audit, and 99 to 127 after area 5), and a build of 25 MB at most. Anything that would break one of these comes to you with its numbers first.
+3. **The speed floor.** I suggest 60 frames a second on your RTX 4070 at 1080p, 30 on built-in graphics at 720p (it managed 12 to 22 at the audit, and 91 to 120 after area 6), and a build of 25 MB at most. Anything that would break one of these comes to you with its numbers first.
 
 ## Where it stands: speed and size
 
@@ -424,6 +471,7 @@ node --import tsx scripts/visual/scenes.ts               the six games (once)
 node scripts/visual/shots.mjs after --arenas TOR,WPG     pictures, into .cache/visual/after
 sh scripts/visual/sheets.sh after .cache/visual/sheets   contact sheets (after a run of all six arenas)
 node scripts/visual/fps.mjs                              frame times and build size
+node scripts/visual/camera.mjs                           how smoothly the cameras move, and what gets in their way
 node scripts/visual/logos.mjs                            the sharper club logos, from public/logos
 node scripts/visual/sponsors.mjs                         the boards' sponsors
 node scripts/visual/letters.mjs                          the lettering on the arena's screens

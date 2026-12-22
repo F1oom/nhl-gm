@@ -16,6 +16,15 @@ UNITY_INSTANCING_BUFFER_END(Props)
 
 float Bit(float bits, float n) { return step(1, fmod(floor(bits / exp2(n) + 0.001), 2)); } // 1 to 7: the parts he has (make_fans.py); 8: mirrored; 9: a club sweater; 10: an open jacket; 11: a beard
 
+// The game camera sees the ice over the fans in the near seats: one whose head would be in front of the ice isn't drawn.
+float _Through; // (CameraRig: only while the game camera is on)
+bool InTheWay(float3 at)
+{
+    float3 c = _WorldSpaceCameraPos, h = at + float3(0, 6.2, 0); if (_Through < 0.5 || at.z > 0 || c.y < h.y + 1) return false;
+    float2 hit = abs(c.xz + (h.xz - c.xz) * (c.y / (c.y - h.y))) - float2(100.0 - 28.0, 42.5 - 28.0); // where the line over his head meets the ice
+    return length(max(hit, 0)) + min(max(hit.x, hit.y), 0) < 29.0;
+}
+
 struct FanPose { float a, b, s, c, d, q, act, hop, gone; }; // between a and b by s, then between that and (c to d by q) by act; hop: feet off the floor
 
 FanPose Pose(float4 p, float me)

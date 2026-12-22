@@ -35,7 +35,7 @@ Shader "NHL/Crowd"
                 v2f o; UNITY_SETUP_INSTANCE_ID(v);
                 float4 fa = UNITY_ACCESS_INSTANCED_PROP(Props, _FanA), fb = UNITY_ACCESS_INSTANCED_PROP(Props, _FanB), fc = UNITY_ACCESS_INSTANCED_PROP(Props, _FanC);
                 float part = v.uv.z, opt = v.uv.w, side = floor(fa.w * 0.5), me = fa.w - side * 2; FanPose f = Pose(UNITY_ACCESS_INSTANCED_PROP(Props, _FanP), me);
-                UNITY_BRANCH if (f.gone > 0.5 || opt > 0.5 && !Bit(fc.y, opt)) { UNITY_INITIALIZE_OUTPUT(v2f, o); o.pos = float4(0, 0, -2, 1); return o; } // (what he hasn't got is folded away to nothing)
+                UNITY_BRANCH if (f.gone > 0.5 || InTheWay(float3(unity_ObjectToWorld._m03, unity_ObjectToWorld._m13, unity_ObjectToWorld._m23)) || opt > 0.5 && !Bit(fc.y, opt)) { UNITY_INITIALIZE_OUTPUT(v2f, o); o.pos = float4(0, 0, -2, 1); return o; } // (what he hasn't got is folded away to nothing)
                 float3 p = Place(v.at, f.b); UNITY_BRANCH if (f.s < 0.99) p = lerp(Place(v.at, f.a), p, f.s);
                 float np = f.s > 0.5 ? f.b : f.a;
                 UNITY_BRANCH if (f.act > 0) { p = lerp(p, lerp(Place(v.at, f.c), Place(v.at, f.d), f.q), f.act); if (f.act > 0.5) np = f.q > 0.5 ? f.d : f.c; }

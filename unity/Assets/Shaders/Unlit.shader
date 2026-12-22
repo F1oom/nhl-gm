@@ -5,6 +5,7 @@ Shader "NHL/Unlit"
     {
         _Color ("Color", Color) = (1,1,1,1)
         _MainTex ("Texture", 2D) = "white" {}
+        [HideInInspector] _Fade ("A faded man's eyebrows", Float) = 1
     }
     SubShader
     {
@@ -20,7 +21,7 @@ Shader "NHL/Unlit"
             #include "UnityCG.cginc"
             sampler2D _MainTex;
             float4 _MainTex_ST;
-            fixed4 _Color;
+            fixed4 _Color; float _Fade;
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
             v2f vert (appdata_base v)
             {
@@ -29,7 +30,7 @@ Shader "NHL/Unlit"
                 o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
                 return o;
             }
-            fixed4 frag (v2f i) : SV_Target { return tex2D(_MainTex, i.uv) * _Color; }
+            fixed4 frag (v2f i) : SV_Target { return tex2D(_MainTex, i.uv) * _Color * fixed4(1, 1, 1, _Fade * _Fade); }
             ENDCG
         }
     }
