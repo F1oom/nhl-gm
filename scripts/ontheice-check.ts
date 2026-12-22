@@ -21,17 +21,22 @@ const games: [string, string, number][] = [["WPG", "COL", 2073], ["NYR", "BOS", 
 for (let seed = 1; games.length < 6; seed++) if (simulateGame(team("SEA"), team("LAK"), seed).endedIn === "SO") games.push(["SEA", "LAK", seed]);
 
 const inNet = ([x, y, z]: number[]) => Math.abs(x) > RINK.goalLine + 0.12 && Math.abs(x) < RINK.goalLine + 3.4 && Math.abs(y) < 3.05 && z < 4.1;
-let stray = 0, scrums = 0, ghosts = 0, unmarked = 0, goals = 0, lit = 0, across = 0, entries = 0, offsides = 0, shots = 0, far = 0, scored = 0, scoredFar = 0, seconds = 0, secondFar = 0, through = 0;
+let stray = 0, scrums = 0, ghosts = 0, unmarked = 0, goals = 0, lit = 0, across = 0, entries = 0, offsides = 0, shots = 0, far = 0, scored = 0, scoredFar = 0, seconds = 0, secondFar = 0, through = 0, placed = 0, long = 0, goalsLong = 0, secondLong = 0;
 for (const [h, a, seed] of games) {
   const res = simulateGame(team(h), team(a), seed);
   // (it looks inside the choreographer: who's meant to be out there, and what each shot is)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const c = new Choreographer({ home: h, away: a, events: res.events, info }) as any;
   const shoot = c.shoot.bind(c);
-  c.shoot = (now: number, l: { e: { type: string; scorer: number; shooter: number; rebound?: boolean } }) => {
+  c.shoot = (now: number, l: { e: { type: string; scorer: number; shooter: number; rebound?: boolean; team: string; period: number; x?: number; y?: number } }) => {
     const p = c.ent(l.e.type === "goal" ? l.e.scorer : l.e.shooter), off = p ? Math.hypot(p.x - c.puck[0], p.y - c.puck[1]) > 8 : true;
     shots++; if (off) far++;
     if (l.e.rebound) { seconds++; if (off) secondFar++; } else if (l.e.type === "goal") { scored++; if (off) scoredFar++; }
+    // how far out it's taken from, against where the game has it
+    if (l.e.x != null) {
+      const d = c.dir(c.sideOf(l.e.team), l.e.period), out = (x: number, y: number) => Math.hypot(89 - x, y); placed++;
+      if (Math.abs(out(c.puck[0] * d, c.puck[1]) - out(l.e.x, l.e.y ?? 0)) > 20) { long++; if (l.e.rebound) secondLong++; else if (l.e.type === "goal") goalsLong++; }
+    }
     shoot(now, l);
   };
   scrums += res.events.filter((e, i) => e.type === "faceoff" && res.events.slice(Math.max(0, i - 12), i).some((x) => x.type === "penalty" && x.offsetting && x.clock === e.clock)).length;
@@ -80,6 +85,7 @@ for (const [h, a, seed] of games) {
 const n = games.length;
 console.log(`    ${n} games, ${scrums} scrums; ${goals} goals, ${lit} in the net; ${entries} times into a zone, ${offsides} that should have been offside`);
 console.log(`    over 8 ft from the puck as it's shot: ${scoredFar} of ${scored} scorers, ${secondFar} of ${seconds} on second chances, ${far} of all ${shots} shots; through a goalie ${through} times`);
+console.log(`    over 20 ft nearer or further out than the game has it: ${goalsLong} of ${scored} goals, ${secondLong} of ${seconds} second chances, ${long} of all ${placed} shots`);
 check(scrums > 2 && stray === 0, "after a scrum everyone who isn't playing heads off: nobody's left standing on the ice");
 check(ghosts === 0 && unmarked === 0, "the puck is only ever in the net for a goal");
 check(across === 0, "and it never goes through the net");
@@ -88,6 +94,7 @@ check(offsides / Math.max(1, entries) < 0.02, "nobody waits over the line for th
 check(scoredFar / Math.max(1, scored) < 0.06, "a goal is scored by a man who's there");
 check(seconds > 5 && secondFar / seconds < 0.3, "a second chance goes to a man at the net, not one across the ice");
 check(far / Math.max(1, shots) < 0.03, "and so are nearly all the other shots");
+check(long / Math.max(1, placed) < 0.016 && goalsLong / Math.max(1, scored) < 0.06 && secondLong <= 1, "and it's taken from about as far out as the game says, second chances from in close");
 check(through / n < 3, "nobody skates through a goalie");
 console.log(failed ? `\n${failed} check(s) failed` : "\nAll passed");
 process.exit(failed ? 1 : 0);
