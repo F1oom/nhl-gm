@@ -62,6 +62,18 @@ namespace Nhl3D
             return Mathf.Max(1f, Vector3.Dot(edge - p, f) - 0.5f);
         }
 
+        /// Two men squared up: the close camera goes round to the side of them, so neither has his back to it.
+        Vector3 sideOn = new Vector3(-0.73f, 0f, -0.68f); float squared;
+        public void Between(Vector2 line, float dt)
+        {
+            squared = Mathf.MoveTowards(squared, line.sqrMagnitude > 0.1f ? 1f : 0f, dt * 0.8f);
+            if (line.sqrMagnitude < 0.1f) return;
+            var s = new Vector3(-line.y, 0f, line.x).normalized;
+            // (from the near side of the ice, unless it's been going round from there)
+            if (squared < 0.1f ? s.z > 0f : Vector3.Dot(s, sideOn) < 0f) s = -s;
+            sideOn = Vector3.Slerp(sideOn, s, 1f - Mathf.Exp(-dt / 0.7f)).normalized;
+        }
+
         public void Follow(Vector3 puck, Vector3 play, float dt)
         {
             if (shot != "wide" && Time.time > shotUntil) shot = "wide";
@@ -95,6 +107,7 @@ namespace Nhl3D
                 // close: trailing the play at head height, a little to the near side
                 // trailing the play at head height from the near side, kept clear of the nets
                 pos = new Vector3(Mathf.Clamp(focus.x - 16f, -78f, 78f), 7.5f, Mathf.Clamp(focus.z - 15f, -38f, 30f));
+                if (squared > 0f) { var at = focus + sideOn * 15f; pos = Vector3.Lerp(pos, new Vector3(Mathf.Clamp(at.x, -86f, 86f), 6.5f, Mathf.Clamp(at.z, -38f, 38f)), Mathf.SmoothStep(0f, 1f, squared)); }
                 target = new Vector3(focus.x, 3f, focus.z);
                 fov = 42f;
             }

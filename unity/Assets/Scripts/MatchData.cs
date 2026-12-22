@@ -98,6 +98,6 @@ namespace Nhl3D
     public static class Act
     {
         public const int Glide = 0, Skate = 1, Shoot = 2, Pass = 3, Check = 4, Save = 5, Faceoff = 6, Bench = 7, Celebrate = 8, Box = 9, Fight = 10, Down = 11, Slap = 12, Tip = 13, Poke = 14, Lineup = 15, Hit = 16, Beaten = 17,
-            SigGoal = 18, SigArm = 19, SigIcing = 20, SigOffside = 21, SigWashout = 22, SigTrip = 23, SigHook = 24, SigSlash = 25, SigHigh = 26, SigHold = 27, SigInterfere = 28, SigRough = 29, SigCross = 30, SigBoard = 31, SigElbow = 32, SigBox = 33, Backhand = 34, Deke = 35, DekeR = 36; // (the officials' signals)
+            SigGoal = 18, SigArm = 19, SigIcing = 20, SigOffside = 21, SigWashout = 22, SigTrip = 23, SigHook = 24, SigSlash = 25, SigHigh = 26, SigHold = 27, SigInterfere = 28, SigRough = 29, SigCross = 30, SigBoard = 31, SigElbow = 32, SigBox = 33, Backhand = 34, Deke = 35, DekeR = 36, Scrum = 37, Shove = 38, Part = 39; // (the officials' signals)
     }
 }

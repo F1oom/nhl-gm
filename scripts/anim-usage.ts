@@ -135,6 +135,17 @@ for (let seed = 1; seed < 400; seed++) {
   console.log(`(a fight: BOS-MTL, seed ${seed}, at ${b.t0.toFixed(0)} s on the show clock)\n`);
   break;
 }
+// and a scrum's rarer still: coming together, in the middle of it, broken up
+for (let seed = 1; seed < 400; seed++) {
+  const res = simulateGame(team("CHI"), team("STL"), seed);
+  if (!res.events.some((e) => e.type === "penalty" && e.offsetting === true)) continue;
+  const ch = new Choreographer({ home: "CHI", away: "STL", events: res.events, info }), frames = ch.advanceTo(ch.length + 1), b = ch.brawls.find((x) => x.kind === "scrum");
+  if (!b) continue;
+  const role = ch.roles.findIndex((r) => r.id === b.ids[0]);
+  for (const [t0, t1] of [[b.t0 - 1.5, b.t0 + 1.5], [b.t0 + 1, b.t0 + 3], [b.t1 - 1.8, b.t1 + 2.5]]) save("scrum", "CHI", "STL", ch.roles, frames, role, t0, t1);
+  console.log(`(a scrum: CHI-STL, seed ${seed}, at ${b.t0.toFixed(0)} s on the show clock)\n`);
+  break;
+}
 const n = GAMES.length, f1 = (v: number) => (v / n).toFixed(v / n < 10 ? 1 : 0).padStart(8);
 console.log(`a game (average of ${n})                         all ice   near puck    times\n                                             seconds     seconds`);
 for (const [k, u] of [...use].sort((p, q) => q[1].near - p[1].near)) console.log(k.padEnd(44), f1(u.all), "  ", f1(u.near), f1(u.times));

@@ -157,6 +157,27 @@ namespace Nhl3D
             };
         }
 
+        /// A scrum: pairs with hold of each other, a shove from one at 1.25 s and from the other at 2.5 s; two linesmen in at 4 s.
+        static Man[] Scrum(int pairs)
+        {
+            float Back(float t, float at) => 1.35f * Ease(at + 0.15f, at + 0.4f, t) * (1f - Ease(at + 0.52f, at + 1.15f, t));
+            var men = new List<Man>();
+            for (int k = 0; k < pairs; k++)
+            {
+                float y = k * 3.7f, late = k * 0.4f; int n = k;
+                Func<float, float> r0 = t => 1.35f + 3f * (1f - Ease(-1f, 0f, t)) + 2.6f * Ease(4f, 4.9f, t);
+                Func<float, Vector2> a = t => new Vector2(-r0(t) + 0.45f * Mathf.Sin(1.1f * t + n * 2f) - Back(t, 2.5f + late), y), b = t => new Vector2(r0(t) + 0.45f * Mathf.Sin(1.1f * t + n * 2f) + Back(t, 1.25f + late), y);
+                Func<float, float, int> act = (t, at) => t < 0f ? Act.Skate : t >= 4f ? Act.Glide : t >= at + late && t < at + late + 0.52f ? Act.Shove : Act.Scrum;
+                men.Add(Mk("F", a, t => act(t, 1.25f), heading: t => 0f, id: 3 + n * 4)); men.Add(Mk("D", b, t => act(t, 2.5f), heading: t => 180f, home: false, id: 4 + n * 5));
+            }
+            if (pairs > 1) for (int s = 0; s < 2; s++)
+            {
+                float dir = s == 0 ? 1f : -1f, from = s == 0 ? 0f : 3.7f;
+                men.Add(Mk("lines", t => new Vector2(0f, from - dir * (5.5f - 3.4f * Ease(2.4f, 3.3f, t) - 1.8f * Ease(4f, 4.7f, t))), t => t > 2.7f ? Act.Part : Act.Skate, heading: t => 90f * dir, id: 30 + s));
+            }
+            return men.ToArray();
+        }
+
         static float Ease(float a, float b, float t) { float k = Mathf.Clamp01((t - a) / (b - a)); return k * k * (3 - 2 * k); }
         /// The distance covered speeding up (or slowing down) from v0 to v1 between ta and tb.
         static float Ramp(float v0, float v1, float ta, float tb, float t)
@@ -262,7 +283,9 @@ namespace Nhl3D
                 yield return new Scene { name = "fight", title = "A fight: gloves off, and in close", t0 = -0.2f, t1 = 3.1f, height = 9.5f, facing = 35f, puck = pn, men = Fight(0f) };
                 yield return new Scene { name = "fight-close", title = "A fight, trading punches", t0 = 4f, t1 = 6.4f, lead = 4.8f, height = 7.5f, facing = 35f, puck = pn, men = Fight(0f) };
                 yield return new Scene { name = "fight-end", title = "A fight: one of them goes down", t0 = 3.4f, t1 = 6f, lead = 4.2f, height = 9f, facing = 35f, puck = pn, men = Fight(4f) };
-                yield return new Scene { name = "scrum", title = "A scrum at the net", t0 = 0f, t1 = 1.8f, height = 9.5f, puck = pn, men = new[] { Mk("F", t => new Vector2(-1.1f, 0f), t => Mathf.Repeat(t, 0.8f) < 0.45f ? Act.Check : Act.Glide, heading: t => 0f), Mk("D", t => new Vector2(1.1f, 0f), t => Mathf.Repeat(t + 0.3f, 0.8f) < 0.45f ? Act.Check : Act.Glide, heading: t => 180f, home: false, id: 4) } };
+                yield return new Scene { name = "scrum", title = "A scrum at the net", t0 = 0f, t1 = 1.8f, height = 9.5f, puck = pn, men = Scrum(1) };
+                yield return new Scene { name = "scrum-shoves", title = "A scrum: a shove each way", t0 = 1.1f, t1 = 3.7f, lead = 2f, height = 7.5f, puck = pn, men = Scrum(1) };
+                yield return new Scene { name = "scrum-linesmen", title = "A scrum, two pairs, broken up", t0 = 2.6f, t1 = 5.4f, lead = 3f, height = 10.5f, facing = 90f, puck = pn, men = Scrum(2) };
             }
             {
                 Func<float, Vector2> back = t => new Vector2(Ramp(10f, -9f, 0f, 0.12f, Mathf.Min(t, 0.12f)) - 9f * Mathf.Max(0f, t - 0.12f) + 3.2f * Mathf.Pow(Mathf.Clamp(t - 0.12f, 0f, 1.4f), 2f), 0f);

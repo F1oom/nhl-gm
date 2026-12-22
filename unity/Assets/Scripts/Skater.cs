@@ -251,7 +251,7 @@ namespace Nhl3D
 
             switch (act)
             {
-                case Act.Lineup: case Act.Check: lean += 22f; hipY -= 0.25f; roll += 12f; break;
+                case Act.Lineup: case Act.Check: case Act.Shove: lean += 22f; hipY -= 0.25f; roll += 12f; break;
                 case Act.Faceoff: lean = goalie ? lean : 48f; hipY -= goalie ? 0f : 0.55f; fl = new Vector3(-0.85f, 0.42f, 0.1f); fr = new Vector3(0.85f, 0.42f, 0.1f); break;
                 case Act.Celebrate: lean = -4f; break;
             }

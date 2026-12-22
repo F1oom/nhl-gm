@@ -448,7 +448,7 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
         if (!pa || !pb) continue;
         const close = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < (b.kind === "fight" ? 4 : 5);
         if (b.kind === "fight" ? close && [Act.Fight, Act.Down].includes(pa[2] as never) && [Act.Fight, Act.Down].includes(pb[2] as never) : close) ok++;
-        if (pa[2] === Act.Check || pb[2] === Act.Check) checks++;
+        if (pa[2] === Act.Shove || pb[2] === Act.Shove) checks++;
       }
       if (b.kind === "fight") {
         fights++;

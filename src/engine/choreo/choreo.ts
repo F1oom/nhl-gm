@@ -99,7 +99,7 @@ import type { Position, TeamId } from "../types.ts";
 export const RINK = { halfLength: 100, halfWidth: 42.5, goalLine: 89, blueLine: 25, dotX: 69, dotY: 22 };
 export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, Faceoff: 6, Bench: 7, Celebrate: 8, Box: 9, Fight: 10, Down: 11, Slap: 12, Tip: 13, Poke: 14, Lineup: 15, Hit: 16, Beaten: 17,
   // the officials' signals: a goal, an arm up (a delayed call, icing, offside), icing, offside, no goal; and what the penalty's for (SigBox: the rest)
-  SigGoal: 18, SigArm: 19, SigIcing: 20, SigOffside: 21, SigWashout: 22, SigTrip: 23, SigHook: 24, SigSlash: 25, SigHigh: 26, SigHold: 27, SigInterfere: 28, SigRough: 29, SigCross: 30, SigBoard: 31, SigElbow: 32, SigBox: 33, Backhand: 34, Deke: 35, DekeR: 36 } as const; // (Deke: he sells it one way and pulls the puck across the other, to his left; DekeR: to his right. Lineup: closing on a man to hit him; Hit: the man who takes it; Beaten: a goalie going for one that gets by him)
+  SigGoal: 18, SigArm: 19, SigIcing: 20, SigOffside: 21, SigWashout: 22, SigTrip: 23, SigHook: 24, SigSlash: 25, SigHigh: 26, SigHold: 27, SigInterfere: 28, SigRough: 29, SigCross: 30, SigBoard: 31, SigElbow: 32, SigBox: 33, Backhand: 34, Deke: 35, DekeR: 36, Scrum: 37, Shove: 38, Part: 39 } as const; // (Scrum: a hold of a man after the whistle; Shove: giving him one; Part: a linesman getting in between. Deke: he sells it one way and pulls the puck across the other, to his left; DekeR: to his right. Lineup: closing on a man to hit him; Hit: the man who takes it; Beaten: a goalie going for one that gets by him)
 export type Act = (typeof Act)[keyof typeof Act];
 /** How a shot's taken: a slap shot, a tip, off the backhand, or a wrist or snap shot. */
 const shotAct = (ty: string | undefined): Act => ty === "slap" ? Act.Slap : ty === "tip" || ty === "deflected" ? Act.Tip : ty === "backhand" ? Act.Backhand : Act.Shoot;
@@ -336,10 +336,15 @@ interface Stop {
 /** A penalty shot being played out at a stoppage: the attempt (run as a shootout attempt is), until it hands back to the stoppage. */
 interface PsPlay { a: SoAttempt; so: SoState; fouler: Ent | null; until: number; done: boolean }
 
+/** A scrum: how far apart its pairs are (ft), how often one of them gives a shove (s), and how long they're held apart at the end. */
+const KNOT = 3.7, SHOVE = 1.25, PARTED = 1.5;
+const smooth = (u: number) => { const k = clamp(u, 0, 1); return k * k * (3 - 2 * k); };
+
 /** A fight or a scrum being played out at a stoppage. */
 interface Brawl {
   kind: "fight" | "scrum";
-  men: Ent[]; // a fight: the two fighters; a scrum: the two penalized, then a teammate of each shoving too
+  men: Ent[]; // a fight: the two fighters; a scrum: in pairs, who's got hold of whom: the two penalized, then their teammates
+  side: number; // a scrum: which side of the first pair the others are on (away from the net)
   pen: Ent[]; // who goes to the box
   spot: [number, number]; // where it happens
   ang: number; // the line between them (radians)
@@ -1461,7 +1466,7 @@ export class Choreographer {
 
     // move everyone toward their target: a top speed, a limit on acceleration, slowing on arrival
     const frozen = now < this.faceoffUntil;
-    const fb = st?.brawl, fighting = fb && fb.kind === "fight" && now >= fb.t0 && now < fb.t1 ? fb.men.slice(0, 2) : [];
+    const fb = st?.brawl, fighting = fb && now >= fb.t0 && now < fb.t1 ? fb.men : [];
     for (const p of this.ents) {
       if (!p.on || fighting.includes(p)) continue;
       const tg = targets.get(p);
@@ -1980,7 +1985,7 @@ export class Choreographer {
     const [A, B] = pen;
     const spot: [number, number] = kind === "fight"
       ? [clamp((A.x + B.x) / 2, -60, 60), clamp((A.y + B.y) / 2, -22, 22)]
-      : [Math.sign(this.puck[0] || A.x || 1) * 80, clamp(this.puck[1] * 0.3, -6, 6)]; // shoving at the net
+      : [Math.sign(this.puck[0] || A.x || 1) * 76, clamp(this.puck[1] * 0.3, -6, 6)]; // shoving in front of the net (clear of the goalie)
     const ang = Math.atan2(B.y - A.y, B.x - A.x) || 0;
     const far = Math.max(Math.hypot(A.x - spot[0], A.y - spot[1]), Math.hypot(B.x - spot[0], B.y - spot[1]));
     const h = hash(Math.round(clock * 13) + A.role);
@@ -1988,17 +1993,20 @@ export class Choreographer {
     const t1 = kind === "fight" ? t0 + 12 + h * 10 : t0 + 4 + h * 2;
     const men = [...pen];
     if (kind === "scrum") {
-      // a teammate of each piles in
-      pens.forEach((e) => {
-        const side = this.sideOf(e.team);
-        const mate = this.onIce[side].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && !men.includes(p) && this.roles[p.role].kind !== "G")
-          .sort((u, v) => Math.hypot(u.x - spot[0], u.y - spot[1]) - Math.hypot(v.x - spot[0], v.y - spot[1]))[0];
-        if (mate) men.push(mate);
-      });
+      // their teammates pile in: everybody finds a man
+      for (let k = 0; k < 2; k++) {
+        const two = pens.map((e) => {
+          const side = this.sideOf(e.team);
+          return this.onIce[side].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && !men.includes(p) && this.roles[p.role].kind !== "G")
+            .sort((u, v) => Math.hypot(u.x - spot[0], u.y - spot[1]) - Math.hypot(v.x - spot[0], v.y - spot[1]))[0];
+        });
+        if (two[0] && two[1] && two[0] !== two[1]) men.push(two[0], two[1]);
+      }
     }
+    const px = -Math.sin(ang), py = Math.cos(ang), side = Math.sign(Math.abs(px) > 0.35 ? -px * spot[0] : -py * spot[1]) || 1;
     const loser = kind === "fight" ? (pens[0].won ? B : A) : undefined;
     this.brawls.push({ kind, ids: pens.map((e) => e.offender), t0, t1 });
-    return { kind, men, pen, spot, ang, t0, t1, loser, sent: false, fetchFrom: t1 + (kind === "fight" ? 5 : 1) };
+    return { kind, men, side, pen, spot, ang, t0, t1, loser, sent: false, fetchFrom: t1 + (kind === "fight" ? 5 : 1) };
   }
 
   /** Where everyone heads while a fight or a scrum goes on, and after it (off to the box, a linesman alongside). */
@@ -2007,7 +2015,7 @@ export class Choreographer {
     const u: [number, number] = [Math.cos(b.ang), Math.sin(b.ang)], perp: [number, number] = [-u[1], u[0]];
     const at = (k: number, j = 0): [number, number] => inRink(b.spot[0] + u[0] * k + perp[0] * j, b.spot[1] + u[1] * k + perp[1] * j, 2);
     const L1 = this.ents[2], L2 = this.ents[3];
-    const over = b.t1 + (b.kind === "fight" ? 2.5 : 0.3);
+    const over = b.t1 + (b.kind === "fight" ? 2.5 : PARTED);
     if (now >= over && !b.sent) { for (const p of b.pen) if (p.on) p.leaving = "box"; b.sent = true; }
     if (now < over) {
       // everyone else stands off and watches a fight; the goalies stay home
@@ -2016,17 +2024,28 @@ export class Choreographer {
         const dx = p.x - b.spot[0], dy = p.y - b.spot[1], d = Math.hypot(dx, dy) || 1, r = clamp(d, 16, 28);
         targets.set(p, inRink(b.spot[0] + (dx / d) * r, b.spot[1] + (dy / d) * r, 3));
       }
-      if (now < b.t0) { targets.set(A, at(-1.6)); targets.set(B, at(1.6)); } // they come together
-      else if (b.kind === "scrum") {
-        // shoving: into each other, a teammate of each in behind
-        if (now < b.t1) { targets.set(A, at(-1.1)); targets.set(B, at(1.1)); }
-        else { targets.set(A, at(-4)); targets.set(B, at(4)); }
-        if (b.men[2] && now < b.t1) targets.set(b.men[2], at(-2.8, 1.6));
-        if (b.men[3] && now < b.t1) targets.set(b.men[3], at(2.8, -1.6));
-      } else if (now >= b.t1) { targets.set(A, at(-4.5)); targets.set(B, at(4.5)); } // pulled apart
-      // the linesmen close by, then in between them; the referees a little way off
-      if (now < b.t1 - 1.5) { targets.set(L1, at(0, 6)); targets.set(L2, at(0, -6)); easy.delete(L1); easy.delete(L2); }
-      else { targets.set(L1, [A.x + perp[0] * 0.9, A.y + perp[1] * 0.9]); targets.set(L2, [B.x - perp[0] * 0.9, B.y - perp[1] * 0.9]); easy.delete(L1); easy.delete(L2); }
+      if (b.kind === "scrum") {
+        // the rest drift in and stand round it
+        for (const p of this.ents) {
+          if (!p.on || p.leaving || p.side === "ref" || b.men.includes(p) || this.roles[p.role].kind === "G") continue;
+          const c = at(0, KNOT * b.side), dx = p.x - c[0], dy = p.y - c[1], d = Math.hypot(dx, dy) || 1, r = clamp(d, 10, 15);
+          targets.set(p, inRink(c[0] + (dx / d) * r, c[1] + (dy / d) * r, 3)); easy.add(p);
+        }
+        // each to his man (and backed off him once it's over)
+        for (let k = 0; k * 2 < b.men.length; k++) {
+          const off = now < b.t1 ? 1.7 : 4.2, j = k * KNOT * b.side;
+          b.men.slice(k * 2, k * 2 + 2).forEach((p, i) => { targets.set(p, at(i ? off : -off, j)); if (now >= b.t1) easy.add(p); });
+        }
+        // a linesman to the first pair and one to the next, from the outside; then in between them
+        const last = (b.men.length > 2 ? KNOT : 0) * b.side, near = now < b.t1 - 1.6 ? 5.5 : now < b.t1 ? 2.1 : 0.3;
+        targets.set(L1, at(0, -near * b.side)); targets.set(L2, at(0, last + (b.men.length > 4 && now < b.t1 ? KNOT * b.side : 0) + near * b.side)); easy.delete(L1); easy.delete(L2);
+      } else {
+        if (now < b.t0) { targets.set(A, at(-1.6)); targets.set(B, at(1.6)); } // they come together
+        else if (now >= b.t1) { targets.set(A, at(-4.5)); targets.set(B, at(4.5)); } // pulled apart
+        // the linesmen close by, then in between them; the referees a little way off
+        if (now < b.t1 - 1.5) { targets.set(L1, at(0, 6)); targets.set(L2, at(0, -6)); easy.delete(L1); easy.delete(L2); }
+        else { targets.set(L1, [A.x + perp[0] * 0.9, A.y + perp[1] * 0.9]); targets.set(L2, [B.x - perp[0] * 0.9, B.y - perp[1] * 0.9]); easy.delete(L1); easy.delete(L2); }
+      }
       targets.set(this.ents[0], at(-15, 3)); targets.set(this.ents[1], at(15, -3));
     } else if (b.kind === "fight" && now < b.fetchFrom) {
       // walked to the box, a linesman alongside each
@@ -2040,8 +2059,46 @@ export class Choreographer {
 
   /** The fighters themselves: circling, fists flying, a hand in the other's sweater (placed, not steered); the scrum's shoves. */
   private brawlStep(b: Brawl, now: number) {
+    const place = (p: Ent, x: number, y: number) => {
+      let dx = x - p.x, dy = y - p.y;
+      const d = Math.hypot(dx, dy), lim = 20 * DT;
+      if (d > lim) { dx *= lim / d; dy *= lim / d; }
+      p.vx = dx / DT; p.vy = dy / DT; p.x += dx; p.y += dy;
+    };
+    // the linesmen getting in between, their hands on whoever's nearest
+    if (now >= b.t1 - 1.6 && now < b.t1 + (b.kind === "fight" ? 2.5 : PARTED)) for (const L of [this.ents[2], this.ents[3]]) {
+      const by = b.men.filter((p) => p.on && !p.leaving && Math.hypot(p.x - L.x, p.y - L.y) < 5);
+      if (!by.length || this.signals.some((g) => g.p === L && g.from <= now && g.until > now)) continue;
+      const two = by.sort((p, q) => Math.hypot(p.x - L.x, p.y - L.y) - Math.hypot(q.x - L.x, q.y - L.y)).slice(0, 2);
+      // (in from the side: toward the two of them; in the middle: he keeps facing the way he came in)
+      const mx = two.reduce((s, p) => s + p.x, 0) / two.length - L.x, my = two.reduce((s, p) => s + p.y, 0) / two.length - L.y;
+      const from = L === this.ents[2] ? 1 : -1;
+      L.h = b.kind === "scrum" && Math.hypot(mx, my) < 1.5 ? (Math.atan2(Math.cos(b.ang) * b.side * from, -Math.sin(b.ang) * b.side * from) * 180) / Math.PI : (Math.atan2(my, mx) * 180) / Math.PI;
+      L.act = Act.Part;
+    }
     if (b.kind === "scrum") {
-      if (now >= b.t0 && now < b.t1) for (const p of b.men) if (hash(Math.floor(now * 2.5) * 7 + p.role) < 0.55) { this.acts.set(this.roles[p.role].id, { act: Act.Check, until: now + 0.25 }); p.act = Act.Check; }
+      for (let k = 0; k * 2 < b.men.length; k++) {
+        const [P, Q] = b.men.slice(k * 2, k * 2 + 2), apart = Math.hypot(P.x - Q.x, P.y - Q.y);
+        if (now >= b.t0 && now < b.t1) {
+          // hauling each other about, and every so often one of them gives the other a good shove: back he goes, and in again
+          const tau = now - b.t0, n = Math.floor(tau / SHOVE), f = tau / SHOVE - n, h = hash(n * 7 + P.role * 3 + k), fits = b.t0 + (n + 1) * SHOVE < b.t1;
+          const who = k < 2 && fits && ((n === 0 && k === 0) || h < 0.62) ? (hash(n * 5 + Q.role) < 0.5 ? 0 : 1) : -1;
+          const back = who < 0 ? 0 : 1.35 * smooth((f - 0.12) / 0.2) * (1 - smooth((f - 0.42) / 0.5)), th = b.ang + 0.22 * Math.sin(0.8 * tau + k * 1.9);
+          const j = k * KNOT * b.side, sway = 0.45 * Math.sin(1.1 * tau + k * 2.3), ux = Math.cos(b.ang), uy = Math.sin(b.ang);
+          const cx = b.spot[0] + ux * sway - uy * j, cy = b.spot[1] + uy * sway + ux * j;
+          const rp = 1.35 + 0.08 * Math.sin(2.7 * tau + k) + (who === 1 ? back : who === 0 ? -0.2 * back : 0), rq = 1.35 - 0.08 * Math.sin(2.7 * tau + k) + (who === 0 ? back : who === 1 ? -0.2 * back : 0);
+          place(P, cx - Math.cos(th) * rp, cy - Math.sin(th) * rp); place(Q, cx + Math.cos(th) * rq, cy + Math.sin(th) * rq);
+          [P, Q].forEach((p, i) => {
+            if (apart > 5) return; // (still on his way in)
+            const act = who === i && f < 0.42 ? Act.Shove : Act.Scrum;
+            this.acts.set(this.roles[p.role].id, { act, until: now + 0.15 }); p.act = act;
+          });
+        }
+        // eye to eye, coming in, holding on, and as they're backed off each other
+        if (now >= b.t0 - 0.8 && now < b.t1 + PARTED && apart < 12 && apart > 0.1) { P.h = (Math.atan2(Q.y - P.y, Q.x - P.x) * 180) / Math.PI; Q.h = P.h + 180; }
+      }
+      // (the ones standing round watch it)
+      if (now < b.t1 + PARTED) for (const p of this.ents) if (p.on && !p.leaving && p.side !== "ref" && !b.men.includes(p) && this.roles[p.role].kind !== "G" && Math.hypot(p.vx, p.vy) < 5) p.h = (Math.atan2(b.spot[1] - p.y, b.spot[0] - p.x) * 180) / Math.PI;
       return;
     }
     const [A, B] = b.men;
@@ -2053,12 +2110,6 @@ export class Choreographer {
     const shut = clamp((tau - 1.7) / 0.6, 0, 1);
     const r = 3.2 + (1.4 + 0.14 * Math.sin(2.1 * tau) - 3.2) * shut * shut * (3 - 2 * shut);
     const c: [number, number] = [b.spot[0] + Math.sin(0.19 * tau) * 2.2, b.spot[1] + (1 - Math.cos(0.15 * tau)) * 1.6];
-    const place = (p: Ent, x: number, y: number) => {
-      let dx = x - p.x, dy = y - p.y;
-      const d = Math.hypot(dx, dy), lim = 20 * DT;
-      if (d > lim) { dx *= lim / d; dy *= lim / d; }
-      p.vx = dx / DT; p.vy = dy / DT; p.x += dx; p.y += dy;
-    };
     place(A, c[0] - Math.cos(th) * r, c[1] - Math.sin(th) * r);
     place(B, c[0] + Math.cos(th) * r, c[1] + Math.sin(th) * r);
     A.h = (Math.atan2(B.y - A.y, B.x - A.x) * 180) / Math.PI; B.h = A.h + 180;

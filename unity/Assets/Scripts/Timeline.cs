@@ -18,6 +18,7 @@ namespace Nhl3D
         public float shotIn; // seconds till his shot goes (nothing: it's gone)
         public float passIn, comeIn; // seconds till it leaves his stick, and till one gets to him
         public bool tipping; public float tipIn; public Vector3 tipAt, tipTo; // a tip: when the puck gets to him (gone by: less than nothing), where (from him, the rink's axes, and how high), and which way it goes from there
+        public bool squared; // going for a man to grab hold of him, or being kept off him: he faces the way the game says, whichever way he's moving
         public bool drawing; public float drawIn; public Vector3 drawDir; // a faceoff: when the puck's drawn out from under the two of them (just gone: less than nothing), and which way
         public Vector3 passDir, comeAt, comeDir; // which way it goes; where it comes within his reach (from him, the rink's axes), and which way it's going there
         /// A step of the puck (from him, the rink's axes) while he's tipping one: whether it goes by the place he holds his blade
@@ -211,6 +212,17 @@ namespace Nhl3D
                     if (into[role].Tip(Puck(frames[j]) - new Vector3(p0.x, 0f, p0.y), Puck(frames[j + 1]) - new Vector3(p1.x, 0f, p1.y), h0, ref best, out float k)) into[role].tipIn = Mathf.Lerp(frames[j].t, frames[j + 1].t, k) - t;
                 }
             }
+            // a scrum or a fight: about to be in it, or just out of it (a cut isn't looked past)
+            for (int way = -1; way <= 1; way += 2)
+                for (int j = i0, n = 0; j >= 0 && j < frames.Count && n < (way < 0 ? 14 : 9); j += way, n++)
+                {
+                    if (n > 0 && (way < 0 ? frames[j + 1].cut : frames[j].cut)) break;
+                    for (int i = 0; i + 4 < frames[j].p.Length; i += 5)
+                    {
+                        int role = (int)frames[j].p[i], did = (int)frames[j].p[i + 4];
+                        if ((did == Act.Scrum || did == Act.Shove || did == Act.Fight || did == Act.Part) && role >= 0 && role < into.Length) into[role].squared = true;
+                    }
+                }
             // a faceoff: the puck lands, lies there a moment, and it's away
             for (int j = Mathf.Max(1, i0 - 6); j + 1 < frames.Count && j < i0 + 16 && !frames[j + 1].cut; j++)
             {
@@ -272,7 +284,7 @@ namespace Nhl3D
         Vector2[] off = new Vector2[0], q = new Vector2[0]; bool[] was = new bool[0];
         public void Snap() { for (int i = 0; i < was.Length; i++) was[i] = false; }
         public Vector2 Moved(int i) => i < off.Length ? off[i] : Vector2.zero;
-        static bool Down(int act) => act == Act.Fight || act == Act.Down || act == Act.Bench || act == Act.Box;
+        static bool Down(int act) => act == Act.Fight || act == Act.Scrum || act == Act.Shove || act == Act.Down || act == Act.Bench || act == Act.Box;
 
         public void Step(Body[] b, PlayerView[] views, float dt)
         {
