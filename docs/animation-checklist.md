@@ -143,6 +143,20 @@ The boxes are on the near side, under the broadcast camera, and all four live ca
 
 Still to be seen: in the middle of a five-man hug an elbow sometimes flicks round in a single frame, and the men near one who's down don't step round him.
 
+**Round 10 (Dec 22, 2026): done, waiting to be watched in a game.** Before and after:
+
+| | After round 9 | After round 10 |
+|---|---|---|
+| Tips | a small dip of the stick, wherever the puck was | the blade meets the puck, low or waist high |
+| Dekes | none shown | about 34 a game, and in shootouts |
+| Fights | one arm bobbing, gloves and stick on, bodies still | square off, grab, trade punches, one goes down |
+
+28. **Tips and deflections.** The man in front turns to face the shot, gets his blade out where it's going to pass, and turns it as the puck comes through. About a third are waist high. The point man now shoots at his blade, and the puck goes on from there. If the shot is stopped before it gets to him he doesn't tip at air.
+29. **Dekes.** Three kinds: he shows it on one side with his head and shoulders and pulls it across to his backhand, the same to his forehand, or he fakes a shot first. They're in shootouts, on penalty shots, and when a man with the puck goes round someone in open ice. Two new act tags in `choreo.ts`.
+30. **Fights.** The gloves and sticks drop and stay on the ice, and their hands are bare. They circle with their fists up for a second or two, then grab a sweater and trade overhands, hooks and uppercuts. Each one lands and snaps the other man's head, or he ducks it. One goes down at the end, the linesmen step in, and they skate to the box with empty hands.
+
+Still to be seen: when a deke goes across his body, or two men are right up against each other in a fight, an arm sometimes moves too fast for a frame or two. In open play a deke can take the stick through his own legs for a moment.
+
 ## What's wrong everywhere
 
 These show in almost every sheet, so they come first.
@@ -215,7 +229,7 @@ These show in almost every sheet, so they come first.
 - [ ] One-timer: have, as a slap shot that meets the pass (18)
 - [ ] Backhand: have (26)
 - [ ] Tip: have (28)
-- [ ] Dekes: missing (29)
+- [ ] Dekes: have (29)
 
 **Contact**
 - [ ] Giving a check: rough (5)
@@ -241,7 +255,7 @@ These show in almost every sheet, so they come first.
 - [ ] Linesman's puck drop: have (17)
 - [ ] Celebrations: have (25)
 - [ ] Fights: have (30)
-- [ ] Scrums: rough (31)
+- [ ] Scrums: rough (31), the only one left
 - [ ] Line changes: have (21)
 - [ ] Sitting on the bench: have (21)
 - [ ] Penalty box: have (22)
