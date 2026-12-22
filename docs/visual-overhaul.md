@@ -362,7 +362,7 @@ The cost is about 40 more men, posed every frame. The RTX 4070's runs vary a lot
 **Still there**
 
 - In a fight or a scrum an official can stand between the camera and the players for a moment.
-- **Now and then a man leaving the ice skates behind the boards to his bench,** sometimes past the other club's (about 1 in 40 of the men who left in the test games). It was there before the join: the movement data puts him up to 10 feet outside the rink, and full benches make it easier to see. Movement is a separate job, so it isn't changed here.
+- ~~Now and then a man leaving the ice skated behind the boards to his bench.~~ Fixed Dec 22, 2026 in `choreo.ts`, and watched in the 3D view: he stays on the ice side until he reaches his own bench. A linesman can still be behind them for up to a second, seen in two of eight test games.
 - Right after a goal, the director's camera sometimes shows the scorer's back as he turns to his teammates.
 
 ## Decisions for you
