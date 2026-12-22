@@ -32,6 +32,14 @@ namespace Nhl3D
             return this;
         }
 
+        /// A square bar from one place to another (no ends).
+        public Parts Bar(Vector3 a, Vector3 b, float wide, Color col, float gloss = 0.3f)
+        {
+            var f = (b - a).normalized; var s = Vector3.Cross(f, Mathf.Abs(f.y) > 0.9f ? Vector3.right : Vector3.up).normalized * (wide / 2); var u = Vector3.Cross(s, f).normalized * (wide / 2);
+            Quad(a + s + u, a - s + u, b + s + u, b - s + u, col, gloss); Quad(a - s - u, a + s - u, b - s - u, b + s - u, col, gloss); Quad(a + s - u, a + s + u, b + s - u, b + s + u, col, gloss); Quad(a - s + u, a - s - u, b - s + u, b - s - u, col, gloss);
+            return this;
+        }
+
         /// A pipe along a path.
         public Parts Tube(IList<Vector3> path, float radius, Color col, float gloss = 0.5f, int sides = 10)
         {
@@ -71,12 +79,12 @@ namespace Nhl3D
             return this;
         }
 
-        public GameObject Make(string name, Transform parent)
+        public GameObject Make(string name, Transform parent, Material mat = null)
         {
             var m = new Mesh();
             if (v.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             m.SetVertices(v); m.SetNormals(n); m.SetColors(c); m.SetTriangles(tri, 0); m.RecalculateBounds();
-            return MeshKit.Obj(name, parent, m, Mats.Of("NHL/Parts"), false);
+            return MeshKit.Obj(name, parent, m, mat ? mat : Mats.Of("NHL/Parts"), false);
         }
     }
 }

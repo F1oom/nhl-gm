@@ -2,6 +2,7 @@
 // unityInstance.SendMessage):
 //   LoadMatch(json)   the arena, both clubs and who's who: builds the scene
 //   PushFrames(json)  the next chunk of the position timeline
+//   SetBoard("period|clock|home shots|away shots|power play|time left")  what the arena's own scoreboard says (Screens.cs)
 //   SetClock("t|speed|paused|through")  where the app's playback is: game-second, game-seconds per real second, paused (0/1), how far through the period (0-1), and which period
 //   SetCamera(mode)   broadcast, director or ice
 //   Hold(kind)        play has stopped for a goal ("goal") or resumes (""): the goal light goes on behind the net it went in
@@ -78,7 +79,8 @@ namespace Nhl3D
             arena.Build(setup.arena, setup.home, setup.away, this).SetParent(world, true);
             crowd = new GameObject("Crowd").AddComponent<Crowd>();
             crowd.transform.SetParent(world, false);
-            crowd.Fill(arena.seats, arena.rink.Staff(), setup.arena.capacity, homeC, homeC2, awayC, awayC2);
+            var staff = arena.rink.Staff(); staff.AddRange(arena.bowl.ushers); crowd.bowl = arena.bowl;
+            crowd.Fill(arena.seats, staff, setup.arena.capacity, homeC, homeC2, awayC, awayC2);
             crowd.viewer = rig.Cam; crowd.mood = mood;
             if (!rig.GetComponent<IceMirror>()) rig.gameObject.AddComponent<IceMirror>();
             new GameObject("Contacts").AddComponent<Contact>().transform.SetParent(world, false);
@@ -93,6 +95,7 @@ namespace Nhl3D
             AddRoles(setup.roles);
             Scoreboard();
             StartCoroutine(RenderReflection());
+            foreach (var (what, at, face, size) in Landmarks.Where) NhlLog($"3D has {what}|{at.x:F1}|{at.y:F1}|{at.z:F1}|{face.x:F2}|{face.z:F2}|{size:F0}");
             NhlLog($"3D: {setup.arena.name}, {arena.seats.Count} seats, {crowd.Count} fans");
         }
 
@@ -109,6 +112,7 @@ namespace Nhl3D
                 var tex = Mats.Mipped(UnityEngine.Networking.DownloadHandlerTexture.GetContent(req));
                 if (home) homeLogo = tex; else awayLogo = tex;
                 if (crowd) crowd.Crest(home, tex);
+                arena.screens.Crest(home, tex);
                 for (int i = 0; i < players.Length; i++)
                     if (players[i] && i < roles.Count && roles[i].team == (home ? "home" : "away")) players[i].SetCrest(tex);
             }
@@ -201,6 +205,9 @@ namespace Nhl3D
             if (Mathf.Abs(t - clock) > 1.5f) clock = t; // far off (a seek, a new period): jump
         }
 
+        bool filmedReplay; // the arena's own camera cuts when a replay starts or ends
+        public void SetBoard(string msg) { if (arena != null) arena.screens.Tell(msg); }
+
         public void SetCamera(string mode) { rig.mode = mode; }
 
         float auditStop = -1f; // the audit's stopping point on the show's clock (-1: none)
@@ -271,7 +278,7 @@ namespace Nhl3D
         void Scoreboard()
         {
             if (arena == null) return;
-            foreach (var t in arena.scoreTexts) t.text = $"{setup.away.shortName}  {awayGoals}\n{setup.home.shortName}  {homeGoals}";
+            arena.screens.Score(homeGoals, awayGoals);
         }
 
         float gameDtPeek(float now) => Mathf.Max(0f, now - prevClock);
@@ -413,16 +420,6 @@ namespace Nhl3D
             if (homeCheer) homeCheerUntil = Time.time + 4.5f;
             if (awayCheer) awayCheerUntil = Time.time + 4.5f;
             mood.Watch(poses, roles, puck.position, puckSpeed, homeCheer, awayCheer, Time.time < fightUntil, !inReplay, through, period, homeGoals - awayGoals);
-            // the ribbon boards scroll, and flash GOAL for a home goal
-            if (arena.ribbonMat)
-            {
-                bool goal = Time.time < homeCheerUntil;
-                arena.ribbonMat.mainTexture = goal ? arena.ribbonGoal : arena.ribbonIdle;
-                arena.ribbonMat.mainTextureOffset = new Vector2(Time.time * (goal ? 0.6f : 0.05f), 0);
-                float pulse = goal ? 1.6f + Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 1.6f : 1.5f;
-                arena.ribbonMat.SetColor("_Color", new Color(pulse, pulse, pulse, 1));
-                foreach (var sm in arena.screenMats) sm.SetColor("_Emission", goal ? homeC * (1.5f + Mathf.Abs(Mathf.Sin(Time.time * 9f))) : new Color(0.12f, 0.16f, 0.26f));
-            }
             // the middle of the three skaters nearest the puck
             Vector3 play = puck.position; float d1 = 1e9f, d2 = 1e9f, d3 = 1e9f; Vector3 q1 = play, q2 = play, q3 = play;
             for (int i = 0; i < players.Length; i++)
@@ -447,6 +444,7 @@ namespace Nhl3D
             if (nFight >= 2 && !inReplay) { fc /= nFight; rig.Follow(fc, fc, dt); }
             else if (nCel >= 4 && !inReplay) { cel /= nCel; rig.Follow(cel, cel, dt); }
             else rig.Follow(puck.position, play, dt);
+            arena.screens.Tick(Time.time < homeCheerUntil && !inReplay, play, rig.Cam, inReplay != filmedReplay); filmedReplay = inReplay;
             timeline.Trim(clock - 120f);
         }
     }

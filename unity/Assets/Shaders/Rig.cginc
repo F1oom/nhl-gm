@@ -36,6 +36,8 @@ half3 RigLight(float3 w, half3 n, half3 keyDir, half shadow)
     half3 toIce = normalize(half3(-w.x, 18 - w.y * 0.5, -w.z * 1.6) + half3(0, 0.001, 0));
     half face = saturate(dot(n, toIce) * 0.6 + 0.4);
     c += _RigHouse.rgb * (face * saturate(d * 0.05) / (1 + d * 0.006));
+    // the roof: what the ice throws up as far as that (nothing on the ice or in the seats is so high and faces down)
+    c += _RigIce.rgb * ((1 - up) * 0.3 * smoothstep(45, 95, w.y));
     // the goal light
     float3 g = _RigGlow.xyz - w; float gd = length(g);
     half fall = saturate(1 - gd / max(_RigGlow.w, 0.01));

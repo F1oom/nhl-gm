@@ -43,6 +43,17 @@ function plan(scene, full) {
   add("arena-wide", M.zone, [-84, 44, -48, 34, 18, 30, 72]);
   add("arena-end", M.zone, [-HL - 4, 40, 0, 40, 30, 0, 72]);
   add("scoreboard", M.zone, [-60, 22, -70, 0, 62, 0, 48]);
+  // the building itself: low and high in the seats, a corner, the suites, and whatever only this one has
+  add("stands-low", M.zone, [28, 13, 14, 46, 21, 90, 50]);
+  add("stands-high", M.zone, [-10, 74, 20, 40, 88, 170, 48]);
+  add("stands-corner", M.zone, [-50, 58, -34, 110, 46, 74, 60]);
+  add("suites", M.zone, [0, 44, 60, 14, 46, 110, 40]);
+  add("near-side", M.zone, [40, 34, 40, -20, 52, -120, 70]);
+  add("own-end", M.zone, [34, 46, 0, 150, 52, 0, 62]);
+  add("own-far-end", M.zone, [-34, 46, 0, -150, 52, 0, 62]);
+  add("own-corner", M.zone, [60, 32, 8, 118, 34, 62, 40]);
+  add("own-far-corner", M.zone, [-60, 80, 10, -160, 92, 110, 44]);
+  add("rafters", M.zone, [-30, 60, 0, 40, 112, 14, 80]);
   add("cam-goal-broadcast", M.goal, "broadcast");
   if (!full) return { M, S: S.sort((a, b) => a.t - b.t || (b.name === "goal-light") - (a.name === "goal-light")) };
   add("cam-goal-director", M.goal, "director");
@@ -92,15 +103,21 @@ function plan(scene, full) {
 
 /** One arena in a browser of its own: a match loaded after another in the same page comes out brighter than the first. */
 async function arena(home) {
-  const scene = JSON.parse(fs.readFileSync(path.join(ROOT, `.cache/visual/scenes/${home}.json`), "utf8"));
+  const scene = JSON.parse(fs.readFileSync(path.join(ROOT, `.cache/visual/scenes/${fs.existsSync(path.join(ROOT, `.cache/visual/scenes/${home}.json`)) ? home : "TOR"}.json`), "utf8"));
   const began = Date.now(); const { M, S } = plan(scene, FULL.includes(home));
-  if (!S.length) return;
   const b = await open({ build: opt("build", "public/unity"), flags: ["--use-angle=d3d11", "--disable-frame-rate-limit", "--disable-gpu-vsync"] });
   try {
+  for (let i = 0; i < 100 && !(await b.run("typeof A !== \"undefined\"")); i++) await new Promise((r) => setTimeout(r, 100));
   await b.run("A.boot()");
   await b.run(`A.send("Audit","step|0.0166667"); A.send("Audit","fps|-1"); A.load("${home}")`);
+  // whatever only this building has, from in front of it (the view says where they are)
+  const has = b.logs.map((l) => l.match(/3D has (.*)/)?.[1].split("|")).filter(Boolean);
+  for (const [what, ...n] of has) if (!only.length || only.some((o) => `own-${what}`.includes(o))) { const [x, y, z, fx, fz, size] = n.map(Number), d = 12 + size * 1.25; S.push({ name: `own-${what}`, t: M.zone.t, cam: [x + fx * d, y + d * (/coils|gondolas/.test(what) ? -0.45 : 0.22), z + fz * d, x, y, z, 52] }); }
+  if (only.length === 0 || only.includes("seats")) console.log(`${home}: ${b.logs.find((l) => l.includes("fans"))}`);
+  S.sort((a, b) => a.t - b.t); if (!S.length) return;
   let now = 0, t = -1, goals = false;
   await b.run(`A.send("Hold","")`);
+  if (!args.includes("--old")) await b.run(`A.send("SetBoard","2|8:32|14|11|${opt("pp", "")}|${opt("pp", "") && "1:12"}")`); // (--old: a build from before the scoreboard was told these)
   for (const s of S) {
     if (s.t !== t) {
       t = s.t;
@@ -125,3 +142,4 @@ async function arena(home) {
 // three at a time: more would only fight over the graphics card
 const queue = [...arenas];
 await Promise.all([0, 1, 2].map(async () => { for (let h; (h = queue.shift()); ) await arena(h).catch((e) => { console.error(h, e); process.exitCode = 1; }); }));
+process.exit(); // (a browser that is slow to close would keep this waiting)

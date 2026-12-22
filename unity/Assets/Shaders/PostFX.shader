@@ -35,7 +35,7 @@ Shader "Hidden/NHL/PostFX"
             #pragma fragment frag
             half4 frag (v2f i) : SV_Target
             {
-                half3 c = box4(i.uv, 1);
+                half3 c = min(max(box4(i.uv, 1), 0), 60); // (one bad pixel would spread over the whole picture)
                 half br = max(c.r, max(c.g, c.b));
                 half soft = clamp(br - _Threshold + _Knee, 0, 2 * _Knee);
                 soft = soft * soft / (4 * _Knee + 1e-4);

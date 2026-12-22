@@ -23,6 +23,20 @@ namespace Nhl3D
         public string sky = "clear"; // outdoors: clear, overcast, snow, rain, wind, sun
         public float temp = -2;
         public BannerData[] banners = new BannerData[0]; // the home club's banners in the rafters
+        public BoardData board = new BoardData();
+        public string steel = "across"; // how the roof's trusses run: across, along or grid
+        public int lowerRows; // rows in the lowest tier (0: worked out from the building's intimacy)
+        public string[] extras = new string[0]; // the building's own features (Landmarks.cs)
+    }
+
+    /// The scoreboard: its shape seen from above and its size in feet, how many rings of lamps go round it, and whether it has screens underneath.
+    [Serializable]
+    public class BoardData
+    {
+        public string shape = "box"; // box, round, stack (two rows of screens) or wedge
+        public float w = 32, d = 26, h = 18, ringWide = 1f;
+        public int rings = 1;
+        public bool under;
     }
 
     [Serializable]

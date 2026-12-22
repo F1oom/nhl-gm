@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { ShootoutView, Stoppage } from "./useMatchPlayback.ts";
 import { Choreographer, PS, REPLAY, deadBefore, highlightsBefore, replayLength, stopCause, type Frame, type Role } from "../engine/choreo/choreo.ts";
-import { arenaFor } from "../engine/arenas.ts";
+import { arenaFor, arenaForUnity } from "../engine/arenas.ts";
 import { teamColor } from "./teamColors.ts";
 import { playerById, teamByTri } from "./league.ts";
 import { useGm } from "./store.ts";
@@ -176,7 +176,6 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
 
   /** Build the arena and clubs, and start the timeline from the top. */
   function start(u: UnityInstance) {
-    const a = arenaFor(homeTri);
     const club = (tri: string) => ({ tri, name: teamByTri(tri)?.name ?? tri, shortName: teamByTri(tri)?.short ?? tri, primary: teamColor(tri).primary, secondary: teamColor(tri).secondary, logo: logoUrl(tri) });
     startedOn.current = evs.current;
     const c = new Choreographer({ home: homeTri, away: awayTri, events: evs.current, info });
@@ -185,7 +184,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     sentRoles.current = c.roles.length;
     clips.current = new Map(); scanned.current = 0; sentKeys.current = new Set(); setSent([]);
     u.SendMessage("Bridge", "LoadMatch", JSON.stringify({
-      arena: { name: a.name, city: a.city, capacity: a.capacity, tiers: a.tiers, suiteRings: a.suiteRings, scoreboard: a.scoreboard, scoreboardSize: a.scoreboardSize, roof: a.roof, press: a.press, camHeight: a.camera.height, camBack: a.camera.back, intimacy: a.intimacy, banners: bannersFor(homeTri) },
+      arena: arenaForUnity(homeTri, bannersFor(homeTri)),
       home: club(homeTri), away: club(awayTri),
       roles: c.roles.map(roleJson),
     }));
@@ -273,6 +272,9 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     feed(clock);
     u.SendMessage("Bridge", "SetClock", `${clock.toFixed(2)}|${speed}|${running ? 0 : 1}|${iceUse(bug).toFixed(2)}|${bug?.period ?? 1}`);
   }, [clock, speed, running, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the arena's own scoreboard, over the ice
+  const board = bug ? `${bug.period}|${bug.so ? "SO" : mmss(bug.remaining)}|${bug.shots.home}|${bug.shots.away}|${bug.so ? "" : bug.pp?.tri ?? ""}|${bug.pp && !bug.so ? mmss(bug.pp.left) : ""}` : "";
+  useEffect(() => { if (status === "ready" && board) inst.current?.SendMessage("Bridge", "SetBoard", board); }, [board, status]);
   useEffect(() => { if (status === "ready") inst.current?.SendMessage("Bridge", "Hold", held ? "goal" : ""); }, [held, status]);
   useEffect(() => { if (status === "ready") inst.current?.SendMessage("Bridge", "SetScore", `${homeGoals}|${awayGoals}`); }, [homeGoals, awayGoals, status]);
   useEffect(() => {

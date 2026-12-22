@@ -1,6 +1,6 @@
 # Visual overhaul of the 3D match view
 
-The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks) and 4 (the crowd) are done.** Area 4 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
+The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks), 4 (the crowd) and 5 (the arena) are done.** Area 5 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
 
 **The goal:** it should look like a real TV hockey broadcast and still run smoothly in a browser, with no paid assets.
 
@@ -136,9 +136,53 @@ On the Radeon, the slowest one frame in twenty takes 13 to 14 ms, inside the 16.
 
 **Still there**
 
-- **People leaving early stand up and are then gone.** Nobody walks up the aisles yet. The aisles themselves are redone in area 5, so walkers fit better there.
+- **People leaving early stand up and are then gone.** Fixed in area 5: they walk out.
 - In the far rows, fans change pose in one step rather than moving smoothly. I couldn't see it at that distance in the pictures.
 - Seen from right behind, the nearest heads are plain, smooth hair.
+
+## Area 5, the arena: done (Dec 22, 2026)
+
+![Before and after](visual-overhaul/area5/before-after.jpg)
+![All 32 arenas](visual-overhaul/area5/arenas.jpg)
+![What only one building has](visual-overhaul/area5/landmarks.jpg)
+
+**What changed**
+
+- **A real seating bowl** (`Scripts/Bowl.cs`): rows of folding seats in the club's colour, aisles with stairs and handrails, entrances with lit halls behind them, fronts and back walls on every tier. The number of rows is set so the seats come out within 5% of each building's capacity.
+- **Suites** with rooms behind the glass: lamps, doors, televisions and people, each a little different.
+- **The scoreboard** (`Hanging.cs`, `Screens.cs`): score, clock, period, shots and the power play, the same numbers as the score bar. The big faces show the game live, filmed by a camera of the arena's own. Most are four-sided. Dallas, Detroit, New Jersey and Tampa have one screen all the way round, St. Louis has a second row below, and Seattle has a pair over the ends.
+- **Ribbon boards** that take turns with the club's name, sponsors and the score, and change for a power play or a goal.
+- **The roof** (`Roof.cs`): steelwork, catwalks with the lamps on them, speakers and air ducts. The Garden, Seattle, Calgary, Detroit and the Islanders have roofs of their own.
+- **What only one building has** (`Landmarks.cs`): Columbus's cannon, San Jose's shark head, Vegas's castle, Tampa's organ and Tesla coils, Minnesota's lighthouse, Nashville's band stage, Carolina's bar, the press gondolas in Montréal and Toronto, Detroit's gondolas, the Garden's bridges, and loge tables in Pittsburgh and Edmonton.
+- **People leaving early walk out:** along the row, up or down the stairs and through a door. That was left over from area 4.
+
+This answers rows 1, 13, 14, 23, 24 and 27 of the audit's table.
+
+**Speed** (this build and area 4's in Toronto, on Dec 22; area 4's RTX 4070 numbers are from the day before)
+
+| Card and size | View | Area 4, frames a second | Area 5, frames a second |
+|---|---|---|---|
+| RTX 4070, 1920x1080 | Broadcast | 553 and 559 | 560 |
+| RTX 4070, 1920x1080 | Close-up | 431 and 436 | 447 |
+| Built-in Radeon, 1280x720 | Broadcast | 130 | 119 |
+| Built-in Radeon, 1280x720 | Close-up | 106 | 99 |
+| Built-in Radeon, 1280x720 | The scoreboard and its video in sight | 155 | 127 |
+| Built-in Radeon, 1280x720 | The same, with fans walking out | not in it | 126 |
+
+One run each for area 5. On the Radeon the slowest one frame in twenty takes 15 to 16 ms in play, and 20 ms with fans walking out, so an odd frame there misses 60 a second. Loading takes about 5 seconds, as before. **Size:** 23.5 MB, up from 23.4.
+
+**What's known and what's a guess**
+
+- **Published:** the boards of Edmonton (46 x 46 ft), Detroit (5,100 sq ft) and New Jersey (9,585 sq ft), and the cannon's section. The other boards' sizes are estimates.
+- **From the clubs' and arenas' own pages:** that the shark, castle, coils, organ, lighthouse and stage are there. What they look like is our own simple version, and which end or corner most of them are at is a guess.
+- **Guesses:** which way most roofs' steel runs, and seat colours, which are the club's colour everywhere.
+
+**Still there**
+
+- Buildings we know nothing special about still look much alike apart from colour, tiers and suites: Anaheim, Boston, Florida, Ottawa and others.
+- The arena's own video shows the ice, boards and players but no crowd, so it stays aimed below the seats.
+- The scoreboards hang higher than some real ones, to stay out of the game camera's picture.
+- The cannon doesn't fire and the shark doesn't come down. Those belong with the goal moment in area 7.
 
 ## The trial join with the animation job
 
@@ -154,7 +198,7 @@ On Dec 22, 2026 I joined `3d-visuals` and `3d-animation` in a throwaway folder a
 
 1. **The plan and its order.** I'd start with area 1, light and speed.
 2. **Club logos.** The files in `public/logos` are only 42 to 63 pixels across, so the logo at centre ice, 22 feet wide, is a blur. Sharper official logos aren't CC0, so I can't download them. **Done in area 2:** the ones we have are cleaned up in code (`scripts/visual/logos.mjs`, into `public/logos/hd`), but they’re still soft at centre ice. If you have bigger files, put them in `public/logos` under the same names and I'll run it again: anything 256 pixels or wider is used as it is.
-3. **The speed floor.** I suggest 60 frames a second on your RTX 4070 at 1080p, 30 on built-in graphics at 720p (it managed 12 to 22 at the audit, and 105 to 130 after area 4), and a build of 25 MB at most. Anything that would break one of these comes to you with its numbers first.
+3. **The speed floor.** I suggest 60 frames a second on your RTX 4070 at 1080p, 30 on built-in graphics at 720p (it managed 12 to 22 at the audit, and 99 to 127 after area 5), and a build of 25 MB at most. Anything that would break one of these comes to you with its numbers first.
 
 ## Where it stands: speed and size
 
@@ -382,6 +426,7 @@ sh scripts/visual/sheets.sh after .cache/visual/sheets   contact sheets (after a
 node scripts/visual/fps.mjs                              frame times and build size
 node scripts/visual/logos.mjs                            the sharper club logos, from public/logos
 node scripts/visual/sponsors.mjs                         the boards' sponsors
+node scripts/visual/letters.mjs                          the lettering on the arena's screens
 blender -b -P scripts/blender/make_fans.py               the crowd's people (the models aren't in git)
 ```
 
@@ -389,4 +434,4 @@ The same seeds, moments and cameras are used every time, with a fresh browser fo
 
 ## Downloaded assets
 
-None so far, area 4 included. The sponsors' lettering is Inter (SIL Open Font License), from the copy that comes with Blender, drawn into a picture; the font file itself isn't in the project. No others are planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.
+None so far, area 5 included. The sponsors' lettering and the arena screens' is Inter (SIL Open Font License), from the copy that comes with Blender, drawn into a picture; the font file itself isn't in the project. No others are planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.

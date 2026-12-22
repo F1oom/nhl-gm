@@ -9,7 +9,7 @@ const { LEAGUE } = await import("../../src/ui/league.ts");
 const { buildSimTeam } = await import("../../src/engine/roster.ts");
 const { simulateGame } = await import("../../src/engine/sim/engine.ts");
 const { Choreographer } = await import("../../src/engine/choreo/choreo.ts");
-const { arenaFor } = await import("../../src/engine/arenas.ts");
+const { ARENAS, arenaForUnity } = await import("../../src/engine/arenas.ts");
 const { teamColor } = await import("../../src/ui/teamColors.ts");
 const history = JSON.parse(fs.readFileSync("src/data/generated/history.json", "utf8")) as { champions: Record<string, string> };
 type Frame = import("../../src/engine/choreo/choreo.ts").Frame;
@@ -24,7 +24,11 @@ const team = (tri: string) => LEAGUE.teams.find((t) => t.tri === tri)!;
 const club = (tri: string) => ({ tri, name: team(tri).name, shortName: (team(tri) as { short?: string }).short ?? tri, primary: teamColor(tri).primary, secondary: teamColor(tri).secondary, logo: `/logos/${tri}.png` });
 fs.mkdirSync(".cache/visual/scenes", { recursive: true });
 
-for (const [home, away, seed] of GAMES) {
+const cups = (tri: string) => Object.entries(history.champions).filter(([, t]) => t === tri).map(([y]) => ({ kind: "cup", top: "STANLEY CUP CHAMPIONS", big: y }));
+// every club's building, for pictures of the arenas alone (shots.mjs plays Toronto's game in the ones with no scene)
+fs.writeFileSync(".cache/visual/scenes/arenas.json", JSON.stringify(Object.fromEntries(Object.keys(ARENAS).map((tri) => [tri, { arena: arenaForUnity(tri, cups(tri)), home: club(tri) }]))));
+
+for (const [home, away, seed] of process.argv.includes("--arenas") ? [] : GAMES) {
   const res = simulateGame(buildSimTeam(LEAGUE.players, team(home)), buildSimTeam(LEAGUE.players, team(away)), seed);
   const c = new Choreographer({ home, away, events: res.events, info });
   const frames: Frame[] = [];
@@ -35,10 +39,8 @@ for (const [home, away, seed] of GAMES) {
     if (!goalAt) for (const e of res.events) if (e.type === "goal") { const g = c.showTime(e); if (g != null && g < t) goalAt = g; break; }
   }
   const saves = res.events.flatMap((e) => { const t = e.type === "shot" && e.result === "save" && e.danger === "high" ? c.showTime(e) : null; return t != null && t < frames.at(-1)!.t ? [t] : []; });
-  const a = arenaFor(home);
-  const cups = Object.entries(history.champions).filter(([, t]) => t === home).map(([y]) => ({ kind: "cup", top: "STANLEY CUP CHAMPIONS", big: y }));
   const setup = {
-    arena: { name: a.name, city: a.city, capacity: a.capacity, tiers: a.tiers, suiteRings: a.suiteRings, scoreboard: a.scoreboard, scoreboardSize: a.scoreboardSize, roof: a.roof, press: a.press, camHeight: a.camera.height, camBack: a.camera.back, intimacy: a.intimacy, banners: cups },
+    arena: arenaForUnity(home, cups(home)),
     home: club(home), away: club(away),
     roles: c.roles.map((r) => ({ id: r.id, team: r.team === "REF" ? "ref" : r.team === home ? "home" : "away", kind: r.kind, number: r.number ?? -1, name: r.name })),
   };

@@ -22,22 +22,28 @@ namespace Nhl3D
         const int Short = 1 << 1, Long = 1 << 2, Cap = 1 << 3, Toque = 1 << 4, Scarf = 1 << 5, Cup = 1 << 6, Phone = 1 << 7, Mirrored = 1 << 8, Sweater = 1 << 9, Jacket = 1 << 10, Beard = 1 << 11;
         const int Man = 0, Woman = 1, Heavy = 2, Older = 3;
 
-        struct Fan { public Matrix4x4 m; public Vector4 a, b, c; public int job; }
+        struct Fan { public Matrix4x4 m; public Vector4 a, b, c; public int job; public Seat seat; }
         class Batch
         {
             public Matrix4x4[] m; public MaterialPropertyBlock b = new MaterialPropertyBlock();
-            readonly Vector4[] pose; readonly CrowdMood.Self[] who; int seen = -99;
+            readonly Vector4[] pose; readonly CrowdMood.Self[] who; readonly bool[] gone; readonly Fan[] fans; int seen = -99; float at = -9f;
             public Batch(List<Fan> f)
             {
                 m = f.ConvertAll(x => x.m).ToArray();
                 b.SetVectorArray("_FanA", f.ConvertAll(x => x.a)); b.SetVectorArray("_FanB", f.ConvertAll(x => x.b)); b.SetVectorArray("_FanC", f.ConvertAll(x => x.c));
-                pose = new Vector4[m.Length]; who = f.ConvertAll(x => new CrowdMood.Self(x.a.w, (int)x.c.y, x.job)).ToArray();
+                pose = new Vector4[m.Length]; gone = new bool[m.Length]; fans = f.ToArray(); who = f.ConvertAll(x => new CrowdMood.Self(x.a.w, (int)x.c.y, x.job)).ToArray();
             }
             /// Works out what each of them is doing: every frame up close, now and then far off.
-            public void Act(CrowdMood mood, int every)
+            public void Act(CrowdMood mood, int every, Crowd crowd)
             {
                 if (Time.frameCount - seen < every) return;
-                seen = Time.frameCount; for (int i = 0; i < pose.Length; i++) pose[i] = mood.Pose(who[i]);
+                bool watched = Time.time - at < 0.7f; seen = Time.frameCount; at = Time.time;
+                for (int i = 0; i < pose.Length; i++)
+                {
+                    pose[i] = mood.Pose(who[i]); bool left = pose[i].w >= 128;
+                    if (left && !gone[i] && watched) crowd.Leave(fans[i]); // (one who went while nobody was looking has gone already)
+                    gone[i] = left;
+                }
                 b.SetVectorArray("_FanP", pose);
             }
         }
@@ -49,24 +55,25 @@ namespace Nhl3D
         static readonly Color[] Trousers = { new Color(0.13f, 0.17f, 0.27f), new Color(0.2f, 0.26f, 0.38f), new Color(0.09f, 0.09f, 0.1f), new Color(0.47f, 0.41f, 0.32f), new Color(0.3f, 0.3f, 0.31f) };
         Color[] cloth;
 
-        public void Fill(List<(Vector3 pos, Vector3 face)> seats, List<(Vector3 pos, Vector3 face, int job, bool home)> staff, int capacity, Color home, Color home2, Color away, Color away2)
+        public void Fill(List<Seat> seats, List<(Vector3 pos, Vector3 face, int job, bool home)> staff, int capacity, Color home, Color home2, Color away, Color away2)
         {
             if (!FanData.Load()) return;
             cloth = new[] { home, home2, away, away2, new Color(0.9f, 0.9f, 0.9f), new Color(0.08f, 0.08f, 0.09f), new Color(0.4f, 0.41f, 0.43f), new Color(0.12f, 0.15f, 0.26f), new Color(0.45f, 0.33f, 0.22f), new Color(0.3f, 0.36f, 0.28f) };
             Dress();
             rng = new System.Random(capacity);
-            float fill = Mathf.Clamp01(capacity / (float)Mathf.Max(1, seats.Count)) * 0.97f;
+            float fill = Mathf.Clamp01(capacity / (float)Mathf.Max(1, seats.Count)) * 0.98f;
             // a block of the visitors' fans: a wedge of seats in one corner
             float awayAngle = R() * 360f;
             var byPlace = new Dictionary<(int, int), List<Fan>>();
-            foreach (var (pos, face) in seats)
+            foreach (var seat in seats)
             {
+                var (pos, face) = (seat.pos, seat.face);
                 if (R() > fill) continue;
                 float ang = Mathf.Atan2(pos.z, pos.x) * Mathf.Rad2Deg;
                 bool theirs = Mathf.Abs(Mathf.DeltaAngle(ang, awayAngle)) < 14f && R() < 0.7f;
                 var key = (Mathf.FloorToInt((ang + 180f) / 360f * 23.99f), Mathf.FloorToInt(pos.y / 24f)); // a slice of the bowl, 24 ft of height at a time
                 if (!byPlace.TryGetValue(key, out var list)) byPlace[key] = list = new List<Fan>();
-                list.Add(Someone(pos, face, theirs)); Count++;
+                var fan = Someone(pos, face, theirs); fan.seat = seat; list.Add(fan); Count++;
             }
             foreach (var list in byPlace.Values) for (int i = 0; i < list.Count; i += Most) Add(list.GetRange(i, Mathf.Min(Most, list.Count - i)));
             foreach (float side in new[] { 1f, -1f })
@@ -197,10 +204,52 @@ namespace Nhl3D
                 turn++;
                 float d = Mathf.Sqrt(s.box.SqrDistance(at)) * zoom;
                 if (!everyone && !GeometryUtility.TestPlanesAABB(planes, s.box)) continue;
-                if (everyone || d > lighter) { s.all.Act(mood, 5 + turn % 3); Draw(card, farMat, s.all); continue; }
+                if (everyone || d > lighter) { s.all.Act(mood, 5 + turn % 3, this); Draw(card, farMat, s.all); continue; }
                 int l = d < full ? 0 : 1;
-                for (int k = 0; k < 4; k++) if (s.kinds[k] != null) { s.kinds[k].Act(mood, 1); Draw(FanData.bodies[k, l].mesh, mats[k, l], s.kinds[k]); }
+                for (int k = 0; k < 4; k++) if (s.kinds[k] != null) { s.kinds[k].Act(mood, 1, this); Draw(FanData.bodies[k, l].mesh, mats[k, l], s.kinds[k]); }
             }
+            if (walkers.Count > 0) WalkOut(at, zoom);
+        }
+
+        // --- on the way out ------------------------------------------------------------------------
+
+        /// Somebody going home: along his row, up or down the stairs and out of a door (Bowl.WayOut).
+        class Walker { public Fan f; public Vector3[] way; public float gone, total; public Vector3 face; public float pace; }
+        public Bowl bowl; readonly List<Walker> walkers = new List<Walker>(); readonly List<Vector3> way = new List<Vector3>(); readonly HashSet<Vector3> up = new HashSet<Vector3>();
+        const int Afoot = 500; // no more than this many at once (a crowd leaving faster than that is only seen to thin out)
+
+        void Leave(in Fan f)
+        {
+            if (walkers.Count >= Afoot || bowl == null || !bowl.WayOut(f.seat, way) || !up.Add(f.seat.pos)) return; // (a fan is in two lists, for two distances: he only leaves once)
+            var w = new Walker { f = f, way = way.ToArray(), face = f.seat.face, pace = 0.85f + 0.3f * Mathf.Repeat(f.a.w * 7f, 1f) }; for (int i = 1; i < w.way.Length; i++) w.total += Vector3.Distance(w.way[i - 1], w.way[i]);
+            walkers.Add(w);
+        }
+
+        /// Up to so many people drawn from numbers that change every frame.
+        class Loose { public int n; public readonly Matrix4x4[] m = new Matrix4x4[Most]; public readonly Vector4[] a = new Vector4[Most], b = new Vector4[Most], c = new Vector4[Most], p = new Vector4[Most]; public readonly MaterialPropertyBlock pb = new MaterialPropertyBlock(); }
+        readonly Loose[] loose = new Loose[5];
+        void Flush(int k)
+        {
+            var l = loose[k]; if (l == null || l.n == 0) return;
+            l.pb.SetVectorArray("_FanA", l.a); l.pb.SetVectorArray("_FanB", l.b); l.pb.SetVectorArray("_FanC", l.c); l.pb.SetVectorArray("_FanP", l.p);
+            Graphics.DrawMeshInstanced(k == 4 ? card : FanData.bodies[k, 1].mesh, 0, k == 4 ? farMat : mats[k, 1], l.m, l.n, l.pb, ShadowCastingMode.Off, false); l.n = 0;
+        }
+
+        void WalkOut(Vector3 eye, float zoom)
+        {
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            for (int i = walkers.Count - 1; i >= 0; i--)
+            {
+                var w = walkers[i]; float d = w.gone; int k = 1; while (k < w.way.Length - 1 && d > Vector3.Distance(w.way[k - 1], w.way[k])) { d -= Vector3.Distance(w.way[k - 1], w.way[k]); k++; }
+                Vector3 from = w.way[k - 1], to = w.way[k], dir = to - from; float len = Mathf.Max(dir.magnitude, 0.01f); var pos = from + dir * Mathf.Clamp01(d / len);
+                bool stairs = Mathf.Abs(dir.y) > 0.5f; w.gone += dt * w.pace * (k == 1 ? 2.2f : stairs ? 2.7f : 4.2f); // sidling past knees, then the stairs, then the hall
+                if (w.gone >= w.total) { up.Remove(w.f.seat.pos); walkers.RemoveAt(i); continue; }
+                var flat = new Vector3(dir.x, 0, dir.z); if (flat.sqrMagnitude > 0.01f) w.face = Vector3.RotateTowards(w.face, flat.normalized, dt * 5f, 1f); w.face.y = 0;
+                float size = ((Vector3)w.f.m.GetColumn(1)).magnitude; int s = Vector3.Distance(pos, eye) * zoom < lighter ? (int)w.f.c.z : 4; var l = loose[s] ??= new Loose(); if (l.n == Most) Flush(s);
+                float q = 0.5f + 0.5f * Mathf.Sin(w.gone * 1.45f + w.f.a.w * 9f);
+                l.m[l.n] = Matrix4x4.TRS(pos, Quaternion.LookRotation(w.face.sqrMagnitude > 0.001f ? w.face : Vector3.forward, Vector3.up), Vector3.one * size); l.a[l.n] = w.f.a; l.b[l.n] = w.f.b; l.c[l.n] = w.f.c; l.p[l.n] = new Vector4(9 + 32 * 9, 15 + 32 * 16, 63 + 64 * Mathf.Floor(q * 63f), 63); l.n++;
+            }
+            for (int k = 0; k < 5; k++) Flush(k);
         }
 
         static void Draw(Mesh mesh, Material mat, Batch b) => Graphics.DrawMeshInstanced(mesh, 0, mat, b.m, b.m.Length, b.b, ShadowCastingMode.Off, false);

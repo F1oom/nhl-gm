@@ -23,6 +23,9 @@ React playback (clock, speed, pause) ───────── SendMessage ─
    - **Checks:** a new check script covers skating speeds within NHL limits, legal zone entries (no offside), changes at the right bench, the faceoff alignment, and that every goal's shot comes from the engine's spot.
 2. **Unity project** (`unity/`, C#, Unity 6 LTS, Web build):
    - **Arena builder:** builds any arena from its profile in `src/engine/arenas.ts`: seating tiers, suite rings, gondolas or bridges, the scoreboard type and size, the roof, glass, boards with made-up sponsor ads (as FM uses its own "FMFC" boards), and the ice with the home club's centre logo from `public/logos`.
+     - `Oval.cs`: the path round the rink that everything else is placed along. `Bowl.cs`: seats, stairs, entrances, suites, walls, and each seat's way out.
+     - `Hanging.cs` and `Screens.cs`: the scoreboard, the ribbon boards and what they show. The app sends the clock with `SetBoard("period|clock|home shots|away shots|power play club|time left")`.
+     - `Roof.cs`: steelwork, lamps, speakers and banners. `Landmarks.cs`: what only one building has (`extras` in `arenas.ts`).
    - **Players:** procedural meshes in team colours with names and numbers.
    - **Crowd:** GPU-instanced fans dressed in home and away colours, reacting to goals, hits and saves (made by `scripts/blender/make_fans.py`, moods in `CrowdMood.cs`).
    - **Lighting:** arena lights, shadows and ice reflections.
@@ -59,6 +62,7 @@ React playback (clock, speed, pause) ───────── SendMessage ─
 
 **Gaps:**
 - **Press boxes and cameras:** published for only a few arenas (marked "reported"). The rest are estimated from the press level, and can be tuned by eye once each arena renders.
+- **Scoreboard sizes, roof steel and where the landmarks stand:** mostly estimates; the comments in `arenas.ts` say which are published.
 - **Seat colours:** not researched; the home club's colour stands in.
 
 ## Status (Nov 13, 2026)

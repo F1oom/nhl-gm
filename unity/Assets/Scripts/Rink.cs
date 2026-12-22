@@ -19,7 +19,13 @@ namespace Nhl3D
         readonly Transform root; readonly Color homeC, homeC2, awayC; readonly System.Random rng;
         readonly float row0, back, backTop; // the first row's distance outside the boards; the wall behind the benches, and its height
         Material ice;
-        static Texture2D scratches, sponsors;
+        static Texture2D scratches, sponsors; public static Texture2D Sponsors => sponsors ? sponsors : sponsors = LoadSponsors();
+
+        static Texture2D LoadSponsors()
+        {
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 8 };
+            t.LoadImage(Resources.Load<TextAsset>("Rink/sponsors").bytes, true); return t;
+        }
 
         public Rink(Transform root, ClubData home, ClubData away, float row0, float back, float backTop, float roof, MonoBehaviour host)
         {
@@ -28,11 +34,7 @@ namespace Nhl3D
             int seed = 17; foreach (char ch in home.tri ?? "") seed = seed * 31 + ch; // (every building sells its own boards, the same ones each night)
             rng = new System.Random(seed);
             if (!scratches) scratches = IceWear.Scratches();
-            if (!sponsors)
-            {
-                sponsors = new Texture2D(2, 2, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 8 };
-                sponsors.LoadImage(Resources.Load<TextAsset>("Rink/sponsors").bytes, true);
-            }
+            _ = Sponsors;
             Ice(home, host); Boards(); Glass(); Nets(); Benches(); Boxes(); Netting(roof);
         }
 
