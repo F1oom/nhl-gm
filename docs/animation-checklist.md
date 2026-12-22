@@ -37,6 +37,19 @@ Shots, poke checks, celebrations and the fall got new arm paths to suit the rigi
 5. **Hits.** The hitter comes in low behind a shoulder and drives up through his man. The man hit is thrown the way he's sent, puts a foot out to catch himself, and the boards stop him. Two new labels in `choreo.ts`, `Lineup` and `Hit`, say who's who; results are unchanged. About 33 of a game's 38 hits show it. Nobody is knocked down yet: that's item 27.
 6. **Goalie.** A deep crouch with the glove open and the blocker to the shooter; both knees down together with the pads flat along the ice; up again a leg at a time. Beaten, he no longer spins round to face his own net.
 
+**Round 3 (Dec 21, 2026): done, waiting to be watched in a game.** Measured over 78 men in clips of real play, before and after. This round was about how things look, so the numbers mostly had to hold still:
+
+| | After round 2 | After round 3 |
+|---|---|---|
+| Skates sliding sideways | 2.39 ft a second | 2.40 ft a second |
+| Men with a joint that snaps (over 3,000° a second) | 0 | 0 |
+| Fastest a goalie's joint moves | 640° a second | 820° a second |
+| Stick through a body | 4.0% of the time | 4.1% of the time |
+
+7. **Goalie saves.** He reads where the shot is going and meets it there: the glove out to the side and the puck kept in it, the blocker, a leg kicked out along the ice, or the chest. A goal goes past him, and he reaches and misses. The spot is the one the play by play names (“saved, low glove”): the right side of him 91% of the time, the rest being mostly sharp angles and quick rebounds. `choreo.ts` has one new label, `Beaten`; results are unchanged.
+8. **Stride and starts.** From a standstill he drops low and runs his first few strides on turned-out skates. At speed the free arm swings, the shoulders turn with each push and he sinks into it.
+9. **Gliding and standing.** Everyone breathes, shifts his weight and moves his hands a little. With the puck far away, a man standing still eases up: some stand tall with a hand off the stick, some bend over with it across their knees, and a goalie comes up out of his crouch.
+
 ## What's wrong everywhere
 
 These show in almost every sheet, so they come first.
