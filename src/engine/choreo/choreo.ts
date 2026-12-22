@@ -1640,12 +1640,13 @@ export class Choreographer {
         const d = this.dir(pl.team, this.period);
         const nearLine = this.puck[0] * d > RINK.blueLine - 16 && this.puck[0] * d < RINK.blueLine + 2 && this.has.vx * d > 4;
         // a tip: the point man fires it at the man in front, who redirects it
+        if (pl.shot && pl.shot.kind === "tip" && now >= pl.shot.t - 1.1 && now < pl.shot.t - 0.4 && this.roles[this.has.role].id !== pl.shot.id && Math.abs(this.puck[0]) > RINK.blueLine) this.acts.set(this.roles[this.has.role].id, { act: Act.Slap, until: now + 0.15 }); // (he winds up for it)
         if (pl.shot && pl.shot.kind === "tip" && now >= pl.shot.t - 0.4 && now < pl.shot.t) {
           const tipper = this.ent(pl.shot.id);
           if (tipper && tipper.on && tipper !== this.has) {
             const to = inRink(tipper.x - d * 1.2, tipper.y, 1);
             const T = Math.max(0.3, Math.hypot(to[0] - this.puck[0], to[1] - this.puck[1]) / 110);
-            this.acts.set(this.roles[this.has.role].id, { act: Act.Slap, until: now + 0.4 });
+            this.acts.set(this.roles[this.has.role].id, { act: Act.Slap, until: now + 0.6 });
             this.has = null;
             this.flight = { from: [this.puck[0], this.puck[1]], to: [to[0], to[1], 0.6], t0: now, t1: now + T };
             pl.chaser = null;
