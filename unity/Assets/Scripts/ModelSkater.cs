@@ -69,7 +69,7 @@ namespace Nhl3D
         Vector3 footWasL, footWasR, footVelL, footVelR; bool feetInit, headInit; // the skates on the ice: which way each is travelling
         float size = 1f, stickLen = 4.8f, reachL, reachR, palm; // his height against the average man's, his stick, his arms
         Quaternion gripRestL, gripRestR; // each hand's own axes: down the fingers, and across the knuckles to the first finger
-        ModelSkater foe; float grab, swing = -1f, taken = -1f; int swingAt, takenAt; bool lands, ducks; // a fight: the other man, how far he's got hold of him, how far through a punch he is (none: less than nothing) and what kind, and the same for one coming at him
+        ModelSkater foe; int turn_; bool trading; float empty; Vector3 heldL, heldR, heldAlong, gripAt; float guard, grab, swing = -1f, taken = -1f; int swingAt, takenAt; bool lands, ducks; // a fight: the other man, how far he's got hold of him, how far through a punch he is (none: less than nothing) and what kind, and the same for one coming at him
         float actT; // game seconds into what he's doing now (a shot's wind-up and release line up with the puck at any speed)
         float lastFight = -99f; // when he last had his gloves off (the stick stays on the ice until he's off to the box)
         int act = -1;
@@ -476,6 +476,7 @@ namespace Nhl3D
             if (soon.drawing && drawn < 0f) { drawn = -soon.drawIn; drawTo = transform.InverseTransformDirection(soon.drawDir); } else drawn = act != Act.Faceoff ? -9f : drawn > -9f ? drawn + dt : drawn;
             slid = Mathf.MoveTowards(slid, act == Act.Slap && actT > 0.5f && actT < 0.95f ? 1f : 0f, dt * 3f); // (a slap shot: his bottom hand slides down the stick as it comes through)
             choke = Mathf.MoveTowards(choke, act == Act.Faceoff && !official ? 1f : 0f, dt * 3f);
+            guard = Mathf.MoveTowards(guard, act == Act.Fight ? 1f : 0f, dt * 3.5f);
             frameDt = dt; cheerW = Mathf.MoveTowards(cheerW, act == Act.Celebrate ? 1f : 0f, dt * 5f);
             sinceHit += dt; fell += dt;
             if (act == Act.Hit && sinceHit < 0.25f) { var j = v - knockFrom; if (j.magnitude > knock.magnitude) knock = Vector3.ClampMagnitude(j, 14f); }
@@ -750,7 +751,7 @@ namespace Nhl3D
             Set(P.Pitch, pitch); Set(P.ToeL, toeL); Set(P.ToeR, toeR);
             Set(P.Drop, drop); Set(P.Lean, lean); Set(P.Roll, roll); Set(P.YawL, yawL); Set(P.YawR, yawR); Set(P.Twist, shotYaw); Set(P.Shift, shift); Set(P.Fore, fore);
             Set(P.FlX, fl); Set(P.FrX, fr); Set(P.TopX, top); Set(P.LowX, low); Set(P.BladeX, end); Set(P.Grip, lowOn ? 1f : 0f);
-            Blend((this.over >= 0f ? 1000 : Mathf.Abs(floorY) > 0.1f ? 2000 : 0) + act * 16 + (stopTimer > 0 ? 8 : 0) + (lowOn ? 4 : 0) + (back ? 2 : 0) + (carrying ? 1 : 0), dt);
+            Blend((act == Act.Fight && foe && foe.act == Act.Down ? 4000 : 0) + (this.over >= 0f ? 1000 : Mathf.Abs(floorY) > 0.1f ? 2000 : 0) + act * 16 + (stopTimer > 0 ? 8 : 0) + (lowOn ? 4 : 0) + (back ? 2 : 0) + (carrying ? 1 : 0), dt);
             drop = shown[(int)P.Drop]; lean = shown[(int)P.Lean]; roll = shown[(int)P.Roll]; shift = shown[(int)P.Shift]; shotYaw = shown[(int)P.Twist];
             fl = Shown(P.FlX); fr = Shown(P.FrX); fl.y = Mathf.Max(fl.y, fy - 0.05f); fr.y = Mathf.Max(fr.y, fy - 0.05f);
 
@@ -1393,8 +1394,10 @@ namespace Nhl3D
             float apart = foe ? Vector3.Distance(foe.transform.position, transform.position) : 99f;
             grab = Mathf.MoveTowards(grab, foe && foe.act == Act.Fight && apart < 4.2f ? 1f : 0f, dt * 3.5f);
             swing = taken = -1f; lands = ducks = false;
-            if (!foe || foe.act != Act.Fight || grab < 0.8f) return;
             const float each = 0.5f;
+            // (from the start of one, never half way through)
+            int slot = (int)Mathf.Floor(Clock() / each); bool ready = foe && foe.act == Act.Fight && grab >= 0.8f; if (slot != turn_) { turn_ = slot; trading = ready; }
+            if (!ready || !trading) return;
             float pair = seed + foe.seed, now = Clock() / each, u = now - Mathf.Floor(now); int n = (int)Mathf.Floor(now);
             float Toss(int i, int k) => Mathf.Repeat(Mathf.Abs(Mathf.Sin((i % 997) * 12.9898f + k * 78.233f + pair * 3.17f)) * 43758.547f, 1f);
             bool first = seed < foe.seed, mine = Toss(n / 5, 1) < 0.5f == first;
@@ -1447,10 +1450,14 @@ namespace Nhl3D
             {
                 Vector3 hd = transform.InverseTransformPoint(foe.head.position) + new Vector3(0f, 0.12f * size, 0f), sh = transform.InverseTransformPoint(foe.spine3.position);
                 // a handful of his sweater, up by the shoulder, shaken about
-                front = Vector3.Lerp(front, sh + new Vector3(-m * 0.55f, 0.3f + 0.1f * Mathf.Sin(t * 7f + seed), -0.62f), on);
+                // (never right up against his own shoulder: the arm would have nowhere to go; and it gives as they're thrown about)
+                var hold = sh + new Vector3(-m * 0.55f, 0.3f + 0.1f * Mathf.Sin(t * 7f + seed), -0.62f); hold = new Vector3(Mathf.Clamp(hold.x, -1.5f, 1.5f), Mathf.Clamp(hold.y, chestY - 0.9f, chestY + 1.5f), Mathf.Max(hold.z, chestZ + 1.15f));
+                gripAt = grab < 0.1f ? hold : Vector3.Lerp(gripAt, hold, 1f - Mathf.Exp(-14f * frameDt));
+                front = Vector3.Lerp(front, gripAt, on);
                 // over the top; round the side; or up from underneath
                 Vector3 cock = swingAt == 0 ? new Vector3(m * 1.15f, chestY + 1.15f, chestZ - 0.35f) : swingAt == 1 ? new Vector3(m * 1.75f, chestY + 0.45f, chestZ + 0.2f) : new Vector3(m * 0.95f, chestY - 1.15f, chestZ + 0.15f);
                 Vector3 at = hd + (swingAt == 0 ? new Vector3(m * 0.12f, 0.12f, -0.5f) : swingAt == 1 ? new Vector3(m * 0.42f, 0f, -0.25f) : new Vector3(m * 0.08f, -0.4f, -0.42f));
+                at.z = Mathf.Max(at.z, chestZ + 1f); at.x = Mathf.Clamp(at.x, -1.4f, 1.4f);
                 // (through it, if it misses)
                 fist = Vector3.Lerp(Vector3.Lerp(fist, cock, Cock), at, Thrown);
                 if (Thrown > 0f) fist += (swingAt == 1 ? new Vector3(m * 0.5f, 0f, 0.15f) : swingAt == 0 ? new Vector3(m * 0.15f, 0.35f, 0f) : new Vector3(0f, -0.3f, 0.25f)) * Mathf.Sin(Thrown * Mathf.PI);
@@ -1942,6 +1949,9 @@ namespace Nhl3D
                 }
             }
             else grip = 0f;
+            // (letting go of it: his hands go from where they had hold of it)
+            float letGo = 0f;
+            if (!goalie && !official) { if (has) { empty = 0f; heldL = transform.InverseTransformPoint(top); heldR = transform.InverseTransformPoint(low); } else { empty += frameDt; letGo = 1f - Smooth(0f, 0.3f, empty); top = Vector3.Lerp(top, transform.TransformPoint(heldL), letGo); low = Vector3.Lerp(low, transform.TransformPoint(heldR), letGo); } }
             // each glove closes on the shaft: the palm at it, the thumb side toward the blade
             if (goalie)
             {
@@ -1953,7 +1963,7 @@ namespace Nhl3D
                 handL.rotation = Quaternion.LookRotation(fingers, Vector3.Cross(fingers, palmTo)) * Quaternion.Inverse(gripRestL);
                 PuckSpot = handL.position + fingers * (palm * 0.8f) + palmTo * 0.42f; // in the pocket
             }
-            else { Arm(armL, foreL, handL, gripRestL, top, along, has ? 1f : 0f, -1f); Arm(armR, foreR, handR, gripRestR, low, along, grip, 1f); }
+            else { if (has) heldAlong = transform.InverseTransformDirection(along); else if (letGo > 0f) along = transform.TransformDirection(heldAlong); Arm(armL, foreL, handL, gripRestL, top, along, has ? 1f : letGo, -1f); Arm(armR, foreR, handR, gripRestR, low, along, Mathf.Max(grip, letGo), 1f); }
             Drop();
             if (gloveless && bareHands) { float shut = act == Act.Fight && !(foe && foe.act == Act.Down) ? 1f : 0.4f; Curl(true, shut); Curl(false, shut); }
         }
@@ -2063,16 +2073,16 @@ namespace Nhl3D
             at += transform.forward * (1.6f * Mathf.Max(0f, 1.3f * size - Vector3.Distance(at, upper.position)));
             float high = Smooth(-1f, 1f, at.y - upper.position.y);
             var pole = upper.position + transform.right * (2.6f * side) - Vector3.up * Mathf.Lerp(1.4f, 0.2f, high) - transform.forward * Mathf.Lerp(1.8f, 0.3f, high);
-            if (act == Act.Fight && !goalie) { bool own = side > 0f != Lefty; pole = Vector3.Lerp(upper.position + transform.right * (0.9f * side) - Vector3.up * 2.5f + transform.forward * 0.1f, pole, own && swingAt == 1 ? Mathf.Max(Cock, Thrown) : 0f); } // (elbows in under his fists; out for one that comes round the side)
+            if (guard > 0f && !goalie) { bool own = side > 0f != Lefty; pole = Vector3.Lerp(pole, upper.position + transform.right * (0.9f * side) - Vector3.up * 2.5f + transform.forward * 0.1f, Smooth(0f, 1f, guard) * (own && swingAt == 1 ? 1f - Mathf.Max(Cock, Thrown) : 1f)); } // (elbows in under his fists; out for one that comes round the side)
             if (cheerW > 0f && !goalie) pole = Vector3.Lerp(pole, upper.position + transform.right * (1.7f * side) - Vector3.up * 1.7f + transform.forward * 0.7f, Smooth(0f, 1f, cheerW)); // (arms anywhere from his waist to over his head: the elbow down and out, so it can't turn over)
             if (choke > 0f && upper == armL) pole = Vector3.Lerp(pole, upper.position - transform.right * 2.6f + Vector3.up * 1.5f + transform.forward * 0.5f, Smooth(0f, 1f, choke)); // (over a faceoff: his top elbow up and out)
             {
                 // (in a crush of men the hands go everywhere: the elbow comes round after them, it doesn't jump from one side to the other)
                 int a = upper == armL ? 0 : 1; var to = (at - upper.position).normalized; var want = Vector3.ProjectOnPlane(pole - upper.position, to).normalized;
-                if (cheerW > 0f && elbows[a].sqrMagnitude > 0.1f && want.sqrMagnitude > 0.1f)
+                if ((cheerW > 0f || guard > 0f) && elbows[a].sqrMagnitude > 0.1f && want.sqrMagnitude > 0.1f)
                 {
                     var was = Vector3.ProjectOnPlane(transform.TransformDirection(elbows[a]), to).normalized;
-                    if (was.sqrMagnitude > 0.1f) { want = Quaternion.AngleAxis(Mathf.Clamp(Vector3.SignedAngle(was, want, to), -540f * frameDt, 540f * frameDt), to) * was; pole = upper.position + want * 2.6f; }
+                    if (was.sqrMagnitude > 0.1f) { want = Quaternion.AngleAxis(Mathf.Clamp(Vector3.SignedAngle(was, want, to), -(guard > 0f ? 900f : 540f) * frameDt, (guard > 0f ? 900f : 540f) * frameDt), to) * was; pole = upper.position + want * 2.6f; }
                 }
                 elbows[a] = transform.InverseTransformDirection(want);
             }
