@@ -200,4 +200,66 @@ namespace Nhl3D
             if (n > 0) frames.RemoveRange(0, n);
         }
     }
+
+    /// Men close together. The game only has where each man's middle is, so two of them fighting over a puck can end up in the
+    /// same place: here they're moved apart (in the picture only) till they're shoulder to shoulder, and each is told who's
+    /// round him and which of theirs he's up against.
+    public class Apart
+    {
+        public struct Body { public Vector2 pos; public int team, act; public bool on, fixed_; } // (team: 0 home, 1 away, 2 an official; fixed_: a goalie holds his ground)
+        const float Wide = 1.95f; // as close as two men stand, middle to middle
+        Vector2[] off = new Vector2[0], q = new Vector2[0]; bool[] was = new bool[0];
+        public void Snap() { for (int i = 0; i < was.Length; i++) was[i] = false; }
+        public Vector2 Moved(int i) => i < off.Length ? off[i] : Vector2.zero;
+        static bool Down(int act) => act == Act.Fight || act == Act.Down || act == Act.Bench || act == Act.Box;
+
+        public void Step(Body[] b, PlayerView[] views, float dt)
+        {
+            int n = b.Length;
+            if (off.Length != n) { off = new Vector2[n]; q = new Vector2[n]; was = new bool[n]; }
+            for (int i = 0; i < n; i++) q[i] = b[i].pos;
+            for (int pass = 0; pass < 4; pass++)
+                for (int i = 0; i < n; i++)
+                {
+                    if (!b[i].on || Down(b[i].act)) continue;
+                    for (int j = i + 1; j < n; j++)
+                    {
+                        if (!b[j].on || Down(b[j].act) || b[i].fixed_ && b[j].fixed_) continue;
+                        var d = q[j] - q[i]; float m = d.magnitude;
+                        // (a hit goes in closer)
+                        float room = b[i].act == Act.Hit || b[j].act == Act.Hit || b[i].act == Act.Lineup || b[j].act == Act.Lineup ? 1.5f : Wide;
+                        if (m >= room) continue;
+                        d = m > 0.05f ? d / m : new Vector2(1f, 0f);
+                        float push = room - m, mine = b[i].fixed_ ? 0f : b[j].fixed_ ? 1f : 0.5f;
+                        q[i] -= d * (push * mine); q[j] += d * (push * (1f - mine));
+                    }
+                }
+            float k = 1f - Mathf.Exp(-dt / 0.09f);
+            for (int i = 0; i < n; i++)
+            {
+                var want = q[i] - b[i].pos;
+                off[i] = was[i] ? Vector2.Lerp(off[i], want, k) : want;
+                was[i] = b[i].on;
+                if (!b[i].on) continue;
+                // (never pushed through the boards)
+                var p = b[i].pos + off[i]; var w = new Vector3(p.x, 0f, p.y);
+                float least = Mathf.Min(1.1f, ModelSkater.Inside(new Vector3(b[i].pos.x, 0f, b[i].pos.y)));
+                if (ModelSkater.Inside(w) < least) { w = ModelSkater.InBoards(w, least); off[i] = new Vector2(w.x, w.z) - b[i].pos; }
+                b[i].pos += off[i];
+            }
+            for (int i = 0; i < n; i++)
+            {
+                var v = views[i]; if (v == null) continue;
+                v.near.Clear(); v.rival = null; float best = 4.6f;
+                if (!b[i].on) continue;
+                for (int j = 0; j < n; j++)
+                {
+                    if (j == i || !b[j].on || views[j] == null) continue;
+                    float m = (b[j].pos - b[i].pos).magnitude;
+                    if (m < 7.5f) v.near.Add(views[j]);
+                    if (m < best && b[i].team + b[j].team == 1 && !b[j].fixed_) { best = m; v.rival = views[j]; v.rivalAt = new Vector3(b[j].pos.x, 0f, b[j].pos.y); }
+                }
+            }
+        }
+    }
 }

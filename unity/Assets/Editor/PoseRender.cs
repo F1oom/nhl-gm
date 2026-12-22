@@ -284,7 +284,7 @@ namespace Nhl3D
         class Measure
         {
             Transform[] joints; Quaternion[] was; Transform footL, footR, handL, handR, knuckleA, knuckleB, head, pelvis, chest, thighL, thighR, stick, blade; Vector3 lastL, lastR, alongL, alongR, downL, downR; bool begun; float footY;
-            public float slide, slideN, stickMin = 99f, stickMax, grip, gripN, puckGap, puckN, snap, snapAt, through, throughN, wall, under, stickOn; public string snapOf = "-";
+            public float slide, slideN, stickMin = 99f, stickMax, grip, gripN, puckGap, puckN, snap, snapAt, through, throughN, wall, under, stickOn, own; public string snapOf = "-";
             public Measure(ModelSkater s)
             {
                 Transform F(string n) => s.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == n);
@@ -343,7 +343,7 @@ namespace Nhl3D
                     var from = Vector3.Lerp(a, b, 0.12f);
                     foreach (var o in others.Append(this))
                     {
-                        if (Gap(from, b, o.pelvis.position, o.chest.position) < 0.42f || Gap(from, b, o.thighL.position, o.footL.position) < 0.24f || Gap(from, b, o.thighR.position, o.footR.position) < 0.24f || Gap(from, b, o.chest.position, o.head.position) < 0.3f) hit = true;
+                        if (Gap(from, b, o.pelvis.position, o.chest.position) < 0.42f || Gap(from, b, o.thighL.position, o.footL.position) < 0.24f || Gap(from, b, o.thighR.position, o.footR.position) < 0.24f || Gap(from, b, o.chest.position, o.head.position) < 0.3f) { hit = true; if (o == this) own++; }
                     }
                     if (Outside(b)) out_ = true;
                     if (b.y < -0.25f) under++;
@@ -394,12 +394,12 @@ namespace Nhl3D
             var rt = new RenderTexture(S, S, 24) { antiAliasing = 4 }; cam.targetTexture = rt;
             var shot = new Texture2D(S, S, TextureFormat.RGB24, false);
             float clock = 0f; ModelSkater.Clock = () => clock;
-            var onBlade = new PuckOnBlade();
+            var onBlade = new PuckOnBlade(); var apart = new Apart();
             var csv = new StringBuilder(Measure.Head + "\n");
             foreach (var sc in scenes)
             {
                 UnityEngine.Random.InitState(7);
-                onBlade.Snap();
+                onBlade.Snap(); apart.Snap(); var bodies = new Apart.Body[sc.men.Length];
                 clock = 500f; // (the same moment for every sheet: his small random movements go by the clock)
                 foreach (var m in sc.men)
                 {
@@ -418,6 +418,8 @@ namespace Nhl3D
                     if (!first) t += dt;
                     clock = start + t;
                     var raw = sc.puck(t); ModelSkater carrier = null;
+                    for (int i = 0; i < bodies.Length; i++) { var m = sc.men[i]; var n = m.at(t); bodies[i] = new Apart.Body { pos = n.pos, act = n.act, on = n.on, team = m.role.team == "ref" ? 2 : m.home ? 0 : 1, fixed_ = m.role.kind == "G" }; }
+                    apart.Step(bodies, sc.men.Select(m => (PlayerView)m.view).ToArray(), dt);
                     foreach (var m in sc.men)
                     {
                         var n = m.at(t);
@@ -426,7 +428,8 @@ namespace Nhl3D
                         m.view.velocity = n.vel.sqrMagnitude > 1e-6f ? n.vel : new Vector2(1e-3f, 0f); // (at exactly nothing he works it out from where he last was: the origin, the first time)
                         m.view.floorY = sc.name == "bench-stand" ? 0.8f : 0f;
                         m.view.carrying = n.carry; m.view.slowest = sc.name.StartsWith("real") ? n.slowest : Enumerable.Range(0, 8).Min(i => m.at(t + i * 0.1f).vel.magnitude); m.view.soon = sc.name.StartsWith("real") ? n.soon : Next(m, sc.puck, t); m.view.puckFree = n.free && !sc.men.Any(o => o != m && o.at(t).carry);
-                        m.view.Pose(n.pos, n.heading, n.act, n.has, n.carry && !first ? puck.position : raw, dt);
+                        int who = Array.IndexOf(sc.men, m); var moved = apart.Moved(who); m.view.soon.comeAt -= new Vector3(moved.x, 0f, moved.y);
+                        m.view.Pose(bodies[who].pos, n.heading, n.act, n.has, n.carry && !first ? puck.position : raw, dt);
                         if (n.carry || m.view.Holding || m.view.Caught) carrier = m.view;
                     }
                     puck.position = onBlade.Place(raw, carrier, dt);
@@ -461,6 +464,7 @@ namespace Nhl3D
                 sheet.Apply();
                 File.WriteAllBytes(Path.Combine(dir, sc.name + ".png"), sheet.EncodeToPNG());
                 Object.DestroyImmediate(sheet);
+                foreach (var m in sc.men) if (m.m != null && m.m.through > 0) Debug.Log("THROUGH " + sc.name + " " + m.role.kind + " " + m.role.team + ": " + (int)m.m.through + " of " + (int)m.m.throughN + ", himself " + (int)m.m.own);
                 foreach (var m in sc.men) { if (m.m != null) csv.AppendLine(m.m.Row(sc.name, m.role.kind + " " + m.role.team)); Object.DestroyImmediate(m.view.gameObject); }
                 Debug.Log("SHEET " + sc.name);
             }
