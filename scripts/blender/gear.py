@@ -325,7 +325,7 @@ def jersey_body(B, arm, L, goalie, official, over):
     for i in range(1, caps + 1):
         t = i / caps; ring_ = []
         for a, p in zip(dirs, last):
-            hole = nk + Vector((math.cos(a) * 0.084, math.sin(a) * 0.082, -0.036 * smoothstep(0.2, 1, -math.sin(a)) + 0.004))
+            hole = nk + Vector((math.cos(a) * 0.084, math.sin(a) * (0.082 + (0.022 if goalie and a > math.pi else 0.0) * smoothstep(0.2, 1, -math.sin(a))), -(0.066 if goalie else 0.036) * smoothstep(0.2, 1, -math.sin(a)) + 0.004))  # (a goalie's is cut lower, for the mask's chin)
             flat = p.lerp(hole, t); rise = 1 - (1 - t) ** (2.9 if not official else 2.4)
             # square at the shoulder pads, then up the slope to the neck
             ring_.append(Vector((flat.x, flat.y, p.z + (hole.z - p.z) * (0.86 * rise + 0.14 * t * t))))
@@ -334,6 +334,8 @@ def jersey_body(B, arm, L, goalie, official, over):
     c0 = sum(rings[0], Vector()) / N
     rings.insert(0, [p.lerp(Vector((c0.x, c0.y, p.z + 0.012)), 0.05) for p in rings[0]])
     c1 = sum(rings[-1], Vector()) / N; rings.append([p.lerp(c1, 0.12) - Z * 0.012 for p in rings[-1]])
+    if goalie:  # (the shirt goes on down inside, to the neck, so there's no gap under the mask)
+        lip = rings[-1]; rings.append([p.lerp(c1, 0.32) - Z * 0.022 for p in lip]); rings.append([p.lerp(c1, 0.97) - Z * 0.012 for p in lip])
     ob = grid("JerseyBody", rings, "Jersey")
     folds(ob, 0.007 if official else 0.011, stretch=(1.1, 1.1, 0.28), hem=hem)
 
@@ -584,7 +586,7 @@ def mask(B, arm, L):
     """A goalie's mask: a domed shell with ridges running back from the brow and a step at the temples, a long narrow chin that
     juts out, a framed wire cage standing off a square opening, holes for air, and webbing straps with metal clips."""
     out = {}; hx, y0, y1, top = head_size(B, L); cz = L["brow"] - 0.004; cy = (y0 + y1) / 2 + 0.002; rx = hx + 0.026; rz = top - cz + 0.03; fr = -(y0 - cy) + 0.040; bk = (y1 - cy) + 0.03
-    low_at = [(0, -0.188), (14, -0.186), (30, -0.158), (52, -0.122), (80, -0.100), (110, -0.092), (180, -0.082)]
+    low_at = [(0, -0.170), (14, -0.168), (30, -0.147), (52, -0.120), (80, -0.100), (110, -0.092), (180, -0.082)]
     OPEN_TOP, OPEN_SIDE, N = 0.034, 35, 72
 
     def low(d):
@@ -604,7 +606,7 @@ def mask(B, arm, L):
         r = 0.009 * up * (1 - smoothstep(0.026, 0.033, ax)) - 0.004 * up * math.exp(-((ax - 0.040) / 0.006) ** 2) + 0.004 * up * math.exp(-((ax - 0.058) / 0.010) ** 2)
         r += 0.005 * (1 - smoothstep(38, 60, d)) * math.exp(-((h - 0.045) / 0.011) ** 2)
         r += 0.011 * smoothstep(58, 66, d) * (1 - smoothstep(0.040, 0.052, h)) * (1 - 0.6 * smoothstep(150, 180, d))
-        r += 0.006 * (1 - smoothstep(20, 40, d)) * smoothstep(-0.165, -0.188, h) if h < -0.165 else 0.0
+        r += 0.006 * (1 - smoothstep(20, 40, d)) * smoothstep(-0.149, -0.170, h) if h < -0.149 else 0.0
         g = 1 + (r + lift) / 0.13
         return Vector((x * g, cy + y * g, cz + h * (1 + (r + lift) / 0.13 if h > 0 else 1)))
 

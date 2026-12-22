@@ -100,9 +100,9 @@ On the Radeon in the broadcast view, the slowest one frame in twenty went from a
 
 **Still there**
 
-- **Hands on the stick:** they don't always close round it, and the blade doesn't always lie flat. The animation job places both. The new stick is built on that job's stick, so it should follow once the two are joined.
+- **Hands on the stick:** they don't always close round it, and the blade doesn't always lie flat. The animation job places both. **A trial join of the two branches (Dec 22, 2026) fixes both:** see [the trial join](#the-trial-join-with-the-animation-job) below.
 - **Bulkier gear may poke through** in some poses. The animation job's pose sheets need another run after the two are joined.
-- When a goalie bows his head, the mask's long chin can dip into his collar.
+- ~~When a goalie bows his head, the mask's long chin can dip into his collar.~~ Fixed Dec 22, 2026: the chin is shorter and the front of his collar is cut lower.
 
 ## Area 4, the crowd: done (Dec 21, 2026)
 
@@ -140,11 +140,21 @@ On the Radeon, the slowest one frame in twenty takes 13 to 14 ms, inside the 16.
 - In the far rows, fans change pose in one step rather than moving smoothly. I couldn't see it at that distance in the pictures.
 - Seen from right behind, the nearest heads are plain, smooth hair.
 
+## The trial join with the animation job
+
+![This branch and the two joined](visual-overhaul/area4/joined.jpg)
+
+On Dec 22, 2026 I joined `3d-visuals` and `3d-animation` in a throwaway folder and looked at Toronto and New York. Neither branch was changed.
+
+- **Fixed by joining:** in the pictures, both gloves close round the shaft and the blade lies flat on the ice. The benches fill with players, in front of the coaches.
+- **Files that clash:** `docs/3d-match-view.md`, `gear.py`, `ArenaBuilder.cs`, `Bridge.cs` and `ModelSkater.cs`. They're small to settle.
+- **Work left for the real join:** the animation job's swinging penalty box doors were built into the old boards, so they need rebuilding in `Rink.cs`. Then its pose sheets and all the checks need another run.
+
 ## Decisions for you
 
 1. **The plan and its order.** I'd start with area 1, light and speed.
 2. **Club logos.** The files in `public/logos` are only 42 to 63 pixels across, so the logo at centre ice, 22 feet wide, is a blur. Sharper official logos aren't CC0, so I can't download them. **Done in area 2:** the ones we have are cleaned up in code (`scripts/visual/logos.mjs`, into `public/logos/hd`), but they’re still soft at centre ice. If you have bigger files, put them in `public/logos` under the same names and I'll run it again: anything 256 pixels or wider is used as it is.
-3. **The speed floor.** I suggest 60 frames a second on your RTX 4070 at 1080p, 30 on built-in graphics at 720p (it manages 12 to 22 today), and a build of 25 MB at most. Anything that would break one of these comes to you with its numbers first.
+3. **The speed floor.** I suggest 60 frames a second on your RTX 4070 at 1080p, 30 on built-in graphics at 720p (it managed 12 to 22 at the audit, and 105 to 130 after area 4), and a build of 25 MB at most. Anything that would break one of these comes to you with its numbers first.
 
 ## Where it stands: speed and size
 
