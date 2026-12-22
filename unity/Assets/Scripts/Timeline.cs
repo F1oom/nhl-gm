@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Nhl3D
 {
-    public struct Pose { public Vector2 pos; public Vector2 vel; public float heading; public int act; public bool present; }
+    public struct Pose { public Vector2 pos; public Vector2 vel; public float heading; public int act; public bool present; public float slowest; } // (slowest: his least speed over the next 0.7 s)
 
     /// What's about to happen to a man with the puck in it, read from the frames that are already here: he can load up for a
     /// pass before it goes, and have his blade where one's going to get to him.
@@ -124,7 +124,20 @@ namespace Nhl3D
                 into[role].heading = h;
                 into[role].act = act;
                 into[role].present = true;
+                into[role].slowest = Slowest(i1, role);
             }
+        }
+
+        /// The slowest he'll be going over the next seven tenths of a second: is he stopping, or only easing off?
+        float Slowest(int from, int role)
+        {
+            float least = 99f; if (!Find(frames[from], role, out var was, out _, out _)) return least;
+            for (int j = from + 1; j < frames.Count && j <= from + 7 && !frames[j].cut; j++)
+            {
+                if (!Find(frames[j], role, out var now, out _, out _)) break;
+                least = Mathf.Min(least, (now - was).magnitude / Mathf.Max(0.01f, frames[j].t - frames[j - 1].t)); was = now;
+            }
+            return least;
         }
 
         static Vector3 Puck(FrameData f) => new Vector3(f.puck[0], f.puck[2], f.puck[1]);

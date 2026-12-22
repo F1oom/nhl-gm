@@ -356,7 +356,7 @@ namespace Nhl3D
                 if (!show) continue;
                 s.floorY = 0f;
                 bool hasPuck = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f;
-                s.velocity = p.vel; s.carrying = i == carrier; s.puckFree = carrier < 0; s.soon = soon[i];
+                s.velocity = p.vel; s.carrying = i == carrier; s.puckFree = carrier < 0; s.soon = soon[i]; s.slowest = p.slowest;
                 s.Pose(p.pos, p.heading, p.act, hasPuck, i == carrier ? puck.position : puckRaw, Mathf.Max(gameDt, 1e-4f));
                 if (p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
                 if (p.act == Act.Fight && !inReplay) fightUntil = Time.time + 2.5f;

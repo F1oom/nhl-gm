@@ -66,7 +66,10 @@ for (const [h, a, seed] of GAMES) {
       let back = w?.back ?? false;
       if (skater) { if (!has && sp > 3 && sp < 26 && dot < -0.35) back = true; else if (has || sp < 2 || dot > -0.1) back = false; }
       let stopT = Math.max(0, (w?.stopT ?? 0) - 0.1);
-      if (skater && stopT <= 0 && acc < -15 && sp > 8) stopT = 0.55;
+      let slowest = 99; // over the next 0.7 s: a stop, or only easing off?
+      for (let j = i + 1; j <= i + 7 && j < frames.length && !frames[j].cut; j++) { const b0 = places[j - 1].get(r), b1 = places[j].get(r); if (!b0 || !b1) break; slowest = Math.min(slowest, Math.hypot(b1[0] - b0[0], b1[1] - b0[1]) / 0.1); }
+      if (skater && stopT <= 0 && acc < -14 && sp > 15 && slowest < 4) stopT = 0.9;
+      if (sp < 2.5) stopT = 0;
       const who = role.kind === "G" ? "goalie" : skater ? "skater" : "official";
       let way: string;
       if (!skater) way = sp < 2 ? "set" : role.kind === "G" ? "moving" : "skating";

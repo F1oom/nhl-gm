@@ -92,7 +92,7 @@ namespace Nhl3D
         // --- contact sheets of any animation ------------------------------------------------------
 
         /// Where a man is and what he's doing at a moment.
-        struct Now { public Vector2 pos, vel; public float heading; public int act; public bool has, on, carry, free; public Soon soon; }
+        struct Now { public Vector2 pos, vel; public float heading; public int act; public bool has, on, carry, free; public Soon soon; public float slowest; }
 
         class Man { public RoleData role; public bool home = true; public Func<float, Now> at; public ModelSkater view; public Measure m; }
 
@@ -180,6 +180,9 @@ namespace Nhl3D
             Func<float, Vector2> start = t => new Vector2(Ramp(0f, 26f, 0f, 1.4f, t), 0f);
             yield return One("start", "Quick start", 0f, 1.5f, start, t => new Vector3(start(t).x + 25f, 0.08f, 0f));
             Func<float, Vector2> stop = t => new Vector2(Ramp(24f, 0f, 0f, 1f, t), 0f);
+            Func<float, Vector2> slow = t => new Vector2(Ramp(24f, 11f, 0f, 0.7f, t), 0f);
+            yield return One("slow-down", "Slowing down, 24 to 11 ft/s", -0.1f, 1.4f, slow, t => new Vector3(60f, 0.08f, 14f));
+            yield return One("stop-left", "Hockey stop, the puck to his right", -0.1f, 1.4f, t => new Vector2(Ramp(26f, 0f, 0f, 0.9f, t), 0f), t => new Vector3(20f, 0.08f, -14f));
             yield return One("stop", "Hockey stop from 24 ft/s", -0.1f, 1.4f, stop, t => new Vector3(20f, 0.08f, 14f));
             Func<float, Vector2> Arc(float v, float r) => t => { float a = Mathf.Clamp(t, -0.6f, 2.2f) * v / r; return new Vector2(r * Mathf.Sin(a), r * (1f - Mathf.Cos(a))) + (t < -0.6f ? new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * v * (t + 0.6f) : Vector2.zero); };
             yield return One("turn", "Wide turn, 20 ft/s", 0f, 1.4f, Arc(20f, 28f), t => { var p = Arc(20f, 28f)(t + 0.7f); return new Vector3(p.x, 0.08f, p.y); });
@@ -270,7 +273,7 @@ namespace Nhl3D
             var men = near.Select(i => new Man
             {
                 role = c.roles[i], home = c.roles[i].team == "home",
-                at = t => { Read(t); var p = poses[i]; return new Now { pos = p.pos, vel = p.vel, heading = p.heading, act = p.act, on = p.present, soon = soon[i], carry = i == carrier, free = carrier < 0, has = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f }; },
+                at = t => { Read(t); var p = poses[i]; return new Now { pos = p.pos, vel = p.vel, heading = p.heading, act = p.act, on = p.present, soon = soon[i], slowest = p.slowest, carry = i == carrier, free = carrier < 0, has = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f }; },
             }).ToArray();
             return new Scene { name = c.name, title = c.name, t0 = c.t0, t1 = c.t1, lead = 1.2f, height = 10f, facing = f.heading, men = men, focus = 0, puck = t => { Read(t); return new Vector3(pk.x, 0.08f + pk.y, pk.z); } };
         }
@@ -396,7 +399,7 @@ namespace Nhl3D
             {
                 UnityEngine.Random.InitState(7);
                 onBlade.Snap();
-                clock += 100f; // (nobody's stick is still on the ice from the last fight)
+                clock = 500f; // (the same moment for every sheet: his small random movements go by the clock)
                 foreach (var m in sc.men)
                 {
                     m.view = ModelSkater.TryMake(null, m.role, m.home, m.home ? new Color(0.05f, 0.15f, 0.45f) : new Color(0.6f, 0.08f, 0.1f), Color.white, font, m.home ? "TOR" : "MTL");
@@ -421,7 +424,7 @@ namespace Nhl3D
                         if (!n.on) continue;
                         m.view.velocity = n.vel.sqrMagnitude > 1e-6f ? n.vel : new Vector2(1e-3f, 0f); // (at exactly nothing he works it out from where he last was: the origin, the first time)
                         m.view.floorY = sc.name == "bench-stand" ? 0.8f : 0f;
-                        m.view.carrying = n.carry; m.view.soon = sc.name.StartsWith("real") ? n.soon : Next(m, sc.puck, t); m.view.puckFree = n.free && !sc.men.Any(o => o != m && o.at(t).carry);
+                        m.view.carrying = n.carry; m.view.slowest = sc.name.StartsWith("real") ? n.slowest : Enumerable.Range(0, 8).Min(i => m.at(t + i * 0.1f).vel.magnitude); m.view.soon = sc.name.StartsWith("real") ? n.soon : Next(m, sc.puck, t); m.view.puckFree = n.free && !sc.men.Any(o => o != m && o.at(t).carry);
                         m.view.Pose(n.pos, n.heading, n.act, n.has, n.carry && !first ? puck.position : raw, dt);
                         if (n.carry || m.view.Holding || m.view.Caught) carrier = m.view;
                     }

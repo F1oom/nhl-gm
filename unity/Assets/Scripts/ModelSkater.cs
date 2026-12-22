@@ -18,6 +18,7 @@ namespace Nhl3D
         public Vector2 velocity; // his velocity (feet a second, on the ice), from the timeline's curve
         public bool carrying; // the puck is his (hasPuck is also true of a man standing over a loose one)
         public bool puckFree; // nobody has it
+        public float slowest = 99f; // the slowest he'll be going in the next seven tenths of a second
         public Soon soon; // the pass he's about to make, or take
         public abstract void Pose(Vector2 pos, float heading, int act, bool hasPuck, Vector3 puck, float dt);
         public virtual void SetCrest(Texture tex) { }
@@ -32,7 +33,7 @@ namespace Nhl3D
         Transform holder, pelvis, spine1, spine2, spine3, neck, head, thighL, calfL, footL, thighR, calfR, footR, armL, foreL, handL, armR, foreR, handR, stick, blade;
         readonly List<(Transform t, Quaternion r, Vector3 p)> rest = new List<(Transform, Quaternion, Vector3)>();
         Quaternion footRestL, footRestR; float footY, pelvisY;
-        float phase, speed, speedRaw, accel, yaw, yawVel, velYaw, turnRate, bank, bankV, striding, actStart, backBlend, stopTimer, stopSide = 1f;
+        float phase, speed, speedRaw, accel, yaw, yawVel, velYaw, turnRate, bank, bankV, striding, actStart, backBlend, stopTimer, stopT, stopSide = 1f;
         Vector3 lastPos, vel, puckAt;
         // blending: what's asked for this frame, what's shown, and the difference, which dies away after he starts something new
         enum P { Drop, Lean, Roll, YawL, YawR, Twist, Shift, Fore, FlX, FlY, FlZ, FrX, FrY, FrZ, TopX, TopY, TopZ, LowX, LowY, LowZ, BladeX, BladeY, BladeZ, Grip, Count }
@@ -458,21 +459,22 @@ namespace Nhl3D
                 bank = Mathf.SmoothDamp(bank, stopTimer > 0 ? 0f : Mathf.Clamp(lean, -33f, 33f), ref bankV, 0.12f, 240f, dt);
             }
             Vector3 toPuck = puck - p; toPuck.y = 0;
-            // a hockey stop: braking hard at speed, he turns sideways and digs both edges in
-            if (stopTimer <= 0 && accel < -15f && speed > 8f && !goalie && !official && act != Act.Bench && act != Act.Box)
+            // a hockey stop: coming to a dead stop from speed, he turns sideways and digs both edges in (only easing off, he sits back on his skates)
+            if (stopTimer <= 0 && accel < -14f && speed > 15f && slowest < 4f && sinceHit > 0.9f && act != Act.Lineup && act != Act.Check && act != Act.Shoot && act != Act.Slap && !goalie && !official && act != Act.Bench && act != Act.Box)
             {
-                stopTimer = 0.55f;
+                stopTimer = 0.9f; stopT = 0f;
                 stopSide = Vector3.Cross(vel, toPuck).y >= 0 ? 1f : -1f;
             }
             if (stopTimer > 0)
             {
-                stopTimer -= dt;
-                if (Spray && dt > 0)
+                stopTimer -= dt; stopT += dt;
+                if (stopT > 0.3f && (speed < 2.5f || accel > 2f)) stopTimer = 0f;
+                if (Spray && dt > 0 && stopT > 0.08f && speed > 4f)
                 {
                     var ep = new ParticleSystem.EmitParams();
                     for (int i = 0; i < 3; i++)
                     {
-                        ep.position = p + transform.right * Random.Range(-0.8f, 0.8f) + Vector3.up * 0.2f;
+                        ep.position = p + vel.normalized * 1.1f + transform.forward * Random.Range(-0.7f, 0.7f) + Vector3.up * 0.15f; // (off the front of the blades)
                         ep.velocity = vel.normalized * Random.Range(6f, 14f) + Vector3.up * Random.Range(2f, 6f) + Random.insideUnitSphere * 2f;
                         ep.startSize = Random.Range(0.15f, 0.4f);
                         ep.startLifetime = Random.Range(0.35f, 0.7f);
@@ -538,7 +540,7 @@ namespace Nhl3D
             float roll = -bank * 0.85f;
             if (!goalie) drop += 3f * (1f - Mathf.Cos(over)) + 0.2f * Mathf.Abs(Mathf.Sin(over));
             float fy = footY;
-            Vector3 fl, fr; float yawL = 0, yawR = 0;
+            Vector3 fl, fr; float yawL = 0, yawR = 0, stopTurn = 0f;
             if (goalie)
             {
                 // the crouch: feet wide, knees bent and in, chest over them
@@ -581,14 +583,20 @@ namespace Nhl3D
                 roll += Mathf.Sin(phase) * 4f * strideW; // over the gliding leg
                 if (!back) drop += 0.09f * (0.4f + k) * strideW * Mathf.Cos(phase * 2f); // down into each push, up as it ends
                 fl.x -= inward * 0.4f; fr.x -= inward * 0.4f;
+                // easing off: feet apart, sitting back against it
+                float ease = Smooth(5f, 15f, -accel) * Smooth(4f, 9f, speed) * (stopTimer > 0 || sinceHit < 0.9f ? 0f : 1f) * (1f - 0.6f * backBlend);
+                drop += 0.32f * ease; lean -= 7f * ease; fl.x -= 0.28f * ease; fr.x += 0.28f * ease; fl.z += 0.45f * ease; fr.z += 0.15f * ease;
                 if (stopTimer > 0)
                 {
-                    // the stop: skates side by side across his line of travel, knees deep, leaning away from it
-                    fl = new Vector3(-0.75f, fy, 0.15f); fr = new Vector3(0.75f, fy, -0.15f); yawL = yawR = 0;
-                    drop += 0.45f; lean = 15f; roll = -stopSide * 14f;
+                    // the stop: hips and skates across his line of travel, a wide base out ahead of him, knees deep, his weight
+                    // thrown back against it, and his chest and eyes still round toward where he was going
+                    float dig = Smooth(0f, 0.16f, stopT), g = Mathf.Clamp(-accel / 32f, 0.25f, 0.95f) * dig, back_ = Mathf.Atan(g) * Mathf.Rad2Deg * 0.75f * Smooth(1f, 7f, speed);
+                    float ahead = -stopSide * Mathf.Sin(back_ * Mathf.Deg2Rad) * 2.6f; // (his feet slide out in front)
+                    fl = new Vector3(-0.72f + ahead, fy, stopSide > 0f ? 0.4f : -0.3f); fr = new Vector3(0.72f + ahead, fy, stopSide > 0f ? -0.3f : 0.4f); yawL = yawR = 0;
+                    drop += 0.25f + 0.55f * dig; lean = 24f; roll = -stopSide * back_ * 0.8f; stopTurn = stopSide * 34f * dig;
                 }
             }
-            float swayX = 0f, coil = 0f, fore = 0f; // his shoulders turned, and his weight ahead of his feet
+            float swayX = 0f, coil = stopTurn, fore = 0f; // his shoulders turned, and his weight ahead of his feet
             switch (act)
             {
                 case Act.Lineup: // coming in: knees bent, coiled behind a shoulder
@@ -1068,6 +1076,7 @@ namespace Nhl3D
             }
             if (!carrying && act != Act.Pass) cup = 1f;
             Passes(ref top, ref end, dt);
+            if (stopTimer > 0 && !carrying && act != Act.Poke) { lowOn = true; end = Vector3.Lerp(end, new Vector3(stopSide > 0f ? 0.5f : 1.8f, 0.03f, stopSide > 0f ? 4.1f : 3.4f) * size, Smooth(0f, 0.2f, stopT)); } // both hands on the stick, the blade on the ice in front of him
             // a loose puck within reach: his blade goes to it
             var loose = transform.InverseTransformPoint(puckAt);
             bool near = !goalie && !carrying && puckFree && taking <= 0f && loose.y < 0.6f && loose.z > 0.8f && new Vector2(loose.x, loose.z).magnitude < 6.2f && (act == Act.Glide || act == Act.Skate || act == Act.Check);
