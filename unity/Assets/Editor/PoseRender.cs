@@ -222,8 +222,13 @@ namespace Nhl3D
             yield return One("tip", "A tip in front", 0.2f, 1.3f, still, tipped(0.35f, -2.9f), Do(Act.Tip, 0f, 1.2f), heading: inFront);
             yield return One("tip-high", "A tip, waist high", 0.2f, 1.3f, still, tipped(2.1f, -2.6f), Do(Act.Tip, 0f, 1.2f), heading: inFront);
             yield return One("poke", "A poke check", -0.1f, 0.7f, Go(6f), t => new Vector3(6f * t + 4.5f, 0.08f, 0f), Do(Act.Poke, 0f, 0.4f));
-            Func<float, Vector2> deke = t => new Vector2(16f * t, 3.2f * Ease(0.5f, 1.1f, t) - 1.6f);
-            yield return One("deke", "A deke (shootout)", 0f, 1.6f, deke, Carried(deke), null, yes);
+            // in on the goalie, alone: across to his backhand; to his forehand; and off a shot fake. And one in open ice
+            Func<float, Func<float, Vector2>> across = to => t => new Vector2(20f * t, to * (5f * Ease(0.3f, 1.1f, t) - 2.5f));
+            Func<float, Func<float, Vector3>> let = to => Then(Carried(across(to)), 1.1f, Line(new Vector3(24f, 0.08f, to * 3f), new Vector3(35f, 1.5f, to * 2f), 1.1f, 1.35f));
+            yield return One("deke", "A deke, to his backhand", 0f, 1.6f, across(1f), let(1f), t => t < 0f ? Act.Skate : t < 0.75f ? Act.Deke : Act.Backhand, t => t < 1.1f);
+            yield return One("deke-forehand", "A deke, to his forehand", 0f, 1.6f, across(-1f), let(-1f), t => t < 0f ? Act.Skate : t < 0.75f ? Act.DekeR : Act.Shoot, t => t < 1.1f);
+            yield return One("deke-fake", "A shot fake, then the deke", 0f, 1.6f, across(1f), let(1f), t => t < 0f ? Act.Skate : t < 0.4f ? Act.Shoot : t < 0.8f ? Act.Deke : Act.Backhand, t => t < 1.1f);
+            yield return One("deke-open", "Going round a man", -0.2f, 1.2f, Go(18f), Carried(Go(18f)), Do(Act.Deke, 0f, 0.75f, Act.Skate), yes);
             // contact
             {
                 // a hit in open ice: he's skated at, then knocked away (10 ft/s), as the position layer does it

@@ -99,7 +99,7 @@ import type { Position, TeamId } from "../types.ts";
 export const RINK = { halfLength: 100, halfWidth: 42.5, goalLine: 89, blueLine: 25, dotX: 69, dotY: 22 };
 export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, Faceoff: 6, Bench: 7, Celebrate: 8, Box: 9, Fight: 10, Down: 11, Slap: 12, Tip: 13, Poke: 14, Lineup: 15, Hit: 16, Beaten: 17,
   // the officials' signals: a goal, an arm up (a delayed call, icing, offside), icing, offside, no goal; and what the penalty's for (SigBox: the rest)
-  SigGoal: 18, SigArm: 19, SigIcing: 20, SigOffside: 21, SigWashout: 22, SigTrip: 23, SigHook: 24, SigSlash: 25, SigHigh: 26, SigHold: 27, SigInterfere: 28, SigRough: 29, SigCross: 30, SigBoard: 31, SigElbow: 32, SigBox: 33, Backhand: 34 } as const; // (Lineup: closing on a man to hit him; Hit: the man who takes it; Beaten: a goalie going for one that gets by him)
+  SigGoal: 18, SigArm: 19, SigIcing: 20, SigOffside: 21, SigWashout: 22, SigTrip: 23, SigHook: 24, SigSlash: 25, SigHigh: 26, SigHold: 27, SigInterfere: 28, SigRough: 29, SigCross: 30, SigBoard: 31, SigElbow: 32, SigBox: 33, Backhand: 34, Deke: 35, DekeR: 36 } as const; // (Deke: he sells it one way and pulls the puck across the other, to his left; DekeR: to his right. Lineup: closing on a man to hit him; Hit: the man who takes it; Beaten: a goalie going for one that gets by him)
 export type Act = (typeof Act)[keyof typeof Act];
 /** How a shot's taken: a slap shot, a tip, off the backhand, or a wrist or snap shot. */
 const shotAct = (ty: string | undefined): Act => ty === "slap" ? Act.Slap : ty === "tip" || ty === "deflected" ? Act.Tip : ty === "backhand" ? Act.Backhand : Act.Shoot;
@@ -434,6 +434,7 @@ export class Choreographer {
   private gone: number[] = []; // thrown out of the game (roles)
   private lag = 0; private stopClock = Infinity; // the show's clock less the game's, and the game's while play's stopped
   private signals: Signal[] = [];
+  private deked = 0; // no more dekes till then
   private tipAt: { p: Ent; h: number; until: number } | null = null; // a shot on its way to the man in front, to be tipped: which way he's stood for it
   private tipping(p: Ent, now: number) { return this.tipAt?.p === p && now <= this.tipAt.until; }
   private fallen = new Map<Ent, number>(); // the men down on the ice, and till when: they slide, and nothing else moves them
@@ -1200,6 +1201,13 @@ export class Choreographer {
           // the puck's his: he closes to a stick's length in the zone, and gives ground in front of a rush
           const gap = inZone ? 3.5 : 9;
           tx = m[0] + (gx / gl) * gap; ty = m[1] + (gy / gl) * gap;
+          // coming at him with speed he may try to go round him: a deke, away from whichever side of him the man's on (for the picture only)
+          if (man === this.has && now > this.deked) {
+            const ex = p.x - man.x, ey = p.y - man.y, far = Math.hypot(ex, ey) || 1, sp = Math.hypot(man.vx, man.vy), id = this.roles[man.role].id;
+            if (sp > 13 && far > 3.5 && far < 11 && (ex * man.vx + ey * man.vy) / (far * sp) > 0.75 && (this.acts.get(id)?.until ?? 0) < now && !(pl.shot && pl.shot.t - now < 1.4) && hash(Math.floor(now * 2) * 13 + man.role) < 0.22) {
+              this.acts.set(id, { act: man.vx * ey - man.vy * ex > 0 ? Act.DekeR : Act.Deke, until: now + 0.75 }); this.deked = now + 12;
+            }
+          }
           if (man === this.has && Math.hypot(p.x - man.x, p.y - man.y) < 5 && hash(Math.floor(now * 1.5) * 11 + p.role) < 0.35) this.acts.set(this.roles[p.role].id, { act: Act.Poke, until: now + 0.3 });
         } else if (gl < 14) {
           // the net-front man: tight between him and the net, leaning on him
@@ -2242,9 +2250,14 @@ export class Choreographer {
         const [x, y] = this.soW(a, this.soPath(a, Math.pow(f, 1.35)));
         sh.vx = (x - sh.x) / DT; sh.vy = (y - sh.y) / DT; sh.x = x; sh.y = y;
         moved.add(sh);
-        if (a.fakeAt != null && now >= a.fakeAt - 0.1 && now < a.fakeAt + 0.2) this.acts.set(a.e.shooter, { act: Act.Shoot, until: a.fakeAt + 0.2 });
-        if (a.move !== "deke" && now >= rel - 0.32) this.acts.set(a.e.shooter, { act: Act.Shoot, until: rel + 0.35 });
-        if (a.move === "deke" && now >= rel - 0.4) this.acts.set(a.e.shooter, { act: Act.Backhand, until: rel + 0.2 });
+        // (a deke: he goes across to his left, and lets it go off his backhand; or to his right, and it's off his forehand. A shot
+        // fake first: he loads up for one, then pulls it across)
+        if (a.move !== "snap") {
+          const from = a.fakeAt != null ? a.fakeAt : rel - 1.1;
+          if (a.fakeAt != null && now >= a.fakeAt - 0.4 && now < a.fakeAt) this.acts.set(a.e.shooter, { act: Act.Shoot, until: a.fakeAt });
+          else if (now >= from && now < rel - 0.35) this.acts.set(a.e.shooter, { act: a.s > 0 ? Act.DekeR : Act.Deke, until: rel - 0.35 });
+        }
+        if (now >= rel - 0.35) this.acts.set(a.e.shooter, { act: a.move !== "snap" && a.s < 0 ? Act.Backhand : Act.Shoot, until: rel + 0.35 });
         this.soFace(sh, now);
         // he picks the puck up off the dot
         if (so.puck === "rest" && Math.hypot(sh.x - this.puck[0], sh.y - this.puck[1]) < 2.2) so.puck = "stick";

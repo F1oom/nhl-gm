@@ -423,6 +423,10 @@ namespace Nhl3D
 
         // --- posing him ---------------------------------------------------------------------
 
+        /// A deke, how far he's into each half of it: the way he makes as if to go, and the way he goes. (Off a shot fake he's sold it already.)
+        float DekeT => actT + (wasAct == Act.Shoot ? 0.2f : 0f);
+        float DekeSell => Smooth(0f, 0.2f, DekeT) * (1f - Smooth(0.28f, 0.46f, DekeT));
+        float DekeGo => Smooth(0.3f, 0.52f, DekeT) * (1f - Smooth(0.95f, 1.25f, DekeT));
         static float Smooth(float a, float b, float x) { float t = Mathf.Clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
 
         public override void Snap() { first = true; locked = hold = blocked = bodyTurn = closing = 0f; lockedAt = -9f; downL = downR = going = 0f; wasDown = aimed = Holding = false; puckV = Vector3.zero; puckWas = puckAt; blendInit = feetInit = headInit = false; headYawV = headPitchV = 0; stopTimer = 0; accel = 0; turnRate = 0; bank = bankV = 0; }
@@ -690,6 +694,15 @@ namespace Nhl3D
                         // low and wide over the dot, and a little lower as it's dropped
                         float set = Smooth(-0.6f, -0.3f, drawn);
                         lean = 40f + 4f * set; drop += 0.6f + 0.1f * set; fl = new Vector3(-1.0f, fy, 0.15f); fr = new Vector3(1.0f, fy, -0.1f); yawL = -14f; yawR = 16f;
+                    }
+                    break;
+                case Act.Deke: case Act.DekeR:
+                    if (carrying && !goalie)
+                    {
+                        // he sells it one way, head, shoulder and all, then pushes off that foot and goes the other
+                        float to = act == Act.Deke ? -1f : 1f, sell = DekeSell, go = DekeGo, dir = to * (go - sell);
+                        lean += 9f * sell + 6f * go; drop += 0.34f * sell + 0.24f * go; roll -= 13f * dir; swayX += 0.42f * dir; coil -= 20f * dir;
+                        fl.x -= 0.4f * (to > 0f ? sell + 0.6f * go : 0.5f * go); fr.x += 0.4f * (to < 0f ? sell + 0.6f * go : 0.5f * go);
                     }
                     break;
                 case Act.SigTrip: lean = 56f; drop = 1.15f * size; roll -= 7f; fr.z += 0.45f; fl.z -= 0.3f; break; // (down to his own shin)
@@ -1005,7 +1018,7 @@ namespace Nhl3D
             if (key != blendKey)
             {
                 blendKey = key;
-                blendRate = blocked > 0.2f && act != Act.Save ? 7f : wasAct == Act.Poke && (act == Act.Glide || act == Act.Skate) ? 8f : act == Act.Poke ? 16f : act == Act.Tip ? 20f : act == Act.Pass || act == Act.Save || act == Act.Shoot || act == Act.Backhand || act == Act.Slap ? 15f : act == Act.Hit || act == Act.Down || act == Act.Check && drove ? 22f : 10f;
+                blendRate = blocked > 0.2f && act != Act.Save ? 7f : wasAct == Act.Poke && (act == Act.Glide || act == Act.Skate) ? 8f : act == Act.Poke ? 16f : act == Act.Tip ? 20f : act == Act.Deke || act == Act.DekeR ? 16f : act == Act.Pass || act == Act.Save || act == Act.Shoot || act == Act.Backhand || act == Act.Slap ? 15f : act == Act.Hit || act == Act.Down || act == Act.Check && drove ? 22f : 10f;
                 for (int i = 0; i < raw.Length; i++) { off[i] = shown[i] - raw[i]; offV[i] = 0; }
             }
             float e = Mathf.Exp(-blendRate * dt);
@@ -1384,7 +1397,8 @@ namespace Nhl3D
                 yawTo = Mathf.Sign(a) * (far < 100f ? Mathf.Min(far, 70f) : Mathf.Lerp(70f, 20f, (far - 100f) / 70f));
                 pitchTo = Mathf.Clamp(-Mathf.Atan2(look.y, flat.magnitude) * Mathf.Rad2Deg, -25f, 40f) * 0.6f * (1f - Smooth(100f, 150f, far));
                 // he carries it with his head up, and a glance down now and then
-                if (carrying) { pitchTo *= Mathf.Lerp(0.15f, 0.9f, Smooth(0.52f, 0.7f, Mathf.PerlinNoise(seed + 20f, Clock() * 0.8f))); yawTo *= 0.4f; }
+                if (carrying && (act == Act.Deke || act == Act.DekeR)) { pitchTo *= 0.3f; yawTo = (act == Act.Deke ? 1f : -1f) * (32f * DekeSell - 22f * DekeGo); }
+                else if (carrying) { pitchTo *= Mathf.Lerp(0.15f, 0.9f, Smooth(0.52f, 0.7f, Mathf.PerlinNoise(seed + 20f, Clock() * 0.8f))); yawTo *= 0.4f; }
             }
             yawTo = Mathf.Clamp(yawTo - chestYaw, -75f, 75f) * (1f - 0.7f * Mathf.Clamp01(Mathf.Abs(pitch) / 60f)); // (his shoulders may be turned already)
             pitchTo = Mathf.Clamp(pitchTo - shown[(int)P.Lean] * 0.8f - pitch, -55f, 40f); // (and he's bent over: the head comes up)
@@ -1496,6 +1510,22 @@ namespace Nhl3D
                 case Act.Shoot: if (!goalie) { ShotKeys(snapShot ? SnapKeys : WristKeys, actT, out top, out end); top.y *= size; } break; // a wrist or snap shot
                 case Act.Backhand: if (!goalie) { ShotKeys(BackKeys, actT, out top, out end); top.y *= size; cup = 1f - 2f * Smooth(0.04f, 0.16f, actT); } break;
                 case Act.Slap: if (!goalie) { ShotKeys(SlapKeys, actT, out top, out end); top.y *= size; } break; // a slap shot
+                case Act.Deke: case Act.DekeR:
+                    if (carrying && !goalie)
+                    {
+                        // the puck pushed right out to one side of him, then hauled across in front of his skates to the other
+                        bool left = act == Act.Deke; float over = Smooth(0.27f, 0.54f, DekeT), out_ = Smooth(0f, 0.2f, DekeT);
+                        Vector3 right = new Vector3(2.9f, 0f, 2.9f), wide = new Vector3(-2.1f, 0f, 2.7f), mid = new Vector3(0.75f, 0f, 3.5f);
+                        var at = Vector3.Lerp(Vector3.Lerp(mid, left ? right : wide, out_), left ? wide : right, over); at.z -= 0.9f * Mathf.Sin(over * Mathf.PI);
+                        at *= size;
+                        float x = Mathf.InverseLerp(2.9f, -2.1f, at.x / size);
+                        top = Vector3.Lerp(new Vector3(-0.35f, chestY - 0.95f, chestZ + 0.6f), new Vector3(0.45f, chestY - 0.85f, chestZ + 0.85f), x);
+                        // (behind it whichever way it's going, hopping over it between)
+                        float turn = Smooth(0.2f, 0.29f, DekeT); cup = (left ? -1f : 1f) * (1f - 2f * turn);
+                        if (!left) cup = Mathf.Lerp(cup, 1f, Smooth(0.54f, 0.64f, DekeT));
+                        end = Heel(at, top, cup) + Vector3.up * (0.16f * (1f - cup * cup));
+                    }
+                    break;
                 case Act.Tip:
                     if (!goalie)
                     {
