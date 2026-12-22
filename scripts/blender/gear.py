@@ -355,8 +355,12 @@ def make_skater_gear(body, arm, goalie=False, official=False, look=None):
     if goalie:
         add_goalie_gear(arm, L, parts)
 
-    # --- the body: only the head and neck show
-    keep_only(body, lambda i, co, w: wsum(w, "head", "neck") > 0.25 and co.z > L["neck"] - 0.06)
+    # --- the body: only the head and neck show (and an official's bare hands, from inside the cuffs)
+    def bare(co, w):
+        if not official: return False
+        side = "l" if co.x > 0 else "r"
+        return wsum(w, "hand", "thumb", "index", "middle", "ring", "pinky", "lowerarm") > 0.5 and along(co, L[f"elbow_{side}"], L[f"wrist_{side}"]) > 0.76
+    keep_only(body, lambda i, co, w: (wsum(w, "head", "neck") > 0.25 and co.z > L["neck"] - 0.06) or bare(co, w))
     return parts
 
 

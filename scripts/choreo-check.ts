@@ -72,6 +72,8 @@ for (let seed = 1; brawlGames.length < 5; seed++) {
   if (r.events.some((e) => e.type === "penalty" && (want === "fight" ? e.kind === "fight" : e.offsetting === true))) brawlGames.push([pair[0], pair[1], seed]);
 }
 games.push(...brawlGames);
+// and two where a man's thrown out
+games.push(["TOR", "MTL", 52], ["EDM", "CGY", 126]);
 // a regular-season game decided in overtime, and a playoff game into double overtime
 let otGame: [string, string, number] | null = null;
 // an overtime of some length with nobody in the box going into it (a penalty carried over starts it 5-on-3 or 4-on-3)
@@ -98,12 +100,18 @@ let playoffGame: [string, string, number] | null = null;
 for (let seed = 1; !playoffGame; seed++) if (simulateGame(team("FLA"), team("EDM"), seed, undefined, 1, PLAYOFF_OT).events.some((e) => e.type === "periodStart" && e.period >= 5)) playoffGame = ["FLA", "EDM", seed];
 
 let maxSkater = 0, speedBad = 0, moves = 0, outBad = 0, entSamples = 0, shotNear = 0, shots = 0, goalsIn = 0, goals = 0, foOk = 0, fos = 0, goalieIn = 0, goalieN = 0;
+const signalled: Record<string, [number, number]> = {};
+let boxIn = 0, boxOut = 0, boxOutOk = 0;
+const boxTime: number[] = [];
+let falls = 0, downWith = 0, downFor = 0; // men who go down, any who have the puck while they are, and the longest any of them's down (tenths of a second)
+let told = 0, toldOk = 0, thrown = 0, thrownOk = 0; // the timeline says who's sat in the box, and who's been thrown out
 let offside = 0, rushFrames = 0, even = 0, frameN = 0, shortOk = 0, shortN = 0, ms = 0;
 let carried = 0, carryOk = 0, carryFrames = 0;
 let stops = 0, stopsSkated = 0, stopsCarried = 0, wholeGameStops = 0, games2 = 0;
 let puckSteps = 0, puckJumps = 0, puckOut = 0, maxJump = 0;
 const tally = { hits: 0, landed: 0, dumps: 0, battles: 0, steals: 0, rebounds: 0, rims: 0, blocks: 0, passes: 0 };
 const openAt: Record<string, number[]> = { high: [], med: [], low: [] };
+let sides = 0, sideOk = 0;
 let goalieReact = 0, onNet = 0, celebEarly = 0, goalsSeen = 0, firstGames = 0;
 let engineHits = 0, engineTakeaways = 0;
 for (const [h, a, seed] of games) {
@@ -187,7 +195,7 @@ for (const [h, a, seed] of games) {
       let nd = Infinity;
       for (let i = 0; i < f.p.length; i += 5) { const r = roles[f.p[i]]; if (r.team !== e.team && r.kind !== "G" && r.team !== "REF") nd = Math.min(nd, Math.hypot(f.p[i + 1] - me[0], f.p[i + 2] - me[1])); }
       if (e.danger) openAt[e.danger].push(nd);
-      if (e.type === "goal" || e.result === "save") { onNet++; const g = posOf(at(t + 0.2), roleIdx.get(e.goalie) ?? -9); if (g && g[2] === Act.Save) goalieReact++; }
+      if (e.type === "goal" || e.result === "save") { onNet++; const g = posOf(at(t + 0.2), roleIdx.get(e.goalie) ?? -9); if (g && (g[2] === Act.Save || g[2] === Act.Beaten)) goalieReact++; }
       if (e.type === "goal") { goalsSeen++; const g0 = at(t); for (let i = 0; i < g0.p.length; i += 5) if (g0.p[i + 4] === Act.Celebrate && roles[g0.p[i]].team === e.team) { celebEarly++; break; } }
     }
   }
@@ -205,6 +213,13 @@ for (const [h, a, seed] of games) {
         let inNet = false;
         for (let k = Math.round(show(e) * 10); k < Math.min(frames.length, Math.round(show(e) * 10) + 20); k++) if (Math.abs(frames[k].puck[0]) >= 88 && Math.abs(frames[k].puck[1]) <= 3.5) { inNet = true; break; }
         if (inNet) goalsIn++;
+      }
+      if (e.net && e.net !== "fh" && (e.type === "goal" ? !e.emptyNet : e.result === "save")) {
+        // the side of the goalie it goes to is the side the play by play says (his glove is on his left)
+        const gp = posOf(f, roleIdx.get(e.goalie) ?? -9), t0 = Math.round(show(e) * 10);
+        let near = Infinity, left = 0;
+        if (gp && me) for (let k = t0; k < Math.min(frames.length, t0 + 12); k++) { const q = frames[k].puck, x = q[0] - gp[0], y = q[1] - gp[1], r = Math.hypot(x, y); if (r < near) { near = r; const fx = me[0] - gp[0], fy = me[1] - gp[1]; left = (fx * y - fy * x) / (Math.hypot(fx, fy) || 1); } }
+        if (near < 6) { sides++; if (left > 0 === (e.net === "hg" || e.net === "lg")) sideOk++; }
       }
       if (e.type === "shot" && e.result === "save") {
         const gr = roleIdx.get(e.goalie);
@@ -224,6 +239,47 @@ for (const [h, a, seed] of games) {
   // strengths on the ice, and offside on the way in
   const poss = res.events.filter((e): e is Extract<typeof e, { type: "possession" }> => e.type === "possession");
   const holderAt = (t: number) => { let lo = 0, hi = poss.length - 1, ans = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (show(poss[m]) <= t) { ans = m; lo = m + 1; } else hi = m - 1; } return ans >= 0 ? poss[ans].team : null; };
+  // the officials signal what stopped play
+  for (const e of res.events) {
+    const what = e.type === "goal" ? [Act.SigGoal] : e.type === "whistle" && e.reason === "icing" ? [Act.SigIcing] : e.type === "whistle" && e.reason === "offside" ? [Act.SigOffside]
+      : e.type === "penalty" && e.minutes === 2 && !e.kind && !e.offsetting ? [Act.SigTrip, Act.SigHook, Act.SigSlash, Act.SigHigh, Act.SigHold, Act.SigInterfere, Act.SigRough, Act.SigCross, Act.SigBoard, Act.SigElbow, Act.SigBox] : null;
+    if (!what || (e.type === "goal" && (e.penaltyShot || e.period > 3)) || !Number.isFinite(show(e))) continue;
+    const kind = e.type === "whistle" ? e.reason : e.type, i0 = Math.round(show(e) * 10), g = signalled[kind] ??= [0, 0];
+    if (i0 + 80 >= frames.length) continue;
+    g[1]++;
+    if (frames.slice(i0, i0 + 80).some((f) => { for (let i = 0; i < f.p.length; i += 5) if (roles[f.p[i]].team === "REF" && (what as number[]).includes(f.p[i + 4])) return true; return false; })) g[0]++;
+  }
+  // a man who's down: he doesn't have the puck, and he gets up again
+  { const since = new Map<number, number>(); frames.forEach((f, k) => { const now = new Set<number>(); for (let i = 0; i < f.p.length; i += 5) if (f.p[i + 4] === Act.Down) now.add(f.p[i]); for (const r of now) { if (!since.has(r)) { since.set(r, k); falls++; } downFor = Math.max(downFor, k - since.get(r)! + 1); if (f.c === r && k > since.get(r)! + 1) downWith++; } for (const r of [...since.keys()]) if (!now.has(r)) since.delete(r); }); }
+  // whoever the timeline has sat in the box isn't on the ice; a man thrown out goes to his bench and isn't seen again
+  for (const f of frames) for (const r of f.b ?? []) { told++; let on = false; for (let i = 0; i < f.p.length; i += 5) if (f.p[i] === r) on = true; if (!on) toldOk++; }
+  for (const e of res.events) {
+    if (e.type !== "penalty" || !e.ejected) continue;
+    const r = roles.findIndex((x) => x.id === e.offender), i0 = Math.round(show(e) * 10) + 1;
+    const acts = frames.slice(i0).map((f) => { for (let i = 0; i < f.p.length; i += 5) if (f.p[i] === r) return f.p[i + 4]; return -1; });
+    const off = acts.indexOf(-1);
+    thrown++;
+    if (off >= 0 && acts.slice(0, off).every((a) => a === Act.Bench) && acts.slice(off).every((a) => a === -1) && frames.slice(i0).every((f) => f.g?.includes(r) && !f.b?.includes(r))) thrownOk++;
+  }
+  // a man sent off goes in the box, and the next time he's on the ice he comes out of it
+  for (const e of res.events) {
+    if (e.type !== "penalty" || !(e.minutes > 0) || e.kind === "bench" || e.ejected) continue;
+    const r = roles.findIndex((x) => x.id === e.offender);
+    const seen = (f: (typeof frames)[number]) => { for (let i = 0; i < f.p.length; i += 5) if (f.p[i] === r) return i; return -1; };
+    let k = Math.round(show(e) * 10), i = 0;
+    while (k < frames.length && (i = seen(frames[k])) >= 0) k++;
+    if (k >= frames.length || k === 0) continue;
+    const last = frames[k - 1]; i = seen(last);
+    if (i < 0 || last.p[i + 4] !== Act.Box) continue; // (sent off as the game ended)
+    boxIn++;
+    told++; if (frames[k].b?.includes(r)) toldOk++;
+    const gone = k;
+    while (k < frames.length && (i = seen(frames[k])) < 0) k++;
+    if (k >= frames.length) continue;
+    boxOut++;
+    if (Math.abs(frames[k].p[i + 1]) < 12 && frames[k].p[i + 2] < -36) boxOutOk++;
+    boxTime.push((k - gone) / 10);
+  }
   const pens = res.events.filter((e): e is Extract<typeof e, { type: "penalty" }> => e.type === "penalty" && e.minutes === 2 && !e.offsetting && e.kind !== "bench" && e.kind !== "ps" && e.period <= 3);
   for (let k = 0; k < frames.length; k += 10) {
     const f = frames[k];
@@ -266,9 +322,20 @@ console.log(`    ${(wholeGameStops / games2).toFixed(1)} stoppages a game; playe
 check(wholeGameStops / games2 > 45, "play stops for a faceoff about as often as in the NHL (close to 60 a game)");
 check(stopsSkated / Math.max(1, stops) > 0.9, "at a stoppage the players skate to their places for the faceoff: nobody jumps there");
 check(stopsCarried / Math.max(1, stops) > 0.85, "a linesman fetches the puck and carries it to the dot");
+console.log(`    shots to the side of the goalie the play by play says: ${sideOk}/${sides}`);
+check(sides > 100 && sideOk / sides > 0.9, "saves and goals go to the goalie's glove side or blocker side as the play by play says");
 check(goalieIn / Math.max(1, goalieN) > 0.95, "goalies are in their crease when they make a save");
 console.log(`    5-on-5 ${pct(even / frameN)} of the time; a man short on penalties ${pct(shortOk / Math.max(1, shortN))}; offside on the way in ${pct(offside / Math.max(1, rushFrames))}`);
 check(even / frameN > 0.7, "5-on-5 most of the game");
+console.log(`    ${boxIn} men went to the box; ${boxOutOk} of ${boxOut} came back out of it, after ${Math.min(...boxTime).toFixed(0)} to ${Math.max(...boxTime).toFixed(0)} s`);
+console.log(`    signalled: ${Object.entries(signalled).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", ")}`);
+check(Object.keys(signalled).length === 4 && Object.values(signalled).every(([a, b]) => a / b > 0.95), "an official signals each goal, icing, offside and penalty");
+console.log(`    ${thrownOk} of ${thrown} men thrown out left for good`);
+console.log(`    ${falls} men went down, the longest for ${(downFor / 10).toFixed(1)} s`);
+check(falls > 0 && downWith === 0 && downFor <= 26, "a man who goes down loses the puck, and gets up again");
+check(told > 0 && toldOk === told, "the timeline says who's in the box, for a view that joins partway");
+check(thrown > 0 && thrownOk === thrown, "a man thrown out goes to his bench and isn't seen again");
+check(boxOut > 5 && boxOutOk / boxOut > 0.95, "a man sent off comes back on the ice from the penalty box");
 check(shortOk / Math.max(1, shortN) > 0.75, "the penalized club plays a man short");
 check(offside / Math.max(1, rushFrames) < 0.05, "attackers rarely cross the blue line ahead of the puck");
 check(carryOk === carried && carried / Math.max(1, carryFrames) > 0.4, `the frames say who carries the puck: a skater on the ice, with the puck on his stick (${Math.round((carried / Math.max(1, carryFrames)) * 100)}% of the game)`);
@@ -375,13 +442,13 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
     for (const b of c.brawls) {
       const [ra, rb] = b.ids.map((id) => roleIdx.get(id)!);
       let n = 0, ok = 0, checks = 0;
-      for (let t = b.t0 + 0.2; t < b.t1; t += 0.1) {
+      for (let t = b.t0 + (b.kind === "fight" ? 2.5 : 0.2); t < b.t1; t += 0.1) { // (they go round each other first)
         const f = at(t), pa = posOf(f, ra), pb = posOf(f, rb);
         n++;
         if (!pa || !pb) continue;
         const close = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < (b.kind === "fight" ? 4 : 5);
         if (b.kind === "fight" ? close && [Act.Fight, Act.Down].includes(pa[2] as never) && [Act.Fight, Act.Down].includes(pb[2] as never) : close) ok++;
-        if (pa[2] === Act.Check || pb[2] === Act.Check) checks++;
+        if (pa[2] === Act.Shove || pb[2] === Act.Shove) checks++;
       }
       if (b.kind === "fight") {
         fights++;
@@ -398,7 +465,7 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
     }
   }
   console.log(`    fights ${fights}: squared off ${squared}, linesmen in between ${separated}, both to the box ${boxed}; scrums ${scrums}: shoving at close range ${shoved}`);
-  check(fights >= 3 && squared === fights, "fighters square off at close quarters, fists up, for the whole fight");
+  check(fights >= 3 && squared === fights, "fighters are at close quarters, fists up, once they've squared off");
   check(separated === fights && boxed === fights, "the linesmen step in between them and both go to the box before the faceoff");
   check(scrums >= 2 && shoved === scrums, "a scrum's two shove each other at close range until it's broken up");
 }

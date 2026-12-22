@@ -24,7 +24,8 @@ namespace Nhl3D
 #endif
 
         MatchSetup setup;
-        readonly Timeline timeline = new Timeline();
+        readonly Timeline timeline = new Timeline(); Soon[] soon = new Soon[0];
+        readonly PuckOnBlade onBlade = new PuckOnBlade();
         readonly List<RoleData> roles = new List<RoleData>();
         PlayerView[] players = new PlayerView[0];
         Texture homeLogo, awayLogo;
@@ -42,7 +43,9 @@ namespace Nhl3D
         float homeCheerUntil, awayCheerUntil; // real time: the building after a goal
         float fightUntil; // real time: the whole building on its feet for a fight
         float lampUntil; int lampNet = -1; // real time: the goal light behind the net the puck went in (0 left, 1 right)
-        readonly HashSet<int> seen = new HashSet<int>(); // roles that have been on the ice (dressed tonight)
+        readonly Benches benches = new Benches(); // everybody who isn't on the ice
+        readonly Boxes boxes = new Boxes(); readonly HashSet<int> boxed = new HashSet<int>(), sat = new HashSet<int>(), gone = new HashSet<int>(); // the penalty boxes, and who's there or on his way; who the timeline has sat there; who's been thrown out
+        float[] due = new float[0]; Vector2[] door = new Vector2[0]; Benches.Spot[] spots = new Benches.Spot[0];
         readonly List<(ReplayClip c, Timeline tl)> replays = new List<(ReplayClip, Timeline)>();
         bool wasReplay;
         // the puck carrier's name tag (drawn on screen under his skates) and a ring on the ice around him
@@ -301,6 +304,7 @@ namespace Nhl3D
             GUI.color = was;
         }
 
+        readonly Apart apart = new Apart(); Apart.Body[] bodies = new Apart.Body[0]; PlayerView[] bodyOf = new PlayerView[0];
         void Update()
         {
             if (setup == null) return;
@@ -320,51 +324,86 @@ namespace Nhl3D
             if (inReplay != wasReplay)
             {
                 foreach (var s in players) if (s) s.Snap();
-                puckTrail.Clear(); rig.Snap();
+                puckTrail.Clear(); rig.Snap(); onBlade.Snap(); apart.Snap(); benches.Snap(); boxes.Snap();
                 wasReplay = inReplay;
             }
             rig.replayCam = inReplay ? rc.cam : ""; rig.replaySide = inReplay ? Mathf.Sign(rc.side == 0 ? 1 : rc.side) : 1f;
             float t = inReplay ? Mathf.Clamp(rc.start + (clock - rc.from) * rc.speed, rtl.First, rtl.Last) : Mathf.Clamp(clock, timeline.First, timeline.Last);
-            (inReplay ? rtl : timeline).Sample(t, poses, out var pk, out _, out int carrier);
+            (inReplay ? rtl : timeline).Sample(t, poses, out var pk, out bool cut, out int carrier);
+            if (soon.Length != poses.Length) soon = new Soon[poses.Length];
+            (inReplay ? rtl : timeline).Ahead(t, carrier, soon);
             float rate = inReplay ? rc.speed : 1f; // game time per show second
-            puck.position = new Vector3(pk.x, 0.08f + pk.y, pk.z);
-            // the streak shows while the puck is really moving (a shot, a hard pass), not while it's carried
-            float puckSpeed = gameDtPeek(clock) * rate > 1e-4f ? Vector3.Distance(puck.position, lastPuck) / (gameDtPeek(clock) * rate) : 0f;
-            puckTrail.transform.position = puck.position;
-            puckTrail.emitting = puckSpeed > 45f && puckSpeed < 400f;
-            if (puckSpeed >= 400f) puckTrail.Clear(); // a jump (a faceoff, a seek), not a shot
-            lastPuck = puck.position;
+            var puckRaw = new Vector3(pk.x, 0.08f + pk.y, pk.z);
+            float puckDt = gameDtPeek(clock) * rate;
             float gameDt = Mathf.Max(0f, clock - prevClock) * rate; // the game time that passed this frame (slower in a replay)
             prevClock = clock;
             bool homeCheer = false, awayCheer = false;
+            // the benches: who's sat there, who's climbing on or off
+            if (due.Length != players.Length) { due = new float[players.Length]; door = new Vector2[players.Length]; spots = new Benches.Spot[players.Length]; }
+            (inReplay ? rtl : timeline).Due(t, 3.2f, due, door); (inReplay ? rtl : timeline).Away(t, sat, gone);
+            if (cut && gameDt > 0.5f) { benches.Snap(); boxes.Snap(); }
+            for (int i = 0; i < players.Length; i++)
+            {
+                if (roles[i].team == "ref") continue;
+                bool atHome = roles[i].team == "home";
+                // (a game joined partway, or jumped about in: the box has whoever should be there, seen going or not)
+                if (!inReplay && !poses[i].present && boxed.Contains(i) != sat.Contains(i)) { if (!boxed.Remove(i)) boxed.Add(i); else { boxes.Forget(i); benches.Gone(i, atHome); } }
+                if (!inReplay && poses[i].present && poses[i].act == Act.Box) { boxed.Add(i); boxes.Coming(i, atHome, poses[i].pos, poses[i].vel); }
+                else if (boxed.Contains(i) && (!inReplay || !poses[i].present))
+                {
+                    spots[i] = boxes.Step(i, atHome, poses[i].present, poses[i].pos, due[i] / rate, Mathf.Max(gameDt, 1e-4f));
+                    if (poses[i].present) { poses[i].pos += spots[i].pos; if (spots[i].pos == Vector2.zero) { boxed.Remove(i); boxes.Forget(i); benches.Gone(i, atHome); } }
+                    continue;
+                }
+                spots[i] = benches.Step(i, roles[i].team == "home", roles[i].kind == "G", poses[i].present, poses[i].vel.magnitude < 1f && (poses[i].act == Act.Glide || poses[i].act == Act.Skate), poses[i].pos, due[i] / rate, door[i], Mathf.Max(gameDt, 1e-4f), gone.Contains(i));
+                if (poses[i].present && !spots[i].show) poses[i].pos += spots[i].pos;
+            }
+            boxes.Doors(gameDt);
+            for (int i = 0; i < 2; i++) if (arena != null) ArenaBuilder.Swing(arena.doors[i], i == 0, boxes.open[i]);
+            // nobody stands in the same place as another man
+            if (bodies.Length != players.Length) { bodies = new Apart.Body[players.Length]; bodyOf = new PlayerView[players.Length]; }
+            for (int i = 0; i < players.Length; i++)
+            {
+                bodyOf[i] = players[i];
+                bodies[i] = new Apart.Body { pos = poses[i].pos, act = poses[i].act, on = poses[i].present && players[i] != null && !spots[i].show, team = roles[i].team == "home" ? 0 : roles[i].team == "away" ? 1 : 2, fixed_ = roles[i].kind == "G" };
+            }
+            apart.Step(bodies, bodyOf, Mathf.Max(gameDt, 1e-4f));
+            for (int i = 0; i < players.Length && i < soon.Length; i++) if (soon[i].coming) { var o = apart.Moved(i); soon[i].comeAt -= new Vector3(o.x, 0f, o.y); }
             for (int i = 0; i < players.Length; i++)
             {
                 var p = poses[i]; var s = players[i];
                 if (s == null) continue;
                 bool show = p.present; // on the ice, or still skating off to the bench or the box
-                if (show) seen.Add(i);
-                // the rest of tonight's lineup stands at the bench
-                bool bench = !show && seen.Contains(i) && roles[i].team != "ref";
+                bool bench = spots[i].show;
                 if (s.gameObject.activeSelf != (show || bench)) s.gameObject.SetActive(show || bench);
                 if (bench)
                 {
-                    bool homeTeam = roles[i].team == "home";
-                    int slot = 0; for (int j = 0; j < i; j++) if (j < players.Length && !poses[j].present && seen.Contains(j) && roles[j].team == roles[i].team) slot++;
-                    float x = homeTeam ? -30f + slot * 2.1f : 30f - slot * 2.1f;
-                    s.floorY = 0.8f; s.velocity = Vector2.zero;
-                    s.Pose(new Vector2(Mathf.Clamp(x, -31f, 31f), ArenaBuilder.HW + 3.6f), -90f, Act.Glide, false, puck.position, Mathf.Max(gameDt, 1e-4f));
+                    var o = spots[i];
+                    s.floorY = o.floor; s.sit = o.sit; s.over = o.over; s.velocity = o.vel.sqrMagnitude > 1e-6f ? o.vel : new Vector2(1e-3f, 0f); s.carrying = false; s.soon = default; s.slowest = 99f; s.rival = null; s.near.Clear();
+                    s.Pose(o.pos, o.heading, Act.Bench, false, puck.position, Mathf.Max(gameDt, 1e-4f));
                     continue;
                 }
+                s.sit = 0f; s.over = -1f;
                 if (!show) continue;
                 s.floorY = 0f;
                 bool hasPuck = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f;
-                s.velocity = p.vel;
-                s.Pose(p.pos, p.heading, p.act, hasPuck, puck.position, Mathf.Max(gameDt, 1e-4f));
+                s.velocity = p.vel; s.carrying = i == carrier; s.puckFree = carrier < 0; s.soon = soon[i]; s.slowest = p.slowest;
+                s.Pose(bodies[i].pos, p.heading, p.act, hasPuck, i == carrier ? puck.position : puckRaw, Mathf.Max(gameDt, 1e-4f));
                 if (p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
                 if (p.act == Act.Fight && !inReplay) fightUntil = Time.time + 2.5f;
-                if ((p.act == Act.Shoot || p.act == Act.Slap) && rig.mode == "director" && !inReplay) rig.Cue("shot", new Vector3(p.pos.x, 0, p.pos.y), p.pos.x >= 0 ? 1f : -1f); // behind the net he's shooting at
+                if ((p.act == Act.Shoot || p.act == Act.Slap || p.act == Act.Backhand) && rig.mode == "director" && !inReplay) rig.Cue("shot", new Vector3(p.pos.x, 0, p.pos.y), p.pos.x >= 0 ? 1f : -1f); // behind the net he's shooting at
                 if (p.act == Act.Celebrate && !inReplay) rig.Cue("goal", new Vector3(p.pos.x, 0, p.pos.y), Mathf.Sign(p.pos.x) >= 0 ? 1f : -1f);
             }
+            // the puck, on the blade of the man who has it
+            var has = carrier >= 0 && carrier < players.Length && poses[carrier].present ? players[carrier] as ModelSkater : null;
+            if (!has) for (int i = 0; i < players.Length; i++) if (players[i] is ModelSkater g && (g.Holding || g.Caught) && poses[i].present) { has = g; break; } // (or in the goalie's glove, or just got to a man's stick)
+            puck.position = onBlade.Place(puckRaw, has, gameDt);
+            // the streak shows while the puck is really moving (a shot, a hard pass), not while it's carried
+            float puckSpeed = puckDt > 1e-4f ? Vector3.Distance(puck.position, lastPuck) / puckDt : 0f;
+            puckTrail.transform.position = puck.position;
+            puckTrail.emitting = carrier < 0 && puckSpeed > 45f && puckSpeed < 400f;
+            if (puckSpeed >= 400f) puckTrail.Clear(); // a jump (a faceoff, a seek), not a shot
+            lastPuck = puck.position;
             CarrierTag(carrier, dt);
             GoalLights();
             // the building: the home fans up for a home goal, the visitors' fans for theirs; clapping when play is near a net
@@ -397,14 +436,17 @@ namespace Nhl3D
             }
             if (d3 < 1e8f) play = (q1 * 2f + q2 + q3 + new Vector3(pk.x, 0, pk.z) * 2f) / 6f;
             // a fight, or a celebration (a goal, a shootout won): the camera goes to them, not the puck
-            int nCel = 0, nFight = 0; Vector3 cel = Vector3.zero, fc = Vector3.zero;
+            int nCel = 0, nFight = 0, nPunch = 0; Vector3 cel = Vector3.zero, fc = Vector3.zero; int one = -1, two = -1;
             for (int i = 0; i < players.Length; i++)
             {
                 var pp = poses[i]; if (!pp.present) continue;
                 if (pp.act == Act.Celebrate) { nCel++; cel += new Vector3(pp.pos.x, 0, pp.pos.y); }
-                if (pp.act == Act.Fight || pp.act == Act.Down) { nFight++; fc += new Vector3(pp.pos.x, 0, pp.pos.y); }
+                bool scrum = pp.act == Act.Scrum || pp.act == Act.Shove;
+                if (pp.act == Act.Fight || scrum) { nPunch++; if (one < 0) one = i; else if (roles[i].team != roles[one].team && (two < 0 || (pp.pos - poses[one].pos).sqrMagnitude < (poses[two].pos - poses[one].pos).sqrMagnitude)) two = i; }
+                if (pp.act == Act.Fight || pp.act == Act.Down || scrum) { nFight++; fc += new Vector3(pp.pos.x, 0, pp.pos.y); }
             }
-            if (nFight >= 2 && !inReplay) { fc /= nFight; rig.Follow(fc, fc, dt); }
+            rig.Between(two >= 0 && !inReplay ? poses[two].pos - poses[one].pos : Vector2.zero, dt);
+            if (nPunch >= 1 && nFight >= 2 && !inReplay) { fc /= nFight; rig.Follow(fc, fc, dt); }
             else if (nCel >= 4 && !inReplay) { cel /= nCel; rig.Follow(cel, cel, dt); }
             else rig.Follow(puck.position, play, dt);
             timeline.Trim(clock - 120f);

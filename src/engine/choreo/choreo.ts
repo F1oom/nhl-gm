@@ -93,15 +93,21 @@
  * dot in that end after a save.
  */
 import type { GameEvent } from "../sim/events.ts";
+import { NET_SPOTS, type NetSpot } from "../sim/net.ts";
 import type { Position, TeamId } from "../types.ts";
 
 export const RINK = { halfLength: 100, halfWidth: 42.5, goalLine: 89, blueLine: 25, dotX: 69, dotY: 22 };
-export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, Faceoff: 6, Bench: 7, Celebrate: 8, Box: 9, Fight: 10, Down: 11, Slap: 12, Tip: 13, Poke: 14 } as const;
+export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, Faceoff: 6, Bench: 7, Celebrate: 8, Box: 9, Fight: 10, Down: 11, Slap: 12, Tip: 13, Poke: 14, Lineup: 15, Hit: 16, Beaten: 17,
+  // the officials' signals: a goal, an arm up (a delayed call, icing, offside), icing, offside, no goal; and what the penalty's for (SigBox: the rest)
+  SigGoal: 18, SigArm: 19, SigIcing: 20, SigOffside: 21, SigWashout: 22, SigTrip: 23, SigHook: 24, SigSlash: 25, SigHigh: 26, SigHold: 27, SigInterfere: 28, SigRough: 29, SigCross: 30, SigBoard: 31, SigElbow: 32, SigBox: 33, Backhand: 34, Deke: 35, DekeR: 36, Scrum: 37, Shove: 38, Part: 39 } as const; // (Scrum: a hold of a man after the whistle; Shove: giving him one; Part: a linesman getting in between. Deke: he sells it one way and pulls the puck across the other, to his left; DekeR: to his right. Lineup: closing on a man to hit him; Hit: the man who takes it; Beaten: a goalie going for one that gets by him)
 export type Act = (typeof Act)[keyof typeof Act];
+/** How a shot's taken: a slap shot, a tip, off the backhand, or a wrist or snap shot. */
+const shotAct = (ty: string | undefined): Act => ty === "slap" ? Act.Slap : ty === "tip" || ty === "deflected" ? Act.Tip : ty === "backhand" ? Act.Backhand : Act.Shoot;
 export interface Role { id: number; team: TeamId | "REF"; kind: "F" | "D" | "G" | "ref" | "lines"; pos?: Position; name: string; number?: number | null }
 /** One moment: the puck (x, y, height) and every entity on the ice as [role index, x, y, heading in degrees, act]. `cut`: play stopped and everyone reset (a faceoff): no motion to blend across. */
 /** `c` is the role carrying the puck (-1 when nobody has it: a pass or shot in flight, a loose puck). */
-export interface Frame { t: number; puck: [number, number, number]; p: number[]; c: number; cut?: true }
+/** (b: the roles sat in a penalty box; g: the ones thrown out of the game. Left out when there's nobody.) */
+export interface Frame { t: number; puck: [number, number, number]; p: number[]; c: number; cut?: true; b?: number[]; g?: number[] }
 export interface PlayerInfo { pos: Position; skating: number; name: string; number?: number | null }
 export interface ChoreoSetup { home: TeamId; away: TeamId; events: readonly GameEvent[]; info: (id: number) => PlayerInfo | undefined; otLength?: number }
 
@@ -236,12 +242,23 @@ export const shootoutOver = (n: number) => SHOOTOUT.intro + n * SHOOTOUT.attempt
 const DT = 0.1;
 const OUT_EVERY = 1; // a frame every step (10 a second)
 const BENCH: Record<"home" | "away", [number, number]> = { home: [-17, 44], away: [17, 44] };
+const DOOR = 2.6; // how far apart men go over the boards
 const BOX: Record<"home" | "away", [number, number]> = { home: [-8, -44], away: [8, -44] };
 const REFS: Role[] = [
   { id: -1, team: "REF", kind: "ref", name: "Referee" }, { id: -2, team: "REF", kind: "ref", name: "Referee" },
   { id: -3, team: "REF", kind: "lines", name: "Linesman" }, { id: -4, team: "REF", kind: "lines", name: "Linesman" },
 ];
 
+/** An official's signal: who, what and when, and the spot he turns to face for it (without one he's still in the play). */
+interface Signal { p: Ent; act: Act; from: number; until: number; face?: [number, number] }
+/** The sign for a penalty. */
+const SIGN: Record<string, Act> = { Tripping: Act.SigTrip, Hooking: Act.SigHook, Slashing: Act.SigSlash, "High-sticking": Act.SigHigh, Holding: Act.SigHold, "Holding the stick": Act.SigHold, Interference: Act.SigInterfere, "Goaltender interference": Act.SigInterfere, Roughing: Act.SigRough, "Cross-checking": Act.SigCross, Boarding: Act.SigBoard, Charging: Act.SigBoard, Elbowing: Act.SigElbow };
+/** How long a man's down when he falls: down, a slide, and up on one knee (ModelSkater gets him the rest of the way up). */
+const DOWN = 2;
+/** The fouls that put a man on the ice: a trip always, a shove from behind, the odd hook. */
+const felled = (e: PenaltyEvent) => e.drawnBy != null && !e.offsetting && e.kind !== "bench" && e.kind !== "ps" && e.kind !== "awarded" && e.kind !== "fight"
+  && (["Tripping", "Boarding", "Cross-checking", "Charging", "Illegal check to the head"].includes(e.infraction) || (["Hooking", "Interference"].includes(e.infraction) && hash(e.clock + e.offender) < 0.4));
+const ARM_UP = 2.2; // how long the referee's arm is up before the whistle, a penalty on the way
 interface Ent { role: number; x: number; y: number; vx: number; vy: number; h: number; act: Act; vmax: number; on: boolean; leaving: "bench" | "box" | null; side: "home" | "away" | "ref" }
 interface Plan {
   team: "home" | "away"; start: number; end: number; rush: boolean;
@@ -309,18 +326,25 @@ interface Stop {
   zone: "DZ" | "NZ" | "OZ"; winner: "home" | "away"; taker: number;
   fx: number; fy: number; // the dot
   scorer?: number; linesman: number; fetched: boolean;
-  toss?: [number, number, number]; // where he let go of it for the drop, and how long it takes to get there
+  relay?: number; // the other linesman, when it's he who gets the puck (it's a long way off) and throws it to the one at the dot
+  toss?: [number, number, number, number]; // where he let go of it for the drop, and how long it takes to get there
   brawl?: Brawl;
   ps?: PsPlay;
+  cheer?: { spot: [number, number]; ring: Map<Ent, number> }; // a goal: where the scorer glides to, and the side of him each of the others gets to (an angle)
 }
 
 /** A penalty shot being played out at a stoppage: the attempt (run as a shootout attempt is), until it hands back to the stoppage. */
 interface PsPlay { a: SoAttempt; so: SoState; fouler: Ent | null; until: number; done: boolean }
 
+/** A scrum: how far apart its pairs are (ft), how often one of them gives a shove (s), and how long they're held apart at the end. */
+const KNOT = 3.7, SHOVE = 1.25, PARTED = 1.5;
+const smooth = (u: number) => { const k = clamp(u, 0, 1); return k * k * (3 - 2 * k); };
+
 /** A fight or a scrum being played out at a stoppage. */
 interface Brawl {
   kind: "fight" | "scrum";
-  men: Ent[]; // a fight: the two fighters; a scrum: the two penalized, then a teammate of each shoving too
+  men: Ent[]; // a fight: the two fighters; a scrum: in pairs, who's got hold of whom: the two penalized, then their teammates
+  side: number; // a scrum: which side of the first pair the others are on (away from the net)
   pen: Ent[]; // who goes to the box
   spot: [number, number]; // where it happens
   ang: number; // the line between them (radians)
@@ -356,6 +380,7 @@ interface SoState {
   toss: { from: [number, number]; t0: number } | null;
   winner: "home" | "away";
 }
+const FACE = 2.9; // how far each centre stands from the dot
 const SO_BASE: [number, number][] = [[86, -32], [-86, -32], [-4, -40], [4, 40]]; // the referees at the goal lines, the linesmen at centre
 
 const hash = (n: number) => { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
@@ -370,14 +395,16 @@ export class Choreographer {
   private onIce: Record<"home" | "away", number[]> = { home: [], away: [] };
   private goalie: Record<"home" | "away", number | null> = { home: null, away: null };
   private plan: Plan | null = null;
-  private flight: { from: [number, number]; to: [number, number, number]; t0: number; t1: number; hold?: number; shot?: true; then?: { vx: number; vy: number }; next?: [number, number]; goal?: "home" | "away"; who?: Ent /* a pass: the man it's for */ } | null = null;
+  private flight: { from: [number, number]; to: [number, number, number]; t0: number; t1: number; hold?: number; z?: number /* how high it starts */; shot?: true; then?: { vx: number; vy: number }; next?: [number, number]; goal?: "home" | "away"; who?: Ent /* a pass: the man it's for */ } | null = null;
   private puck: [number, number, number] = [0, 0, 0];
   private carry = -1; // the role with the puck on his stick
   private has: Ent | null = null; // who has it
   private loose: { vx: number; vy: number; drag?: number /* feet a second lost each second (a chip that dies on the wall) */ } | null = null; // sliding free (off the boards, round the corners)
   private battle = 0; // seconds of a fight for a loose puck along the boards
   private lastDrop = -9; // when the last faceoff was dropped
-  private hitQ: { at: number; by: number; on: number; done: boolean }[] = [];
+  private drawAt = -9; // when the winner's stick gets it out of there: till then it's under both of theirs
+  private dropper: [number, number] = [-1, 1]; // the linesman who dropped it, and which side of the dot he's on
+  private hitQ: { at: number; by: number; on: number; big?: true; done: boolean }[] = [];
   /** What the timeline has shown so far (for the checks). */
   /** Who has which job without the puck, and where each has found open ice for now (support). */
   private jobs: { key: string; at: number; c: number; of: Map<Ent, Spot> } | null = null;
@@ -407,6 +434,17 @@ export class Choreographer {
   private launches: { at: number; e: Extract<GameEvent, { type: "shot" | "goal" }>; whistle?: string }[] = [];
   private flightEnd = -1;
   private cutNext = false;
+  private serving = new Map<Ent, { side: "home" | "away"; end: number; minor: boolean; double: boolean; from: number }>(); // who's in the box (or on his way), till when on the game clock, and not before when on the show's
+  private held: Extract<GameEvent, { type: "lineChange" }>[] = []; // changes waiting for a goal's celebration to end
+  private gone: number[] = []; // thrown out of the game (roles)
+  private lag = 0; private stopClock = Infinity; // the show's clock less the game's, and the game's while play's stopped
+  private signals: Signal[] = [];
+  private deked = 0; // no more dekes till then
+  private tipAt: { p: Ent; h: number; until: number } | null = null; // a shot on its way to the man in front, to be tipped: which way he's stood for it
+  private tipping(p: Ent, now: number) { return this.tipAt?.p === p && now <= this.tipAt.until; }
+  private fallen = new Map<Ent, number>(); // the men down on the ice, and till when: they slide, and nothing else moves them
+  private foul: { e: PenaltyEvent; at: number; done: boolean } | null = null; // the next one that'll put a man down
+  private armed: { e: GameEvent; p: Ent } | null = null; // the referee with his arm up, and what for
   private acts = new Map<number, { act: Act; until: number }>();
   private end = 0;
   private seen = 0; // events looked at for the end of the timeline
@@ -418,7 +456,7 @@ export class Choreographer {
   private soState: SoState | null = null;
 
   constructor(private s: ChoreoSetup) {
-    REFS.forEach((_r, i) => this.ents.push({ role: i, x: [0, 0, -25, 25][i], y: [-38, 38, -40, 40][i], vx: 0, vy: 0, h: 0, act: Act.Glide, vmax: 24, on: true, leaving: null, side: "ref" }));
+    REFS.forEach((_r, i) => this.ents.push({ role: i, x: [30, -30, 25, -25][i], y: [-39, 39, -39.6, 39.6][i], vx: 0, vy: 0, h: 0, act: Act.Glide, vmax: 24, on: true, leaving: null, side: "ref" }));
     this.refreshEnd();
   }
 
@@ -446,6 +484,8 @@ export class Choreographer {
       }
       // a change at a stoppage is made before the faceoff, not just after the puck drops
       if (e.type === "lineChange") {
+        // (everyone who'll play is known from the start: the picture has him on the bench till then)
+        for (const id of [...(e.ids ?? []), ...(e.goalie != null ? [e.goalie] : [])]) this.roleOf(id, this.sideOf(e.team));
         let k = this.evs.length - 1;
         while (k >= this.ev && this.evs[k].type === "lineChange" && this.evs[k].clock === e.clock) k--;
         const f = this.evs[k];
@@ -514,6 +554,9 @@ export class Choreographer {
     }
     const f: Frame = { t: this.t, puck: [Math.round(this.puck[0] * 10) / 10, Math.round(this.puck[1] * 10) / 10, Math.round(this.puck[2] * 10) / 10], p, c: this.carry };
     if (this.cutNext) { f.cut = true; this.cutNext = false; }
+    const sat = [...this.serving.keys()].filter((e) => !e.on).map((e) => e.role);
+    if (sat.length) f.b = sat;
+    if (this.gone.length) f.g = [...this.gone];
     return f;
   }
 
@@ -521,6 +564,7 @@ export class Choreographer {
 
   private applyEvents(now: number) {
     const evs = this.evs;
+    if (this.held.length && (this.stop?.cause !== "goal" || now >= this.stop.form - replayLength(REPLAY.goalSpeed) + 1)) for (const e of this.held.splice(0)) this.shift(this.sideOf(e.team), e.ids ?? [], e.goalie ?? null);
     while (this.ev < evs.length && this.showT[this.ev] <= now + DT / 2) {
       const e = evs[this.ev];
       const t = this.showT[this.ev];
@@ -528,10 +572,24 @@ export class Choreographer {
       this.ev++;
       if (e.type === "shootout") continue;
       switch (e.type) {
-        case "lineChange": this.shift(this.sideOf(e.team), e.ids ?? [], e.goalie ?? null); break;
+        case "review": {
+          // the referee nearer the net has the answer: it's in, or arms swept out, no goal
+          const p = this.refBy(e.x ?? this.puck[0], e.y ?? this.puck[1]);
+          this.signals.push({ p, act: e.overturned ? Act.SigWashout : Act.SigGoal, from: t + 0.3, until: t + 2.9, face: e.overturned ? [0, 0] : [RINK.goalLine * Math.sign(p.x || 1), 0] });
+          break;
+        }
+        case "faceoff": this.lag = t - e.clock; this.dropPuck(now); break;
+        case "lineChange":
+          // (after a goal nobody goes off till they've celebrated it: the replay's on by then)
+          if (this.stop?.cause === "goal" && now < this.stop.form - replayLength(REPLAY.goalSpeed) + 1) { this.held.push(e); break; }
+          this.shift(this.sideOf(e.team), e.ids ?? [], e.goalie ?? null); break;
         case "possession": this.newPlan(this.sideOf(e.team), t, !!e.rush); break;
-        case "faceoff": this.dropPuck(now); break;
         case "shot": case "goal": {
+          if (e.type === "goal" && e.strength === "PP") {
+            // a power-play goal lets the first of their minors out (a double's first half, if it was in it), as the engine has it
+            const out = [...this.serving.values()].filter((s) => s.minor && s.end > e.clock && s.side !== this.sideOf(e.team)).sort((u, v) => u.end - v.end)[0];
+            if (out) { out.end = out.double && out.end - e.clock > 120 ? e.clock + 120 : e.clock; if (out.end === e.clock) out.from = t + 3; }
+          }
           if (e.penaltyShot) break; // played out in its stoppage (stepPenaltyShot)
           // a rebound follows the save it came off
           const prev = this.launches.length ? this.launches[this.launches.length - 1].at : this.flightEnd;
@@ -541,12 +599,21 @@ export class Choreographer {
           this.launches.push({ at: e.type === "shot" && e.rebound && prev >= t - 0.05 ? prev + 0.45 : Math.max(t, prev + 0.05), e, whistle });
           break;
         }
-        case "penalty": { const p = this.ent(e.offender); if (p && p.on && e.minutes > 0 && e.kind !== "bench") p.leaving = "box"; break; } // (a fight's or a scrum's men wait: beginStop)
+        case "penalty": {
+          const p = this.ent(e.offender);
+          if (p && e.minutes > 0 && e.kind !== "bench") {
+            // (a game misconduct: off to his bench and down the tunnel, and he's not seen again)
+            if (e.ejected) { this.gone.push(p.role); if (p.on) p.leaving = "bench"; break; }
+            if (p.on) p.leaving = "box";
+            this.serving.set(p, { side: this.sideOf(e.team), end: e.clock + e.minutes * 60, minor: !e.offsetting && e.kind !== "major" && e.minutes < 5, double: e.minutes === 4, from: 0 });
+          }
+          break;
+        } // (a fight's or a scrum's men wait: beginStop)
         case "hit": {
           // the engine counts a possession's hits at its start: spread them through it
           const room = this.plan ? this.plan.end - t : 4;
           const at = room > 3 ? t + 1.5 + hash(e.byPlayer + Math.round(t * 10)) * Math.min(8, room - 3) : t + Math.max(0.3, room * 0.5);
-          this.hitQ.push({ at, by: e.byPlayer, on: e.onPlayer, done: false });
+          this.hitQ.push({ at, by: e.byPlayer, on: e.onPlayer, big: e.big, done: false });
           break;
         }
         default: break;
@@ -580,6 +647,7 @@ export class Choreographer {
     if (br) cause = br.kind;
     const psAt = br ? null : penaltyShotAt(raw, raw.indexOf(f));
     const t0 = psAt ? start + PS.release : start; // a penalty shot: the stoppage as such goes on once it's taken
+    this.stopClock = f.clock;
     this.period = Math.max(this.period, f.period);
     const winner = this.sideOf(f.winner);
     const d = this.dir(winner, f.period);
@@ -594,6 +662,7 @@ export class Choreographer {
     const ls = [2, 3].sort((a, b) => Math.hypot(this.ents[a].x - fx, this.ents[a].y - fy) - Math.hypot(this.ents[b].x - fx, this.ents[b].y - fy))[0];
     const ps = psAt ? this.startPenaltyShot(psAt.shot, psAt.pen, start) : undefined;
     this.stop = { start, drop, form, cause, reason, by, zone: f.zone, winner, taker: f.byPlayer, fx, fy, scorer, linesman: ls, fetched: false, ...(brawl ? { brawl } : {}), ...(ps ? { ps } : {}) };
+    this.signalStop(this.stop, raw.filter((e): e is PenaltyEvent => e.type === "penalty" && e.clock === f.clock && e.period <= f.period));
     this.plan = null;
     if (this.has) { this.loose = { vx: this.has.vx * 0.8, vy: this.has.vy * 0.8 }; this.has = null; }
     if (reason === "icing" && by && !this.flight) {
@@ -619,6 +688,102 @@ export class Choreographer {
     }
   }
 
+  /** A goal: the scorer glides away toward the boards on his side, and the others on the ice come to him from where they are, spread round him. */
+  private cheer(sc: Ent): NonNullable<Stop["cheer"]> {
+    const sx = Math.sign(sc.x || 1), sy = Math.abs(sc.y) > 3 ? Math.sign(sc.y) : hash(sc.role + Math.round(sc.x * 10)) < 0.5 ? -1 : 1;
+    const spot = inRink(clamp(sc.x + sx * 12, -RINK.goalLine + 7, RINK.goalLine - 7), sy * Math.min(RINK.halfWidth - 9, Math.abs(sc.y) + 24), 9);
+    const men = this.onIce[sc.side as "home" | "away"].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p !== sc && p.on && !p.leaving);
+    const ring = men.map((p) => ({ p, a: Math.atan2(p.y - spot[1], p.x - spot[0]) })).sort((u, v) => u.a - v.a);
+    const room = Math.min(1.25, (Math.PI * 2) / Math.max(1, ring.length));
+    for (let n = 0; n < 40; n++) for (let k = 0; k < ring.length && ring.length > 1; k++) {
+      const u = ring[k], v = ring[(k + 1) % ring.length], gap = v.a - u.a + (k + 1 === ring.length ? Math.PI * 2 : 0);
+      if (gap < room) { u.a -= (room - gap) / 2; v.a += (room - gap) / 2; }
+    }
+    return { spot, ring: new Map(ring.map((r) => [r.p, r.a])) };
+  }
+
+  // --- the officials' signals (labels for the picture: nothing else reads them) -------------------------------
+
+  /** The referee nearer a spot. */
+  private refBy(x: number, y: number): Ent { const [a, b] = this.ents; return Math.hypot(a.x - x, a.y - y) <= Math.hypot(b.x - x, b.y - y) ? a : b; }
+
+  /** Down he goes. */
+  private fell(p: Ent, now: number) { this.fallen.set(p, now + DOWN); }
+  /** Whether the play needs him on his feet: he has the puck, it's on its way to him, or he's about to be the one doing something with it. */
+  private needed(p: Ent, now: number, soon = 4.5): boolean {
+    const id = this.roles[p.role].id, pl = this.plan;
+    if (this.has === p || this.flight?.who === p) return true;
+    if (!pl) return false;
+    return pl.chaser === id || pl.taker === id || (!!pl.shot && pl.shot.id === id && pl.shot.t < now + soon) || pl.touches.some((x, i) => i >= pl.ti && x.id === id && x.t < now + soon);
+  }
+  /** A foul that puts a man down: the one who does it gets to him, and down he goes: as the arm goes up, or at the whistle if he has the puck. */
+  private foulStep(now: number, st: Stop | null, targets: Map<Ent, [number, number]>, rush: Set<Ent>) {
+    if (!st) for (let i = this.ev; i < this.evs.length && this.showT[i] <= now + ARM_UP + 1.6; i++) {
+      const e = this.evs[i];
+      if (e.type === "whistle" || e.type === "faceoff" || e.type === "goal" || e.type === "shootout") break;
+      if (e.type === "penalty" && felled(e) && this.foul?.e !== e) { this.foul = { e, at: this.showT[i], done: false }; break; }
+    }
+    const f = this.foul;
+    if (!f || f.done) return;
+    const V = this.ent(f.e.drawnBy!), O = this.ent(f.e.offender);
+    if (!V || !O || !V.on || !O.on || V.leaving || now > f.at + 1) { f.done = true; return; }
+    const dist = Math.hypot(V.x - O.x, V.y - O.y);
+    if (st || (now >= f.at - ARM_UP && dist < 6 && !this.needed(V, now, 2.5))) {
+      f.done = true;
+      if (dist > 9) return; // (he never got to him: it's only the call)
+      this.fell(V, now);
+      if (!O.leaving) this.acts.set(f.e.offender, { act: f.e.infraction === "Tripping" || f.e.infraction === "Hooking" ? Act.Poke : Act.Check, until: now + 0.4 });
+      return;
+    }
+    if (O !== this.has && dist < 60) { targets.set(O, [V.x + V.vx * 0.25, V.y + V.vy * 0.25]); rush.add(O); }
+  }
+
+  /** A penalty's on its way: his arm goes up a couple of seconds before the whistle. */
+  private armUp(now: number) {
+    for (let i = this.ev; i < this.evs.length && this.showT[i] <= now + ARM_UP; i++) {
+      const e = this.evs[i];
+      if (e.type === "whistle" || e.type === "faceoff" || e.type === "goal" || e.type === "shootout") return;
+      if (e.type !== "penalty" || e.kind === "bench" || !this.signed(e) || this.armed?.e === e || brawlAt(this.s.events, this.s.events.indexOf(e))) continue;
+      if (this.foul?.e === e && !this.foul.done) return; // (not till he's done it)
+      const p = this.refBy(this.puck[0], this.puck[1]);
+      this.armed = { e, p };
+      this.signals.push({ p, act: Act.SigArm, from: now, until: this.showT[i] + 0.9 });
+      return;
+    }
+  }
+  private signed(e: PenaltyEvent) { return e.infraction !== "Fighting" && e.infraction !== "Misconduct"; }
+
+  /** What stopped play, and so who signals what. */
+  private signalStop(st: Stop, pens: PenaltyEvent[]) {
+    const s = st.start, add = (p: Ent, act: Act, from: number, until: number, face?: [number, number]) => { this.signals = this.signals.filter((g) => g.p !== p || g.until <= from || g.act === Act.SigArm); this.signals.push({ p, act, from, until, face }); };
+    if (st.cause === "goal") {
+      const net: [number, number] = [RINK.goalLine * Math.sign(this.flight?.to[0] || this.puck[0] || 1), 0], t = Math.max(s, this.flight?.t1 ?? s) + 0.15;
+      add(this.refBy(...net), Act.SigGoal, t, t + 2.6, net);
+      return;
+    }
+    if (st.reason === "icing") {
+      const p = this.ents[st.linesman === 2 ? 3 : 2];
+      add(p, Act.SigArm, s + 0.2, s + 2.2);
+      add(p, Act.SigIcing, s + 2.2, s + 4.2, [0, 0]);
+      return;
+    }
+    if (st.reason === "offside" && st.by) {
+      // the linesman on that line: up, then along it
+      const p = this.ents[this.dir(st.by, this.period) > 0 ? 2 : 3];
+      add(p, Act.SigArm, s, s + 0.8);
+      add(p, Act.SigOffside, s + 0.8, s + 2.3, [p.x, p.y > 0 ? -60 : 60]);
+      return;
+    }
+    const called = pens.filter((e) => e.kind !== "ps" && e.kind !== "awarded" && this.signed(e)).slice(0, 2);
+    if (!called.length || st.brawl?.kind === "fight" || st.ps) return;
+    const p = this.armed && pens.includes(this.armed.e as PenaltyEvent) ? this.armed.p : this.refBy(this.puck[0], this.puck[1]);
+    let t = (st.brawl ? st.brawl.t1 : s) + 0.9;
+    if (this.armed?.p !== p) add(p, Act.SigArm, s, t);
+    const first = SIGN[called[0].infraction];
+    for (const e of called) { const act = SIGN[e.infraction] ?? Act.SigBox; if (e !== called[0] && act === first) continue; add(p, act, t, t + 2.1, [0, -60]); t += 2.1; }
+    this.signals.push({ p, act: Act.SigBox, from: t, until: t + 1, face: [0, -60] }); // (and off you go)
+  }
+
   /** Each player's place for the faceoff: the centres at the dot, wingers on the hash marks, the defence behind. */
   private formation(st: Stop): Map<Ent, [number, number]> {
     const out = new Map<Ent, [number, number]>();
@@ -633,7 +798,7 @@ export class Choreographer {
         if (!p.on || p.leaving) continue;
         const kind = this.roles[p.role].kind;
         let x: number, y: number;
-        if (id === cid) { x = st.fx - 1.5 * sd; y = st.fy; }
+        if (id === cid) { x = st.fx - FACE * sd; y = st.fy; }
         else if (kind === "D") { x = st.fx - 14 * sd; y = st.fy + (dd++ % 2 ? -9 : 9); }
         else { x = st.fx - 3 * sd; y = st.fy + (w++ % 2 ? -14 : 14); }
         out.set(p, [clamp(x, -RINK.goalLine + 2, RINK.goalLine - 2), clamp(y, -RINK.halfWidth + 3, RINK.halfWidth - 3)]);
@@ -651,12 +816,14 @@ export class Choreographer {
     // anyone still well short of his place is put there (a long skate the dead time didn't cover)
     for (const [p, [x, y]] of places) {
       if (Math.hypot(p.x - x, p.y - y) > 10) { p.x = x; p.y = y; p.vx = 0; p.vy = 0; this.cutNext = true; }
-      if (this.centres.has(p)) { p.h = p.x < st.fx ? 0 : 180; this.acts.set(this.roles[p.role].id, { act: Act.Faceoff, until: now + 0.4 }); }
+      if (this.centres.has(p)) { p.h = p.x < st.fx ? 0 : 180; this.acts.set(this.roles[p.role].id, { act: Act.Faceoff, until: now + 0.55 }); }
     }
     this.puck = [st.fx, st.fy, 0];
     this.flight = null; this.loose = null; this.has = null;
     this.faceoffUntil = now + 0.4;
     this.lastDrop = now;
+    this.drawAt = now + 0.2;
+    this.dropper = [st.linesman, st.fy >= 0 ? -1 : 1];
     this.stop = null;
   }
 
@@ -666,15 +833,18 @@ export class Choreographer {
     const now = new Set([...ids, ...(goalie != null ? [goalie] : [])]);
     const busy = this.stop?.brawl && !this.stop.brawl.sent ? this.stop.brawl.men : [];
     for (const id of was) if (!now.has(id)) { const p = this.ent(id); if (p && p.on && !p.leaving && !busy.includes(p)) p.leaving = "bench"; }
+    let k = 0;
     for (const id of now) {
       const r = this.roleOf(id, side);
       const p = this.ents[r];
       if (!p.on) {
         p.on = true; p.leaving = null;
         if (this.roles[r].kind === "G") { const d = this.dir(side, this.period); p.x = -RINK.goalLine * d + 4 * d; p.y = 0; }
-        else { [p.x, p.y] = BENCH[side]; p.y -= 2; }
+        else if (this.serving.has(p)) { p.x = BOX[side][0]; p.y = BOX[side][1] + 3; } // (straight out of the box)
+        else { p.x = BENCH[side][0] + ((k++ % 5) - 2) * DOOR; p.y = BENCH[side][1] - 2; } // (over the boards side by side)
         p.vx = 0; p.vy = 0;
       } else p.leaving = null;
+      this.serving.delete(p);
     }
     this.onIce[side] = ids;
     this.goalie[side] = goalie;
@@ -1036,6 +1206,13 @@ export class Choreographer {
           // the puck's his: he closes to a stick's length in the zone, and gives ground in front of a rush
           const gap = inZone ? 3.5 : 9;
           tx = m[0] + (gx / gl) * gap; ty = m[1] + (gy / gl) * gap;
+          // coming at him with speed he may try to go round him: a deke, away from whichever side of him the man's on (for the picture only)
+          if (man === this.has && now > this.deked) {
+            const ex = p.x - man.x, ey = p.y - man.y, far = Math.hypot(ex, ey) || 1, sp = Math.hypot(man.vx, man.vy), id = this.roles[man.role].id;
+            if (sp > 13 && far > 3.5 && far < 11 && (ex * man.vx + ey * man.vy) / (far * sp) > 0.75 && (this.acts.get(id)?.until ?? 0) < now && !(pl.shot && pl.shot.t - now < 1.4) && hash(Math.floor(now * 2) * 13 + man.role) < 0.22) {
+              this.acts.set(id, { act: man.vx * ey - man.vy * ex > 0 ? Act.DekeR : Act.Deke, until: now + 0.75 }); this.deked = now + 12;
+            }
+          }
           if (man === this.has && Math.hypot(p.x - man.x, p.y - man.y) < 5 && hash(Math.floor(now * 1.5) * 11 + p.role) < 0.35) this.acts.set(this.roles[p.role].id, { act: Act.Poke, until: now + 0.3 });
         } else if (gl < 14) {
           // the net-front man: tight between him and the net, leaning on him
@@ -1141,14 +1318,17 @@ export class Choreographer {
             }
           } else if (left <= 4.5 && (p.x - D.x) * d > -6) { targets.set(p, [D.x - d * (10 + 6 * k), D.y * 0.5 + (k % 2 ? 12 : -12)]); rush.add(p); k++; }
         }
-        if (now >= pl.ps.t - 0.05) this.acts.set(pl.ps.id, { act: Act.Down, until: pl.ps.t + 1.6 });
+        if (now >= pl.ps.t - 0.05) this.acts.set(pl.ps.id, { act: Act.Down, until: pl.ps.t + DOWN });
       }
     }
-    // officials: the referees along the boards near play, the linesmen on the blue lines
+    // officials, one of each to an end: a referee goes in deep there and trails the play out of it, a linesman holds the blue
+    // line and comes up toward the middle when they're all down the other end
     const px = this.puck[0];
-    const ad = a?.d ?? 1;
-    const off = [[clamp(px + 12 * ad, -82, 82), -39], [clamp(px - 45 * ad, -60, 60), 39], [clamp(px - 25 * ad, -27, 27), -41], [clamp(px - 50 * ad, -27, 27), 41]];
+    const refAt = (d: number) => { const u = px * d; return d * clamp(u + 40 - 26 * clamp((u + 10) / 60, 0, 1), -18, 80); };
+    const lineAt = (d: number) => d * clamp(26 + Math.min(0, px * d + 20) * 0.45, 3, 26);
+    const off = [[refAt(1), -39], [refAt(-1), 39], [lineAt(1), -39.6], [lineAt(-1), 39.6]];
     for (let i = 0; i < 4; i++) targets.set(this.ents[i], off[i] as [number, number]);
+    if (this.dropper[0] >= 0 && now < this.lastDrop + 1.4) { const L = this.ents[this.dropper[0]]; targets.set(L, [L.x, L.y + 8 * this.dropper[1]]); } // (he's just dropped it: back out of the way first)
     // a stoppage: coast to a stop (a goal's scorers celebrate), then everyone to his place for the faceoff
     const easy = new Set<Ent>(); // skating to a place they've seconds to reach: at the pace the time left calls for
     if (st) {
@@ -1157,11 +1337,18 @@ export class Choreographer {
         if (st.cause === "goal" && st.scorer != null && (!this.flight || now > this.flight.t1)) { // (once it's in)
           const sc = this.ent(st.scorer);
           if (sc && sc.side !== "ref") {
-            const side = sc.side;
-            const spot: [number, number] = [clamp(sc.x + Math.sign(sc.x || 1) * 6, -RINK.goalLine + 6, RINK.goalLine - 6), clamp(sc.y + (sc.y >= 0 ? 10 : -10), -RINK.halfWidth + 4, RINK.halfWidth - 4)];
-            targets.set(sc, spot);
-            let k = 0;
-            for (const id of this.onIce[side]) { const p = this.ent(id); if (p && p !== sc && p.on && !p.leaving) { const ang = (k++ / 4) * Math.PI * 2; targets.set(p, [spot[0] + Math.cos(ang) * 3, spot[1] + Math.sin(ang) * 3]); } }
+            const ch = (st.cheer ??= this.cheer(sc));
+            targets.set(sc, ch.spot); pace.set(sc, 15);
+            // (theirs leave them to it)
+            for (const p of this.ents) if (p.on && !p.leaving && p.side !== "ref" && p.side !== sc.side && this.roles[p.role].kind !== "G") {
+              const ax = p.x - ch.spot[0], ay = p.y - ch.spot[1], m = Math.hypot(ax, ay) || 1;
+              if (m < 17) { targets.set(p, inRink(ch.spot[0] + (m > 1 ? ax / m : -Math.sign(sc.x || 1)) * 20 - Math.sign(sc.x || 1) * 6, ch.spot[1] + (ay / m) * 20, 4)); pace.set(p, 9); }
+            }
+            for (const [p, ang] of ch.ring) if (p.on && !p.leaving) {
+              // to his own side of him, wherever he's got to; up close, no faster than he's going
+              const lead = Math.min(0.8, Math.hypot(sc.x - p.x, sc.y - p.y) / 40), at = inRink(sc.x + sc.vx * lead + Math.cos(ang) * 2.7, sc.y + sc.vy * lead + Math.sin(ang) * 2.7, 2);
+              targets.set(p, at); rush.add(p);
+            }
           }
         }
       } else {
@@ -1171,27 +1358,39 @@ export class Choreographer {
       }
       // the linesman fetches the puck and skates it to the dot; his partner and the referees go to their places
       const L = this.ents[st.linesman];
-      if (now >= (st.brawl ? st.brawl.fetchFrom : st.start + 1.2) && !this.flight) {
+      if (now >= (st.brawl ? st.brawl.fetchFrom : st.start + (st.reason === "offside" ? 2.3 : 1.2)) && !this.flight) {
+        const [qx, qy] = this.puck, dot: [number, number] = [st.fx, st.fy + (st.fy >= 0 ? -3 : 3)];
+        if (st.relay == null && !st.fetched) st.relay = (Math.hypot(L.x - qx, L.y - qy) + Math.hypot(qx - st.fx, qy - st.fy)) / 20 + 3 > st.drop - now ? (st.linesman === 2 ? 3 : 2) : -1;
+        const G = st.relay! >= 0 ? this.ents[st.relay!] : L;
         if (!st.fetched) {
-          targets.set(L, inRink(this.puck[0], this.puck[1], 2)); rush.add(L);
-          if (Math.hypot(L.x - this.puck[0], L.y - this.puck[1]) < 3) { st.fetched = true; this.loose = null; }
-        } else { targets.set(L, [st.fx, st.fy + (st.fy >= 0 ? -3 : 3)]); if (Math.hypot(L.x - st.fx, L.y - st.fy) > 12) rush.add(L); else easy.add(L); }
+          targets.set(G, inRink(qx, qy, 2)); rush.add(G);
+          if (Math.hypot(G.x - qx, G.y - qy) < 3) { st.fetched = true; this.loose = null; }
+        }
+        if (st.fetched || G !== L) { targets.set(L, dot); easy.add(L); }
       } else targets.delete(L);
       const other = this.ents[st.linesman === 2 ? 3 : 2];
-      targets.set(other, [clamp(Math.sign(st.fx || 1) * RINK.blueLine, -27, 27), st.fy >= 0 ? -40 : 40]); easy.add(other);
+      if (st.fetched || this.roles[other.role] !== this.roles[st.relay ?? -1]) { targets.set(other, [clamp(Math.sign(st.fx || 1) * RINK.blueLine, -27, 27), st.fy >= 0 ? -39.6 : 39.6]); easy.add(other); }
       targets.set(this.ents[0], [clamp(st.fx + 18 * Math.sign(st.fx || 1), -82, 82), -39]); easy.add(this.ents[0]);
       targets.set(this.ents[1], [clamp(st.fx - 30 * Math.sign(st.fx || 1), -60, 60), 39]); easy.add(this.ents[1]);
       if (st.brawl) this.brawlTargets(st, st.brawl, now, targets, rush, easy);
     }
+    // the officials' signals: he pulls up for one, unless it's he who's getting the puck
+    this.foulStep(now, st, targets, rush);
+    if (!st) this.armUp(now);
+    if (this.signals.length) {
+      this.signals = this.signals.filter((g) => g.until > now);
+      for (const g of this.signals) if (g.from <= now && g.face && !rush.has(g.p)) { targets.set(g.p, [g.p.x + g.p.vx * 0.3, g.p.y + g.p.vy * 0.3]); easy.delete(g.p); }
+    }
     // the shooter winds up just before the puck leaves his stick; a blocker steps into the lane
-    const next = this.launches[0];
+    const next = this.launches[0] ?? this.coming(now);
     if (next && next.at - now > 0) {
       const id = next.e.type === "goal" ? next.e.scorer : next.e.shooter;
-      // the wind-up: a slap shot's big backswing, a wrist or snap shot loaded on the back foot, a tip just the blade down
+      // the wind-up: a slap shot's big backswing, a wrist or snap shot loaded on the back foot, a tip the blade out for it
       const ty = next.e.shotType;
-      const act = ty === "slap" ? Act.Slap : ty === "tip" || ty === "deflected" ? Act.Tip : Act.Shoot;
-      const wind = act === Act.Slap ? 0.75 : act === Act.Tip ? 0.25 : 0.5;
-      if (next.at - now <= wind && this.acts.get(id)?.act !== act) this.acts.set(id, { act, until: next.at + 0.6 }); // (and holds the follow-through)
+      const act = shotAct(ty);
+      const wind = act === Act.Slap ? 0.75 : act === Act.Tip ? 0.6 : 0.5;
+      const by = this.ent(id), his = !!by && (act === Act.Tip ? this.tipping(by, now) || Math.hypot(by.x - this.puck[0], by.y - this.puck[1]) < 9 : by === this.has || (act !== Act.Shoot && act !== Act.Backhand) || Math.hypot(by.x - this.puck[0], by.y - this.puck[1]) < 5); // (a wrist shot: once the puck's got to him)
+      if (his && next.at - now <= wind && this.acts.get(id)?.act !== act) this.acts.set(id, { act, until: next.at + 0.6 }); // (and holds the follow-through)
       if (next.e.type === "shot" && next.e.result === "block" && next.at - now <= 1.2) {
         const b = this.blockerFor(next.e), sh = this.ent(id);
         if (b && sh) {
@@ -1215,6 +1414,9 @@ export class Choreographer {
         if (dist > 65) { if (now >= h.at) { h.done = true; this.tally.hits++; } continue; }
         targets.set(H, [V.x + V.vx * 0.2, V.y + V.vy * 0.2]); rush.add(H);
         if (now >= h.at - 0.9 && V !== this.has) targets.set(V, [V.x + V.vx * 0.15, V.y + V.vy * 0.15]);
+        // (labels for the picture only, and never over something he's already doing)
+        const free = (id: number) => { const s = this.acts.get(id); return !s || s.until < now || s.act === Act.Lineup; };
+        if (dist < 11 && free(h.by)) this.acts.set(h.by, { act: Act.Lineup, until: now + 0.15 });
         if (dist < 3.4) {
           // contact: he's knocked away, the hitter stops short
           const ux = (V.x - H.x) / (dist || 1), uy = (V.y - H.y) / (dist || 1);
@@ -1222,6 +1424,8 @@ export class Choreographer {
           const vs = Math.hypot(V.vx, V.vy); if (vs > 30) { V.vx *= 30 / vs; V.vy *= 30 / vs; }
           H.vx *= 0.35; H.vy *= 0.35;
           this.acts.set(h.by, { act: Act.Check, until: now + 0.5 });
+          if (h.big && free(h.on) && !this.needed(V, now)) this.fell(V, now); // (a big one puts him on his back, if the play can do without him)
+          else if (free(h.on)) this.acts.set(h.on, { act: Act.Hit, until: now + 0.9 });
           h.done = true; this.tally.hits++; this.tally.landed++;
           if (this.has === V && pl && V.side !== pl.team) { /* he keeps it: the engine says the possession goes on */ }
         }
@@ -1241,30 +1445,42 @@ export class Choreographer {
         }
       }
     }
+    // time served: out of the door, and across to his bench (unless he's straight into the play: shift)
+    const clock = st ? Math.min(this.stopClock, now - this.lag) : now - this.lag;
+    for (const [p, s] of this.serving) {
+      if (p.on || clock < s.end || now < s.from) continue;
+      this.serving.delete(p);
+      p.on = true; p.leaving = "bench"; p.x = BOX[s.side][0]; p.y = BOX[s.side][1] + 3; p.vx = 0; p.vy = 0;
+    }
     // leaving for the bench or the box
     for (const p of this.ents) {
       if (!p.on || !p.leaving || p.side === "ref") continue;
       if (pl && pl.taker != null && pl.got == null && this.roles[p.role].id === pl.taker) continue; // he takes the puck first
-      const dest = p.leaving === "bench" ? BENCH[p.side] : BOX[p.side];
+      const dest: [number, number] = p.leaving === "bench" ? [BENCH[p.side][0] + (((p.role * 3) % 5) - 2) * DOOR, BENCH[p.side][1]] : BOX[p.side];
       targets.set(p, dest);
       if (Math.hypot(dest[0] - p.x, dest[1] - p.y) < 2.5) { p.on = false; p.leaving = null; }
     }
 
+    // the men who are down: they slide to a stop where they are
+    for (const [p, until] of this.fallen) { if (now >= until || !p.on) this.fallen.delete(p); else { targets.delete(p); rush.delete(p); } }
+
     // move everyone toward their target: a top speed, a limit on acceleration, slowing on arrival
     const frozen = now < this.faceoffUntil;
-    const fb = st?.brawl, fighting = fb && fb.kind === "fight" && now >= fb.t0 && now < fb.t1 ? fb.men.slice(0, 2) : [];
+    const fb = st?.brawl, fighting = fb && now >= fb.t0 && now < fb.t1 ? fb.men : [];
     for (const p of this.ents) {
       if (!p.on || fighting.includes(p)) continue;
       const tg = targets.get(p);
       let dvx = 0, dvy = 0;
       let acc = p.vmax > 20 ? 20 : 12;
+      const brings = !!st && (st.fetched || (st.relay ?? -1) >= 0) && p === this.ents[st.linesman]; // the linesman who'll drop it, on his way to the dot
       if (st && !tg) acc = 7; // coasting to a stop after the whistle
+      if (this.fallen.has(p)) acc = 13;
       if (p === chaser) acc = 30; // on the man he's about to haul down
       if (tg && !frozen) {
         const dx = tg[0] - p.x, dy = tg[1] - p.y;
         const dist = Math.hypot(dx, dy);
         // at a stoppage they skate to their places at the pace the time left calls for (a goalie a long way off hurries)
-        const cap = st && easy.has(p) ? clamp((dist / Math.max(0.6, st.drop - 1.2 - now)) * 1.3, 5, Math.max(p.vmax, 24)) : p.side === "ref" && rush.has(p) ? 28 : p === chaser ? Math.max(p.vmax, chaseCap) : rush.has(p) ? p.vmax : Math.min(p.vmax, pace.get(p) ?? Infinity);
+        const cap = brings ? 28 : st && easy.has(p) ? clamp((dist / Math.max(0.6, st.drop - 1.2 - now)) * 1.3, 5, Math.max(p.vmax, 24)) : p.side === "ref" && rush.has(p) ? 28 : p === chaser ? Math.max(p.vmax, chaseCap) : rush.has(p) ? p.vmax : Math.min(p.vmax, pace.get(p) ?? Infinity);
         const want = after.has(p) ? Math.min(cap, Math.sqrt(32 * dist) + 5 + (this.loose ? Math.hypot(this.loose.vx, this.loose.vy) * 0.6 : 0)) : rush.has(p) || (p === holding && !!a?.go && a.go.why !== "shot") ? Math.min(cap, Math.max(dist * 3, 8)) : Math.min(cap, Math.sqrt(2 * acc * 0.8 * dist), dist * 3); // brake in time to stop at the spot (unless going flat out)
         dvx = (dist > 0.01 ? (dx / dist) * want : 0) - p.vx;
         dvy = (dist > 0.01 ? (dy / dist) * want : 0) - p.vy;
@@ -1284,11 +1500,23 @@ export class Choreographer {
       const sp = Math.hypot(p.vx, p.vy);
       if (sp > 3) p.h = (Math.atan2(p.vy, p.vx) * 180) / Math.PI;
       else p.h = (Math.atan2(this.puck[1] - p.y, this.puck[0] - p.x) * 180) / Math.PI;
+      if (sp <= 3 && brings) p.h = (Math.atan2(st.fy - p.y, st.fx - p.x) * 180) / Math.PI; // over the dot, facing it
+      if (this.tipping(p, now)) p.h = this.tipAt!.h; // in front, turned to the shot that's coming
       const role = this.roles[p.role];
       const special = role.id >= 0 ? this.acts.get(role.id) : undefined;
-      p.act = p.leaving === "box" ? Act.Box : p.leaving === "bench" ? Act.Bench : special && special.until >= now ? special.act : sp > 6 ? Act.Skate : Act.Glide;
+      p.act = this.fallen.has(p) ? Act.Down : p.leaving === "box" ? Act.Box : p.leaving === "bench" ? Act.Bench : special && special.until >= now ? special.act : sp > 6 ? Act.Skate : Act.Glide;
+      if (p.side === "ref" && !brings) {
+        const g = this.signals.find((x) => x.p === p && x.from <= now && x.until > now);
+        if (g) { p.act = g.act; if (g.face && sp < 9) p.h = (Math.atan2(g.face[1] - p.y, g.face[0] - p.x) * 180) / Math.PI; }
+      }
+      // the linesman bends over the dot with it, and drops it
+      const drops = p === this.ents[this.dropper[0]] && now < this.lastDrop + 1.2;
+      if (drops) p.h = -90 * this.dropper[1]; // (backing out of there, still facing it)
+      if ((brings && now > st!.drop - 1.7 && Math.hypot(st!.fx - p.x, st!.fy - p.y) < 4.5) || (drops && now < this.lastDrop + 0.2)) p.act = Act.Faceoff;
+      if (p.act === Act.Faceoff && p.side !== "ref") p.h = this.dir(p.side, this.period) > 0 ? 0 : 180; // the centres: face to face
+      if (p.act === Act.Save && role.kind !== "G") p.h = (Math.atan2(this.puck[1] - p.y, this.puck[0] - p.x) * 180) / Math.PI; // blocking one: square to it
       // shooting: square to the net he's shooting at
-      if ((p.act === Act.Shoot || p.act === Act.Slap || p.act === Act.Tip) && p.side !== "ref") { const nx = RINK.goalLine * this.dir(p.side, this.period); p.h = (Math.atan2(-p.y, nx - p.x) * 180) / Math.PI; }
+      if ((p.act === Act.Shoot || p.act === Act.Backhand || p.act === Act.Slap || p.act === Act.Tip) && p.side !== "ref" && !this.tipping(p, now)) { const nx = RINK.goalLine * this.dir(p.side, this.period); p.h = (Math.atan2(-p.y, nx - p.x) * 180) / Math.PI; }
     }
 
     if (st?.brawl) this.brawlStep(st.brawl, now);
@@ -1296,15 +1524,31 @@ export class Choreographer {
     this.movePuck(now, a?.dump ?? false);
     if (st && !this.flight && st.fetched) {
       const L = this.ents[st.linesman];
-      const hand = inRink(L.x + 0.8, L.y, 0.3);
+      // (at his side while he skates; held out over the dot for the last second and a half)
+      const lx = st.fx - L.x, ly = st.fy - L.y, lq = Math.hypot(lx, ly) || 1, over = lq < 4.5 ? clamp((now - (st.drop - 1.5)) / 0.5, 0, 1) : 0, out = lq < 4.5 ? Math.min(lq, 0.8 + 1.8 * over) : 0.8;
+      const hand = inRink(L.x + (lx / lq) * out, L.y + (ly / lq) * out, 0.3), high = 3.2 - 0.5 * over;
       // (a long way short of the dot, he throws it the rest of the way, to his partner there)
       const throwT = clamp(Math.hypot(hand[0] - st.fx, hand[1] - st.fy) / 70, 0.35, 1.6);
       if (st.toss || now > st.drop - throwT) {
-        st.toss ??= [this.puck[0], this.puck[1], throwT];
+        st.toss ??= [this.puck[0], this.puck[1], throwT, this.puck[2]];
         const k = clamp(1 - (st.drop - now) / st.toss[2], 0, 1);
-        this.puck = [st.toss[0] + (st.fx - st.toss[0]) * k, st.toss[1] + (st.fy - st.toss[1]) * k, Math.max(0, 3.2 * (1 - k))];
-      } else this.puck = [hand[0], hand[1], 3.2];
+        this.puck = [st.toss[0] + (st.fx - st.toss[0]) * k, st.toss[1] + (st.fy - st.toss[1]) * k, Math.max(0, st.toss[3] * (1 - k * k))];
+      } else {
+        // in his hand (thrown to him, if his partner went for it)
+        const dx = hand[0] - this.puck[0], dy = hand[1] - this.puck[1], q = Math.hypot(dx, dy), k = Math.min(1, (65 * DT) / (q || 1));
+        this.puck = [this.puck[0] + dx * k, this.puck[1] + dy * k, q < 3 ? high : clamp(q * 0.12, 3.2, 7)];
+      }
     }
+  }
+
+  /** The next shot, if it's about to go: known a moment ahead, so a man can wind up for it and another can get in front of it. */
+  private coming(now: number): { at: number; e: Extract<GameEvent, { type: "shot" | "goal" }> } | undefined {
+    for (let i = this.ev; i < this.evs.length && this.showT[i] <= now + 1.3; i++) {
+      const e = this.evs[i];
+      if (e.type === "whistle" || e.type === "faceoff" || e.type === "penalty" || e.type === "shootout") return undefined;
+      if (e.type === "shot" || e.type === "goal") return e.penaltyShot ? undefined : { at: Math.max(this.showT[i], this.flightEnd + 0.05), e };
+    }
+    return undefined;
   }
 
   /** Who blocks a shot: the man the engine names if he's out there, else the defender nearest the shooter. */
@@ -1460,6 +1704,9 @@ export class Choreographer {
 
   private letGo(vx: number, vy: number) { this.has = null; this.loose = { vx, vy }; }
 
+  /** How long a point shot takes to get to the man who'll tip it. */
+  private tipTime(id: number): number { const p = this.ent(id); return p ? clamp(Math.hypot(p.x - this.puck[0], p.y - this.puck[1]) / 105, 0.25, 0.9) : 0.4; }
+
   /** A shot leaves the stick: where it goes, and what happens to it there. */
   private shoot(now: number, l: (typeof this.launches)[number]) {
     const e = l.e;
@@ -1468,10 +1715,10 @@ export class Choreographer {
     const result = e.type === "goal" ? ("goal" as const) : e.result;
     const shooter = this.ent(id);
     const ty = e.shotType;
-    if (shooter) this.acts.set(id, { act: ty === "slap" ? Act.Slap : ty === "tip" || ty === "deflected" ? Act.Tip : Act.Shoot, until: now + 0.6 });
+    if (shooter && (shotAct(ty) !== Act.Tip || Math.hypot(shooter.x - this.puck[0], shooter.y - this.puck[1]) < 9)) this.acts.set(id, { act: shotAct(ty), until: now + 0.6 }); // (a tip: if it got to him)
     // off his stick if he has it, else from wherever the puck is (a one-timer, a loose puck whacked at)
     const nearStick = shooter && Math.hypot(shooter.x - this.puck[0], shooter.y - this.puck[1]) < 6;
-    const from: [number, number] = nearStick && shooter ? [shooter.x + Math.cos((shooter.h * Math.PI) / 180) * 1.5, shooter.y + Math.sin((shooter.h * Math.PI) / 180) * 1.5] : [this.puck[0], this.puck[1]];
+    const from: [number, number] = nearStick && shooter && shotAct(ty) !== Act.Tip ? [shooter.x + Math.cos((shooter.h * Math.PI) / 180) * 1.5, shooter.y + Math.sin((shooter.h * Math.PI) / 180) * 1.5] : [this.puck[0], this.puck[1]];
     this.has = null; this.loose = null;
     const g = this.goalie[side === "home" ? "away" : "home"];
     const ge = g != null ? this.ent(g) : undefined;
@@ -1480,11 +1727,20 @@ export class Choreographer {
     let then: { vx: number; vy: number } | undefined, hold: number | undefined, next: [number, number] | undefined;
     if (result === "goal") {
       to = [90.5 * d, (hash(seed) - 0.5) * 4.5, 0.3 + hash(seed + 1) * 3]; hold = now + 1.2;
-      if (ge) this.acts.set(this.roles[ge.role].id, { act: Act.Save, until: now + 0.6 }); // he reacts, beaten
+      if (ge) {
+        // where the engine says he was beaten: his glove side (his left, looking out at the shooter) or his blocker side, high or low, by him and not through him; or between his legs
+        const k = clamp((ge.x - from[0]) / (to[0] - from[0] || 1), 0.1, 1), at = (y: number) => from[1] + (y - from[1]) * k - ge.y; // how far to the side of him it goes by
+        const glove = from[0] > ge.x ? 1 : -1, a = hash(seed), b = hash(seed + 1);
+        const five = e.net === "fh", s = e.net == null ? (Math.abs(at(2.3)) > Math.abs(at(-2.3)) ? 1 : -1) : e.net === "hg" || e.net === "lg" ? glove : -glove;
+        const past = five ? 0 : s * (1.5 + a * 0.4), y = from[1] + (ge.y + past - from[1]) / k;
+        to[1] = five ? clamp(y, -2.6, 2.6) : s > 0 ? clamp(y, 1, 2.6) : clamp(y, -2.6, -1);
+        to[2] = e.net === "hg" || e.net === "hb" ? 2.5 + b * 1.1 : e.net == null ? to[2] : 0.2 + b * 0.8;
+        this.acts.set(this.roles[ge.role].id, { act: Act.Beaten, until: now + 0.9 }); // he reacts, beaten
+      }
     }
     else if (result === "save") {
-      to = ge ? [ge.x, ge.y, 1 + hash(seed) * 2] : [88 * d, 0, 1];
-      if (ge) this.acts.set(this.roles[ge.role].id, { act: Act.Save, until: now + 0.6 });
+      to = ge ? this.savedAt(ge, from, seed, e.net, l.whistle === "frozen") : [88 * d, 0, 1];
+      if (ge) this.acts.set(this.roles[ge.role].id, { act: Act.Save, until: now + (l.whistle === "frozen" ? 2.1 : 0.7) });
       if (l.whistle === "frozen") hold = now + 1.2; // covered
       else {
         // a rebound: to the man who takes the rebound shot, else kicked out into the slot or to the corner
@@ -1518,8 +1774,22 @@ export class Choreographer {
       this.tally.blocks++;
     }
     const dist = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    this.flight = { from, to, t0: now, t1: now + Math.max(0.12, dist / 130), shot: true, ...(hold != null ? { hold } : {}), ...(then ? { then } : {}), ...(next ? { next } : {}), ...(result === "goal" ? { goal: side } : {}) };
+    this.flight = { from, to, ...(shooter && shotAct(ty) === Act.Tip && this.puck[2] > 0.3 ? { z: this.puck[2] } : {}), t0: now, t1: now + Math.max(0.12, dist / 130), shot: true, ...(hold != null ? { hold } : {}), ...(then ? { then } : {}), ...(next ? { next } : {}), ...(result === "goal" ? { goal: side } : {}) };
     this.flightEnd = this.flight.hold ?? this.flight.t1;
+  }
+
+  /** Where a saved shot hits the goalie, by where the engine says it was going: in his glove (his left), off his blocker or a pad, or into the middle of him. One he holds he catches, or smothers. */
+  private savedAt(g: Ent, from: [number, number], seed: number, net: NetSpot | undefined, held: boolean): [number, number, number] {
+    const dx = from[0] - g.x, dy = from[1] - g.y, m = Math.hypot(dx, dy) || 1, fx = dx / m, fy = dy / m;
+    const a = hash(seed), b = hash(seed + 6), n = net ?? NET_SPOTS[Math.floor(hash(seed + 5) * 5)];
+    // (feet to his left, up off the ice, and out in front of him)
+    const [left, high, out] = n === "hg" ? [1.7 + a * 0.8, 2.2 + b * 0.9, 1.3]
+      : n === "hb" ? (held ? [-0.4 - a * 0.1, 1.9 + b * 0.5, 1.1] : [-(1.5 + a * 0.8), 1.8 + b, 1.3])
+      : n === "lg" ? (held ? [1.5 + a * 0.7, 1.35 + b * 0.4, 1.3] : [1.2 + a * 1.2, 0.2 + b * 0.5, 1.1])
+      : n === "lb" ? (held ? [-0.5, 0.1, 1.5] : [-(1.2 + a * 1.2), 0.2 + b * 0.5, 1.1])
+      : [(a - 0.5) * 0.8, held ? 0.1 : 0.1 + b * 0.3, 1.6];
+    const o = Math.min(out, m * 0.5);
+    return [g.x + fx * o - fy * left, g.y + fy * o + fx * left, high];
   }
 
   private movePuck(now: number, dump: boolean) {
@@ -1534,7 +1804,7 @@ export class Choreographer {
       }
       if (now <= f.t1) {
         const k = (now - f.t0) / (f.t1 - f.t0);
-        this.puck = [f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k, f.to[2] * Math.sin(Math.PI * Math.min(1, k)) * 0.6 + f.to[2] * k * 0.4];
+        this.puck = [f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k, (f.z ?? 0) * (1 - Math.min(1, k)) + f.to[2] * Math.sin((Math.PI / 2) * Math.min(1, k)) * (f.z ? Math.min(1, k) : 1)];
         return;
       }
       this.puck = [f.to[0], f.to[1], f.to[2]];
@@ -1576,14 +1846,23 @@ export class Choreographer {
         const d = this.dir(pl.team, this.period);
         const nearLine = this.puck[0] * d > RINK.blueLine - 16 && this.puck[0] * d < RINK.blueLine + 2 && this.has.vx * d > 4;
         // a tip: the point man fires it at the man in front, who redirects it
-        if (pl.shot && pl.shot.kind === "tip" && now >= pl.shot.t - 0.4 && now < pl.shot.t) {
+        const tipT = pl.shot?.kind === "tip" ? this.tipTime(pl.shot.id) : 0; // how long it takes to get to him
+        if (pl.shot && pl.shot.kind === "tip" && now >= pl.shot.t - tipT - 0.75 && now < pl.shot.t - tipT && this.roles[this.has.role].id !== pl.shot.id && Math.abs(this.puck[0]) > RINK.blueLine) {
+          this.acts.set(this.roles[this.has.role].id, { act: Act.Slap, until: now + 0.15 }); // (he winds up for it)
+          const p = this.ent(pl.shot.id);
+          if (p && p.on && Math.hypot(p.vx, p.vy) < 12) this.tipAt = { p, h: (Math.atan2(this.puck[1] - p.y, this.puck[0] - p.x) * 180) / Math.PI + 20, until: now + 0.15 };
+        }
+        if (pl.shot && pl.shot.kind === "tip" && now >= pl.shot.t - tipT - DT / 2 && now < pl.shot.t) {
           const tipper = this.ent(pl.shot.id);
           if (tipper && tipper.on && tipper !== this.has) {
-            const to = inRink(tipper.x - d * 1.2, tipper.y, 1);
-            const T = Math.max(0.3, Math.hypot(to[0] - this.puck[0], to[1] - this.puck[1]) / 110);
-            this.acts.set(this.roles[this.has.role].id, { act: Act.Slap, until: now + 0.4 });
+            // to his blade, out to the side of him: he's half turned to it, and off the line of it
+            const far = Math.hypot(tipper.x - this.puck[0], tipper.y - this.puck[1]), T = Math.max(0.2, pl.shot.t - now, far / 140), x = tipper.x + tipper.vx * T * 0.6, y = tipper.y + tipper.vy * T * 0.6;
+            const h = Math.atan2(this.puck[1] - y, this.puck[0] - x) + 0.35;
+            const to = inRink(x + Math.cos(h) * 1.9 + Math.sin(h) * 2.9, y + Math.sin(h) * 1.9 - Math.cos(h) * 2.9, 1);
+            this.tipAt = { p: tipper, h: (h * 180) / Math.PI, until: pl.shot.t + 0.35 };
+            this.acts.set(this.roles[this.has.role].id, { act: Act.Slap, until: now + 0.6 });
             this.has = null;
-            this.flight = { from: [this.puck[0], this.puck[1]], to: [to[0], to[1], 0.6], t0: now, t1: now + T };
+            this.flight = { from: [this.puck[0], this.puck[1]], to: [to[0], to[1], hash(Math.round(pl.shot.t * 10) + pl.shot.id) < 0.3 ? 2.1 : 0.35], t0: now, t1: now + T }; // (along the ice, or now and then waist high)
             pl.chaser = null;
             return;
           }
@@ -1638,6 +1917,7 @@ export class Choreographer {
       this.carry = this.has.role;
       return;
     }
+    if (now < this.drawAt) return; // a faceoff: it's under the two centres' sticks
     // loose: it slides, slows, and comes off the boards (round the corners)
     if (this.loose) {
       const L = this.loose;
@@ -1662,7 +1942,7 @@ export class Choreographer {
       const psp = this.loose ? Math.hypot(this.loose.vx, this.loose.vy) : 0;
       const mine = this.onIce[pl.team].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && this.roles[p.role].kind !== "G");
       const ch = pl.chaser != null ? this.ent(pl.chaser) : undefined;
-      const reach = (p: Ent) => Math.hypot(p.x - this.puck[0], p.y - this.puck[1]) < 2.4 && psp < 55;
+      const reach = (p: Ent) => !this.fallen.has(p) && Math.hypot(p.x - this.puck[0], p.y - this.puck[1]) < 2.4 && psp < 55;
       const tk = pl.taker != null && pl.got == null && now < pl.start + 3 ? this.ent(pl.taker) : undefined; // a takeaway: it's his to pick up
       const by = tk ? (reach(tk) ? tk : undefined) : ch && mine.includes(ch) && reach(ch) ? ch : mine.find(reach);
       if (by) {
@@ -1705,7 +1985,7 @@ export class Choreographer {
     const [A, B] = pen;
     const spot: [number, number] = kind === "fight"
       ? [clamp((A.x + B.x) / 2, -60, 60), clamp((A.y + B.y) / 2, -22, 22)]
-      : [Math.sign(this.puck[0] || A.x || 1) * 80, clamp(this.puck[1] * 0.3, -6, 6)]; // shoving at the net
+      : [Math.sign(this.puck[0] || A.x || 1) * 76, clamp(this.puck[1] * 0.3, -6, 6)]; // shoving in front of the net (clear of the goalie)
     const ang = Math.atan2(B.y - A.y, B.x - A.x) || 0;
     const far = Math.max(Math.hypot(A.x - spot[0], A.y - spot[1]), Math.hypot(B.x - spot[0], B.y - spot[1]));
     const h = hash(Math.round(clock * 13) + A.role);
@@ -1713,17 +1993,20 @@ export class Choreographer {
     const t1 = kind === "fight" ? t0 + 12 + h * 10 : t0 + 4 + h * 2;
     const men = [...pen];
     if (kind === "scrum") {
-      // a teammate of each piles in
-      pens.forEach((e) => {
-        const side = this.sideOf(e.team);
-        const mate = this.onIce[side].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && !men.includes(p) && this.roles[p.role].kind !== "G")
-          .sort((u, v) => Math.hypot(u.x - spot[0], u.y - spot[1]) - Math.hypot(v.x - spot[0], v.y - spot[1]))[0];
-        if (mate) men.push(mate);
-      });
+      // their teammates pile in: everybody finds a man
+      for (let k = 0; k < 2; k++) {
+        const two = pens.map((e) => {
+          const side = this.sideOf(e.team);
+          return this.onIce[side].map((id) => this.ent(id)).filter((p): p is Ent => !!p && p.on && !p.leaving && !men.includes(p) && this.roles[p.role].kind !== "G")
+            .sort((u, v) => Math.hypot(u.x - spot[0], u.y - spot[1]) - Math.hypot(v.x - spot[0], v.y - spot[1]))[0];
+        });
+        if (two[0] && two[1] && two[0] !== two[1]) men.push(two[0], two[1]);
+      }
     }
+    const px = -Math.sin(ang), py = Math.cos(ang), side = Math.sign(Math.abs(px) > 0.35 ? -px * spot[0] : -py * spot[1]) || 1;
     const loser = kind === "fight" ? (pens[0].won ? B : A) : undefined;
     this.brawls.push({ kind, ids: pens.map((e) => e.offender), t0, t1 });
-    return { kind, men, pen, spot, ang, t0, t1, loser, sent: false, fetchFrom: t1 + (kind === "fight" ? 5 : 1) };
+    return { kind, men, side, pen, spot, ang, t0, t1, loser, sent: false, fetchFrom: t1 + (kind === "fight" ? 5 : 1) };
   }
 
   /** Where everyone heads while a fight or a scrum goes on, and after it (off to the box, a linesman alongside). */
@@ -1732,7 +2015,7 @@ export class Choreographer {
     const u: [number, number] = [Math.cos(b.ang), Math.sin(b.ang)], perp: [number, number] = [-u[1], u[0]];
     const at = (k: number, j = 0): [number, number] => inRink(b.spot[0] + u[0] * k + perp[0] * j, b.spot[1] + u[1] * k + perp[1] * j, 2);
     const L1 = this.ents[2], L2 = this.ents[3];
-    const over = b.t1 + (b.kind === "fight" ? 2.5 : 0.3);
+    const over = b.t1 + (b.kind === "fight" ? 2.5 : PARTED);
     if (now >= over && !b.sent) { for (const p of b.pen) if (p.on) p.leaving = "box"; b.sent = true; }
     if (now < over) {
       // everyone else stands off and watches a fight; the goalies stay home
@@ -1741,17 +2024,28 @@ export class Choreographer {
         const dx = p.x - b.spot[0], dy = p.y - b.spot[1], d = Math.hypot(dx, dy) || 1, r = clamp(d, 16, 28);
         targets.set(p, inRink(b.spot[0] + (dx / d) * r, b.spot[1] + (dy / d) * r, 3));
       }
-      if (now < b.t0) { targets.set(A, at(-1.6)); targets.set(B, at(1.6)); } // they come together
-      else if (b.kind === "scrum") {
-        // shoving: into each other, a teammate of each in behind
-        if (now < b.t1) { targets.set(A, at(-1.1)); targets.set(B, at(1.1)); }
-        else { targets.set(A, at(-4)); targets.set(B, at(4)); }
-        if (b.men[2] && now < b.t1) targets.set(b.men[2], at(-2.8, 1.6));
-        if (b.men[3] && now < b.t1) targets.set(b.men[3], at(2.8, -1.6));
-      } else if (now >= b.t1) { targets.set(A, at(-4.5)); targets.set(B, at(4.5)); } // pulled apart
-      // the linesmen close by, then in between them; the referees a little way off
-      if (now < b.t1 - 1.5) { targets.set(L1, at(0, 6)); targets.set(L2, at(0, -6)); easy.delete(L1); easy.delete(L2); }
-      else { targets.set(L1, [A.x + perp[0] * 0.9, A.y + perp[1] * 0.9]); targets.set(L2, [B.x - perp[0] * 0.9, B.y - perp[1] * 0.9]); easy.delete(L1); easy.delete(L2); }
+      if (b.kind === "scrum") {
+        // the rest drift in and stand round it
+        for (const p of this.ents) {
+          if (!p.on || p.leaving || p.side === "ref" || b.men.includes(p) || this.roles[p.role].kind === "G") continue;
+          const c = at(0, KNOT * b.side), dx = p.x - c[0], dy = p.y - c[1], d = Math.hypot(dx, dy) || 1, r = clamp(d, 10, 15);
+          targets.set(p, inRink(c[0] + (dx / d) * r, c[1] + (dy / d) * r, 3)); easy.add(p);
+        }
+        // each to his man (and backed off him once it's over)
+        for (let k = 0; k * 2 < b.men.length; k++) {
+          const off = now < b.t1 ? 1.7 : 4.2, j = k * KNOT * b.side;
+          b.men.slice(k * 2, k * 2 + 2).forEach((p, i) => { targets.set(p, at(i ? off : -off, j)); if (now >= b.t1) easy.add(p); });
+        }
+        // a linesman to the first pair and one to the next, from the outside; then in between them
+        const last = (b.men.length > 2 ? KNOT : 0) * b.side, near = now < b.t1 - 1.6 ? 5.5 : now < b.t1 ? 2.1 : 0.3;
+        targets.set(L1, at(0, -near * b.side)); targets.set(L2, at(0, last + (b.men.length > 4 && now < b.t1 ? KNOT * b.side : 0) + near * b.side)); easy.delete(L1); easy.delete(L2);
+      } else {
+        if (now < b.t0) { targets.set(A, at(-1.6)); targets.set(B, at(1.6)); } // they come together
+        else if (now >= b.t1) { targets.set(A, at(-4.5)); targets.set(B, at(4.5)); } // pulled apart
+        // the linesmen close by, then in between them; the referees a little way off
+        if (now < b.t1 - 1.5) { targets.set(L1, at(0, 6)); targets.set(L2, at(0, -6)); easy.delete(L1); easy.delete(L2); }
+        else { targets.set(L1, [A.x + perp[0] * 0.9, A.y + perp[1] * 0.9]); targets.set(L2, [B.x - perp[0] * 0.9, B.y - perp[1] * 0.9]); easy.delete(L1); easy.delete(L2); }
+      }
       targets.set(this.ents[0], at(-15, 3)); targets.set(this.ents[1], at(15, -3));
     } else if (b.kind === "fight" && now < b.fetchFrom) {
       // walked to the box, a linesman alongside each
@@ -1765,8 +2059,46 @@ export class Choreographer {
 
   /** The fighters themselves: circling, fists flying, a hand in the other's sweater (placed, not steered); the scrum's shoves. */
   private brawlStep(b: Brawl, now: number) {
+    const place = (p: Ent, x: number, y: number) => {
+      let dx = x - p.x, dy = y - p.y;
+      const d = Math.hypot(dx, dy), lim = 20 * DT;
+      if (d > lim) { dx *= lim / d; dy *= lim / d; }
+      p.vx = dx / DT; p.vy = dy / DT; p.x += dx; p.y += dy;
+    };
+    // the linesmen getting in between, their hands on whoever's nearest
+    if (now >= b.t1 - 1.6 && now < b.t1 + (b.kind === "fight" ? 2.5 : PARTED)) for (const L of [this.ents[2], this.ents[3]]) {
+      const by = b.men.filter((p) => p.on && !p.leaving && Math.hypot(p.x - L.x, p.y - L.y) < 5);
+      if (!by.length || this.signals.some((g) => g.p === L && g.from <= now && g.until > now)) continue;
+      const two = by.sort((p, q) => Math.hypot(p.x - L.x, p.y - L.y) - Math.hypot(q.x - L.x, q.y - L.y)).slice(0, 2);
+      // (in from the side: toward the two of them; in the middle: he keeps facing the way he came in)
+      const mx = two.reduce((s, p) => s + p.x, 0) / two.length - L.x, my = two.reduce((s, p) => s + p.y, 0) / two.length - L.y;
+      const from = L === this.ents[2] ? 1 : -1;
+      L.h = b.kind === "scrum" && Math.hypot(mx, my) < 1.5 ? (Math.atan2(Math.cos(b.ang) * b.side * from, -Math.sin(b.ang) * b.side * from) * 180) / Math.PI : (Math.atan2(my, mx) * 180) / Math.PI;
+      L.act = Act.Part;
+    }
     if (b.kind === "scrum") {
-      if (now >= b.t0 && now < b.t1) for (const p of b.men) if (hash(Math.floor(now * 2.5) * 7 + p.role) < 0.55) { this.acts.set(this.roles[p.role].id, { act: Act.Check, until: now + 0.25 }); p.act = Act.Check; }
+      for (let k = 0; k * 2 < b.men.length; k++) {
+        const [P, Q] = b.men.slice(k * 2, k * 2 + 2), apart = Math.hypot(P.x - Q.x, P.y - Q.y);
+        if (now >= b.t0 && now < b.t1) {
+          // hauling each other about, and every so often one of them gives the other a good shove: back he goes, and in again
+          const tau = now - b.t0, n = Math.floor(tau / SHOVE), f = tau / SHOVE - n, h = hash(n * 7 + P.role * 3 + k), fits = b.t0 + (n + 1) * SHOVE < b.t1;
+          const who = k < 2 && fits && ((n === 0 && k === 0) || h < 0.62) ? (hash(n * 5 + Q.role) < 0.5 ? 0 : 1) : -1;
+          const back = who < 0 ? 0 : 1.35 * smooth((f - 0.12) / 0.2) * (1 - smooth((f - 0.42) / 0.5)), th = b.ang + 0.22 * Math.sin(0.8 * tau + k * 1.9);
+          const j = k * KNOT * b.side, sway = 0.45 * Math.sin(1.1 * tau + k * 2.3), ux = Math.cos(b.ang), uy = Math.sin(b.ang);
+          const cx = b.spot[0] + ux * sway - uy * j, cy = b.spot[1] + uy * sway + ux * j;
+          const rp = 1.35 + 0.08 * Math.sin(2.7 * tau + k) + (who === 1 ? back : who === 0 ? -0.2 * back : 0), rq = 1.35 - 0.08 * Math.sin(2.7 * tau + k) + (who === 0 ? back : who === 1 ? -0.2 * back : 0);
+          place(P, cx - Math.cos(th) * rp, cy - Math.sin(th) * rp); place(Q, cx + Math.cos(th) * rq, cy + Math.sin(th) * rq);
+          [P, Q].forEach((p, i) => {
+            if (apart > 5) return; // (still on his way in)
+            const act = who === i && f < 0.42 ? Act.Shove : Act.Scrum;
+            this.acts.set(this.roles[p.role].id, { act, until: now + 0.15 }); p.act = act;
+          });
+        }
+        // eye to eye, coming in, holding on, and as they're backed off each other
+        if (now >= b.t0 - 0.8 && now < b.t1 + PARTED && apart < 12 && apart > 0.1) { P.h = (Math.atan2(Q.y - P.y, Q.x - P.x) * 180) / Math.PI; Q.h = P.h + 180; }
+      }
+      // (the ones standing round watch it)
+      if (now < b.t1 + PARTED) for (const p of this.ents) if (p.on && !p.leaving && p.side !== "ref" && !b.men.includes(p) && this.roles[p.role].kind !== "G" && Math.hypot(p.vx, p.vy) < 5) p.h = (Math.atan2(b.spot[1] - p.y, b.spot[0] - p.x) * 180) / Math.PI;
       return;
     }
     const [A, B] = b.men;
@@ -1774,14 +2106,10 @@ export class Choreographer {
     if (now < b.t0 || now >= b.t1) return;
     const tau = now - b.t0;
     const th = b.ang + 0.22 * tau + 0.35 * Math.sin(0.6 * tau);
-    const r = 1.45 + 0.2 * Math.sin(2.1 * tau);
+    // (squared off at first, going round each other with their fists up; then one of them gets in close)
+    const shut = clamp((tau - 1.7) / 0.6, 0, 1);
+    const r = 3.2 + (1.4 + 0.14 * Math.sin(2.1 * tau) - 3.2) * shut * shut * (3 - 2 * shut);
     const c: [number, number] = [b.spot[0] + Math.sin(0.19 * tau) * 2.2, b.spot[1] + (1 - Math.cos(0.15 * tau)) * 1.6];
-    const place = (p: Ent, x: number, y: number) => {
-      let dx = x - p.x, dy = y - p.y;
-      const d = Math.hypot(dx, dy), lim = 20 * DT;
-      if (d > lim) { dx *= lim / d; dy *= lim / d; }
-      p.vx = dx / DT; p.vy = dy / DT; p.x += dx; p.y += dy;
-    };
     place(A, c[0] - Math.cos(th) * r, c[1] - Math.sin(th) * r);
     place(B, c[0] + Math.cos(th) * r, c[1] + Math.sin(th) * r);
     A.h = (Math.atan2(B.y - A.y, B.x - A.x) * 180) / Math.PI; B.h = A.h + 180;
@@ -1797,7 +2125,7 @@ export class Choreographer {
   /** At overtime's horn: who shoots, how, and where everyone goes. */
   private beginShootout(): SoState {
     this.plan = null; this.stop = null; this.flight = null; this.loose = null; this.has = null; this.carry = -1;
-    this.launches = []; this.hitQ = []; this.acts.clear();
+    this.launches = []; this.hitQ = []; this.acts.clear(); this.signals = [];
     const S = this.soStart!;
     const goalieOf = (side: "home" | "away"): Ent | null => {
       const e = this.so.find((x) => this.sideOf(x.team) !== side); // the other club's attempts are at him
@@ -1975,9 +2303,14 @@ export class Choreographer {
         const [x, y] = this.soW(a, this.soPath(a, Math.pow(f, 1.35)));
         sh.vx = (x - sh.x) / DT; sh.vy = (y - sh.y) / DT; sh.x = x; sh.y = y;
         moved.add(sh);
-        if (a.fakeAt != null && now >= a.fakeAt - 0.1 && now < a.fakeAt + 0.2) this.acts.set(a.e.shooter, { act: Act.Shoot, until: a.fakeAt + 0.2 });
-        if (a.move !== "deke" && now >= rel - 0.32) this.acts.set(a.e.shooter, { act: Act.Shoot, until: rel + 0.35 });
-        if (a.move === "deke" && now >= rel - 0.15) this.acts.set(a.e.shooter, { act: Act.Shoot, until: rel + 0.2 });
+        // (a deke: he goes across to his left, and lets it go off his backhand; or to his right, and it's off his forehand. A shot
+        // fake first: he loads up for one, then pulls it across)
+        if (a.move !== "snap") {
+          const from = a.fakeAt != null ? a.fakeAt : rel - 1.1;
+          if (a.fakeAt != null && now >= a.fakeAt - 0.4 && now < a.fakeAt) this.acts.set(a.e.shooter, { act: Act.Shoot, until: a.fakeAt });
+          else if (now >= from && now < rel - 0.35) this.acts.set(a.e.shooter, { act: a.s > 0 ? Act.DekeR : Act.Deke, until: rel - 0.35 });
+        }
+        if (now >= rel - 0.35) this.acts.set(a.e.shooter, { act: a.move !== "snap" && a.s < 0 ? Act.Backhand : Act.Shoot, until: rel + 0.35 });
         this.soFace(sh, now);
         // he picks the puck up off the dot
         if (so.puck === "rest" && Math.hypot(sh.x - this.puck[0], sh.y - this.puck[1]) < 2.2) so.puck = "stick";
@@ -2018,7 +2351,7 @@ export class Choreographer {
         if (now >= rel + 1.2) t = [88.2, 0];
         tg = this.soW(a, t);
         const saveAt = deke ? (a.e.scored ? rel - 0.45 : rel - 0.2) : rel + (a.e.scored ? 0.12 : 0.02);
-        if (now >= saveAt && now < rel + 0.9) this.acts.set(this.roles[g.role].id, { act: Act.Save, until: rel + 0.9 });
+        if (now >= saveAt && now < rel + 0.9) this.acts.set(this.roles[g.role].id, { act: a.e.scored ? Act.Beaten : Act.Save, until: rel + 0.9 });
       }
     }
     return tg;
@@ -2126,7 +2459,7 @@ export class Choreographer {
     const go = (p: Ent, tg?: [number, number], rush = false, by?: number) => { if (!p.on || moved.has(p)) return; moved.add(p); this.soMove(p, tg, now, rush, by); };
     const since = now - st.start;
     // the shooter: down where he was hauled down, sliding to a stop; then up and in alone
-    if (since < 1.6) { this.acts.set(a.e.shooter, { act: Act.Down, until: now + 0.15 }); go(sh); }
+    if (since < DOWN) { this.acts.set(a.e.shooter, { act: Act.Down, until: now + 0.15 }); go(sh); }
     else this.soShooterStep(so, a, now, go, moved, false);
     // the puck back on the dot in time for the whistle, whatever happened to it
     if (now >= a.start + SHOOTOUT.go - 0.3 && now < a.start + SHOOTOUT.go && so.puck !== "rest" && so.puck !== "stick") {
