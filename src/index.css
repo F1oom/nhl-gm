@@ -912,6 +912,8 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
    marks the choice you're on; the panel beside the choices shows what that one opens. */
 .menu .menu-sep { margin-top: var(--sp-1); border-top: 1px solid var(--rule); }
 .mm { min-height: 100vh; background: var(--tv-bg); color: var(--tv-ink-2); display: grid; grid-template-rows: auto 1fr auto; padding: 0 max(56px, calc((100% - 1208px) / 2)); }
+/* a thin pale edge, so navy and black logos (Washington, Toronto) show on the dark screen */
+.mm .team-logo { filter: drop-shadow(0 0 0.7px rgb(255 255 255 / 0.95)) drop-shadow(0 0 0.7px rgb(255 255 255 / 0.7)); }
 .mm ::selection { background: color-mix(in oklab, var(--accent-tv) 45%, transparent); color: var(--tv-white); }
 .mm h1, .mm h2 { color: var(--tv-ink); }
 .mm :focus-visible { outline-color: var(--tv-ink); }

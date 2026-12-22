@@ -1,5 +1,5 @@
 /**
- * Sharp logos for the 3D view: redraws public/logos/*.png (about 50 pixels across) at 512 as public/logos/hd/*.png.
+ * Sharp logos for the 3D view: redraws public/logos/*.png (75 to 95 pixels across, cut out by logo-sheet.mjs) at 512 as public/logos/hd/*.png.
  *
  *   node scripts/visual/logos.mjs [--sheet file.png] [--only TOR,BOS]
  *
@@ -38,7 +38,7 @@ async function redraw(url) {
   const at3 = (x, y) => [0, 1, 2].map((c) => d[(y * w + x) * 4 + c] / 255);
   let deep = 0, all = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (al(x, y) > 215) { all++; if (inner(x, y)) deep++; }
   const halo = (x, y) => { // paler than the logo just behind it, on the way to white
-    if (deep < all * 0.5 || inner(x, y)) return false;
+    if (side >= 64 || deep < all * 0.5 || inner(x, y)) return false; // (files this size or more come from logo-sheet.mjs, with none)
     const p = at3(x, y); return around(x, y, (X, Y) => { if (!inner(X, Y)) return false; const q = at3(X, Y), up = [0, 1, 2].map((c) => (p[c] - q[c]) / Math.max(0.05, 1 - q[c])), t = (up[0] + up[1] + up[2]) / 3; return t > 0.08 && Math.max(...up) - Math.min(...up) < 0.3; });
   };
   for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] > 215 && !halo(i % w, (i / w) | 0)) { known[i] = 1; for (let c = 0; c < 3; c++) rgb[i * 3 + c] = d[i * 4 + c] / 255; }
