@@ -626,7 +626,12 @@ namespace Nhl3D
                     else if (!rival) { lean += 10f; drop += 0.25f; }
                     break;
                 case Act.Faceoff:
-                    if (!goalie && !official)
+                    if (official)
+                    {
+                        // over the dot, one knee giving; he straightens as soon as it's gone
+                        lean = 30f; drop = 0.5f * size; fl = new Vector3(-0.6f, fy, 0.25f); fr = new Vector3(0.6f, fy, -0.25f);
+                    }
+                    else if (!goalie)
                     {
                         // low and wide over the dot, and a little lower as it's dropped
                         float set = Smooth(-0.6f, -0.3f, drawn);
@@ -698,7 +703,7 @@ namespace Nhl3D
             footR.rotation = transform.rotation * Quaternion.Euler(0, yawR, 0) * edge * footRestR;
             if (goalie) { Pads(thighL, calfL, footL, wl, -1f, Smooth(0f, 1f, downL), kickL, shinL, ankleL); Pads(thighR, calfR, footR, wr, 1f, Smooth(0f, 1f, downR), kickR, shinR, ankleR); }
             Look(dt);
-            if (official) { Officials(k); return; }
+            if (official) { Officials(k, dt); return; }
             Hands(dt);
         }
 
@@ -1582,11 +1587,19 @@ namespace Nhl3D
             }
         }
 
-        void Officials(float k)
+        void Officials(float k, float dt)
         {
-            float sw = Mathf.Sin(phase) * 0.9f * k;
-            IK(armL, foreL, handL, transform.TransformPoint(new Vector3(-0.95f, 2.3f, -sw)), armL.position - transform.right * 2.5f - transform.forward * 2.5f);
-            IK(armR, foreR, handR, transform.TransformPoint(new Vector3(0.95f, 2.3f, sw)), armR.position + transform.right * 2.5f - transform.forward * 2.5f);
+            // the puck in his right hand: held out over the dot for a faceoff, then he lets it go
+            var at = transform.InverseTransformPoint(puckAt); float flat = new Vector2(at.x, at.z).magnitude;
+            bool has = at.y > (act == Act.Faceoff ? 2.55f : 3f) && at.y < 3.4f && flat < 3.2f && (act == Act.Faceoff || flat < 1.5f);
+            Holding = has;
+            holdsOut = Mathf.MoveTowards(holdsOut, act == Act.Faceoff ? 1f : 0f, dt * 2.6f); inHand = Mathf.MoveTowards(inHand, has ? 1f : 0f, dt * 4f);
+            float sw = Mathf.Sin(phase) * 0.9f * k, over = Smooth(0f, 1f, holdsOut), c = Smooth(0f, 1f, inHand);
+            var l = Vector3.Lerp(new Vector3(-0.95f, 2.3f, -sw), new Vector3(-0.35f, 3.0f, -0.85f), over); // (the other behind his back)
+            var r = Vector3.Lerp(Vector3.Lerp(new Vector3(0.95f, 2.3f, sw), new Vector3(0.95f, 2.75f, 0.75f + 0.3f * sw), c), new Vector3(0.12f, 2.95f, 2.35f), over);
+            ArmIK(armL, foreL, handL, transform.TransformPoint(l), armL.position - transform.right * 2.5f - transform.forward * 2.5f);
+            ArmIK(armR, foreR, handR, transform.TransformPoint(r), armR.position + transform.right * 2.5f - transform.forward * 2.5f - Vector3.up * over);
+            PuckSpot = handR.position + (handR.position - foreR.position).normalized * 0.32f - Vector3.up * 0.06f;
         }
 
         /// An arm: like IK, but the elbow only bends as a hinge does. Turning each bone the shortest way (fine for a leg, which
