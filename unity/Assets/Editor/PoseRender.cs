@@ -211,7 +211,8 @@ namespace Nhl3D
             yield return One("goalie-save", "Goalie: a save (butterfly) and getting up", 0f, 1.9f, still, shotAtHim, Do(Act.Save, 0.35f, 1.3f), kind: "G");
             yield return One("goalie-glove", "Goalie: a shot high to the glove side", 0.2f, 1.4f, still, Then(t => new Vector3(35f, 0.08f, 0f), 0.4f, Line(new Vector3(35f, 0.08f, 0f), new Vector3(1.2f, 3.6f, 2f), 0.4f, 0.7f, 1f)), Do(Act.Save, 0.35f, 1.3f), kind: "G");
             yield return One("goalie-blocker", "Goalie: a shot high to the blocker side", 0.2f, 1.4f, still, Then(t => new Vector3(35f, 0.08f, 0f), 0.4f, Line(new Vector3(35f, 0.08f, 0f), new Vector3(1.2f, 3.6f, -2f), 0.4f, 0.7f, 1f)), Do(Act.Save, 0.35f, 1.3f), kind: "G");
-            yield return One("goalie-beaten", "Goalie: beaten, the puck in the net behind him", 0f, 1.9f, still, Then(t => new Vector3(35f, 0.08f, 0f), 0.4f, Line(new Vector3(35f, 0.08f, 0f), new Vector3(-4f, 0.8f, 1.8f), 0.4f, 0.75f, 1f)), Do(Act.Save, 0.35f, 1.3f), kind: "G");
+            yield return One("goalie-pad", "Goalie: a low shot to his right", 0.2f, 1.9f, still, Then(t => new Vector3(35f, 0.08f, 0f), 0.4f, Line(new Vector3(35f, 0.08f, 0f), new Vector3(1.1f, 0.3f, -2.2f), 0.4f, 0.7f, 1f)), Do(Act.Save, 0.35f, 1.1f), kind: "G");
+            yield return One("goalie-beaten", "Goalie: beaten, the puck in the net behind him", 0f, 1.9f, still, Then(t => new Vector3(35f, 0.08f, 0f), 0.4f, Line(new Vector3(35f, 0.08f, 0f), new Vector3(-4f, 0.8f, 1.8f), 0.4f, 0.75f, 1f)), Do(Act.Beaten, 0.35f, 1.3f), kind: "G");
             yield return One("goalie-push", "Goalie: pushing across", -0.1f, 1.1f, t => new Vector2(0f, 5f * Ease(0f, 0.8f, t) - 2.5f), t => new Vector3(30f, 0.08f, Mathf.Lerp(-22f, 22f, Mathf.Clamp01(t / 0.5f))), kind: "G");
             yield return One("goalie-cover", "Goalie: covering a loose puck", 0f, 2f, still, t => new Vector3(2.2f, 0.08f, 0.5f), Do(Act.Save, 0.2f, 1.7f), kind: "G");
             // the rest
@@ -396,7 +397,7 @@ namespace Nhl3D
                         m.view.floorY = sc.name == "bench-stand" ? 0.8f : 0f;
                         m.view.carrying = n.carry; m.view.puckFree = n.free && !sc.men.Any(o => o != m && o.at(t).carry);
                         m.view.Pose(n.pos, n.heading, n.act, n.has, n.carry && !first ? puck.position : raw, dt);
-                        if (n.carry) carrier = m.view;
+                        if (n.carry || m.view.Holding) carrier = m.view;
                     }
                     puck.position = onBlade.Place(raw, carrier, dt);
                     foreach (var m in sc.men)

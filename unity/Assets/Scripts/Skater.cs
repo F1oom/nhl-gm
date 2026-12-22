@@ -235,7 +235,7 @@ namespace Nhl3D
             if (goalie)
             {
                 fl = new Vector3(-0.95f, 0.42f, 0.1f); fr = new Vector3(0.95f, 0.42f, 0.1f);
-                if (act == Act.Save) { hipY = 1.25f; fl = new Vector3(-1.9f, 0.3f, -0.7f); fr = new Vector3(1.9f, 0.3f, -0.7f); lean = 4f; }
+                if (act == Act.Save || act == Act.Beaten) { hipY = 1.25f; fl = new Vector3(-1.9f, 0.3f, -0.7f); fr = new Vector3(1.9f, 0.3f, -0.7f); lean = 4f; }
                 else if (speed > 2f) { float sh = Mathf.Sin(phase) * 0.35f; fl.x += sh; fr.x += sh; } // the shuffle
             }
             else if (gliding)
@@ -326,7 +326,7 @@ namespace Nhl3D
                     lh = transform.TransformPoint(new Vector3(-0.8f, 7.2f, 0.5f)); rh = transform.TransformPoint(new Vector3(0.9f, 7.4f, 0.6f));
                     b = new Vector3(1.4f, 8.2f, 1.0f);
                     break;
-                case Act.Save:
+                case Act.Beaten: case Act.Save:
                     if (goalie) b = new Vector3(0.2f, 0.05f, 1.3f);
                     break;
             }
@@ -349,7 +349,7 @@ namespace Nhl3D
                 }
             }
             // the goalie's catching glove: out and open, up high on a save
-            if (goalie) lh = transform.TransformPoint(act == Act.Save ? new Vector3(-1.3f, 3.3f, 1.1f) : new Vector3(-1.15f, 2.4f, 1.0f));
+            if (goalie) lh = transform.TransformPoint(act == Act.Save || act == Act.Beaten ? new Vector3(-1.3f, 3.3f, 1.1f) : new Vector3(-1.15f, 2.4f, 1.0f));
             if (!rightOn && !freeHands)
             {
                 float sw = Mathf.Sin(phase) * 1.1f * k;

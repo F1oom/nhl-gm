@@ -362,7 +362,9 @@ namespace Nhl3D
                 if (p.act == Act.Celebrate && !inReplay) rig.Cue("goal", new Vector3(p.pos.x, 0, p.pos.y), Mathf.Sign(p.pos.x) >= 0 ? 1f : -1f);
             }
             // the puck, on the blade of the man who has it
-            puck.position = onBlade.Place(puckRaw, carrier >= 0 && carrier < players.Length && poses[carrier].present ? players[carrier] as ModelSkater : null, gameDt);
+            var has = carrier >= 0 && carrier < players.Length && poses[carrier].present ? players[carrier] as ModelSkater : null;
+            if (!has) for (int i = 0; i < players.Length; i++) if (players[i] is ModelSkater g && g.Holding && poses[i].present) { has = g; break; } // (or in the goalie's glove)
+            puck.position = onBlade.Place(puckRaw, has, gameDt);
             // the streak shows while the puck is really moving (a shot, a hard pass), not while it's carried
             float puckSpeed = puckDt > 1e-4f ? Vector3.Distance(puck.position, lastPuck) / puckDt : 0f;
             puckTrail.transform.position = puck.position;

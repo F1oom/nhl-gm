@@ -96,7 +96,7 @@ import type { GameEvent } from "../sim/events.ts";
 import type { Position, TeamId } from "../types.ts";
 
 export const RINK = { halfLength: 100, halfWidth: 42.5, goalLine: 89, blueLine: 25, dotX: 69, dotY: 22 };
-export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, Faceoff: 6, Bench: 7, Celebrate: 8, Box: 9, Fight: 10, Down: 11, Slap: 12, Tip: 13, Poke: 14, Lineup: 15, Hit: 16 } as const; // (Lineup: closing on a man to hit him; Hit: the man who takes it)
+export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, Faceoff: 6, Bench: 7, Celebrate: 8, Box: 9, Fight: 10, Down: 11, Slap: 12, Tip: 13, Poke: 14, Lineup: 15, Hit: 16, Beaten: 17 } as const; // (Lineup: closing on a man to hit him; Hit: the man who takes it; Beaten: a goalie going for one that gets by him)
 export type Act = (typeof Act)[keyof typeof Act];
 export interface Role { id: number; team: TeamId | "REF"; kind: "F" | "D" | "G" | "ref" | "lines"; pos?: Position; name: string; number?: number | null }
 /** One moment: the puck (x, y, height) and every entity on the ice as [role index, x, y, heading in degrees, act]. `cut`: play stopped and everyone reset (a faceoff): no motion to blend across. */
@@ -1484,11 +1484,16 @@ export class Choreographer {
     let then: { vx: number; vy: number } | undefined, hold: number | undefined, next: [number, number] | undefined;
     if (result === "goal") {
       to = [90.5 * d, (hash(seed) - 0.5) * 4.5, 0.3 + hash(seed + 1) * 3]; hold = now + 1.2;
-      if (ge) this.acts.set(this.roles[ge.role].id, { act: Act.Save, until: now + 0.6 }); // he reacts, beaten
+      if (ge) {
+        // past him, not through him: to the side of the net with the most room, as it goes by him
+        const by = (y: number) => { const k = (ge.x - from[0]) / (to[0] - from[0] || 1); return Math.abs(from[1] + (y - from[1]) * clamp(k, 0, 1) - ge.y); };
+        if (by(to[1]) < 1.4) to[1] = [2.3, -2.3].sort((p, q) => by(q) - by(p))[0];
+        this.acts.set(this.roles[ge.role].id, { act: Act.Beaten, until: now + 0.9 }); // he reacts, beaten
+      }
     }
     else if (result === "save") {
-      to = ge ? [ge.x, ge.y, 1 + hash(seed) * 2] : [88 * d, 0, 1];
-      if (ge) this.acts.set(this.roles[ge.role].id, { act: Act.Save, until: now + 0.6 });
+      to = ge ? this.savedAt(ge, from, seed, l.whistle === "frozen") : [88 * d, 0, 1];
+      if (ge) this.acts.set(this.roles[ge.role].id, { act: Act.Save, until: now + (l.whistle === "frozen" ? 1.6 : 0.7) });
       if (l.whistle === "frozen") hold = now + 1.2; // covered
       else {
         // a rebound: to the man who takes the rebound shot, else kicked out into the slot or to the corner
@@ -1526,6 +1531,18 @@ export class Choreographer {
     this.flightEnd = this.flight.hold ?? this.flight.t1;
   }
 
+  /** Where a saved shot hits the goalie: one he holds goes in his glove (his left) or his chest, one that comes back out off his pads, his blocker or his stick. */
+  private savedAt(g: Ent, from: [number, number], seed: number, held: boolean): [number, number, number] {
+    const dx = from[0] - g.x, dy = from[1] - g.y, m = Math.hypot(dx, dy) || 1, fx = dx / m, fy = dy / m;
+    const kind = hash(seed + 5), a = hash(seed), b = hash(seed + 6);
+    const [left, high, out] = held ? (kind < 0.65 ? [1.7 + a * 0.8, 1.4 + b * 1.5, 1.3] : [(a - 0.5) * 0.8, 1.8 + b * 0.7, 1.1])
+      : kind < 0.45 ? [(a < 0.5 ? -1 : 1) * (1 + b * 1.4), 0.2 + hash(seed + 7) * 0.6, 1.1]
+      : kind < 0.75 ? [-(1.5 + a * 0.8), 1.3 + b * 1.5, 1.3]
+      : kind < 0.88 ? [(a - 0.5) * 0.8, 0.1, 1.7] : [(a - 0.5) * 0.9, 1.7 + b * 0.8, 1.1];
+    const o = Math.min(out, m * 0.5);
+    return [g.x + fx * o - fy * left, g.y + fy * o + fx * left, high];
+  }
+
   private movePuck(now: number, dump: boolean) {
     const pl = this.plan;
     this.carry = -1;
@@ -1538,7 +1555,7 @@ export class Choreographer {
       }
       if (now <= f.t1) {
         const k = (now - f.t0) / (f.t1 - f.t0);
-        this.puck = [f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k, f.to[2] * Math.sin(Math.PI * Math.min(1, k)) * 0.6 + f.to[2] * k * 0.4];
+        this.puck = [f.from[0] + (f.to[0] - f.from[0]) * k, f.from[1] + (f.to[1] - f.from[1]) * k, f.to[2] * Math.sin((Math.PI / 2) * Math.min(1, k))];
         return;
       }
       this.puck = [f.to[0], f.to[1], f.to[2]];
@@ -2022,7 +2039,7 @@ export class Choreographer {
         if (now >= rel + 1.2) t = [88.2, 0];
         tg = this.soW(a, t);
         const saveAt = deke ? (a.e.scored ? rel - 0.45 : rel - 0.2) : rel + (a.e.scored ? 0.12 : 0.02);
-        if (now >= saveAt && now < rel + 0.9) this.acts.set(this.roles[g.role].id, { act: Act.Save, until: rel + 0.9 });
+        if (now >= saveAt && now < rel + 0.9) this.acts.set(this.roles[g.role].id, { act: a.e.scored ? Act.Beaten : Act.Save, until: rel + 0.9 });
       }
     }
     return tg;

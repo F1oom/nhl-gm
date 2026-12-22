@@ -187,7 +187,7 @@ for (const [h, a, seed] of games) {
       let nd = Infinity;
       for (let i = 0; i < f.p.length; i += 5) { const r = roles[f.p[i]]; if (r.team !== e.team && r.kind !== "G" && r.team !== "REF") nd = Math.min(nd, Math.hypot(f.p[i + 1] - me[0], f.p[i + 2] - me[1])); }
       if (e.danger) openAt[e.danger].push(nd);
-      if (e.type === "goal" || e.result === "save") { onNet++; const g = posOf(at(t + 0.2), roleIdx.get(e.goalie) ?? -9); if (g && g[2] === Act.Save) goalieReact++; }
+      if (e.type === "goal" || e.result === "save") { onNet++; const g = posOf(at(t + 0.2), roleIdx.get(e.goalie) ?? -9); if (g && (g[2] === Act.Save || g[2] === Act.Beaten)) goalieReact++; }
       if (e.type === "goal") { goalsSeen++; const g0 = at(t); for (let i = 0; i < g0.p.length; i += 5) if (g0.p[i + 4] === Act.Celebrate && roles[g0.p[i]].team === e.team) { celebEarly++; break; } }
     }
   }

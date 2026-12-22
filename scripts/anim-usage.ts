@@ -27,8 +27,8 @@ const count: Record<string, number> = {};
 const bump = (k: string) => { count[k] = (count[k] ?? 0) + 1; };
 
 /** The clips wanted, a name and how many: each is the first ones found, spread over the games. */
-const WANT: Record<string, number> = { knocked: 3, hit: 2, stop: 2, pivot: 1, crossover: 2, "pass-receive": 2, Slap: 1, Shoot: 2, Tip: 1, Poke: 1, Save: 2, Faceoff: 1, Celebrate: 1, battle: 1, block: 1, bench: 1, box: 1, Fight: 1, Down: 1, carry: 2, "linesman-drop": 1, "ref-skate": 1, scrum: 1 };
-const LEN: Record<string, [number, number]> = { knocked: [0.8, 1.2], hit: [0.8, 1.2], stop: [0.6, 1.2], pivot: [0.5, 1.2], crossover: [0.5, 1.2], "pass-receive": [0.5, 1.5], Slap: [0.2, 1.3], Shoot: [0.2, 1.3], Save: [0.5, 1.6], Faceoff: [0.8, 3], Celebrate: [0.3, 3], Fight: [1, 3], Down: [0.6, 3], bench: [0.2, 2.5], box: [3, 1], "linesman-drop": [2.5, 0.8], scrum: [0.5, 2.5], carry: [0, 2], "ref-skate": [0, 2] };
+const WANT: Record<string, number> = { knocked: 3, Beaten: 2, hit: 2, stop: 2, pivot: 1, crossover: 2, "pass-receive": 2, Slap: 1, Shoot: 2, Tip: 1, Poke: 1, Save: 6, Faceoff: 1, Celebrate: 1, battle: 1, block: 1, bench: 1, box: 1, Fight: 1, Down: 1, carry: 2, "linesman-drop": 1, "ref-skate": 1, scrum: 1 };
+const LEN: Record<string, [number, number]> = { knocked: [0.8, 1.2], hit: [0.8, 1.2], stop: [0.6, 1.2], pivot: [0.5, 1.2], crossover: [0.5, 1.2], "pass-receive": [0.5, 1.5], Slap: [0.2, 1.3], Shoot: [0.2, 1.3], Save: [0.5, 1.6], Beaten: [0.5, 1.8], Faceoff: [0.8, 3], Celebrate: [0.3, 3], Fight: [1, 3], Down: [0.6, 3], bench: [0.2, 2.5], box: [3, 1], "linesman-drop": [2.5, 0.8], scrum: [0.5, 2.5], carry: [0, 2], "ref-skate": [0, 2] };
 const got: Record<string, number> = {};
 const outDir = "unity/Logs/clips";
 fs.rmSync(outDir, { recursive: true, force: true }); fs.mkdirSync(outDir, { recursive: true });
@@ -86,7 +86,7 @@ for (const [h, a, seed] of GAMES) {
       const calm = w && i > 400 && i + 40 < frames.length && inPlay;
       if (calm && began && near) {
         if (special && skater && act === Act.Check) { const both = [...Array(f.p.length / 5).keys()].filter((n) => f.p[n * 5 + 4] === Act.Check).length; clip(both > 1 ? "battle" : "hit", i, r); }
-        else if (special && !(act === Act.Celebrate && role.kind === "G")) clip(act === Act.Bench ? "bench" : act === Act.Box ? "box" : act === Act.Hit ? "knocked" : ACT[act], i, r);
+        else if (special && !(act === Act.Celebrate && role.kind === "G")) clip(act === Act.Bench ? "bench" : act === Act.Box ? "box" : act === Act.Hit ? "knocked" : act === Act.Save && skater ? "blocks" : ACT[act], i, r);
         else if (way === "hockey stop") clip("stop", i, r);
         else if (way === "backward" && sp > 10) clip("pivot", i, r);
         else if (way === "crossover turn" && sp > 14) clip("crossover", i, r);
