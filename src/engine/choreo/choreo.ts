@@ -1534,7 +1534,7 @@ export class Choreographer {
     }
     else if (result === "save") {
       to = ge ? this.savedAt(ge, from, seed, e.net, l.whistle === "frozen") : [88 * d, 0, 1];
-      if (ge) this.acts.set(this.roles[ge.role].id, { act: Act.Save, until: now + (l.whistle === "frozen" ? 1.6 : 0.7) });
+      if (ge) this.acts.set(this.roles[ge.role].id, { act: Act.Save, until: now + (l.whistle === "frozen" ? 2.1 : 0.7) });
       if (l.whistle === "frozen") hold = now + 1.2; // covered
       else {
         // a rebound: to the man who takes the rebound shot, else kicked out into the slot or to the corner
