@@ -96,6 +96,21 @@ This round the 3D view started reading a second or so ahead in the frames it alr
 17. **Linesman's puck drop.** He carries the puck in his hand, bends over the dot and holds it out, lets it go and backs away. If the puck is a long way off, his partner fetches it and throws it to him.
 18. **Slap shot and one-timer.** Up behind him with the weight on his back leg, a step into it, the bottom hand sliding down the stick, and a finish off the front leg that settles instead of freezing. The point man who fires it in for a tip winds up for it now.
 
+**Round 7 (Dec 21, 2026): done, waiting to be watched in a game.** Measured in the contact sheets and in the same clips of real play, before and after:
+
+| | After round 6 | After round 7 |
+|---|---|---|
+| A goalie's skates sliding as he pushes across (staged) | 4.4 ft a second | 2.4 ft a second |
+| Goalies' skates sliding, in real play | 1.17 ft a second | 0.92 ft a second |
+| Everyone's skates sliding, in real play | 1.79 ft a second | 1.70 ft a second |
+| Stick through a body | 3.8% of the time | 3.7% of the time |
+
+19. **Goalie pushing side to side.** Short shuffles for a small move, a full push for a long one: the back leg drives and stretches out behind him, the front skate turns to glide, then he closes up square again.
+20. **Goalie covering the puck.** When it's lying in front of him he drops over it, glove flat on top, with the paddle down along the ice in front. If somebody's right on top of him he keeps the paddle in tight.
+21. **Line changes and the bench.** A man coming off puts a hand on the boards and swings his legs over, walks along the bench and sits down. The next man stands up, comes to the boards and hops over as he's due. Everyone who's dressed to skate is on the bench from the start; at a whistle the next line stays sat down till it's time to go. There's no glass in front of the benches now. `choreo.ts` spreads the men along the boards instead of all using one spot; results are unchanged.
+
+A man in the penalty box is no longer drawn on his team's bench, so for now he isn't seen until he comes out: that's item 22.
+
 ## What's wrong everywhere
 
 These show in almost every sheet, so they come first.
@@ -185,8 +200,8 @@ These show in almost every sheet, so they come first.
 - [ ] Glove save: missing (7)
 - [ ] Blocker save: missing (7)
 - [ ] Pad save: missing (7)
-- [ ] Side-to-side push: rough (19)
-- [ ] Covering the puck: missing (20)
+- [ ] Side-to-side push: have (19)
+- [ ] Covering the puck: have (20)
 - [ ] Recovery: missing (6)
 
 **Other**
@@ -195,8 +210,8 @@ These show in almost every sheet, so they come first.
 - [ ] Celebrations: rough (25)
 - [ ] Fights: have (30)
 - [ ] Scrums: rough (31)
-- [ ] Line changes: missing (21)
-- [ ] Sitting on the bench: missing (21)
+- [ ] Line changes: have (21)
+- [ ] Sitting on the bench: have (21)
 - [ ] Penalty box: missing (22)
 - [ ] Officials skating: rough (23)
 - [ ] Referee signals: missing (24)
