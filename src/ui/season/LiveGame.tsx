@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlayerPool, useGm } from "../store.ts";
 import { allPlayers, playerById, teamByTri, shortNames } from "../league.ts";
-import { finishLiveGame, leaveLiveGame, noteLiveClock, otherBenchAtBreak, type LiveGame as Live } from "./seasonSession.ts";
+import { finishLiveGame, leaveLiveGame, seasonBefore, noteLiveClock, otherBenchAtBreak, type LiveGame as Live } from "./seasonSession.ts";
 import { lockScroll } from "../scrollLock.ts";
 
 let mountedLive = 0; // live game screens on the page
@@ -40,6 +40,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const [late, setLate] = useState<"unseen" | "open" | "seen">("unseen");
   const [review, setReview] = useState<NonNullable<typeof sim.pendingReview> | null>(null);
   const recorded = useRef(false);
+  const season = useMemo(() => seasonBefore(game), []); // eslint-disable-line react-hooks/exhaustive-deps -- before this game counts
 
   const close = () => { finishLiveGame(); onClose(); };
   useEffect(() => { useGm.getState().onboard({ step: "live" }); }, []); // the first-week checklist
@@ -106,7 +107,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
           <div className="actions"><button className="btn" onClick={close}>{sim.done ? "Back to the schedule" : "Leave (sim the rest)"}</button></div>
         </header>
 
-        <GamePlayback live={sim} resumeAt={game.resumeAt} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone
+        <GamePlayback live={sim} resumeAt={game.resumeAt} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone season={season}
           aside={<BenchPanel game={game} redraw={redraw} clock={sim.done ? Infinity : shownClock} />} notice={!sim.done && (breakCard || review || late === "open") ? <>
         {breakCard && !sim.done && (
           <section className="sheet live-break" aria-live="polite">

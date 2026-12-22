@@ -319,7 +319,7 @@ namespace Nhl3D
         {
             if (tags.TryGetValue(role, out var t)) return t;
             var r = roles[role];
-            t = Plates.Tag(r.number >= 0 ? r.number.ToString() : "", r.name ?? "", r.team == "home" ? homeC : awayC);
+            bool home = r.team == "home"; t = NameTag.Make(r.number >= 0 ? r.number.ToString() : "", r.name ?? "", home ? homeC : awayC, home ? homeC2 : awayC2);
             tags[role] = t;
             return t;
         }
@@ -334,7 +334,7 @@ namespace Nhl3D
             if (sp.x < -m || sp.x > Screen.width + m || sp.y < -m || sp.y > Screen.height + m) return;
             var tex = TagFor(tagRole);
             // the same size on screen however far the camera is: just under his skates
-            float h = Mathf.Clamp(Screen.height * 0.045f, 18f, 46f);
+            float h = Mathf.Clamp(Screen.height * 0.042f, 18f, 48f);
             float w = h * tex.width / tex.height;
             float x = Mathf.Clamp(sp.x - w / 2f, 4f, Screen.width - w - 4f);
             float y = Mathf.Clamp(Screen.height - sp.y + h * 0.3f, 4f, Screen.height - h - 4f);

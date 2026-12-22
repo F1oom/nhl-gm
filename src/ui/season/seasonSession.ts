@@ -8,6 +8,7 @@
  * game results are stored, alongside standings, player stats, injuries and the
  * playoff bracket.
  */
+import type { SeasonSoFar } from "../tvGraphics.ts";
 import { carryOver } from "../../engine/season/safety.ts";
 import { afterFarm } from "../farmOffice.ts";
 import { afterMarquee, eventsFor } from "../marqueeOffice.ts";
@@ -473,7 +474,7 @@ function liveSim(sim: GameSim, save: LiveSave, resumed: boolean, setup: LiveSetu
 }
 
 /** A game of yours being coached live: the league has played up to it, and it's held open until it ends. */
-export interface LiveGame { sim: GameSim; home: string; away: string; you: CoachSide; label: string; playoff: boolean; record: (s: Season) => void; resumeAt?: number }
+export interface LiveGame { sim: GameSim; home: string; away: string; you: CoachSide; label: string; playoff: boolean; record: (s: Season) => void; resumeAt?: number; venue?: string /* an outdoor or Global Series game's own */ }
 let live: LiveGame | null = null;
 export const liveGame = () => live;
 // leaving the page mid-game loses it: the browser asks first (not the desktop app, where this would silently stop the window closing)
@@ -503,10 +504,24 @@ export function startLiveGame(gameId: number, label: string): LiveGame | null {
     const resumeAt = liveSim(sim, saved ?? { epoch: current!.epoch, year: s.year, key, tries, calls: [], shown: 0 }, !!saved, setup);
     const mq = marqueeOf(s, game);
     const scene = mq ? `. ${mq.name} at ${mq.venue}, ${mq.city}: ${weatherLine(mq, weatherFor(mq, s.seed))}` : "";
-    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label: label + scene, playoff: false, resumeAt,
+    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label: label + scene, playoff: false, resumeAt, venue: mq ? `${mq.name}, ${mq.venue}, ${mq.city}` : undefined,
       record: (s2) => { recordGame(s2, game, setup, sim.result!); simDay(s2); } };
   });
   return live;
+}
+
+/** The season as it stands before a live game is recorded: both clubs' records and everyone's totals, for the broadcast's graphics. */
+export function seasonBefore(g: LiveGame): SeasonSoFar | undefined {
+  const s = peekSeason();
+  if (!s) return undefined;
+  const out: SeasonSoFar = { playoffs: g.playoff, venue: g.venue, records: {}, players: {}, goalies: {} };
+  if (!g.playoff) for (const tri of [g.home, g.away]) { const r = s.records[tri]; if (r?.gp) out.records[tri] = `${r.w}-${r.l}-${r.otl}`; }
+  for (const p of Object.values(g.playoff ? s.playoffStats : s.playerStats)) {
+    if (p.team !== g.home && p.team !== g.away) continue;
+    out.players[p.id] = { g: p.g, a: p.a };
+    if (p.pos === "G" && p.gWins + p.gLosses + p.gOtl > 0) out.goalies[p.id] = g.playoff ? `${p.gWins}-${p.gLosses + p.gOtl}` : `${p.gWins}-${p.gLosses}-${p.gOtl}`;
+  }
+  return out;
 }
 
 /** Coach tonight's playoff game live (the other series play their games first). */

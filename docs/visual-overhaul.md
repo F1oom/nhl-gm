@@ -1,6 +1,6 @@
 # Visual overhaul of the 3D match view
 
-The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks), 4 (the crowd), 5 (the arena), 6 (the cameras) and 7 (the effects) are done.** Area 7 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
+The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks), 4 (the crowd), 5 (the arena), 6 (the cameras), 7 (the effects) and 8 (the on-screen graphics) are done.** That is the whole plan. Area 8 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
 
 **The goal:** it should look like a real TV hockey broadcast and still run smoothly in a browser, with no paid assets.
 
@@ -264,7 +264,39 @@ The computer was slower than on the day of area 6's own table (584 on the RTX 40
 **Still there**
 
 - The full show plays only at the "Live" speed, the 3D view's usual one. At "Watch" and faster it would go by in a second, so there you get the red light only.
-- The app's own Goal card covers the middle of the picture for the first two and a half seconds of the show. That belongs to area 8.
+- The app's own Goal card covered the middle of the picture for the first two and a half seconds of the show. **Fixed in area 8.**
+
+## Area 8, on-screen graphics: done (Dec 22, 2026)
+
+![Before and after](visual-overhaul/area8/before-after.jpg)
+![The graphics](visual-overhaul/area8/graphics.jpg)
+
+One design of our own for everything drawn over the picture, sized from the picture's width, so it reads the same in the page and full screen. A club's crest sits on white and its colour ends on a slant, like the replay wipe. No real broadcaster's look is copied.
+
+**What changed** (`src/ui/Broadcast.tsx`; what each graphic says and when is in `src/ui/tvGraphics.ts`)
+
+- **The score bar:** logos, goals, shots, the period and its clock. A power play's clock drops down under the club that has it ("5 on 3" when it's more than one man), and so do an empty net and a shootout's attempts. A tab slides out of the end to say why play stopped. The scoring club's number flashes three times, slowly.
+- **The start of the game:** the two clubs, who's in goal and the arena, as they line up. In a game that counts, each club's record and its goalie's too.
+- **A goal:** the scorer, the time and how he scored, along the bottom while the crowd celebrates; then, after the replay, the assists. In a game that counts it has his goals this season, and each man's assists. The old card in the middle of the picture is gone from the 3D view (the 2D rink keeps it).
+- **Penalties:** who, for what and how long. A fight's come up once it's been broken up.
+- **Period breaks and the final:** goals by period, and shots.
+- **Penalty shots and shootouts:** who's shooting on whom, then how it went.
+- **The replay label and the puck carrier's name tag** (`NameTag.cs`) match. The tag's pixel-style letters are gone: names are in the app's own typeface.
+- With reduced motion set on the computer, nothing slides or flashes.
+
+This answers row 18 of the audit's table, and what area 7 left over.
+
+**Faster speeds.** At Live each graphic gets five to eight seconds. At Watch they pass quickly. Past that, only goals, shootouts, a coached game's intermissions and the final show, because the rest would be a flicker.
+
+**Checked:** `scripts/broadcast-check.ts` plays 24 whole games through the timing rules: every one of the 138 goals, 142 penalties and 53 period breaks got its graphic, and none covered a replay.
+
+**Speed:** about 3% on the RTX 4070 (345 frames a second with the graphics, 357 with them hidden, full screen at 1600x900, in turn). It wasn't measured on the built-in Radeon. **Size:** 23.7 MB, up 0.1.
+
+**Still there**
+
+- If the arena takes long to load, the game has already started, and the opening graphic comes up a few seconds into play.
+- On a phone held upright the picture is so small that a big graphic covers about a third of it.
+- An outdoor or Global Series game names its real venue, but the 3D view still draws the home club's own arena.
 
 ## Club logos: done (Dec 22, 2026)
 
@@ -535,6 +567,7 @@ node scripts/visual/camera.mjs                           how smoothly the camera
 node scripts/visual/logos.mjs <folder>                   the club logos, from a folder of big ones
 node scripts/visual/sponsors.mjs                         the boards' sponsors
 node scripts/visual/letters.mjs                          the lettering on the arena's screens
+node scripts/visual/tag-letters.mjs                      the lettering on the name tag
 blender -b -P scripts/blender/make_fans.py               the crowd's people (the models aren't in git)
 ```
 
@@ -542,4 +575,4 @@ The same seeds, moments and cameras are used every time, with a fresh browser fo
 
 ## Downloaded assets
 
-None so far, area 5 included. The sponsors' lettering and the arena screens' is Inter (SIL Open Font License), from the copy that comes with Blender, drawn into a picture; the font file itself isn't in the project. No others are planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.
+None so far, area 5 included. The sponsors' lettering and the arena screens' is Inter (SIL Open Font License), from the copy that comes with Blender, drawn into a picture; the font file itself isn't in the project. The name tag's is Hanken Grotesk and IBM Plex Mono (both SIL Open Font License), the typefaces the app already loads from Google Fonts, drawn into a picture the same way. No others are planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.

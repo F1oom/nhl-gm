@@ -35,6 +35,7 @@ React playback (clock, speed, pause) ───────── SendMessage ─
    - It sends the match setup and the timeline in chunks.
    - It keeps Unity in step with the existing playback clock: speed, pause, the hold after a goal, intermissions.
    - Unity reports back when it's ready and which camera is in use.
+   - The broadcast's graphics (the score bar, goals, penalties, period breaks) are drawn by the app over the canvas: `Broadcast.tsx`, with what they say and when in `tvGraphics.ts` (`scripts/broadcast-check.ts`). Only the puck carrier's name tag is Unity's (`NameTag.cs`).
 4. **Build:** `scripts/build-unity.ps1` runs the Unity editor headless (`-batchmode -executeMethod BuildScript.WebGL`) and copies the output into `public/unity/`.
 
 ## Cameras

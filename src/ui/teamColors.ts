@@ -133,3 +133,16 @@ export function darkAccent(tri: string): string {
   for (let i = 0; i < 16 && contrast(luminance(c), bg) < 3; i++) c = lighten(c, 0.08);
   return c;
 }
+
+const tvClubs = new Map<string, { fill: string; on: string; line: string }>();
+/** A club on the broadcast's graphics: its colour as it is, the ink that reads on it, and the thin line beside it (its second colour, or white when that's too dark or too close to the first: the replay wipe's rule). */
+export function tvClub(tri: string): { fill: string; on: string; line: string } {
+  let c = tvClubs.get(tri);
+  if (!c) {
+    const { primary, secondary } = teamColor(tri), rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    const a = rgb(primary), b = rgb(secondary), grey = b[0] * 0.299 + b[1] * 0.587 + b[2] * 0.114;
+    c = { fill: primary, on: clubAccent(tri).on, line: grey < 0.12 || a.reduce((t, v, i) => t + Math.abs(v - b[i]), 0) < 0.35 ? "#ffffff" : secondary };
+    tvClubs.set(tri, c);
+  }
+  return c;
+}

@@ -968,44 +968,6 @@ namespace Nhl3D
             return Make(w, h, px);
         }
 
-        /// The puck carrier's tag, like a broadcast's: the number on a block of the club's colour,
-        /// then the last name in white on a dark plate with rounded ends.
-        public static Texture2D Tag(string number, string name, Color club)
-        {
-            string last = name.Trim();
-            int sp = last.IndexOf(' ');
-            if (sp > 0) last = last.Substring(sp + 1); // "Mitch Marner" -> MARNER, "James van Riemsdyk" -> VAN RIEMSDYK
-            last = Plain(last);
-            bool hasNum = number.Length > 0;
-            const int h = 64, pad = 16;
-            int numW = hasNum ? 70 : 0;
-            int nameW = Mathf.Max(1, last.Length) * 24;
-            int w = Mathf.Min(560, numW + pad + nameW + pad);
-            var px = new Color[w * h];
-            var plate = new Color(0.05f, 0.07f, 0.11f, 0.9f);
-            const float r = 12f;
-            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
-            {
-                // a rounded rectangle, softened a pixel at the edge
-                float dx = Mathf.Max(r - x - 0.5f, 0, x + 0.5f - (w - r)), dy = Mathf.Max(r - y - 0.5f, 0, y + 0.5f - (h - r));
-                float a = Mathf.Clamp01(r - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f);
-                var c = x < numW ? new Color(club.r, club.g, club.b, 1f) : plate;
-                if (hasNum && x >= numW && x < numW + 3) c = Color.Lerp(club, Color.white, 0.35f); // a thin rule between
-                c.a *= a;
-                px[y * w + x] = c;
-            }
-            if (hasNum)
-            {
-                float lum = club.r * 0.3f + club.g * 0.59f + club.b * 0.11f;
-                var ink = lum > 0.62f ? new Color(0.06f, 0.07f, 0.1f) : Color.white;
-                Draw(px, w, h, number, Digits, 10, 16, 1.7f, 0f, 1.6f, ink, ink, 6, 8, numW - 12, h - 16);
-            }
-            Draw(px, w, h, last, Letters, 6, 10, 1.0f, 0f, 1.7f, Color.white, Color.white, numW + pad - 4, 14, w - numW - 2 * pad + 8, h - 28);
-            var t = Make(w, h, px);
-            t.filterMode = FilterMode.Trilinear;
-            return t;
-        }
-
         /// A soft ring for the ice under the puck carrier.
         public static Texture2D Ring()
         {

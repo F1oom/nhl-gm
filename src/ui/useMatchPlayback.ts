@@ -58,6 +58,7 @@ export interface PlaybackState {
   revealed: GameEvent[]; // events with clock <= current
   recentShots: GameEvent[]; // shot/goal events still on the rink (a couple of real seconds at any speed)
   goal: Extract<GameEvent, { type: "goal" }> | null; // a goal just scored: play stops on it for a moment
+  flying: boolean; // a goal's shot is on its way: it counts in a moment
   /** The show's clock: game seconds plus the dead time of every stoppage so far (what the 3D view plays to). */
   show: number;
   stoppage: Stoppage | null; // play is dead (the game clock is stopped) until the faceoff
@@ -308,7 +309,7 @@ export function useMatchPlayback(
       clock, period, running, speed,
       done: (sim ? sim.done && clock >= maxClock : clock >= maxClock && maxClock > 0) && (!so || soT >= so.plan.length - 1e-6),
       homeGoals, awayGoals, periodElapsed: clock - periodStartClock,
-      revealed, recentShots, penalties: pen, goal: flying ? null : goal, show, stoppage, shootout, skaters,
+      revealed, recentShots, penalties: pen, goal: flying ? null : goal, flying, show, stoppage, shootout, skaters,
     };
   }, [clock, result, homeTri, awayTri, running, speed, maxClock, events, evLen, sim, goal, show, stoppage, so, psTimes]);
 

@@ -13,6 +13,7 @@ import { nationName } from "../engine/intl.ts";
 import Scoreboard from "./Scoreboard.tsx";
 import Rink from "./Rink.tsx";
 import Match3D from "./Match3D.tsx";
+import type { ScoreBug, SeasonSoFar } from "./tvGraphics.ts";
 import PlayByPlay from "./PlayByPlay.tsx";
 import BoxScore from "./BoxScore.tsx";
 import { GameShotMap } from "./ShotMap.tsx";
@@ -24,7 +25,7 @@ import { useArenaSound, useSoundPref } from "./arenaSound.ts";
 import { lockScroll } from "./scrollLock.ts";
 
 
-export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false }: {
+export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false, season }: {
   result?: SimResult;
   live?: GameSim; // a game being coached: simmed as it's watched
   resumeAt?: number; // picked up after a reload: the game clock to start from
@@ -37,6 +38,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   nameOf: (id: number) => string;
   autoplay?: boolean;
   hideBoxUntilDone?: boolean; // no peeking at the final while a live game plays
+  season?: SeasonSoFar; // the season before this game, for the 3D view's graphics (a game that counts)
 }) {
   const [tab, setTab] = useState<"watch" | "box">("watch");
   // the 2D rink or the 3D view (remembered in this browser); national teams have no arena, so 2D only
@@ -70,15 +72,15 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   }, [events, events.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const boxLocked = (hideBoxUntilDone && !state.done) || !final;
-  // the 3D view's scorebug: the period's clock, shots on goal, and a power play's time left
-  const bug = (() => {
+  // the 3D view's score bar: the period's clock, shots on goal, and a power play's time left
+  const bug = ((): ScoreBug => {
     let home = 0, away = 0;
     for (const e of state.revealed) if ((e.type === "shot" && (e.result === "save" || e.result === "goal")) || e.type === "goal") { if (e.team === homeTri) home++; else away++; }
     const len = state.period >= 4 ? otLength ?? 300 : 1200;
     const left = (ps: { endsAt: number }[]) => Math.min(...ps.map((p) => p.endsAt)) - state.clock;
     const h = state.penalties.home.length, a = state.penalties.away.length;
     const pp = h > a ? { tri: awayTri, left: left(state.penalties.home) } : a > h ? { tri: homeTri, left: left(state.penalties.away) } : null;
-    return { period: state.period, remaining: Math.max(0, len - state.periodElapsed), shots: { home, away }, pp, so: state.shootout };
+    return { period: state.period, remaining: Math.max(0, len - state.periodElapsed), shots: { home, away }, pp, so: state.shootout, skaters: state.skaters, done: state.done && !state.flying /* (not before the winner's in the net) */ };
   })();
   const view = tab === "watch" || boxLocked ? "watch" : "box";
   // the building's sound (crowd, horn, whistle, shots), for the game as it's watched
@@ -124,6 +126,24 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   useArenaSound({ revealed: state.revealed, running: state.running, done: state.done, speed: state.speed, period: state.period, periodElapsed: state.periodElapsed,
     homeGoals: state.homeGoals, awayGoals: state.awayGoals, pp: !!bug.pp }, homeTri, sound && view === "watch");
 
+  // who scored, over the rink while play is held on a goal (the 3D view has its own graphic, once it's loaded)
+  const goalCard = state.goal && (() => {
+    const g = state.goal;
+    const home = g.team === homeTri;
+    const club = home ? homeMeta : awayMeta;
+    const how = g.x != null && g.shotType && !g.emptyNet ? `${SHOT_TYPE_LABEL[g.shotType]} from ${ZONE_LABEL[zoneOf({ x: g.x, y: g.y ?? 0 })]}, ${Math.round(shotDistance({ x: g.x, y: g.y ?? 0 }))} ft${g.net ? `, ${NET_LABEL[g.net]}` : ""}` : g.emptyNet ? "into the empty net" : "";
+    const tags = [g.awarded ? "Awarded goal" : g.penaltyShot ? "Penalty shot" : g.rebound ? "Rebound" : g.rush ? "Off the rush" : "", g.strength === "PP" ? "Power play" : g.strength === "PK" ? "Short-handed" : "", g.emptyNet && !g.awarded ? "Empty net" : ""].filter(Boolean).join(", ");
+    return (
+      <div className="goal-flash" role="status" aria-live="assertive" style={{ ["--flash" as string]: home ? hb : ab }}>
+        <span className="goal-flash-word">Goal</span>
+        <span className="goal-flash-club">{club.name}{tags ? <span className="goal-flash-tag">{tags}</span> : null}</span>
+        <span className="goal-flash-who">{nameOf(g.scorer)}{how ? <span className="goal-flash-how">, {how}</span> : null}</span>
+        <span className="goal-flash-assist">{g.awarded ? "Hauled down on a breakaway with the goalie pulled" : g.assists.length ? `Assists: ${g.assists.map(nameOf).join(", ")}` : "Unassisted"}</span>
+        <span className="goal-flash-score">{awayMeta.short} {state.awayGoals}, {homeMeta.short} {state.homeGoals}</span>
+      </div>
+    );
+  })();
+
   return (
     <div ref={root} className={theatreOn ? "stack gp-theatre" : "stack"}>
       {notice && <div className="gp-notice">{notice}</div>}
@@ -158,24 +178,10 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
             <section className="sheet sheet-pad gp-rinksheet">
               <div className="rink-wrap">
                 {dim === "3d" && clubs
-                  ? <Match3D events={events} homeTri={homeTri} awayTri={awayTri} show={state.show} speed={state.speed} running={state.running} held={!!state.goal && !state.stoppage} stoppage={state.stoppage} homeGoals={state.homeGoals} awayGoals={state.awayGoals} bug={bug} />
+                  ? <Match3D events={events} homeTri={homeTri} awayTri={awayTri} show={state.show} speed={state.speed} running={state.running} held={!!state.goal && !state.stoppage} stoppage={state.stoppage} homeGoals={state.homeGoals} awayGoals={state.awayGoals} bug={bug}
+                      clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} />
                   : <Rink recentShots={state.recentShots} events={events} clock={state.clock} speed={state.speed} homeTri={homeTri} homeColor={hc} awayColor={ac} />}
-                {state.goal && (() => {
-                  const g = state.goal;
-                  const home = g.team === homeTri;
-                  const club = home ? homeMeta : awayMeta;
-                  const how = g.x != null && g.shotType && !g.emptyNet ? `${SHOT_TYPE_LABEL[g.shotType]} from ${ZONE_LABEL[zoneOf({ x: g.x, y: g.y ?? 0 })]}, ${Math.round(shotDistance({ x: g.x, y: g.y ?? 0 }))} ft${g.net ? `, ${NET_LABEL[g.net]}` : ""}` : g.emptyNet ? "into the empty net" : "";
-                  const tags = [g.awarded ? "Awarded goal" : g.penaltyShot ? "Penalty shot" : g.rebound ? "Rebound" : g.rush ? "Off the rush" : "", g.strength === "PP" ? "Power play" : g.strength === "PK" ? "Short-handed" : "", g.emptyNet && !g.awarded ? "Empty net" : ""].filter(Boolean).join(", ");
-                  return (
-                    <div className="goal-flash" role="status" aria-live="assertive" style={{ ["--flash" as string]: home ? hb : ab }}>
-                      <span className="goal-flash-word">Goal</span>
-                      <span className="goal-flash-club">{club.name}{tags ? <span className="goal-flash-tag">{tags}</span> : null}</span>
-                      <span className="goal-flash-who">{nameOf(g.scorer)}{how ? <span className="goal-flash-how">, {how}</span> : null}</span>
-                      <span className="goal-flash-assist">{g.awarded ? "Hauled down on a breakaway with the goalie pulled" : g.assists.length ? `Assists: ${g.assists.map(nameOf).join(", ")}` : "Unassisted"}</span>
-                      <span className="goal-flash-score">{awayMeta.short} {state.awayGoals}, {homeMeta.short} {state.homeGoals}</span>
-                    </div>
-                  );
-                })()}
+                {!(dim === "3d" && clubs) && goalCard}
               </div>
               <div className="row small muted gp-ends" style={{ justifyContent: "space-between", marginTop: "var(--sp-2)" }}>
                 {/* the 2D rink always has the home side going right; in 3D the clubs switch ends each period (a shootout is shot at the third period's ends) */}

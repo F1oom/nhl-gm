@@ -28,9 +28,10 @@ export async function open({ build = "public/unity", w = 1600, h = 900, dpr = 1,
   for (let i = 0; i < 50 && !page; i++) { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === "page" && p.url.startsWith("http://127.0.0.1")); if (!page) await new Promise((r) => setTimeout(r, 100)); }
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
-  let id = 0; const pending = new Map(), logs = [];
+  let id = 0; const pending = new Map(), logs = [], heard = {};
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
+    heard[d.method]?.(d.params);
     if (d.id) { const p = pending.get(d.id); pending.delete(d.id); d.error ? p.rej(new Error(d.error.message)) : p.res(d.result); }
     else if (d.method === "Runtime.consoleAPICalled") logs.push(d.params.args.map((a) => a.value ?? a.description ?? "").join(" "));
     else if (d.method === "Runtime.exceptionThrown") logs.push("EXCEPTION " + (d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text));
@@ -41,7 +42,7 @@ export async function open({ build = "public/unity", w = 1600, h = 900, dpr = 1,
   const run = async (expression) => { const r = await cdp("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   for (let i = 0; i < 50 && !(await run("!!window.A")); i++) await new Promise((r) => setTimeout(r, 100));
   return {
-    run, logs,
+    run, logs, cdp, on: (method, f) => { heard[method] = f; },
     async shot(file) { const { data } = await cdp("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: w, height: h, scale: 1 } }); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(data, "base64")); },
     async close() { await cdp("Browser.close").catch(() => {}); server.close(); ws.close(); proc.kill(); await new Promise((r) => setTimeout(r, 1000)); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* Edge still has a file open: it is only a temp folder */ } },
   };
