@@ -12,6 +12,8 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
 
 const mem = new Map<string, string>();
 let full = false;
@@ -54,7 +56,9 @@ saveStorage.removeItem("nhl-gm-test"); saveStorage.removeItem("nhl-gm-p");
 check(useGm.getState().teamTri === null && typeof useGm.persist.getOptions().storage?.setItem === "function", "the store saves through it");
 
 console.log("\nThe offline copy:");
-execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "error"], { stdio: "inherit" });
+// (found from here upward: a worktree uses the main copy's packages)
+const vite = path.join(path.dirname(createRequire(import.meta.url).resolve("vite/package.json")), "bin/vite.js");
+execFileSync(process.execPath, [vite, "build", "--logLevel", "error"], { stdio: "inherit" });
 const sw = readFileSync("dist/sw.js", "utf8");
 const list = JSON.parse(sw.match(/const PRECACHE = (\[.*\]);/)![1]) as string[];
 const built = readdirSync("dist/assets").map((f) => `assets/${f}`);
