@@ -50,7 +50,7 @@ namespace Nhl3D
         /// A pass is on his blade: it's his from here, as far as the picture goes (the timeline has it run on to his skates).
         public bool Caught => !goalie && !official && !carrying && taking > 0.6f && soon.coming && soon.comeIn < 0.12f && puckAt.y < 1f
             && new Vector2(puckAt.x - transform.position.x, puckAt.z - transform.position.z).magnitude < 4.1f && (PuckSpot - transform.position - soon.comeAt).magnitude < 1.6f;
-        bool snapShot;
+        bool snapShot; int wasAct; Vector3 pokeAt;
         float blocked, stungAt = -9f; int blockHow; // blocking a shot: how far down he's got, when it hit him, and how he does it (0 standing, 1 a knee, 2 both)
         float locked, lockedAt = -9f, against, facing, heave, closing, bodyTurn, hold; Vector3 holdAt; // a battle: how far he's into it, where the other man is (to his right, in front), whose shove it is
         float taking, gave = 9f, sentAt = -9f; Vector3 takeAt, takeDir, sendDir; // taking a pass: how far his blade's gone out to it, where, and how long he's had it
@@ -439,7 +439,7 @@ namespace Nhl3D
                 if (a == Act.Hit) { knock = Vector3.zero; knockFrom = vel; knockYaw = yaw; sinceHit = 0f; }
                 if (a == Act.Check) drove = act == Act.Lineup; // (a man just leaning on another, in a battle, hasn't come at him)
                 if (a == Act.Shoot) snapShot = speed > 15f || Mathf.PerlinNoise(seed + 90f, Clock() * 3f) > 0.55f; // in stride he snaps it; with time, he drags it
-                act = a; actStart = Clock(); actT = 0f;
+                wasAct = act; act = a; actStart = Clock(); actT = 0f;
                 if (soon.shooting && (act == Act.Shoot || act == Act.Slap)) actT = Mathf.Max(0f, (act == Act.Slap ? 0.72f : 0.47f) - soon.shotIn); // (no time to wind up: a rebound, a quick one. The blade goes through it when it goes)
                 if (Saving && going < 0.2f) aimed = false;
             }
@@ -814,6 +814,9 @@ namespace Nhl3D
             return new Vector3(at.x * outside * big, footY + (onIce ? 0f : arc * (outer ? 0.38f : 0.22f)), at.y * big);
         }
 
+        /// A poke check, out and back: how far out his stick is. He jabs again if the first one doesn't do it.
+        float Jab() { float t = Mathf.Repeat(actT, 0.56f); return Smooth(0f, 0.13f, t) * (1f - Smooth(0.2f, 0.48f, t)); }
+
         /// In front of a shot: down on a knee (going fast, on both, sliding), chest up behind it, the stick laid along the ice on one
         /// side and a glove out on the other; or, now and then, up on his feet, square, legs together and arms in. It stings a little
         /// when it gets him. Then up again, a leg at a time.
@@ -892,7 +895,7 @@ namespace Nhl3D
             if (key != blendKey)
             {
                 blendKey = key;
-                blendRate = blocked > 0.2f && act != Act.Save ? 7f : act == Act.Poke || act == Act.Tip ? 20f : act == Act.Pass || act == Act.Save || act == Act.Shoot || act == Act.Slap ? 15f : act == Act.Hit || act == Act.Check && drove ? 22f : 10f;
+                blendRate = blocked > 0.2f && act != Act.Save ? 7f : wasAct == Act.Poke && (act == Act.Glide || act == Act.Skate) ? 8f : act == Act.Poke ? 16f : act == Act.Tip ? 20f : act == Act.Pass || act == Act.Save || act == Act.Shoot || act == Act.Slap ? 15f : act == Act.Hit || act == Act.Check && drove ? 22f : 10f;
                 for (int i = 0; i < raw.Length; i++) { off[i] = shown[i] - raw[i]; offV[i] = 0; }
             }
             float e = Mathf.Exp(-blendRate * dt);
@@ -1023,7 +1026,14 @@ namespace Nhl3D
                 lean += -4f * back + 28f * down; drop += 0.2f * back + 0.25f * down; shift = 0.35f * back - 0.75f * down;
             }
             else if (act == Act.Tip) { lean += 18f; drop += 0.4f; }
-            else if (act == Act.Poke) { lean += 16f; drop += 0.15f; }
+            else if (act == Act.Poke)
+            {
+                // a lunge behind the stick: the shoulder through, the front skate out under it, the back leg stretched
+                float j = Jab();
+                yawOut = 6f + 20f * j; lean += 7f + 12f * j; drop += 0.18f + 0.24f * j; shift = -0.12f * j;
+                fl = new Vector3(-0.55f, fy, 0.4f + 0.75f * j); fr = new Vector3(0.75f + 0.1f * j, fy, -0.45f - 0.6f * j);
+                return;
+            }
             else return;
             // planted: feet apart, the back one turned out
             fl = new Vector3(-0.7f, fy, 0.35f); fr = new Vector3(0.75f, fy, -0.35f);
@@ -1189,9 +1199,16 @@ namespace Nhl3D
                 case Act.Poke:
                     if (!goalie)
                     {
-                        // a stick check, one-handed: the arm straight out behind it
-                        float f = Smooth(0f, 0.15f, actT);
-                        top = Vector3.Lerp(top, new Vector3(-0.2f, chestY - 0.5f, chestZ + 2.2f), f); end = Vector3.Lerp(end, new Vector3(0.3f, 0.03f, 6.4f), f);
+                        // one-handed, at the puck itself: the arm shoots out behind the stick and the blade sweeps through it, then
+                        // it's drawn back; the other arm goes back for his balance
+                        float ang = Mathf.Clamp(Mathf.Atan2(loose.x, loose.z) * Mathf.Rad2Deg, -55f, 65f), far = Mathf.Clamp(new Vector2(loose.x, loose.z).magnitude, 4f * size, 6.6f * size), j = Jab();
+                        if (loose.z < 0.5f || loose.magnitude > 12f) { ang = 5f; far = 5.8f * size; }
+                        var to = Quaternion.Euler(0f, ang, 0f) * Vector3.forward;
+                        pokeAt = actT < 0.02f ? to * far : Vector3.Lerp(pokeAt, to * far, 1f - Mathf.Exp(-dt / 0.07f));
+                        var dir = pokeAt.normalized; var side = new Vector3(dir.z, 0f, -dir.x);
+                        top = new Vector3(-0.35f, chestY - 0.95f, chestZ + 0.95f) + (dir * 1.2f + new Vector3(0f, 0.3f, 0f)) * j;
+                        end = dir * Mathf.Lerp(4.1f * size, pokeAt.magnitude, j) + side * (0.45f - 0.8f * Smooth(0.1f, 0.26f, Mathf.Repeat(actT, 0.56f))) + Vector3.up * 0.03f;
+                        low = new Vector3(1.35f, chestY - 1.1f + 0.25f * j, chestZ - 0.1f - 0.4f * j);
                         lowOn = false;
                     }
                     break;

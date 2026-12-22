@@ -396,7 +396,7 @@ namespace Nhl3D
             var rt = new RenderTexture(S, S, 24) { antiAliasing = 4 }; cam.targetTexture = rt;
             var shot = new Texture2D(S, S, TextureFormat.RGB24, false);
             float clock = 0f; ModelSkater.Clock = () => clock;
-            var onBlade = new PuckOnBlade(); var apart = new Apart();
+            var onBlade = new PuckOnBlade(); var apart = new Apart(); int closeWas = 0, closeNow = 0; // (two men in the same place, in the clips of real play: before they're moved apart, and after)
             var csv = new StringBuilder(Measure.Head + "\n");
             foreach (var sc in scenes)
             {
@@ -421,7 +421,10 @@ namespace Nhl3D
                     clock = start + t;
                     var raw = sc.puck(t); ModelSkater carrier = null;
                     for (int i = 0; i < bodies.Length; i++) { var m = sc.men[i]; var n = m.at(t); bodies[i] = new Apart.Body { pos = n.pos, act = n.act, on = n.on, team = m.role.team == "ref" ? 2 : m.home ? 0 : 1, fixed_ = m.role.kind == "G" }; }
+                    int Close() { int c = 0; if (sc.name.StartsWith("real") && !first && t >= sc.t0) for (int i = 0; i < bodies.Length; i++) for (int j = i + 1; j < bodies.Length; j++) if (bodies[i].on && bodies[j].on && !bodies[i].fixed_ && !bodies[j].fixed_ && bodies[i].act != Act.Fight && bodies[i].act != Act.Bench && bodies[j].act != Act.Bench && (bodies[i].pos - bodies[j].pos).magnitude < 1.4f) c++; return c; }
+                    closeWas += Close();
                     apart.Step(bodies, sc.men.Select(m => (PlayerView)m.view).ToArray(), dt);
+                    closeNow += Close();
                     foreach (var m in sc.men)
                     {
                         var n = m.at(t);
@@ -480,6 +483,7 @@ namespace Nhl3D
             var page = new StringBuilder("<!doctype html><meta charset=utf-8><title>Animation sheets</title><style>body{font:16px sans-serif;margin:24px;background:#eef1f5}img{width:100%;max-width:1500px;display:block}</style>");
             foreach (var png in Directory.GetFiles(dir, "*.png").Select(Path.GetFileNameWithoutExtension).OrderBy(x => x.StartsWith("real") ? 1 : 0).ThenBy(x => x)) page.Append("<h2 id=\"" + png + "\">" + png + "</h2><img loading=lazy src=\"" + png + ".png\">");
             File.WriteAllText(Path.Combine(dir, "index.html"), page.ToString());
+            if (closeWas > 0) Debug.Log("CLOSE two men within 1.4 feet, frames: " + closeWas + " in the game's positions, " + closeNow + " as drawn");
             Debug.Log("SHEETS written to " + dir + ": " + scenes.Count);
         }
 
