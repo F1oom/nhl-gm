@@ -117,6 +117,10 @@ const iceUse = (b?: ScoreBug) => !b ? 0.35 : Math.min(1, b.period <= 3 ? 1 - b.r
 const periodName = (p: number) => (p === 1 ? "1st" : p === 2 ? "2nd" : p === 3 ? "3rd" : p === 4 ? "OT" : `${p - 3}OT`);
 const mmss = (s: number) => { const v = Math.max(0, Math.ceil(s)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`; };
 
+/** One engine at a time: two on the same canvas (the clubs changed while the first was still loading) crash each other. */
+let engine: Promise<unknown> = Promise.resolve();
+const quit = (u: UnityInstance) => Promise.race([u.Quit().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+
 export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug }: {
   events: readonly GameEvent[]; homeTri: string; awayTri: string; show: number; speed: number; running: boolean; held: boolean; stoppage: Stoppage | null; homeGoals: number; awayGoals: number; bug?: ScoreBug;
 }) {
@@ -145,9 +149,12 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   // load the build, then the match
   useEffect(() => {
     let dead = false;
-    (async () => {
+    const before = engine;
+    engine = (async () => {
       // a mount torn down at once (React's development double mount) shouldn't boot a second engine on the same canvas
       await new Promise((r) => setTimeout(r, 40));
+      if (dead) return;
+      await before; // (the last one is still loading, or closing)
       if (dead) return;
       let manifest: { loader: string; data: string; framework: string; wasm: string; built?: string };
       try {
@@ -169,13 +176,13 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
         }, (p) => setProgress(p));
         await ready;
         await prepLogos([homeTri, awayTri]);
-        if (dead) { u.Quit(); return; }
+        if (dead) { await quit(u); return; }
         inst.current = u;
         start(u);
         setStatus("ready");
       } catch (e) { console.error(e); if (!dead) setStatus("error"); }
     })();
-    return () => { dead = true; inst.current?.Quit().catch(() => {}); inst.current = null; };
+    return () => { dead = true; const u = inst.current; inst.current = null; if (u) engine = Promise.all([engine, quit(u)]); };
   }, [homeTri, awayTri]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Build the arena and clubs, and start the timeline from the top. */
