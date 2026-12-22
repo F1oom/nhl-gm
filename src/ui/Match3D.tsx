@@ -51,11 +51,11 @@ const BASE = import.meta.env.BASE_URL;
  * B-60). The desktop app and an https site pass the address as it is.
  */
 const logoBlobs = new Map<string, string>();
-const logoUrl = (tri: string) => logoBlobs.get(tri) ?? `${location.origin}${BASE}logos/${tri}.png`;
+const logoUrl = (tri: string) => logoBlobs.get(tri) ?? `${location.origin}${BASE}logos/hd/${tri}.png`; // (512 px, redrawn by scripts/visual/logos.mjs)
 async function prepLogos(tris: string[]) {
   if (location.protocol !== "http:") return;
   await Promise.all(tris.filter((t) => !logoBlobs.has(t)).map(async (t) => {
-    try { const r = await fetch(`${BASE}logos/${t}.png`); if (r.ok) logoBlobs.set(t, URL.createObjectURL(await r.blob())); } catch { /* no crest: fine */ }
+    try { const r = await fetch(`${BASE}logos/hd/${t}.png`); if (r.ok) logoBlobs.set(t, URL.createObjectURL(await r.blob())); } catch { /* no crest: fine */ }
   }));
 }
 const AHEAD = 30; // show-seconds of timeline kept ahead of the clock
@@ -110,6 +110,8 @@ export interface ScoreBug { period: number; remaining: number; shots: { home: nu
 /** A replay sent to Unity: when it runs on the show's clock, and what the graphic says. */
 interface Sent { from: number; to: number; title: string; line: string; tri?: string }
 
+/** How far through the period play is (0 to 1): the ice is flooded before each one and cut up by its end (only shovelled before overtime). */
+const iceUse = (b?: ScoreBug) => !b ? 0.35 : Math.min(1, b.period <= 3 ? 1 - b.remaining / 1200 : 0.45 + 0.1 * (b.period - 3));
 const periodName = (p: number) => (p === 1 ? "1st" : p === 2 ? "2nd" : p === 3 ? "3rd" : p === 4 ? "OT" : `${p - 3}OT`);
 const mmss = (s: number) => { const v = Math.max(0, Math.ceil(s)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`; };
 
@@ -269,7 +271,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     const u = inst.current;
     if (!u || status !== "ready") return;
     feed(clock);
-    u.SendMessage("Bridge", "SetClock", `${clock.toFixed(2)}|${speed}|${running ? 0 : 1}`);
+    u.SendMessage("Bridge", "SetClock", `${clock.toFixed(2)}|${speed}|${running ? 0 : 1}|${iceUse(bug).toFixed(2)}`);
   }, [clock, speed, running, status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (status === "ready") inst.current?.SendMessage("Bridge", "Hold", held ? "goal" : ""); }, [held, status]);
   useEffect(() => { if (status === "ready") inst.current?.SendMessage("Bridge", "SetScore", `${homeGoals}|${awayGoals}`); }, [homeGoals, awayGoals, status]);

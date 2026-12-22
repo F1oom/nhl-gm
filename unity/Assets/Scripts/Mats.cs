@@ -34,6 +34,24 @@ namespace Nhl3D
             return m;
         }
 
+        /// The one plain material of a shader that needs no settings.
+        public static Material Of(string shader)
+        {
+            if (!cache.TryGetValue(shader, out var m) || !m) cache[shader] = m = new Material(Shader.Find(shader));
+            return m;
+        }
+
+        /// A downloaded picture made fit to be seen small: with mipmaps, so it doesn't sparkle from far off. (The original goes.)
+        public static Texture2D Mipped(Texture2D got)
+        {
+            var t = new Texture2D(got.width, got.height, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 8 };
+            t.SetPixels32(got.GetPixels32()); t.Apply(true, true); Object.Destroy(got);
+            return t;
+        }
+
+        /// A new material of a shader, to be set up by whoever asks.
+        public static Material Own(string shader) => new Material(Shader.Find(shader));
+
         public static Material Glass(Color tint)
         {
             var m = new Material(Shader.Find("NHL/Glass"));

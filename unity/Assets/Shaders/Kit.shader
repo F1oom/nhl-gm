@@ -45,7 +45,7 @@ Shader "NHL/Kit"
     {
         Tags { "RenderType"="Opaque" }
         CGPROGRAM
-        #pragma surface surf Rig vertex:vert addshadow noforwardadd noambient novertexlights nolightmap nodynlightmap nodirlightmap noshadowmask nometa exclude_path:deferred exclude_path:prepass
+        #pragma surface surf Rig keepalpha vertex:vert addshadow noforwardadd noambient novertexlights nolightmap nodynlightmap nodirlightmap noshadowmask nometa exclude_path:deferred exclude_path:prepass
         #pragma target 3.0
         #include "Rig.cginc"
         #define SLOTS 18
@@ -94,6 +94,9 @@ Shader "NHL/Kit"
                     if (p.y > v0 && edge < 0.016) c = _Collar.rgb;
                 }
                 fixed4 t = p.z < 0 ? decal(_BackTex, (p.xy - _BackRect.xy) / (2 * _BackRect.zw) + 0.5) : decal(_FrontTex, (p.xy - _FrontRect.xy) / (2 * _FrontRect.zw) + 0.5);
+                // the crest is sewn on with a thin white edge, so a club's blue badge shows on its blue jersey
+                float2 q = (p.xy - _FrontRect.xy) / (2 * _FrontRect.zw) + 0.5;
+                if (p.z >= 0 && all(q > 0) && all(q < 1)) c = lerp(c, fixed3(0.88, 0.89, 0.9), saturate(tex2Dlod(_FrontTex, float4(q, 0, 3.5)).a * 4 - 0.6));
                 c = lerp(c, t.rgb, t.a);
             }
             else if (part < 1.5 && abs(p.x) > _SleeveRect.w)

@@ -64,8 +64,8 @@ namespace Nhl3D
             return Build(v, uv, tri);
         }
 
-        /// Stepped seating: `rows` rows starting at offset `off`, height `y`, each `depth` deep and `rise` higher.
-        public static Mesh Steps(List<(Vector2 p, Vector2 n)> outline, float off, float y, int rows, float depth, float rise)
+        /// Stepped seating: `rows` rows starting at offset `off`, height `y`, each `depth` deep and `rise` higher (`gone`: a stretch of a row left out).
+        public static Mesh Steps(List<(Vector2 p, Vector2 n)> outline, float off, float y, int rows, float depth, float rise, System.Func<Vector2, int, bool> gone = null)
         {
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
             void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
@@ -81,6 +81,7 @@ namespace Nhl3D
                 for (int i = 0; i < outline.Count; i++)
                 {
                     var (p0, n0) = outline[i]; var (p1, n1) = outline[(i + 1) % outline.Count];
+                    if (gone != null && gone((p0 + p1) / 2, r)) continue;
                     Vector2 a0 = p0 + n0 * o0, a1 = p1 + n1 * o0, b0 = p0 + n0 * o1, b1 = p1 + n1 * o1;
                     // riser (facing the ice), then the tread
                     Quad(new Vector3(a0.x, h, a0.y), new Vector3(a1.x, h, a1.y), new Vector3(a0.x, h + rise, a0.y), new Vector3(a1.x, h + rise, a1.y));

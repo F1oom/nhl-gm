@@ -15,7 +15,7 @@ Shader "NHL/Lit"
         Tags { "RenderType"="Opaque" }
         LOD 200
         CGPROGRAM
-        #pragma surface surf Rig addshadow noforwardadd noambient novertexlights nolightmap nodynlightmap nodirlightmap noshadowmask nometa exclude_path:deferred exclude_path:prepass
+        #pragma surface surf Rig keepalpha addshadow noforwardadd noambient novertexlights nolightmap nodynlightmap nodirlightmap noshadowmask nometa exclude_path:deferred exclude_path:prepass
         #pragma multi_compile_instancing
         #pragma target 3.0
         #include "Rig.cginc"

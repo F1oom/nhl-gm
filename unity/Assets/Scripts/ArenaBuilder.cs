@@ -1,13 +1,9 @@
-// Builds an arena from its profile (src/engine/arenas.ts): the ice and its markings, the
-// home club's logo at centre ice, the boards with their yellow kick plate and ads, the
-// glass (taller behind the nets), the nets, the benches (far side) and penalty boxes (near
-// side), the seating bowl tier by tier with suite rings and LED ribbon boards between them,
-// gondolas or bridges, the scoreboard, the roof, and the lights. Units are feet; x runs
-// along the rink, z across it (the benches at +z, opposite the main camera).
-using System.Collections;
+// Builds an arena from its profile (src/engine/arenas.ts): the rink (Rink.cs), the seating bowl
+// tier by tier with suite rings and LED ribbon boards between them, gondolas or bridges, the
+// scoreboard, the roof, and the lights. Units are feet; x runs along the rink, z across it (the
+// benches at +z, opposite the main camera).
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace Nhl3D
 {
@@ -22,9 +18,11 @@ namespace Nhl3D
         public ReflectionProbe reflection;
         public Material ribbonMat; public Texture ribbonIdle, ribbonGoal;
         public Material[] screenMats = new Material[0];
-        /// The goal lights on the glass behind each net (0: the left net, 1: the right), and the red they throw.
-        public Material[] goalLamps = new Material[2];
-        public Vector3[] goalGlow = new Vector3[2];
+        public Rink rink;
+        const float LowerDepth = 2.85f, RowY = 3.2f; static float LowerRise(float tight) => 1.05f + tight * 0.35f;
+        int pitRows; // how many of the first rows stop short of the benches
+        /// A stretch of a low row that would run through the benches (far side) or the penalty boxes (near side).
+        bool InPit(Vector2 p, int row) => row < pitRows && Mathf.Abs(Mathf.Abs(p.y) - HW) < 14f && Mathf.Abs(p.x) < (p.y > 0 ? Rink.BenchHalf : Rink.BoxHalf);
         List<(Vector2 p, Vector2 n)> outline;
 
         public Transform Build(ArenaData a, ClubData home, ClubData away, MonoBehaviour host)
@@ -34,150 +32,21 @@ namespace Nhl3D
             Color homeC = Mats.Hex(home.primary, new Color(0.2f, 0.2f, 0.3f)), homeC2 = Mats.Hex(home.secondary, Color.white);
             this.home = home;
 
-            Ice(home, host);
-            Boards(homeC);
-            Nets();
-            Benches();
+            // the first rows make way for the benches and the penalty boxes: back to the first row at least 9 ft behind the boards
+            float tight = Mathf.Clamp01(a.intimacy), row0 = 7f - tight * 2f; pitRows = Mathf.CeilToInt((9f - row0) / LowerDepth);
+            // (corners added along the straights where those gaps start and end)
+            foreach (float z in new[] { 1f, -1f }) { float half = z > 0 ? Rink.BenchHalf : Rink.BoxHalf; int at = outline.FindIndex(o => o.n.y * z > 0.999f); outline.Insert(at + 1, (new Vector2(half, HW * z), new Vector2(0, z))); outline.Insert(at + (z > 0 ? 2 : 1), (new Vector2(-half, HW * z), new Vector2(0, z))); }
+            // a dark floor under everything (the event level beyond the boards)
+            MeshKit.Prim(PrimitiveType.Quad, "Floor", root, new Vector3(0, -0.05f, 0), new Vector3(420, 300, 1), Mats.Lit(new Color(0.08f, 0.08f, 0.09f)), Quaternion.Euler(90, 0, 0));
             Bowl(a, homeC, homeC2);
+            rink = new Rink(root, home, away, row0, row0 + pitRows * LowerDepth, RowY + pitRows * LowerRise(tight), bowlTop + 24f, host);
             Scoreboard(a, homeC);
-            Netting();
             Banners(a, homeC, homeC2);
             Roof(a);
             Lights(a);
             // the arena's many lights leave no hard shadows from the building: only the players cast them
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return root;
-        }
-
-        // --- the ice ---------------------------------------------------------------------------
-
-        void Ice(ClubData home, MonoBehaviour host)
-        {
-            var v = new List<Vector3> { Vector3.zero }; var uv = new List<Vector2> { new Vector2(0.5f, 0.5f) }; var tri = new List<int>();
-            foreach (var (p, _) in outline) { v.Add(new Vector3(p.x, 0, p.y)); uv.Add(new Vector2((p.x + HL) / (2 * HL), (p.y + HW) / (2 * HW))); }
-            for (int i = 1; i < v.Count; i++) { int j = i + 1 < v.Count ? i + 1 : 1; tri.AddRange(new[] { 0, j, i }); }
-            var ice = MeshKit.Obj("Ice", root, MeshKit.Build(v, uv, tri), Mats.Lit(new Color(0.86f, 0.885f, 0.91f), 0.86f, 0f, RinkTexture.Make()), false);
-            ice.GetComponent<MeshRenderer>().receiveShadows = true;
-            // a dark floor under everything (the event level beyond the boards)
-            MeshKit.Prim(PrimitiveType.Quad, "Floor", root, new Vector3(0, -0.05f, 0), new Vector3(420, 300, 1), Mats.Lit(new Color(0.08f, 0.08f, 0.09f)), Quaternion.Euler(90, 0, 0));
-            if (!string.IsNullOrEmpty(home.logo)) host.StartCoroutine(Logo(home.logo));
-        }
-
-        IEnumerator Logo(string url)
-        {
-            using var req = UnityWebRequestTexture.GetTexture(url);
-            yield return req.SendWebRequest();
-            if (req.result != UnityWebRequest.Result.Success) yield break;
-            var tex = DownloadHandlerTexture.GetContent(req);
-            tex.anisoLevel = 8;
-            // centre ice: the logo inside the centre circle, under the ice's sheen
-            var q = MeshKit.Prim(PrimitiveType.Quad, "CentreLogo", root, new Vector3(0, 0.03f, 0), new Vector3(22, 22, 1), Mats.Unlit(tex, new Color(1, 1, 1, 0.92f)), Quaternion.Euler(90, 0, 0));
-            q.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        }
-
-        // --- boards, glass, nets, benches --------------------------------------------------------
-
-        void Boards(Color homeC)
-        {
-            var white = Mats.Lit(new Color(0.95f, 0.95f, 0.95f), 0.5f);
-            var kick = Mats.Lit(new Color(0.95f, 0.78f, 0.1f), 0.4f);
-            MeshKit.Obj("Kickplate", root, MeshKit.Wall(outline, 0, 0, 0.75f), kick);
-            MeshKit.Obj("Boards", root, MeshKit.Wall(outline, 0, 0.75f, 3.5f), Mats.Lit(Color.white, 0.4f, 0, AdTexture(homeC)));
-            MeshKit.Obj("BoardsBack", root, MeshKit.Wall(outline, 0.5f, 0, 3.5f, false), white);
-            MeshKit.Obj("Rail", root, MeshKit.Ring(outline, -0.05f, 0.55f, 3.5f), white);
-            // the glass: about 5.5 ft above the boards along the sides, 8 ft behind the nets
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
-            for (int i = 0; i <= outline.Count; i++)
-            {
-                var (p, n) = outline[i % outline.Count];
-                var q = p + n * 0.25f;
-                float top = 3.5f + Mathf.Lerp(5.5f, 8f, Mathf.InverseLerp(60f, 85f, Mathf.Abs(p.x)));
-                v.Add(new Vector3(q.x, 3.5f, q.y)); uv.Add(new Vector2(i, 0));
-                v.Add(new Vector3(q.x, top, q.y)); uv.Add(new Vector2(i, 1));
-                if (i == 0) continue;
-                int b = v.Count - 4;
-                tri.AddRange(new[] { b, b + 2, b + 1, b + 2, b + 3, b + 1 });
-            }
-            var glassMat = Mats.Glass(new Color(0.85f, 0.93f, 1f, 0.03f));
-            glassMat.SetFloat("_Rim", 0.12f);
-            var glass = MeshKit.Obj("Glass", root, MeshKit.Build(v, uv, tri), glassMat, false);
-            glass.GetComponent<MeshRenderer>().receiveShadows = false;
-            // the stanchions between panes, every 8 ft or so
-            var post = Mats.Lit(new Color(0.85f, 0.85f, 0.88f), 0.6f, 0.4f);
-            for (int i = 0; i < outline.Count; i += 2)
-            {
-                var (p, n) = outline[i];
-                float top = 3.5f + Mathf.Lerp(5.5f, 8f, Mathf.InverseLerp(60f, 85f, Mathf.Abs(p.x)));
-                MeshKit.Prim(PrimitiveType.Cube, "Stanchion", root, new Vector3(p.x + n.x * 0.25f, (3.5f + top) / 2, p.y + n.y * 0.25f), new Vector3(0.12f, top - 3.5f, 0.12f), post);
-            }
-        }
-
-        /// The ad boards: panels in the home club's colour and neutral ones (made-up sponsors, as Football Manager does).
-        Texture2D AdTexture(Color homeC)
-        {
-            const int w = 2048, h = 64;
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat };
-            var px = new Color32[w * h];
-            Color[] panels = { homeC, Color.white, new Color(0.08f, 0.1f, 0.18f), homeC * 0.75f, Color.white, new Color(0.75f, 0.1f, 0.12f) };
-            int pw = w / 12;
-            for (int x = 0; x < w; x++)
-            {
-                int k = x / pw;
-                Color c = panels[k % panels.Length];
-                int lx = x % pw;
-                for (int y = 0; y < h; y++)
-                {
-                    // a simple wordmark: a bold bar and a dot, in a contrasting colour
-                    bool mark = (lx > pw * 0.25f && lx < pw * 0.7f && y > h * 0.38f && y < h * 0.62f) || ((lx - pw * 0.8f) * (lx - pw * 0.8f) + (y - h / 2f) * (y - h / 2f) < 64);
-                    Color pc = mark ? (c.grayscale > 0.6f ? homeC : Color.white) : c;
-                    px[y * w + x] = pc;
-                }
-            }
-            tex.SetPixels32(px);
-            tex.Apply(true, true);
-            return tex;
-        }
-
-        void Nets()
-        {
-            var red = Mats.Lit(new Color(0.8f, 0.05f, 0.05f), 0.6f, 0.2f);
-            var mesh = Mats.Glass(new Color(1, 1, 1, 0.35f));
-            foreach (float s in new[] { 1f, -1f })
-            {
-                var net = new GameObject(s > 0 ? "NetRight" : "NetLeft").transform;
-                net.SetParent(root, false);
-                net.localPosition = new Vector3(89f * s, 0, 0);
-                // posts (6 ft apart) and crossbar (4 ft up), the base frame bending back 3.3 ft
-                MeshKit.Prim(PrimitiveType.Cylinder, "Post", net, new Vector3(0, 2, 3), new Vector3(0.2f, 2, 0.2f), red);
-                MeshKit.Prim(PrimitiveType.Cylinder, "Post", net, new Vector3(0, 2, -3), new Vector3(0.2f, 2, 0.2f), red);
-                MeshKit.Prim(PrimitiveType.Cylinder, "Bar", net, new Vector3(0, 4, 0), new Vector3(0.2f, 3, 0.2f), red, Quaternion.Euler(90, 0, 0));
-                MeshKit.Prim(PrimitiveType.Cube, "Mesh", net, new Vector3(1.5f * s, 2, 0), new Vector3(3, 4, 6), mesh);
-                MeshKit.Prim(PrimitiveType.Cube, "Base", net, new Vector3(1.6f * s, 0.05f, 0), new Vector3(3.3f, 0.1f, 6.2f), Mats.Lit(Color.white));
-                // the goal light, on top of the glass behind the net: a red dome on a black housing
-                int k = s > 0 ? 1 : 0;
-                var lampAt = new Vector3(HL * s + 0.5f * s, 11.5f, 0);
-                MeshKit.Prim(PrimitiveType.Cube, "LampBase", root, lampAt + new Vector3(0, 0.35f, 0), new Vector3(1.3f, 0.7f, 1.3f), Mats.Lit(new Color(0.06f, 0.06f, 0.07f), 0.5f));
-                goalLamps[k] = Mats.Glow(new Color(0.35f, 0.04f, 0.04f), new Color(0.12f, 0.01f, 0.01f));
-                MeshKit.Prim(PrimitiveType.Sphere, "GoalLight", root, lampAt + new Vector3(0, 1.05f, 0), new Vector3(1.1f, 1.1f, 1.1f), goalLamps[k]);
-                goalGlow[k] = lampAt + new Vector3(-4f * s, 2f, 0);
-            }
-        }
-
-        void Benches()
-        {
-            var floor = Mats.Lit(new Color(0.15f, 0.15f, 0.17f));
-            var seat = Mats.Lit(new Color(0.1f, 0.1f, 0.12f));
-            // the two benches across the rink from the main camera, the penalty boxes and timekeeper on the near side
-            foreach (var (x0, x1) in new[] { (-32f, -4f), (4f, 32f) })
-            {
-                MeshKit.Prim(PrimitiveType.Cube, "BenchFloor", root, new Vector3((x0 + x1) / 2, 0.4f, HW + 4f), new Vector3(x1 - x0, 0.8f, 6.5f), floor);
-                MeshKit.Prim(PrimitiveType.Cube, "Bench", root, new Vector3((x0 + x1) / 2, 1.9f, HW + 6.2f), new Vector3(x1 - x0, 0.4f, 1.6f), seat);
-            }
-            foreach (var (x0, x1) in new[] { (-13f, -4f), (4f, 13f), (-3f, 3f) })
-            {
-                MeshKit.Prim(PrimitiveType.Cube, "BoxFloor", root, new Vector3((x0 + x1) / 2, 0.4f, -HW - 4f), new Vector3(x1 - x0, 0.8f, 6.5f), floor);
-                MeshKit.Prim(PrimitiveType.Cube, "BoxGlass", root, new Vector3((x0 + x1) / 2, 6f, -HW - 0.5f), new Vector3(x1 - x0, 5f, 0.1f), Mats.Glass(new Color(0.85f, 0.93f, 1f, 0.06f)));
-            }
         }
 
         // --- the bowl ----------------------------------------------------------------------------
@@ -195,15 +64,15 @@ namespace Nhl3D
             ribbonMat.renderQueue = 2000; // drawn with the solid geometry
             var ribbon = ribbonMat;
             var suiteGlass = Mats.Lit(new Color(0.16f, 0.17f, 0.2f), 0.7f);
-            float off = 7f - tight * 2f, y = 3.2f;
+            float off = 7f - tight * 2f, y = RowY;
             int suitesLeft = a.suiteRings;
             bool first = true;
             foreach (var tier in a.tiers)
             {
                 if (tier == "gondola" || tier == "bridge") continue; // hung over the bowl, below
                 int rows = tier == "lower" ? Mathf.RoundToInt(17 + tight * 6) : tier == "club" ? 8 : Mathf.RoundToInt(18 + (1 - tight) * 6);
-                float depth = tier == "upper" ? 2.65f : 2.85f;
-                float rise = tier == "lower" ? 1.05f + tight * 0.35f : tier == "club" ? 1.35f : 1.75f + tight * 0.35f;
+                float depth = tier == "upper" ? 2.65f : LowerDepth;
+                float rise = tier == "lower" ? LowerRise(tight) : tier == "club" ? 1.35f : 1.75f + tight * 0.35f;
                 if (!first)
                 {
                     // between tiers: a fascia with an LED ribbon board, then (if any are left) a ring of suites
@@ -218,7 +87,8 @@ namespace Nhl3D
                         y += 10f; off += 4f; suitesLeft--;
                     }
                 }
-                MeshKit.Obj($"Seats-{tier}", root, MeshKit.Steps(outline, off, y, rows, depth, rise), seatMat);
+                MeshKit.Obj($"Seats-{tier}", root, MeshKit.Steps(outline, off, y, rows, depth, rise, first ? InPit : null), seatMat);
+                if (first) MeshKit.Obj("Walk", root, MeshKit.Steps(outline, 0.45f, y - 0.05f, 1, off - 0.45f, 0.05f, InPit), concrete);
                 // the seats themselves (where the crowd sits): every 1.9 ft along each row, with an aisle every 14 seats
                 for (int r = 0; r < rows; r++)
                 {
@@ -233,7 +103,7 @@ namespace Nhl3D
                         {
                             float t = run / len;
                             var q = Vector2.Lerp(a0, a1, t); var n = Vector2.Lerp(n0, n1, t).normalized;
-                            if (count++ % 15 != 14 && !(n.y > 0.97f && Mathf.Abs(q.x) < 34f && r < 2))
+                            if (count++ % 15 != 14 && !(first && InPit(new Vector2(q.x, Mathf.Sign(q.y) * HW), r) && Mathf.Abs(n.y) > 0.97f))
                                 seats.Add((new Vector3(q.x, h, q.y), new Vector3(-n.x, 0, -n.y)));
                             run += 1.9f;
                         }
@@ -307,35 +177,6 @@ namespace Nhl3D
                 MeshKit.Prim(PrimitiveType.Cylinder, "Cable", sb, new Vector3(0, size * 0.31f + 15, 0), new Vector3(0.3f, 15, 0.3f), frame);
             }
             scoreTexts = texts.ToArray();
-        }
-
-        /// The safety netting above the glass behind each net, up into the stands.
-        void Netting()
-        {
-            var tex = new Texture2D(32, 32, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat };
-            for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) tex.SetPixel(x, y, (x % 8 == 0 || y % 8 == 0) ? new Color(0.1f, 0.1f, 0.1f, 0.55f) : new Color(0, 0, 0, 0));
-            tex.Apply(true, true);
-            var mat = Mats.Unlit(tex, Color.white);
-            mat.mainTextureScale = new Vector2(60, 6);
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
-            foreach (float s in new[] { 1f, -1f })
-            {
-                var pts = outline.FindAll(o => o.p.x * s > 62f);
-                pts.Sort((p0, p1) => Mathf.Atan2(p0.p.y, p0.p.x * s).CompareTo(Mathf.Atan2(p1.p.y, p1.p.x * s)));
-                float u = 0; int start = v.Count;
-                for (int i = 0; i < pts.Count; i++)
-                {
-                    var q = pts[i].p + pts[i].n * 0.4f;
-                    if (i > 0) u += Vector2.Distance(pts[i - 1].p, pts[i].p) / 120f;
-                    v.Add(new Vector3(q.x, 11.5f, q.y)); uv.Add(new Vector2(u, 0));
-                    v.Add(new Vector3(q.x, 30f, q.y)); uv.Add(new Vector2(u, 1));
-                    if (i == 0) continue;
-                    int b = v.Count - 4;
-                    tri.AddRange(new[] { b, b + 1, b + 2, b + 2, b + 1, b + 3, b, b + 2, b + 1, b + 2, b + 3, b + 1 });
-                }
-            }
-            var net = MeshKit.Obj("Netting", root, MeshKit.Build(v, uv, tri), mat, false);
-            net.GetComponent<MeshRenderer>().receiveShadows = false;
         }
 
         /// The home club's banners in the rafters: its Stanley Cups over one end, its retired numbers over the other.
@@ -414,6 +255,7 @@ namespace Nhl3D
             probe.resolution = 256;
             probe.hdr = true;
             probe.boxProjection = true;
+            probe.cullingMask = ~(1 << IceMirror.Layer); // (the men, the boards and the nets are mirrored properly: IceMirror)
             probe.intensity = 0.9f;
             reflection = probe;
             // a little haze in the rafters

@@ -35,7 +35,7 @@ const A = window.A = {
   async load(home) {
     await A.boot();
     const s = await (await fetch(`/scenes/${home}.json`)).json();
-    for (const c of [s.setup.home, s.setup.away]) c.logo = URL.createObjectURL(await (await fetch(c.logo)).blob()); // (Unity won't fetch over plain http)
+    for (const c of [s.setup.home, s.setup.away]) c.logo = URL.createObjectURL(await (await fetch(c.logo.replace(/logos\/(?!hd)/, "logos/hd/"))).blob()); // (Unity won't fetch over plain http)
     A.send("LoadMatch", JSON.stringify(s.setup));
     for (let i = 0; i < s.frames.length; i += 600) A.send("PushFrames", JSON.stringify({ frames: s.frames.slice(i, i + 600), roles: [] }));
     await wait(3500); // the logos, then the reflection
@@ -43,7 +43,7 @@ const A = window.A = {
   },
   /** Plays on to a moment on the show's clock and stops there. */
   async until(t, from, speed) {
-    stopped = null; A.send("SetClock", `${from}|${speed}|0`); A.send("Audit", `until|${t}`);
+    stopped = null; A.send("SetClock", `${from}|${speed}|0|0.6`); A.send("Audit", `until|${t}`);
     for (let i = 0; i < 1500 && !stopped; i++) await wait(20);
     if (!stopped) throw new Error(`Never reached ${t} from ${from}`);
     return stopped;

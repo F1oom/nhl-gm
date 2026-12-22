@@ -1,4 +1,4 @@
-// The glass above the boards: nearly clear, brighter at grazing angles.
+// A clear visor: nearly nothing, brighter at grazing angles. (The rink's glass is Pane.shader.)
 Shader "NHL/Glass"
 {
     Properties

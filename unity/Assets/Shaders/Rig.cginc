@@ -11,6 +11,8 @@
 half4 _RigKey, _RigSky, _RigIce, _RigHouse; // colours, in linear light
 float4 _RigGlow; half4 _RigGlowColor; // the goal light: where it is and how far it reaches (w), and its colour
 
+half _MirrorOn; // 1 while the ice's mirror picture is being drawn (Scripts/IceMirror.cs)
+
 /// How far outside the boards a point is, in feet (0 over the ice).
 float RigOutside(float3 w)
 {
@@ -48,7 +50,9 @@ half3 RigMirror(float3 w, half3 n, half3 v, half gloss)
     r = BoxProjectedCubemapDirection(r, w, unity_SpecCube0_ProbePosition, unity_SpecCube0_BoxMin, unity_SpecCube0_BoxMax);
     half rough = 1 - gloss;
     half4 e = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, r, rough * (1.7 - 0.7 * rough) * 6);
-    return DecodeHDR(e, unity_SpecCube0_HDR);
+    // (its colour is muted: taken at centre ice, it is nearly all stands, and a red crowd turned blue boards purple)
+    half3 c = DecodeHDR(e, unity_SpecCube0_HDR);
+    return lerp(dot(c, half3(0.21, 0.72, 0.07)).xxx, c, 0.3);
 }
 
 /// How much of it, for a surface of this gloss seen from this angle (Lazarov's fit).
@@ -81,6 +85,8 @@ half4 LightingRig(RigOut s, half3 viewDir, half atten)
     half over = 1 - smoothstep(0, 40, RigOutside(s.World));
     c += f0 * _RigKey.rgb * (pow(saturate(dot(n, h)), pw) * (pw + 2) * 0.06 * atten * over * (1 - s.Cloth));
     c += RigMirror(s.World, n, v, s.Smoothness) * RigSheen(f0, s.Smoothness, nv) * ((1 - s.Cloth * 0.8) * (0.25 + 0.75 * over)); // (out in the seats the picture, taken at centre ice, is only a guess)
-    return half4(c, 1);
+    // (in the picture the ice mirrors, higher things are fainter: rough ice loses them; everything else is solid)
+    half seen = lerp(1, exp(-max(0, s.World.y) * 0.13), _MirrorOn);
+    return half4(c * seen, seen);
 }
 #endif

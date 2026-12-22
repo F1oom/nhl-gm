@@ -1,6 +1,6 @@
 # Visual overhaul of the 3D match view
 
-The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Area 1, light and speed, is done** and waiting for you to check it. The audit's numbers and pictures below are from before any changes.
+The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed) and 2 (the rink) are done.** Area 2 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
 
 **The goal:** it should look like a real TV hockey broadcast and still run smoothly in a browser, with no paid assets.
 
@@ -40,10 +40,43 @@ The game still caps at 60. Broadcast draws 134 things a frame instead of about 2
 
 **Still there:** switching to the close-up camera can take one frame of about a tenth of a second the first time. Better light also shows up faults that the dark used to hide, such as the officials' jagged beards and the lengthwise sleeve stripes. Those are in area 3.
 
+## Area 2, the rink: done (Dec 21, 2026)
+
+![Before and after](visual-overhaul/area2/before-after.jpg)
+
+**What changed**
+
+- **Ice:** lines and circles are worked out by the graphics card instead of read from a picture, so they stay smooth at any distance. The full NHL markings are there. Fine scratches show, and snow builds up through each period, most where play is heaviest. Skaters leave tracks. The ice mirrors the boards, players and nets.
+- **Centre logo:** painted under the scratches, and the red line now stops at it. It’s cleaner, but **still soft**, because the files are 42 to 63 pixels across. Crests get a thin white edge so Toronto’s blue leaf shows on blue.
+- **Boards:** 14 made-up sponsors with real wordmarks, two strips in the home club’s colour, a cap rail, seams and doors. The order differs by arena. Four sponsors are painted on the ice.
+- **Glass:** separate panes with edges, faint reflections and scuffs. It no longer bleaches the front rows.
+- **Nets:** a curved frame, real mesh, padding and a white skirt.
+- **Benches and penalty boxes:** benches, doors, bottles, towels, stick racks and a scorer’s table, sunk into the stands where rows used to run through them.
+- **Safety netting:** fine dark mesh from the glass to the roof at both ends.
+
+**Speed** (same method as below)
+
+| Card and size | Camera | Area 1 | Area 2 | Average frames a second now |
+|---|---|---|---|---|
+| RTX 4070, 1920x1080 | Toronto, broadcast | 1.4 and 1.5 ms | 1.6 and 1.6 ms | 619 and 597 |
+| RTX 4070, 1920x1080 | Toronto, close-up | 2.0 and 2.0 ms | 2.1 ms | 467 |
+| RTX 4070, 1920x1080 | Winnipeg, broadcast | 1.5 and 2.0 ms | 1.6 and 1.6 ms | 617 and 622 |
+| Built-in Radeon, 1280x720 | Toronto, broadcast | 5.1 and 5.1 ms | 6.4 and 6.4 ms | 157 and 157 |
+| Built-in Radeon, 1280x720 | Toronto, close-up | 6.6 and 6.4 ms | 7.1 and 7.2 ms | 141 and 140 |
+| Built-in Radeon, 1920x1080 | Toronto, broadcast | 9.6 ms | 12.2 ms | 83 |
+
+The ice’s mirror costs about 0.4 ms of that on the Radeon at 720p. **Size:** 22.6 MB, up from 22.2. The sharper logos add 2.6 MB to the app itself, loaded two at a time.
+
+**Still there**
+
+- The penalty boxes stay empty: the game takes a penalized player off the ice as he reaches the door. Coaches and scorers come with the crowd, in area 4.
+- Skaters sometimes swing up to 3 feet through the boards for a second. That’s movement, not looks, so I left it.
+- The net doesn’t ripple yet (area 7).
+
 ## Decisions for you
 
 1. **The plan and its order.** I'd start with area 1, light and speed.
-2. **Club logos.** The files in `public/logos` are only 42 to 63 pixels across, so the logo at centre ice, 22 feet wide, is a blur. Sharper official logos aren't CC0, so I can't download them. I'd clean up the edges of the ones we have in code: crisp shapes, but small lettering stays soft. If you have bigger files, put them in `public/logos` under the same names and I'll use those.
+2. **Club logos.** The files in `public/logos` are only 42 to 63 pixels across, so the logo at centre ice, 22 feet wide, is a blur. Sharper official logos aren't CC0, so I can't download them. **Done in area 2:** the ones we have are cleaned up in code (`scripts/visual/logos.mjs`, into `public/logos/hd`), but they’re still soft at centre ice. If you have bigger files, put them in `public/logos` under the same names and I'll run it again: anything 256 pixels or wider is used as it is.
 3. **The speed floor.** I suggest 60 frames a second on your RTX 4070 at 1080p, 30 on built-in graphics at 720p (it manages 12 to 22 today), and a build of 25 MB at most. Anything that would break one of these comes to you with its numbers first.
 
 ## Where it stands: speed and size
@@ -228,7 +261,7 @@ I haven't measured URP on this project. The lighting code will sit in one shared
 
 ## Working beside the animation job
 
-That job is on branch `3d-animation`. Its round 1 is finished and waiting for you to watch it. The two overlap in a few places:
+That job is on branch `3d-animation`. Its rounds 1 to 3 are finished and waiting for you to watch them. The two overlap in a few places:
 
 | Where | Animation job | This job |
 |---|---|---|
@@ -242,7 +275,7 @@ That job is on branch `3d-animation`. Its round 1 is finished and waiting for yo
 **Suggested order:**
 
 1. I do areas 1 and 2 while animation does its next round. Area 1 needs one small change in `ModelSkater.cs`, where he's dressed.
-2. Animation's round 1 is merged into `master` before I start area 3, and I bring it into this branch. The new stick then fits the corrected length and grip.
+2. Animation's branch is merged into `master` before I start area 3, and I bring it into this branch. The new stick then fits the corrected length and grip.
 3. Bulkier gear can make arms or legs poke through in some poses, so animation's contact sheets get run again after area 3.
 
 **Combining the builds:** the built 3D view (`public/unity`) and the generated player and crowd models aren't in git, so neither branch's build has the other's work.
@@ -270,10 +303,12 @@ node --import tsx scripts/visual/scenes.ts               the six games (once)
 node scripts/visual/shots.mjs after --arenas TOR,WPG     pictures, into .cache/visual/after
 sh scripts/visual/sheets.sh after .cache/visual/sheets   contact sheets (after a run of all six arenas)
 node scripts/visual/fps.mjs                              frame times and build size
+node scripts/visual/logos.mjs                            the sharper club logos, from public/logos
+node scripts/visual/sponsors.mjs                         the boards' sponsors
 ```
 
 The same seeds, moments and cameras are used every time, with a fresh browser for each arena. Unity has a small `Audit` control for this in `Bridge.cs`, which the app never calls.
 
 ## Downloaded assets
 
-None so far, and none planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.
+None so far. The sponsors' lettering is Inter (SIL Open Font License), from the copy that comes with Blender, drawn into a picture; the font file itself isn't in the project. No others are planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.

@@ -2,7 +2,7 @@
 // unityInstance.SendMessage):
 //   LoadMatch(json)   the arena, both clubs and who's who: builds the scene
 //   PushFrames(json)  the next chunk of the position timeline
-//   SetClock("t|speed|paused")  where the app's playback is: game-second, game-seconds per real second, paused (0/1)
+//   SetClock("t|speed|paused|through")  where the app's playback is: game-second, game-seconds per real second, paused (0/1), how far through the period (0-1)
 //   SetCamera(mode)   broadcast, director or ice
 //   Hold(kind)        play has stopped for a goal ("goal") or resumes (""): the goal light goes on behind the net it went in
 //   Replay(json)      replays to play at set times on the show's clock (a goal's, a period's highlights)
@@ -80,6 +80,7 @@ namespace Nhl3D
             crowd.transform.SetParent(world, false);
             crowd.Fill(arena.seats, setup.arena.capacity, homeC, homeC2, awayC, awayC2);
             crowd.viewer = rig.Cam;
+            if (!rig.GetComponent<IceMirror>()) rig.gameObject.AddComponent<IceMirror>();
             new GameObject("Contacts").AddComponent<Contact>().transform.SetParent(world, false);
             rig.camHeight = setup.arena.camHeight; rig.camBack = setup.arena.camBack;
             ModelSkater.Spray = MakeSpray(world);
@@ -87,6 +88,7 @@ namespace Nhl3D
             ring = MeshKit.Prim(PrimitiveType.Quad, "CarrierRing", world, new Vector3(0, 0.06f, 0), new Vector3(5.2f, 5.2f, 1f), ringMat, Quaternion.Euler(90, 0, 0)).transform;
             ring.gameObject.SetActive(false);
             puck = MeshKit.Prim(PrimitiveType.Cylinder, "Puck", world, new Vector3(0, 0.08f, 0), new Vector3(0.25f, 0.04f, 0.25f), Mats.Lit(new Color(0.03f, 0.03f, 0.03f), 0.5f)).transform;
+            IceMirror.Show(puck.gameObject);
             puckTrail = PuckTrail(world);
             AddRoles(setup.roles);
             Scoreboard();
@@ -104,7 +106,7 @@ namespace Nhl3D
                 using var req = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(url);
                 yield return req.SendWebRequest();
                 if (req.result != UnityEngine.Networking.UnityWebRequest.Result.Success) continue;
-                var tex = UnityEngine.Networking.DownloadHandlerTexture.GetContent(req);
+                var tex = Mats.Mipped(UnityEngine.Networking.DownloadHandlerTexture.GetContent(req));
                 if (home) homeLogo = tex; else awayLogo = tex;
                 for (int i = 0; i < players.Length; i++)
                     if (players[i] && i < roles.Count && roles[i].team == (home ? "home" : "away")) players[i].SetCrest(tex);
@@ -170,6 +172,7 @@ namespace Nhl3D
                 if (view == null) view = Skater.Make(world, r, jersey, trim, pants, helmet, font);
                 else if (r.team != "ref") view.SetCrest(home ? homeLogo : awayLogo);
                 next[i] = view;
+                IceMirror.Show(view.gameObject);
                 next[i].gameObject.SetActive(false);
             }
             players = next;
@@ -190,6 +193,7 @@ namespace Nhl3D
             float t = float.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
             speed = float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
             paused = parts[2] == "1";
+            if (parts.Length > 3 && arena != null) arena.rink.wear.Through(float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture));
             synced = t; syncedAt = Time.time;
             if (Mathf.Abs(t - clock) > 1.5f) clock = t; // far off (a seek, a new period): jump
         }
@@ -213,6 +217,7 @@ namespace Nhl3D
             {
                 if (a[1] == "players") { foreach (var p in players) if (p) foreach (var r in p.GetComponentsInChildren<Renderer>(true)) r.enabled = false; }
                 else if (a[1] == "crowd") crowd.enabled = false;
+                else if (a[1] == "mirror") rig.GetComponent<IceMirror>().on = false;
                 else if (a[1] == "post") rig.GetComponent<PostFX>().enabled = false;
                 else if (a[1] == "shadows") foreach (var l in FindObjectsByType<Light>()) l.shadows = LightShadows.None;
             }
@@ -243,12 +248,12 @@ namespace Nhl3D
             bool lit = false;
             for (int k = 0; k < 2; k++)
             {
-                var m = arena.goalLamps[k];
+                var m = arena.rink.goalLamps[k];
                 if (m == null) continue;
                 bool on = k == lampNet && Time.time < lampUntil;
                 float spin = 0.75f + 0.25f * Mathf.Sin(Time.time * 14f);
                 m.SetColor("_Emission", on ? new Color(4.5f, 0.35f, 0.2f) * spin : new Color(0.12f, 0.01f, 0.01f));
-                if (on) { Rig.GoalGlow(arena.goalGlow[k], 34f, new Color(3f, 0.25f, 0.14f) * spin); lit = true; }
+                if (on) { Rig.GoalGlow(arena.rink.goalGlow[k], 34f, new Color(3f, 0.25f, 0.14f) * spin); lit = true; }
             }
             if (!lit) Rig.GoalGlow(Vector3.zero, 1f, Color.black);
         }
@@ -391,6 +396,7 @@ namespace Nhl3D
                 s.floorY = 0f;
                 bool hasPuck = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f;
                 s.velocity = p.vel;
+                if (!inReplay) arena.rink.wear.Skate(i, p.pos);
                 s.Pose(p.pos, p.heading, p.act, hasPuck, puck.position, Mathf.Max(gameDt, 1e-4f));
                 if (p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
                 if (p.act == Act.Fight && !inReplay) fightUntil = Time.time + 2.5f;
