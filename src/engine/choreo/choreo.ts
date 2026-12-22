@@ -261,7 +261,7 @@ const felled = (e: PenaltyEvent) => e.drawnBy != null && !e.offsetting && e.kind
 const ROOM = 3, BODY = 2.2; // how wide a berth a goalie gets, and how close anybody can be to him (ft, centre to centre)
 const SECOND = 0.75; // from a shot to the second chance off its save
 const ARM_UP = 2.2; // how long the referee's arm is up before the whistle, a penalty on the way
-interface Ent { x0?: number; y0?: number; role: number; x: number; y: number; vx: number; vy: number; h: number; act: Act; vmax: number; on: boolean; leaving: "bench" | "box" | null; side: "home" | "away" | "ref" }
+interface Ent { x0: number; y0: number; role: number; x: number; y: number; vx: number; vy: number; h: number; act: Act; vmax: number; on: boolean; leaving: "bench" | "box" | null; side: "home" | "away" | "ref" }
 interface Plan {
   team: "home" | "away"; start: number; end: number; rush: boolean;
   touches: { t: number; id: number }[]; // who's meant to have the puck from when (passes go to them)
@@ -498,7 +498,7 @@ export class Choreographer {
   private soState: SoState | null = null;
 
   constructor(private s: ChoreoSetup) {
-    REFS.forEach((_r, i) => this.ents.push({ role: i, x: [30, -30, 25, -25][i], y: [-39, 39, -39.6, 39.6][i], vx: 0, vy: 0, h: 0, act: Act.Glide, vmax: 24, on: true, leaving: null, side: "ref" }));
+    REFS.forEach((_r, i) => this.ents.push({ role: i, x: [30, -30, 25, -25][i], y: [-39, 39, -39.6, 39.6][i], vx: 0, vy: 0, h: 0, act: Act.Glide, vmax: 24, on: true, leaving: null, x0: NaN, y0: NaN, side: "ref" }));
     this.refreshEnd();
   }
 
@@ -570,7 +570,7 @@ export class Choreographer {
     this.index.set(id, i);
     const [bx, by] = BENCH[side];
     const vmax = goalie ? 14 : 24 + clamp(((info?.skating ?? 70) - 50) / 40, 0, 1) * 9; // 24 to 33 ft/s by skating
-    this.ents.push({ role: i, x: bx, y: by, vx: 0, vy: 0, h: 270, act: Act.Glide, vmax, on: false, leaving: null, side });
+    this.ents.push({ role: i, x: bx, y: by, vx: 0, vy: 0, h: 270, act: Act.Glide, vmax, on: false, leaving: null, x0: NaN, y0: NaN, side });
     return i;
   }
   private ent(id: number) { const i = this.index.get(id); return i != null ? this.ents[i] : undefined; }
@@ -611,6 +611,13 @@ export class Choreographer {
 
   /** The goalie at an end of the ice (in his net, not on his way off). */
   private goalieAt(s: number): Ent | null {
+    if (this.soState || this.stop?.ps) return this.findGoalie(s); // (they change ends and places there)
+    if (this.netmenT === this.t) return s > 0 ? this.netmen[1] : this.netmen[0];
+    this.netmen = [this.findGoalie(-1), this.findGoalie(1)]; this.netmenT = this.t;
+    return s > 0 ? this.netmen[1] : this.netmen[0];
+  }
+  private netmen: [Ent | null, Ent | null] = [null, null]; private netmenT = -1; // (looked up once a step)
+  private findGoalie(s: number): Ent | null {
     const so = this.soState?.goalies ?? (this.stop?.ps && !this.stop.ps.done ? this.stop.ps.so.goalies : null);
     for (const side of ["home", "away"] as const) { const g = so ? so[side] : this.goalie[side] != null ? this.ent(this.goalie[side]!) : undefined; if (g && g.on && !g.leaving && g.x * s > 60) return g; }
     return null;
@@ -662,7 +669,7 @@ export class Choreographer {
         if (dx * s > 0 && Math.abs(p.y) < 4.4) { dy = dy || 0.1; dx = -s * Math.abs(dy) * 0.5; } // (never in between him and the net)
         const m = Math.hypot(dx, dy) || 1, ux = m > 0.05 ? dx / m : -s, uy = m > 0.05 ? dy / m : 0, by = Math.min(BODY - q, 1.2), x0 = p.x0, y0 = p.y0;
         p.x += ux * by; p.y += uy * by;
-        if (x0 != null && y0 != null) { const far = Math.hypot(p.x - x0, p.y - y0); if (far > 3) { p.x = x0 + ((p.x - x0) * 3) / far; p.y = y0 + ((p.y - y0) * 3) / far; } } // (he's stopped, not thrown)
+        if (x0 === x0) { const far = Math.hypot(p.x - x0, p.y - y0); if (far > 3) { p.x = x0 + ((p.x - x0) * 3) / far; p.y = y0 + ((p.y - y0) * 3) / far; } } // (he's stopped, not thrown)
         const into = Math.min(0, p.vx * ux + p.vy * uy);
         p.vx -= into * ux; p.vy -= into * uy;
         const o = offNet(p.x, p.y, 0.8); if (o && Math.hypot(o[0] - p.x, o[1] - p.y) < 0.6) [p.x, p.y] = o;
@@ -1659,7 +1666,7 @@ export class Choreographer {
     const fb = st?.brawl, fighting = fb && now >= fb.t0 && now < fb.t1 ? fb.men : [];
     for (const p of this.ents) {
       if (!p.on || fighting.includes(p)) continue;
-      const to = targets.get(p), tg = to && this.roles[p.role].kind !== "G" ? this.around(p, to) : to;
+      const to = targets.get(p), tg = to && (Math.abs(p.x) >= 80 || Math.abs(to[0]) >= 80) && this.roles[p.role].kind !== "G" ? this.around(p, to) : to; // (nowhere near a net, most of the time)
       let dvx = 0, dvy = 0;
       let acc = p.vmax > 20 ? 20 : 12;
       const brings = !!st && (st.fetched || (st.relay ?? -1) >= 0) && p === this.ents[st.linesman]; // the linesman who'll drop it, on his way to the dot
@@ -1688,7 +1695,7 @@ export class Choreographer {
       if (p.leaving && p.side !== "ref") headOff(p, this.wayOff(p, p.side));
       else {
         if (p.side !== "ref") [p.x, p.y] = inRink(p.x, p.y, 1.5);
-        const clear = this.roles[p.role].kind !== "G" ? offNet(p.x, p.y, 0.8) : null;
+        const clear = Math.abs(p.x) > 86 && this.roles[p.role].kind !== "G" ? offNet(p.x, p.y, 0.8) : null;
         if (clear) { p.x = clear[0]; p.y = clear[1]; }
         const q = Math.hypot(p.x - x0, p.y - y0); // (the boards turn him; they don't speed him up)
         if (q > 3.3) { p.x = x0 + ((p.x - x0) * 3.3) / q; p.y = y0 + ((p.y - y0) * 3.3) / q; }
