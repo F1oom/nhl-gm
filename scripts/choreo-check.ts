@@ -27,6 +27,8 @@
  * Overtime: the regular season's is skated 3-on-3 (4-on-3 on a power play),
  * and a playoff game plays on through as many overtimes as it takes, the
  * clubs switching ends each one, until the winner ends up in the net.
+ * A man heading off stays inside the boards all the way to his own bench (or
+ * the door of the box): nobody skates along behind them.
  * A penalty shot: the man fouled has the puck on a breakaway with the man who
  * fouls him on his back, goes down, everyone else lines up in front of his
  * bench, he picks the puck up off the centre dot and goes in alone on the
@@ -104,6 +106,7 @@ const signalled: Record<string, [number, number]> = {};
 let boxIn = 0, boxOut = 0, boxOutOk = 0;
 const boxTime: number[] = [];
 let falls = 0, downWith = 0, downFor = 0; // men who go down, any who have the puck while they are, and the longest any of them's down (tenths of a second)
+let headedOff = 0, behind = 0, behindFar = 0; // men who head off, those of them who get behind the boards anywhere but at their own bench or box, and the farthest any of them skates there (feet)
 let told = 0, toldOk = 0, thrown = 0, thrownOk = 0; // the timeline says who's sat in the box, and who's been thrown out
 let offside = 0, rushFrames = 0, even = 0, frameN = 0, shortOk = 0, shortN = 0, ms = 0;
 let carried = 0, carryOk = 0, carryFrames = 0;
@@ -183,6 +186,26 @@ for (const [h, a, seed] of games) {
       moves++;
       if (roles[r].kind === "F" || roles[r].kind === "D") maxSkater = Math.max(maxSkater, v);
       if (v > 36) speedBad++;
+    }
+  }
+  // heading off: inside the boards till he's in front of his own bench, or the door of the box
+  {
+    const trips = new Map<number, { act: number; x: number; y: number; far: number; out: boolean }>();
+    for (const f of frames) {
+      const now = new Set<number>();
+      for (let i = 0; i < f.p.length; i += 5) {
+        const r = f.p[i], x = f.p[i + 1], y = f.p[i + 2], act = f.p[i + 4];
+        if (act !== Act.Bench && act !== Act.Box) continue;
+        now.add(r);
+        let t = trips.get(r);
+        if (!t || t.act !== act) { trips.set(r, t = { act, x, y, far: 0, out: false }); headedOff++; }
+        const cx = Math.abs(x) - 72, cy = Math.abs(y) - 14.5, s = roles[r].team === h ? -1 : 1;
+        const past = cx > 0 && cy > 0 ? Math.hypot(cx, cy) > 28.05 : Math.abs(x) > RINK.halfLength + 0.05 || Math.abs(y) > RINK.halfWidth + 0.05;
+        const there = act === Act.Bench ? y > 0 && Math.abs(x - 17 * s) <= 8 : y < 0 && Math.abs(x - 8 * s) <= 4;
+        if (past && !there) { if (!t.out) { t.out = true; behind++; } t.far += Math.hypot(x - t.x, y - t.y); behindFar = Math.max(behindFar, t.far); }
+        t.x = x; t.y = y;
+      }
+      for (const r of [...trips.keys()]) if (!now.has(r)) trips.delete(r);
     }
   }
   // smarter play (the twelve regular games): how open the shooter is by the chance, the goalie's reaction, no early celebrating
@@ -314,6 +337,8 @@ for (const [h, a, seed] of games) {
 console.log(`    fastest skater ${maxSkater.toFixed(1)} ft/s (${(maxSkater * 0.6818).toFixed(1)} mph); a whole game worked out in ${ms.toFixed(0)} ms`);
 check(maxSkater <= 35 && speedBad / Math.max(1, moves) < 0.001, "skaters never skate faster than NHL top speed (33 ft/s, plus rounding to a tenth of a foot), and nothing jumps between frames");
 check(outBad / Math.max(1, entSamples) < 0.001, "everyone stays on the ice (except on the way to the bench or the box)");
+console.log(`    ${behind} of ${headedOff} men heading off got behind the boards${behind ? `, one of them for ${behindFar.toFixed(0)} ft` : ""}`);
+check(headedOff > 1000 && behind === 0, "a man heading off stays inside the boards until he's at his own bench, or the door of the box");
 console.log(`    shooter at the engine's spot ${shotNear}/${shots}; goals in the net ${goalsIn}/${goals}; faceoffs at a dot ${foOk}/${fos}; goalies in the crease on saves ${goalieIn}/${goalieN}`);
 check(shotNear / Math.max(1, shots) > 0.85, "the shooter has the puck at the spot the engine recorded for his shot");
 check(goalsIn === goals, "every goal ends up in the net");

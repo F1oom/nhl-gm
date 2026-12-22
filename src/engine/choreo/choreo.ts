@@ -301,6 +301,19 @@ function inRink(x: number, y: number, m: number): [number, number] {
   return [x, y];
 }
 
+/**
+ * A man on his way off, after a step: the boards stop him like anybody else (they take what he had going into them, and
+ * he slides along them), right up to them only in front of the spot where he goes over or through the door (`dest`).
+ */
+function headOff(p: Ent, dest: [number, number]) {
+  const m = clamp(0.5 + (Math.abs(p.x - dest[0]) - 2.5) / 5, 0.5, 1.5);
+  const [x, y] = inRink(p.x, p.y, m), nx = x - p.x, ny = y - p.y, q = Math.hypot(nx, ny);
+  if (q < 1e-9) return;
+  const into = Math.min(0, (p.vx * nx + p.vy * ny) / q);
+  p.vx -= (into * nx) / q; p.vy -= (into * ny) / q;
+  p.x = x; p.y = y;
+}
+
 /** How long a skater takes to get to a spot, in seconds, with the way he's going now (he has to turn round first if it's behind him). */
 function reach(p: Ent, x: number, y: number): number {
   const X = x - p.x, Y = y - p.y, q = Math.sqrt(X * X + Y * Y);
@@ -825,6 +838,11 @@ export class Choreographer {
     this.drawAt = now + 0.2;
     this.dropper = [st.linesman, st.fy >= 0 ? -1 : 1];
     this.stop = null;
+  }
+
+  /** Where a man who's leaving gets off: over the boards at his own bench (side by side), or the door of the box. */
+  private wayOff(p: Ent, side: "home" | "away"): [number, number] {
+    return p.leaving === "box" ? BOX[side] : [BENCH[side][0] + (((p.role * 3) % 5) - 2) * DOOR, BENCH[side][1]];
   }
 
   /** A new set of skaters: those leaving head for the bench, those coming on start at the bench door. */
@@ -1456,7 +1474,7 @@ export class Choreographer {
     for (const p of this.ents) {
       if (!p.on || !p.leaving || p.side === "ref") continue;
       if (pl && pl.taker != null && pl.got == null && this.roles[p.role].id === pl.taker) continue; // he takes the puck first
-      const dest: [number, number] = p.leaving === "bench" ? [BENCH[p.side][0] + (((p.role * 3) % 5) - 2) * DOOR, BENCH[p.side][1]] : BOX[p.side];
+      const dest = this.wayOff(p, p.side);
       targets.set(p, dest);
       if (Math.hypot(dest[0] - p.x, dest[1] - p.y) < 2.5) { p.on = false; p.leaving = null; }
     }
@@ -1490,7 +1508,8 @@ export class Choreographer {
       p.vx += dvx; p.vy += dvy;
       const x0 = p.x, y0 = p.y;
       p.x += p.vx * DT; p.y += p.vy * DT;
-      if (!p.leaving && p.side !== "ref") {
+      if (p.leaving && p.side !== "ref") headOff(p, this.wayOff(p, p.side));
+      else if (p.side !== "ref") {
         [p.x, p.y] = inRink(p.x, p.y, 1.5);
         const clear = !st && this.roles[p.role].kind !== "G" ? offNet(p.x, p.y, 0.8) : null;
         if (clear) [p.x, p.y] = clear;
@@ -2192,8 +2211,8 @@ export class Choreographer {
 
   /** Skate toward a spot: the same top speeds, acceleration and braking as in play (`by`: get there by then, at an easy pace). */
   private soMove(p: Ent, tg: [number, number] | undefined, now: number, rush = false, by?: number) {
-    if (p.leaving) {
-      const dest = (p.leaving === "box" ? BOX : BENCH)[p.side as "home" | "away"];
+    const dest = p.leaving ? (p.leaving === "box" ? BOX : BENCH)[p.side as "home" | "away"] : null;
+    if (dest) {
       tg = dest;
       if (Math.hypot(dest[0] - p.x, dest[1] - p.y) < 2.5) { p.on = false; p.leaving = null; return; }
     }
@@ -2210,7 +2229,8 @@ export class Choreographer {
     if (dv > lim) { dvx *= lim / dv; dvy *= lim / dv; }
     p.vx += dvx; p.vy += dvy;
     p.x += p.vx * DT; p.y += p.vy * DT;
-    if (!p.leaving && p.side !== "ref") [p.x, p.y] = inRink(p.x, p.y, 1.5);
+    if (dest) headOff(p, dest);
+    else if (p.side !== "ref") [p.x, p.y] = inRink(p.x, p.y, 1.5);
     this.soFace(p, now);
   }
 
