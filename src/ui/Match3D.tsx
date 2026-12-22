@@ -271,7 +271,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     const u = inst.current;
     if (!u || status !== "ready") return;
     feed(clock);
-    u.SendMessage("Bridge", "SetClock", `${clock.toFixed(2)}|${speed}|${running ? 0 : 1}|${iceUse(bug).toFixed(2)}`);
+    u.SendMessage("Bridge", "SetClock", `${clock.toFixed(2)}|${speed}|${running ? 0 : 1}|${iceUse(bug).toFixed(2)}|${bug?.period ?? 1}`);
   }, [clock, speed, running, status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (status === "ready") inst.current?.SendMessage("Bridge", "Hold", held ? "goal" : ""); }, [held, status]);
   useEffect(() => { if (status === "ready") inst.current?.SendMessage("Bridge", "SetScore", `${homeGoals}|${awayGoals}`); }, [homeGoals, awayGoals, status]);

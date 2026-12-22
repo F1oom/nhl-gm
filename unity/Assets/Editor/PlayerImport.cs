@@ -35,6 +35,7 @@ namespace Nhl3D
             t.maxTextureSize = assetPath.Contains("skin_") || assetPath.Contains("_skin") ? 1024 : 512;
             t.alphaIsTransparency = assetPath.Contains("_brows");
             t.mipmapEnabled = true;
+            if (assetPath.Contains("Crowd/faces")) { t.maxTextureSize = 1024; t.npotScale = TextureImporterNPOTScale.None; t.wrapMode = TextureWrapMode.Clamp; }
         }
     }
 }

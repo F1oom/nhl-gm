@@ -76,9 +76,9 @@ namespace Nhl3D
             return m;
         }
 
-        public static Material Crowd()
+        public static Material Crowd(string shader)
         {
-            var m = new Material(Shader.Find("NHL/Crowd")) { enableInstancing = true };
+            var m = new Material(Shader.Find(shader)) { enableInstancing = true };
             return m;
         }
     }

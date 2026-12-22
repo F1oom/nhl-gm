@@ -3,7 +3,7 @@
  * time, draws and triangles a frame, and the size of the build.
  *
  *   node scripts/visual/fps.mjs [--build public/unity] [--arenas TOR,WPG] [--sizes 1280x720,1920x1080] [--cams broadcast,close]
- *        [--off none,players,crowd,mirror,shadows,post]   (time it again with each left out, alone)
+ *        [--off none,players,crowd,mirror,shadows,post]   (time it again with each left out, alone; "lod|30|82" sets how near the crowd's two solid versions are drawn)
  *        [--adapter high,low]   (another graphics card, by its LUID: see HKLM\SOFTWARE\Microsoft\DirectX)
  */
 import fs from "node:fs";
@@ -20,7 +20,7 @@ if (opt("adapter")) flags.push(`--use-adapter-luid=${opt("adapter")}`);
 for (const size of opt("sizes", "1280x720,1920x1080").split(",")) for (const arena of opt("arenas", "TOR,WPG").split(",")) for (const off of opt("off", "none").split(",")) {
   const [w, h] = size.split("x").map(Number), b = await open({ build, w, h, headless: false, flags });
   await b.run(`A.load("${arena}")`);
-  if (off !== "none") await b.run(`A.send("Audit","off|${off}")`);
+  if (off !== "none") await b.run(`A.send("Audit","${off.includes("|") ? off : `off|${off}`}")`);
   await b.run(`A.send("Audit","fps|-1"); A.send("SetClock","20|1|0|0.6")`);
   for (const cam of opt("cams", "broadcast,close").split(",")) {
     const start = await b.run(`A.send("SetCamera","${cam}"); A.time(2500)`); // settling in, its longest frame noted

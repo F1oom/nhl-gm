@@ -1,6 +1,6 @@
 # Visual overhaul of the 3D match view
 
-The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink) and 3 (players and sticks) are done.** Area 3 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
+The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks) and 4 (the crowd) are done.** Area 4 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
 
 **The goal:** it should look like a real TV hockey broadcast and still run smoothly in a browser, with no paid assets.
 
@@ -103,6 +103,42 @@ On the Radeon in the broadcast view, the slowest one frame in twenty went from a
 - **Hands on the stick:** they don't always close round it, and the blade doesn't always lie flat. The animation job places both. The new stick is built on that job's stick, so it should follow once the two are joined.
 - **Bulkier gear may poke through** in some poses. The animation job's pose sheets need another run after the two are joined.
 - When a goalie bows his head, the mask's long chin can dip into his collar.
+
+## Area 4, the crowd: done (Dec 21, 2026)
+
+![Before and after](visual-overhaul/area4/before-after.jpg)
+![Late in the game](visual-overhaul/area4/moods.jpg)
+
+**What changed**
+
+- **Real people:** four builds (`scripts/blender/make_fans.py`) with 12 faces, hair, beards, hands and shoes, where there used to be bald mannequins. Some have brought children.
+- **Clothes:** club sweaters home and away with stripes, crest and number, plain shirts, open jackets, caps, toques and scarves.
+- **Habits:** sitting, leaning in or back, talking, drinking, on the phone, standing. Each fan changes what they're doing every 7 to 17 seconds, never all at once. About three seats in a hundred are empty, even at a sellout.
+- **Reactions** (`Scripts/CrowdMood.cs`):
+  - A goal: one side is up with arms in the air, the other has hands on heads.
+  - A hard save or a big hit: that side applauds. After a save, the other side groans.
+  - The puck in tight: people lean in, then clap.
+  - The last minutes of a one-goal or tied game: most of the building stands.
+  - Down three or more late: that side's seats empty as the third period goes on.
+- **People at work:** three coaches in suits behind each bench, and staff at the scorer's table and the penalty box doors.
+- **The far rows** are flat pictures of the same people, taken as the arena loads.
+
+**Speed** (this build and area 2's, timed in turn on a quiet PC, two runs each. I didn't keep a copy of area 3's build; its own numbers are above)
+
+| Card and size | Camera, Toronto | Area 2 | Area 4 | Average frames a second now |
+|---|---|---|---|---|
+| RTX 4070, 1920x1080 | Broadcast | 2.4 and 2.4 ms | 1.8 and 1.8 ms | 553 and 559 |
+| RTX 4070, 1920x1080 | Close-up | 3.0 and 3.0 ms | 2.3 and 2.3 ms | 431 and 436 |
+| Built-in Radeon, 1280x720 | Broadcast | 6.4 and 6.5 ms | 7.6 and 7.8 ms | 130 and 130 |
+| Built-in Radeon, 1280x720 | Close-up | 7.2 and 7.4 ms | 9.1 and 9.3 ms | 105 and 105 |
+
+On the Radeon, the slowest one frame in twenty takes 13 to 14 ms, inside the 16.7 ms that 60 frames a second allows. One frame just after loading takes longer than before: about 0.13 seconds on the RTX 4070 and 0.18 on the Radeon, against 0.02. **Size:** 23.4 MB, up from 21.7.
+
+**Still there**
+
+- **People leaving early stand up and are then gone.** Nobody walks up the aisles yet. The aisles themselves are redone in area 5, so walkers fit better there.
+- In the far rows, fans change pose in one step rather than moving smoothly. I couldn't see it at that distance in the pictures.
+- Seen from right behind, the nearest heads are plain, smooth hair.
 
 ## Decisions for you
 
@@ -336,10 +372,11 @@ sh scripts/visual/sheets.sh after .cache/visual/sheets   contact sheets (after a
 node scripts/visual/fps.mjs                              frame times and build size
 node scripts/visual/logos.mjs                            the sharper club logos, from public/logos
 node scripts/visual/sponsors.mjs                         the boards' sponsors
+blender -b -P scripts/blender/make_fans.py               the crowd's people (the models aren't in git)
 ```
 
 The same seeds, moments and cameras are used every time, with a fresh browser for each arena. Unity has a small `Audit` control for this in `Bridge.cs`, which the app never calls.
 
 ## Downloaded assets
 
-None so far, area 3 included. The sponsors' lettering is Inter (SIL Open Font License), from the copy that comes with Blender, drawn into a picture; the font file itself isn't in the project. No others are planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.
+None so far, area 4 included. The sponsors' lettering is Inter (SIL Open Font License), from the copy that comes with Blender, drawn into a picture; the font file itself isn't in the project. No others are planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.

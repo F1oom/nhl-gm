@@ -290,6 +290,16 @@ namespace Nhl3D
             p.Make("Benches", root);
         }
 
+        /// Where the people who work the game are: the coaches behind each bench (job 1), and those at the scorer's table and the box doors (job 2, 1).
+        public List<(Vector3 pos, Vector3 face, int job, bool home)> Staff()
+        {
+            var all = new List<(Vector3, Vector3, int, bool)>(); float z = HW + (6.8f + back) / 2;
+            foreach (float e in new[] { -1f, 1f }) foreach (float x in new[] { 9.5f, 16.5f, 24f }) all.Add((new Vector3(e * x + (x > 16 ? e : 0), 1.4f, z), Vector3.back, 1, e < 0));
+            for (int i = -1; i <= 1; i++) all.Add((new Vector3(i * 2.5f, 0.05f, -HW - 4.1f), Vector3.forward, 2, true));
+            foreach (float e in new[] { -1f, 1f }) all.Add((new Vector3(e * 4.9f, 0.05f, -HW - 4.6f), Vector3.forward, 1, true));
+            return all;
+        }
+
         void Boxes()
         {
             var p = new Parts(); const float Floor = 0.05f; // (a man sent off stands on this one at the ice's own height)

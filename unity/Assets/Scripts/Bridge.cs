@@ -2,7 +2,7 @@
 // unityInstance.SendMessage):
 //   LoadMatch(json)   the arena, both clubs and who's who: builds the scene
 //   PushFrames(json)  the next chunk of the position timeline
-//   SetClock("t|speed|paused|through")  where the app's playback is: game-second, game-seconds per real second, paused (0/1), how far through the period (0-1)
+//   SetClock("t|speed|paused|through")  where the app's playback is: game-second, game-seconds per real second, paused (0/1), how far through the period (0-1), and which period
 //   SetCamera(mode)   broadcast, director or ice
 //   Hold(kind)        play has stopped for a goal ("goal") or resumes (""): the goal light goes on behind the net it went in
 //   Replay(json)      replays to play at set times on the show's clock (a goal's, a period's highlights)
@@ -33,7 +33,7 @@ namespace Nhl3D
         Transform world, puck;
         TrailRenderer puckTrail; Vector3 lastPuck; // a streak behind a shot or a hard pass, so you can follow it
         CameraRig rig;
-        Crowd crowd;
+        Crowd crowd; readonly CrowdMood mood = new CrowdMood(); float through = 0.35f; int period = 1;
         ArenaBuilder arena;
         float clock, speed = 1f, synced, syncedAt, prevClock; bool paused = true;
         string hold = "";
@@ -78,8 +78,8 @@ namespace Nhl3D
             arena.Build(setup.arena, setup.home, setup.away, this).SetParent(world, true);
             crowd = new GameObject("Crowd").AddComponent<Crowd>();
             crowd.transform.SetParent(world, false);
-            crowd.Fill(arena.seats, setup.arena.capacity, homeC, homeC2, awayC, awayC2);
-            crowd.viewer = rig.Cam;
+            crowd.Fill(arena.seats, arena.rink.Staff(), setup.arena.capacity, homeC, homeC2, awayC, awayC2);
+            crowd.viewer = rig.Cam; crowd.mood = mood;
             if (!rig.GetComponent<IceMirror>()) rig.gameObject.AddComponent<IceMirror>();
             new GameObject("Contacts").AddComponent<Contact>().transform.SetParent(world, false);
             rig.camHeight = setup.arena.camHeight; rig.camBack = setup.arena.camBack;
@@ -108,6 +108,7 @@ namespace Nhl3D
                 if (req.result != UnityEngine.Networking.UnityWebRequest.Result.Success) continue;
                 var tex = Mats.Mipped(UnityEngine.Networking.DownloadHandlerTexture.GetContent(req));
                 if (home) homeLogo = tex; else awayLogo = tex;
+                if (crowd) crowd.Crest(home, tex);
                 for (int i = 0; i < players.Length; i++)
                     if (players[i] && i < roles.Count && roles[i].team == (home ? "home" : "away")) players[i].SetCrest(tex);
             }
@@ -194,6 +195,8 @@ namespace Nhl3D
             speed = float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
             paused = parts[2] == "1";
             if (parts.Length > 3 && arena != null) arena.rink.wear.Through(float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture));
+            if (parts.Length > 3) float.TryParse(parts[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out through);
+            if (parts.Length > 4) int.TryParse(parts[4], out period);
             synced = t; syncedAt = Time.time;
             if (Mathf.Abs(t - clock) > 1.5f) clock = t; // far off (a seek, a new period): jump
         }
@@ -213,6 +216,7 @@ namespace Nhl3D
             else if (a[0] == "step") Time.captureDeltaTime = F(1);
             else if (a[0] == "until") auditStop = F(1);
             else if (a[0] == "fps") Application.targetFrameRate = (int)F(1);
+            else if (a[0] == "lod" && crowd) { crowd.full = F(1); crowd.lighter = F(2); }
             else if (a[0] == "off" && world)
             {
                 if (a[1] == "players") { foreach (var p in players) if (p) foreach (var r in p.GetComponentsInChildren<Renderer>(true)) r.enabled = false; }
@@ -405,12 +409,10 @@ namespace Nhl3D
             }
             CarrierTag(carrier, dt);
             GoalLights();
-            // the building: the home fans up for a home goal, the visitors' fans for theirs; clapping when play is near a net
+            // the building's mood: the home fans up for a home goal, the visitors' fans for theirs, and all the rest (CrowdMood)
             if (homeCheer) homeCheerUntil = Time.time + 4.5f;
             if (awayCheer) awayCheerUntil = Time.time + 4.5f;
-            crowd.exciteHome = Time.time < homeCheerUntil || Time.time < fightUntil ? 1f : 0f;
-            crowd.exciteAway = Time.time < awayCheerUntil || Time.time < fightUntil ? 1f : 0f;
-            crowd.clap = Mathf.Abs(pk.x) > 62f ? 0.7f : 0f;
+            mood.Watch(poses, roles, puck.position, puckSpeed, homeCheer, awayCheer, Time.time < fightUntil, !inReplay, through, period, homeGoals - awayGoals);
             // the ribbon boards scroll, and flash GOAL for a home goal
             if (arena.ribbonMat)
             {

@@ -24,7 +24,7 @@ React playback (clock, speed, pause) ───────── SendMessage ─
 2. **Unity project** (`unity/`, C#, Unity 6 LTS, Web build):
    - **Arena builder:** builds any arena from its profile in `src/engine/arenas.ts`: seating tiers, suite rings, gondolas or bridges, the scoreboard type and size, the roof, glass, boards with made-up sponsor ads (as FM uses its own "FMFC" boards), and the ice with the home club's centre logo from `public/logos`.
    - **Players:** procedural meshes in team colours with names and numbers.
-   - **Crowd:** GPU-instanced fans dressed in home and away colours, reacting to goals, hits and saves.
+   - **Crowd:** GPU-instanced fans dressed in home and away colours, reacting to goals, hits and saves (made by `scripts/blender/make_fans.py`, moods in `CrowdMood.cs`).
    - **Lighting:** arena lights, shadows and ice reflections.
    - **Outdoor games:** a stadium, sky and the game's weather (snow, rain, sun).
 3. **Bridge:**
