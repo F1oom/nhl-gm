@@ -128,6 +128,21 @@ The boxes are on the near side, under the broadcast camera, and all four live ca
 
 **Gaps closed after round 8:** a man given a game misconduct goes to his bench, along it and down the steps to the dressing room, and isn't seen again (`choreo-check` checks it; nobody is shown serving his five minutes for him). The timeline now says who's in the box and who has been thrown out, so a game joined partway shows them where they should be.
 
+**Round 9 (Dec 22, 2026): done, waiting to be watched in a game.** Before and after:
+
+| | After round 8 | After round 9 |
+|---|---|---|
+| Celebrations | one pose, all five men the same, starting before the shot was finished | three of a man's own, then a hug; the shot finishes first |
+| Backhands shown as backhands (about 7 a game) | none: a wrist shot | all of them |
+| Men who go down, a game | only on a breakaway foul or a lost fight | 2.7 |
+| Sticks passing through a body, same kinds of clip | 4.4% of the time | 3.0% |
+
+25. **Celebrations.** The scorer finishes his shot, then pumps his fist with a knee up, throws both arms up, or raises his stick and waves the others over. He glides toward the boards; the other four come to him from where they are, a moment late, and they hug, bouncing, with a glove round his back or patting his helmet. Nobody changes until it's over (the line change used to take them off after two and a half seconds), and the other team leaves them to it. A goalie who wins a shootout has his arms up too.
+26. **Backhand.** The puck's pulled across to his other side, swept off the back of the blade, and he unwinds up onto his front skate. A deke in a shootout finishes with one. It has its own act tag in `choreo.ts`.
+27. **Falling and getting up.** A man who's tripped goes down on his front with his hands out, slides, and gets up by his hands and knees, then one knee. One who's run into, or put down in a fight, lands on his seat and back and sits up first. Trips, shoves from behind, some hooks and the biggest hits put men down now (in 16 test games: all 30 trips, cross-checks and boardings, and 21 of 33 big hits). `choreo-check` checks that a man who's down doesn't have the puck, and gets up.
+
+Still to be seen: in the middle of a five-man hug an elbow sometimes flicks round in a single frame, and the men near one who's down don't step round him.
+
 ## What's wrong everywhere
 
 These show in almost every sheet, so they come first.
@@ -198,7 +213,7 @@ These show in almost every sheet, so they come first.
 - [ ] Snap shot: missing, shown as a wrist shot (12)
 - [ ] Slap shot: have (18)
 - [ ] One-timer: have, as a slap shot that meets the pass (18)
-- [ ] Backhand: missing (26)
+- [ ] Backhand: have (26)
 - [ ] Tip: have (28)
 - [ ] Dekes: missing (29)
 
@@ -206,7 +221,7 @@ These show in almost every sheet, so they come first.
 - [ ] Giving a check: rough (5)
 - [ ] Taking a hit: missing (5)
 - [ ] Hits into the boards: missing (5)
-- [ ] Falling and getting up: rough (27)
+- [ ] Falling and getting up: have (27)
 - [ ] Poke check: have (15)
 - [ ] Shot block: have (14)
 - [ ] Battles on the boards and at the net: rough (13)
@@ -224,7 +239,7 @@ These show in almost every sheet, so they come first.
 **Other**
 - [ ] Faceoffs: have (16)
 - [ ] Linesman's puck drop: have (17)
-- [ ] Celebrations: rough (25)
+- [ ] Celebrations: have (25)
 - [ ] Fights: have (30)
 - [ ] Scrums: rough (31)
 - [ ] Line changes: have (21)
