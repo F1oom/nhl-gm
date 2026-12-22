@@ -24,10 +24,10 @@ namespace Nhl3D
         static float Deep(float y, float z) => Mathf.Lerp(3.45f - 0.03f * z * z, 1.72f - 0.035f * z * z, Mathf.Clamp01(y / 4f)) - 0.2f;
 
         /// The puck where the game has it, once a frame; where to draw it comes back.
-        public Vector3 Puck(Vector3 raw, float dt)
+        public Vector3 Puck(Vector3 raw, float dt, bool goal)
         {
             now += dt; if (age < 9f) { age += dt; Show(); }
-            if (!Inside(raw)) { stage = 0; was[n % 16] = raw; at[n % 16] = now; n++; return raw; }
+            if (!goal || !Inside(raw)) { stage = 0; was[n % 16] = raw; at[n % 16] = now; n++; return raw; }
             float s = Mathf.Sign(raw.x);
             if (stage == 0)
             {

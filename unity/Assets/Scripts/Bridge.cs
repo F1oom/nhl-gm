@@ -378,6 +378,7 @@ namespace Nhl3D
             if (soon.Length != poses.Length) soon = new Soon[poses.Length];
             (inReplay ? rtl : timeline).Ahead(t, carrier, soon);
             float rate = inReplay ? view.speed : 1f; // game time per show second
+            bool goal = (inReplay ? rtl : timeline).Goal;
             var puckRaw = new Vector3(pk.x, 0.08f + pk.y, pk.z);
             float puckDt = gameDtPeek(clock) * rate;
             float gameDt = Mathf.Max(0f, clock - prevClock) * rate; // the game time that passed this frame (slower in a replay)
@@ -446,7 +447,7 @@ namespace Nhl3D
             // the puck, on the blade of the man who has it
             var has = carrier >= 0 && carrier < players.Length && poses[carrier].present ? players[carrier] as ModelSkater : null;
             if (!has) for (int i = 0; i < players.Length; i++) if (players[i] is ModelSkater g && (g.Holding || g.Caught) && poses[i].present) { has = g; break; } // (or in the goalie's glove, or just got to a man's stick)
-            puck.position = twine.Puck(onBlade.Place(puckRaw, has, gameDt), puckDt); // (in the net, it goes on into the twine)
+            puck.position = twine.Puck(onBlade.Place(puckRaw, has, gameDt), puckDt, goal); // (in the net, it goes on into the twine)
             // the streak shows while the puck is really moving (a shot, a hard pass), not while it's carried
             float puckSpeed = puckDt > 1e-4f ? Vector3.Distance(puck.position, lastPuck) / puckDt : 0f;
             puckTrail.transform.position = puck.position;
@@ -456,7 +457,7 @@ namespace Nhl3D
             if (puckSpeed > 50f && puckSpeed < 400f && puckWas < 38f && puckRaw.y < 0.6f && Mathf.Abs(pk.x) < 88f) snow.Chip(puckRaw, (puck.position - lastPuck).normalized, 16);
             puckWas = puckSpeed; lastPuck = puck.position;
             CarrierTag(carrier, dt);
-            moment.Step(clock, rate, puckRaw, inReplay, homeCheer, shooter >= 0 && shooter < poses.Length && poses[shooter].present ? new Vector3(poses[shooter].pos.x, 0, poses[shooter].pos.y) : puckRaw, speed, rig.Cam.transform.position);
+            moment.Step(clock, rate, puckRaw, goal, inReplay, homeCheer, shooter >= 0 && shooter < poses.Length && poses[shooter].present ? new Vector3(poses[shooter].pos.x, 0, poses[shooter].pos.y) : puckRaw, speed, rig.Cam.transform.position);
             // the building's mood: the home fans up for a home goal, the visitors' fans for theirs, and all the rest (CrowdMood)
             if (homeCheer) homeCheerUntil = Time.time + 4.5f;
             if (awayCheer) awayCheerUntil = Time.time + 4.5f;
