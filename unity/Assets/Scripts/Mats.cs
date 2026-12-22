@@ -59,6 +59,15 @@ namespace Nhl3D
             return m;
         }
 
+        /// A player's clear visor: you see his face through it, and it shows as its edge and the lights in it.
+        public static Material Visor(bool worn)
+        {
+            string key = "visor" + worn;
+            if (cache.TryGetValue(key, out var m) && m) return m;
+            m = Glass(new Color(0.8f, 0.88f, 0.95f, worn ? 0.05f : 0f)); m.SetFloat("_Rim", worn ? 0.3f : 0f); m.SetFloat("_Edge", worn ? 1f : 0f);
+            return cache[key] = m;
+        }
+
         public static Material Unlit(Texture tex, Color tint)
         {
             var m = new Material(Shader.Find("NHL/Unlit"));

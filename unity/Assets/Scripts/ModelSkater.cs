@@ -48,12 +48,59 @@ namespace Nhl3D
         struct Layout { public float shoulderY, neckY; }
 
         /// Clubs whose home sweater is their lighter colour (most wear the darker one at home).
-        static readonly HashSet<string> LightAtHome = new HashSet<string> { "NSH" };
+        static readonly HashSet<string> LightAtHome = new HashSet<string> { "NSH", "MTL", "WSH", "FLA", "NJD", "PHI" };
         /// Clubs whose sweaters have a shoulder yoke in the dark colour: (at home, on the road).
         static readonly Dictionary<string, (bool home, bool road)> Yokes = new Dictionary<string, (bool, bool)>
         {
             ["BOS"] = (false, true), ["EDM"] = (false, true), ["NSH"] = (true, false), ["CHI"] = (false, false), ["PIT"] = (false, true),
         };
+        /// The stripes on a sweater's hem, its sleeves and the socks, as each club has them: the pattern's letter, and a band across the
+        /// chest. In metres up from the edge: two bands in the stripe colour, two in the other one.
+        static readonly Dictionary<char, (Vector4 a, Vector4 b)> Patterns = new Dictionary<char, (Vector4, Vector4)>
+        {
+            ['T'] = (new Vector4(0.045f, 0.07f, 0.1f, 0.125f), new Vector4(0.07f, 0.1f, 0, 0)), // three touching
+            ['D'] = (new Vector4(0.045f, 0.072f, 0.095f, 0.122f), Vector4.zero), // two apart
+            ['S'] = (new Vector4(0.06f, 0.115f, 0, 0), new Vector4(0.045f, 0.06f, 0.115f, 0.13f)), // a wide one, edged
+            ['O'] = (new Vector4(0.05f, 0.105f, 0, 0), Vector4.zero), // one
+            ['H'] = (new Vector4(-1f, 0.07f, 0, 0), new Vector4(0.07f, 0.09f, 0, 0)), // the whole hem
+            ['G'] = (new Vector4(0.035f, 0.055f, 0.115f, 0.135f), new Vector4(0.075f, 0.095f, 0, 0)), // three apart
+            ['N'] = (Vector4.zero, Vector4.zero),
+        };
+        static readonly Dictionary<string, char> Stripes = new Dictionary<string, char>
+        {
+            ["ANA"] = 'S', ["BOS"] = 'T', ["BUF"] = 'T', ["CGY"] = 'S', ["CAR"] = 'H', ["CHI"] = 'T', ["COL"] = 'H', ["CBJ"] = 'S', ["DAL"] = 'O', ["DET"] = 'O', ["EDM"] = 'T',
+            ["FLA"] = 'S', ["LAK"] = 'O', ["MIN"] = 'S', ["MTL"] = 'S', ["NSH"] = 'O', ["NJD"] = 'S', ["NYI"] = 'T', ["NYR"] = 'T', ["OTT"] = 'G', ["PHI"] = 'H', ["PIT"] = 'G',
+            ["SJS"] = 'S', ["SEA"] = 'S', ["STL"] = 'T', ["TBL"] = 'O', ["TOR"] = 'D', ["UTA"] = 'G', ["VAN"] = 'S', ["VGK"] = 'H', ["WSH"] = 'D', ["WPG"] = 'G',
+        };
+        static Texture2D folds;
+        /// The creases of loose cloth: a tiling normal map (alpha: how high the cloth stands), long down the cloth and wandering.
+        static Texture2D Folds()
+        {
+            if (folds) return folds;
+            const int N = 256; const float T = 6.28318f;
+            var h = new float[N * N]; var rnd = new System.Random(7);
+            for (int k = 0; k < 9; k++)
+            {
+                int fx = 1 + rnd.Next(5), fy = rnd.Next(5) - 2, wx = 1 + rnd.Next(2), wy = 1 + rnd.Next(3); float p0 = (float)rnd.NextDouble() * T, p1 = (float)rnd.NextDouble() * T, amp = 1f / (0.6f + fx * 0.55f);
+                for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+                {
+                    float u = x / (float)N, v = y / (float)N, s = Mathf.Sin(T * (fx * u + fy * v) + p0 + 1.5f * Mathf.Sin(T * (wx * u + wy * v) + p1));
+                    float where = 0.5f + 0.5f * Mathf.Sin(T * (wy * v + (wx - 1) * u) + p1 * 1.7f); // (a crease comes and goes along its length)
+                    h[y * N + x] += amp * Mathf.Pow(1f - Mathf.Abs(s), 2.2f) * where;
+                }
+            }
+            float most = 0f; foreach (var a in h) most = Mathf.Max(most, a);
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+            {
+                float H(int i, int j) => h[((j + N) % N) * N + (i + N) % N] / most;
+                var n = new Vector3(-(H(x + 1, y) - H(x - 1, y)) * 11f, -(H(x, y + 1) - H(x, y - 1)) * 11f, 1f).normalized;
+                px[y * N + x] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, H(x, y));
+            }
+            folds = new Texture2D(N, N, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+            folds.SetPixels(px); folds.Apply(true, true);
+            return folds;
+        }
         static Texture2D weave;
         /// The woven mesh of a hockey sweater, as a small tiling normal map (made once).
         static Texture2D Weave()
@@ -148,18 +195,19 @@ namespace Nhl3D
             footRestR = Quaternion.Inverse(transform.rotation) * footR.rotation;
             footY = transform.InverseTransformPoint(footL.position).y;
             pelvisY = transform.InverseTransformPoint(pelvis.position).y;
-            if (!official) MakeStick();
+            if (!official) { MakeStick(); StickLook.Dress(stick, blade, goalie, role.id, official ? Color.black : primary); }
             lastPos = transform.position;
         }
 
-        /// The parts of him that go into the one material, by the start of their material's name in the model, each at its place
+        /// The parts of him that go into the one material, by the start of their material's name in the model (the first that fits), each at its place
         /// in the shader's list (Kit.shader: 0 to 5 are the uniform, 6 and 7 have textures).
         static readonly (string name, int slot)[] Parts =
         {
-            ("Jersey", 0), ("Pants", 2), ("Socks", 3), ("Boots", 5), ("Skin", 6), ("Eyes", 7), ("Beard", 8), ("Hair", 9), ("Gloves", 10),
+            ("JerseySleeve", 1), ("PadsTrim", 18), ("PadsAccent", 19), ("PadsStrap", 13), ("Cuff", 17), ("Trim", 18), ("Accent", 19), ("Webbing", 20),
+            ("Jersey", 0), ("Pants", 2), ("Socks", 3), ("Boots", 5), ("Skin", 6), ("Eyes", 7), ("Hair", 9), ("Gloves", 10),
             ("Helmet", 11), ("Tongue", 12), ("Strap", 13), ("Holder", 14), ("Blade", 15), ("Cage", 15), ("Pads", 16),
         };
-        const int Slots = 18, Plain = 17;
+        const int Slots = 22, Plain = 21;
         static int SlotOf(string material)
         {
             foreach (var (name, slot) in Parts) if (material.StartsWith(name) && !material.StartsWith("Eyebrows")) return slot;
@@ -170,8 +218,8 @@ namespace Nhl3D
         static Mesh Merge(SkinnedMeshRenderer smr, out int[] slots)
         {
             var src = smr.sharedMesh; var mats = smr.sharedMaterials;
-            var v = src.vertices; var nm = src.normals; var tg = src.tangents; var uv = src.uv; var bw = src.boneWeights;
-            var nv = new List<Vector3>(); var nn = new List<Vector3>(); var nt = new List<Vector4>(); var nu = new List<Vector2>(); var nb = new List<BoneWeight>(); var ns = new List<int>();
+            var v = src.vertices; var nm = src.normals; var tg = src.tangents; var uv = src.uv; var bw = src.boneWeights; var cl = src.colors; // (red: how thick his beard grows there)
+            var nv = new List<Vector3>(); var nn = new List<Vector3>(); var nt = new List<Vector4>(); var nu = new List<Vector2>(); var nb = new List<BoneWeight>(); var nc = new List<Color>(); var ns = new List<int>();
             var tris = new[] { new List<int>(), new List<int>(), new List<int>() };
             for (int sm = 0; sm < src.subMeshCount; sm++)
             {
@@ -183,14 +231,14 @@ namespace Nhl3D
                     if (!map.TryGetValue(i, out int k))
                     {
                         map[i] = k = nv.Count;
-                        nv.Add(v[i]); nn.Add(nm[i]); nt.Add(i < tg.Length ? tg[i] : new Vector4(1, 0, 0, 1)); nu.Add(i < uv.Length ? uv[i] : Vector2.zero); nb.Add(bw[i]); ns.Add(slot);
+                        nv.Add(v[i]); nn.Add(nm[i]); nt.Add(i < tg.Length ? tg[i] : new Vector4(1, 0, 0, 1)); nu.Add(i < uv.Length ? uv[i] : Vector2.zero); nb.Add(bw[i]); nc.Add(i < cl.Length ? cl[i] : Color.clear); ns.Add(slot);
                     }
                     tris[into].Add(k);
                 }
             }
             var m = new Mesh { name = src.name };
             if (nv.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            m.SetVertices(nv); m.SetNormals(nn); m.SetTangents(nt); m.SetUVs(0, nu);
+            m.SetVertices(nv); m.SetNormals(nn); m.SetTangents(nt); m.SetUVs(0, nu); m.SetColors(nc);
             m.boneWeights = nb.ToArray(); m.bindposes = src.bindposes;
             m.subMeshCount = 3;
             for (int k = 0; k < 3; k++) m.SetTriangles(tris[k], k);
@@ -239,36 +287,38 @@ namespace Nhl3D
         {
             var mesh = Merge(smr, out var slots);
             var verts = mesh.vertices;
-            var bw = mesh.boneWeights;
+            var beard = mesh.colors; mesh.colors = null;
             var bones = smr.bones;
             int n = verts.Length;
             var p = new Vector3[n];
             for (int i = 0; i < n; i++) p[i] = frame.InverseTransformPoint(smr.transform.TransformPoint(verts[i]));
             var part = new int[n];
             for (int i = 0; i < n; i++) part[i] = slots[i] <= 5 ? slots[i] : -1;
-            float ArmWeight(int i)
-            {
-                float w = 0; var b = bw[i];
-                void Add(int bi, float wt) { if (bi >= 0 && bi < bones.Length && bones[bi] && (bones[bi].name.Contains("arm") || bones[bi].name.StartsWith("hand"))) w += wt; }
-                Add(b.boneIndex0, b.weight0); Add(b.boneIndex1, b.weight1); Add(b.boneIndex2, b.weight2); Add(b.boneIndex3, b.weight3);
-                return w;
-            }
-            for (int i = 0; i < n; i++) if (part[i] == 0 && ArmWeight(i) > 0.5f) part[i] = 1;
             Vector3 P(string name) { foreach (var b in bones) if (b && b.name == name) return frame.InverseTransformPoint(b.position); return Vector3.zero; }
             var wristL = P("hand_l"); var elbowL = P("lowerarm_l"); var wristR = P("hand_r"); var elbowR = P("lowerarm_r");
             float hem = float.MaxValue, pantsMin = float.MaxValue, pantsTop = float.MinValue, sockMin = float.MaxValue, cuffL = float.MaxValue, cuffR = float.MaxValue, soleL = float.MaxValue, soleR = float.MaxValue;
             var thighL = P("thigh_l"); var thighR = P("thigh_r");
             var footMidL = (P("foot_l") + P("ball_l")) / 2; var footMidR = (P("foot_r") + P("ball_r")) / 2;
-            float legR = 0.001f;
-            float Along(Vector3 q, Vector3 w, Vector3 e) => Vector3.Dot(q - w, (e - w).normalized);
+            
+            // (his left is at -x in the model as it comes in, so ask the skeleton)
+            bool Left(Vector3 q) => q.x > 0 == wristL.x > 0;
+            var shoulderL = P("upperarm_l"); var shoulderR = P("upperarm_r");
+            // up the sleeve from the wrist, round the bend at the elbow, and which way out from the arm a point is
+            float Up(Vector3 q, out Vector2 way)
+            {
+                Vector3 w = Left(q) ? wristL : wristR, e = Left(q) ? elbowL : elbowR, sh = Left(q) ? shoulderL : shoulderR;
+                Vector3 fore = (e - w).normalized, up = (sh - e).normalized; bool upper = Vector3.Dot(q - e, (fore + up).normalized) > 0f; var ax = upper ? up : fore;
+                var side = Vector3.Cross(fore, up).normalized; var d = q - e; way = new Vector2(Vector3.Dot(d, side), Vector3.Dot(d, Vector3.Cross(ax, side)));
+                return (e - w).magnitude + Vector3.Dot(d, ax);
+            }
             for (int i = 0; i < n; i++)
             {
                 switch (part[i])
                 {
                     case 0: hem = Mathf.Min(hem, p[i].y); break;
-                    case 1: if (p[i].x > 0) cuffL = Mathf.Min(cuffL, Along(p[i], wristL, elbowL)); else cuffR = Mathf.Min(cuffR, Along(p[i], wristR, elbowR)); break;
-                    case 2: pantsMin = Mathf.Min(pantsMin, p[i].y); pantsTop = Mathf.Max(pantsTop, p[i].y); legR = Mathf.Max(legR, Mathf.Abs(p[i].x - (p[i].x > 0 ? thighL.x : thighR.x))); break;
-                    case 5: if (p[i].x > 0) soleL = Mathf.Min(soleL, p[i].y); else soleR = Mathf.Min(soleR, p[i].y); break;
+                    case 1: if (Left(p[i])) cuffL = Mathf.Min(cuffL, Up(p[i], out _)); else cuffR = Mathf.Min(cuffR, Up(p[i], out _)); break;
+                    case 2: pantsMin = Mathf.Min(pantsMin, p[i].y); pantsTop = Mathf.Max(pantsTop, p[i].y); break;
+                    case 5: if (Left(p[i])) soleL = Mathf.Min(soleL, p[i].y); else soleR = Mathf.Min(soleR, p[i].y); break;
                     case 3: sockMin = Mathf.Min(sockMin, p[i].y); break;
                 }
             }
@@ -279,17 +329,17 @@ namespace Nhl3D
                 switch (part[i])
                 {
                     case 0: b = p[i].y - hem; break;
-                    case 1: b = p[i].x > 0 ? Along(p[i], wristL, elbowL) - cuffL : Along(p[i], wristR, elbowR) - cuffR; break;
+                    case 1: { b = Up(p[i], out var way) - (Left(p[i]) ? cuffL : cuffR); by = way.x; bz = way.y; } break;
                     case 2:
                         b = p[i].y - pantsMin; by = pantsTop - p[i].y;
-                        { float cx = p[i].x > 0 ? thighL.x : thighR.x; bz = (p[i].x - cx) * Mathf.Sign(cx) / legR; }
+                        { var hip = Left(p[i]) ? thighL : thighR; float ox = (p[i].x - hip.x) * Mathf.Sign(hip.x), oz = p[i].z - hip.z; bz = ox / Mathf.Max(0.01f, Mathf.Sqrt(ox * ox + oz * oz)); }
                         break;
                     case 5:
-                        { var fm = p[i].x > 0 ? footMidL : footMidR; b = p[i].y - (p[i].x > 0 ? soleL : soleR); by = p[i].x - fm.x; bz = p[i].z - fm.z; }
+                        { var fm = Left(p[i]) ? footMidL : footMidR; b = p[i].y - (Left(p[i]) ? soleL : soleR); by = p[i].x - fm.x; bz = p[i].z - fm.z; }
                         break;
                     case 3: b = p[i].y - sockMin; break;
                 }
-                band.Add(new Vector4(b, by, bz, 0));
+                band.Add(new Vector4(b, by, bz, slots[i] == 6 ? beard[i].r : 0f));
                 bind.Add(new Vector4(p[i].x, p[i].y, p[i].z, part[i] < 0 ? slots[i] : part[i]));
             }
             mesh.SetUVs(2, band);
@@ -304,9 +354,11 @@ namespace Nhl3D
             Color baseC = official ? white : home ? primary : white;
             Color stripe = official ? Color.black : home ? (secondary.grayscale > 0.85f ? white : secondary) : primary;
             Color stripe2 = official ? Color.black : home ? white : secondary;
-            Color dark = official ? new Color(0.05f, 0.05f, 0.05f) : primary * 0.55f + Color.black * 0.1f;
-            Color club = goalie ? Color.Lerp(primary, white, 0.15f) : primary, gear = new Color(0.05f, 0.05f, 0.05f);
-            Color hair = new Color(0.23f, 0.16f, 0.12f), beard = hair, brows = new Color(0.25f, 0.18f, 0.12f);
+            Color deep = secondary.grayscale < primary.grayscale ? secondary : primary; // his breezers, gloves and helmet are in the club's darker colour
+            Color dark = official ? new Color(0.05f, 0.05f, 0.05f) : deep * 0.72f; dark.a = 1f;
+            Color bright = deep == primary ? secondary : primary;
+            Color club = home ? deep : white, gear = new Color(0.05f, 0.05f, 0.05f);
+            Color hair = new Color(0.23f, 0.16f, 0.12f), brows = new Color(0.25f, 0.18f, 0.12f);
             Texture2D skin = null; bool visor = false;
             var prefabMats = smr.sharedMaterials;
             foreach (var pm in prefabMats)
@@ -314,7 +366,6 @@ namespace Nhl3D
                 string mn = pm ? pm.name : "";
                 if (mn.StartsWith("Skin")) skin = SkinTexture(mn, variant);
                 else if (mn.StartsWith("Eyebrows")) brows = HairColor(mn, brows);
-                else if (mn.StartsWith("Beard")) beard = HairColor(mn, beard);
                 else if (mn.StartsWith("Hair")) hair = HairColor(mn, hair);
                 else if (mn.StartsWith("Visor")) visor = true;
             }
@@ -322,24 +373,29 @@ namespace Nhl3D
             var slot = new Vector4[Slots];
             void Put(int k, Color c, float gloss) { var l = c.linear; slot[k] = new Vector4(l.r, l.g, l.b, gloss); }
             for (int k = 0; k < Slots; k++) Put(k, new Color(0.5f, 0.5f, 0.5f), 0.3f);
-            Put(0, baseC, 0.25f); Put(1, baseC, 0.25f); Put(2, dark, 0.25f); Put(3, official ? dark : baseC, 0.25f); Put(5, new Color(0.05f, 0.05f, 0.055f), 0.42f);
-            Put(6, Color.white, 0.32f); Put(7, Color.white, 0.8f); Put(8, beard, 0.12f); Put(9, hair, 0.12f);
-            Put(10, home ? primary : Color.Lerp(primary, secondary, 0.3f), 0.3f); Put(11, official ? dark : club, official ? 0.45f : 0.58f);
-            Put(12, white, 0.4f); Put(13, gear, 0.4f); Put(14, white, 0.5f); Put(15, new Color(0.82f, 0.84f, 0.88f), 0.85f); Put(16, Color.Lerp(white, primary, 0.12f), 0.45f);
+            Put(0, baseC, 0.12f); Put(1, baseC, 0.12f); Put(2, dark, 0.18f); Put(3, official ? dark : baseC, 0.1f); Put(5, new Color(0.05f, 0.05f, 0.055f), 0.42f);
+            Put(6, Color.white, 0.32f); Put(7, new Color(0.86f, 0.86f, 0.86f), 0.3f); Put(8, hair, 0.12f); Put(9, hair, 0.12f);
+            Put(10, deep, 0.3f); Put(11, official ? dark : club, official ? 0.45f : 0.58f);
+            Put(12, white, 0.4f); Put(13, gear, 0.4f); Put(14, white, 0.5f); Put(15, new Color(0.82f, 0.84f, 0.88f), 0.85f); Put(16, white, 0.42f);
+            Put(17, bright.grayscale > 0.12f ? bright : white, 0.3f); Put(18, deep, 0.45f); Put(19, bright, 0.45f); Put(20, new Color(0.78f, 0.71f, 0.56f), 0.15f);
             var m = new Material(Shader.Find("NHL/Kit"));
             m.SetVectorArray("_Slot", slot);
             m.SetColor("_Stripe", stripe); m.SetColor("_Stripe2", stripe2);
-            m.SetVector("_BandsA", new Vector4(0.06f, 0.13f, 0.17f, 0.2f)); m.SetVector("_BandsB", new Vector4(0.13f, 0.17f, 0, 0));
+            var pat = Patterns[official ? 'N' : Stripes.TryGetValue(tri, out var letter) ? letter : 'T']; var none = Vector4.zero;
+            m.SetVector("_BandsA", pat.a); m.SetVector("_BandsB", pat.b);
             m.SetFloat("_VStripes", official ? 26 : 0);
-            m.SetTexture("_Weave", Weave());
+            if (role.kind == "ref") { m.SetVector("_Arm", new Vector4(0.33f, 0.4f, 0, 0)); m.SetColor("_ArmColor", new Color(0.95f, 0.35f, 0.04f)); } // (a linesman has none)
+            m.SetTexture("_Weave", Weave()); m.SetTexture("_Folds", Folds());
             if (skin) m.SetTexture("_SkinTex", skin);
             m.SetTexture("_EyesTex", Resources.Load<Texture2D>("Players/eyes"));
             m.SetColor("_Belt", dark * 0.6f);
-            m.SetColor("_Laces", new Color(0.92f, 0.92f, 0.92f, 1));
+            m.SetColor("_Laces", new Color(0.92f, 0.92f, 0.92f, official ? 0 : 1));
             jerseyMat = m;
             if (!official)
             {
-                m.SetVector("_SockA", new Vector4(0.24f, 0.3f, 0.34f, 0.37f)); m.SetVector("_SockB", new Vector4(0.3f, 0.34f, 0, 0));
+                Vector4 Sock(Vector4 v) => new Vector4(v.y > v.x ? 0.12f + Mathf.Max(0.03f, v.x) * 1.35f : 0, v.y > v.x ? 0.12f + v.y * 1.35f : 0, v.w > v.z ? 0.12f + v.z * 1.35f : 0, v.w > v.z ? 0.12f + v.w * 1.35f : 0); // (round the shin)
+                m.SetVector("_SockA", Sock(pat.a)); m.SetVector("_SockB", Sock(pat.b));
+                if (tri == "MTL" && home) { m.SetVector("_Chest", new Vector4(lay.shoulderY - 0.215f, 0.07f, 0.09f, 0)); m.SetColor("_ChestColor", deep); }
                 m.SetColor("_Side", new Color(stripe.r, stripe.g, stripe.b, 1));
                 bool yoke = Yokes.TryGetValue(tri, out var y) && (home ? y.home : y.road);
                 if (yoke) { m.SetColor("_Yoke", home ? secondary : primary); m.SetFloat("_YokeY", lay.shoulderY - 0.05f); }
@@ -348,7 +404,7 @@ namespace Nhl3D
             }
             Nameplate(m, role, font, baseC, stripe, stripe2, lay);
             brows.a = 0.9f;
-            smr.sharedMaterials = new[] { m, Mats.Unlit(Resources.Load<Texture2D>($"Players/{variant}_brows"), brows), Mats.Glass(new Color(0.75f, 0.85f, 0.95f, visor ? 0.3f : 0f)) };
+            smr.sharedMaterials = new[] { m, Mats.Unlit(Resources.Load<Texture2D>($"Players/{variant}_brows"), brows), Mats.Visor(visor) };
         }
 
         /// The skin texture the material names ("Skin_young_african_male": Players/skin_young_african_male, shared by the
@@ -361,7 +417,7 @@ namespace Nhl3D
             return t ? t : Resources.Load<Texture2D>($"Players/{variant}_skin");
         }
 
-        /// The colour make_players.py writes into the name of a hair material ("Beard_6a3a22", "Hair_a3814f.001").
+        /// The colour make_players.py writes into the name of a hair material ("Hair_6a3a22", "Hair_a3814f.001").
         static Color HairColor(string materialName, Color fallback)
         {
             int u = materialName.IndexOf('_');
@@ -378,8 +434,8 @@ namespace Nhl3D
         void Nameplate(Material m, RoleData role, Font font, Color baseC, Color ink, Color outline, Layout lay)
         {
             float y = lay.shoulderY;
-            m.SetVector("_BackRect", new Vector4(0, y - 0.26f, 0.19f, 0.23f)); // 38 x 46 cm: the name, then numbers about 30 cm tall
-            m.SetVector("_FrontRect", new Vector4(0, y - 0.3f, 0.13f, 0.13f));
+            m.SetVector("_BackRect", new Vector4(0, y - 0.235f, 0.19f, 0.225f)); // 38 x 46 cm: the name, then numbers about 30 cm tall
+            m.SetVector("_FrontRect", new Vector4(0, y - 0.215f, 0.12f, 0.12f));
             m.SetVector("_SleeveRect", new Vector4(y - 0.1f, 0.055f, 0.045f, 0.24f));
             if (official || role.number < 0 || font == null) return;
             if (ink.grayscale > 0.85f && baseC.grayscale > 0.85f) ink = new Color(0.1f, 0.1f, 0.12f);

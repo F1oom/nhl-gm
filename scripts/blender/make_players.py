@@ -3,7 +3,7 @@
     "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Blender\\blender.exe" -b -P scripts/blender/make_players.py
 
 Each variant is an MPFB body (CC0; the build, height, face and skin tone vary) on the game-engine
-skeleton, dressed in hockey gear modelled around it (gear.py), with a beard and the hair under
+skeleton, dressed in hockey gear shaped round it (gear.py), with a beard and the hair under
 the helmet for some: eight skaters, two goalies and two officials. The parts are joined into one skinned mesh, thinned to about 31,000 triangles (the
 face kept sharper than the gear) and written to unity/Assets/Resources/Players as FBX, with
 the skin, eye and eyebrow textures beside them. Team colours, stripes, names and numbers
@@ -13,11 +13,11 @@ import math, os, re, shutil, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import bmesh
 import bpy
-from common import mpfb, clear_scene, preview, DATA
+from common import mpfb, clear_scene, closeups, DATA
 import gear
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.path.join(ROOT, "unity", "Assets", "Resources", "Players")
+OUT = os.environ.get("OUT_DIR") or os.path.join(ROOT, "unity", "Assets", "Resources", "Players")
 PREVIEW = os.environ.get("PREVIEW")  # a folder for preview renders, if wanted
 
 def race(c=0.0, a=0.0, s=0.0):
@@ -92,25 +92,16 @@ def build(name, kind, details, skin, brows, face, look):
         for slot in ob.material_slots:
             if slot.material: slot.material = slot.material.copy(); slot.material.name = mname
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
-    # UVs on the gear, for the woven-mesh fabric (Unity tiles a detail map over them)
-    for o in meshes:
-        if o in (body, eyes, eyebrows): continue
-        for x in bpy.context.selected_objects: x.select_set(False)
-        o.select_set(True); bpy.context.view_layer.objects.active = o
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.02)
-        bpy.ops.object.mode_set(mode="OBJECT")
-    # thin it: the gear to about a fifth, the face less
+    # the face can lose a fifth of its points; the gear is made as light as it should be 
     for o in meshes:
         bpy.context.view_layer.objects.active = o
-        nv = len(o.data.vertices)
-        ratio = 0.8 if o == body else (1.0 if nv < 400 else 0.3 if nv > 8000 else 0.5) # smooth outlines (GPU skinning carries it); the folded shells are denser
+        ratio = 0.8 if o == body else 1.0
         if ratio < 1.0:
             m = o.modifiers.new("decimate", "DECIMATE"); m.ratio = ratio
             bpy.ops.object.modifier_move_to_index(modifier=m.name, index=0)
             bpy.ops.object.modifier_apply(modifier=m.name)
-        for poly in o.data.polygons: poly.use_smooth = True
+            for poly in o.data.polygons: poly.use_smooth = True
+    print(f"PARTS {name}: " + ", ".join(f"{o.name} {sum(len(p.vertices) - 2 for p in o.data.polygons)}" for o in meshes))
     # one skinned mesh
     for o in bpy.context.selected_objects: o.select_set(False)
     for o in meshes: o.select_set(True)
@@ -136,12 +127,12 @@ def build(name, kind, details, skin, brows, face, look):
     os.makedirs(OUT, exist_ok=True)
     if PREVIEW:
         bpy.context.scene.display.shading.color_type = "MATERIAL"
-        preview(os.path.join(PREVIEW, name), views=("three",))
+        closeups(os.path.join(PREVIEW, name), kind)
     for o in bpy.context.selected_objects: o.select_set(False)
     body.select_set(True); arm.select_set(True)
     bpy.ops.export_scene.fbx(
         filepath=os.path.join(OUT, f"{name}.fbx"), use_selection=True, object_types={"ARMATURE", "MESH"},
-        add_leaf_bones=False, use_armature_deform_only=True, bake_anim=False, mesh_smooth_type="FACE",
+        add_leaf_bones=False, use_armature_deform_only=True, bake_anim=False, mesh_smooth_type="FACE", colors_type="LINEAR",
         apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", path_mode="STRIP")
     # the textures Unity puts on the skin, eyes and eyebrows
     for src, dst in ((mhmat_texture(skin_mat), f"skin_{skin}.png"),
@@ -151,9 +142,9 @@ def build(name, kind, details, skin, brows, face, look):
     print(f"MADE {name}: {verts} vertices")
 
 
-only = os.environ.get("ONLY")
+only = (os.environ.get("ONLY") or "").split(",") if os.environ.get("ONLY") else None  # some of them ("skater_a,goalie_a"), to run a few at once
 for name, v in VARIANTS.items():
-    if only and name != only: continue
+    if only and name not in only: continue
     build(name, *v)
 eye = os.path.join(DATA, "eyes", "materials")
 for f in os.listdir(eye):

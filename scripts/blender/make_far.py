@@ -18,7 +18,7 @@ for path in sorted(glob.glob(os.path.join(OUT, "*.fbx"))):
     name = os.path.splitext(os.path.basename(path))[0]
     if name.endswith("_far") or (only and name not in only): continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.fbx(filepath=path, use_anim=False)
+    bpy.ops.import_scene.fbx(filepath=path, use_anim=False, colors_type="LINEAR")
     mesh = next(o for o in bpy.data.objects if o.type == "MESH")
     was = sum(len(p.vertices) - 2 for p in mesh.data.polygons)
     bpy.context.view_layer.objects.active = mesh
@@ -33,6 +33,6 @@ for path in sorted(glob.glob(os.path.join(OUT, "*.fbx"))):
     for o in bpy.data.objects: o.select_set(o.type in ("MESH", "ARMATURE"))
     bpy.ops.export_scene.fbx(
         filepath=os.path.join(OUT, f"{name}_far.fbx"), use_selection=True, object_types={"ARMATURE", "MESH"},
-        add_leaf_bones=False, use_armature_deform_only=False, bake_anim=False, mesh_smooth_type="FACE",
+        add_leaf_bones=False, use_armature_deform_only=False, bake_anim=False, mesh_smooth_type="FACE", colors_type="LINEAR",
         apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", path_mode="STRIP")
     print(f"MADE {name}_far: {was} -> {len(mesh.data.polygons)} triangles, {[m.name for m in mesh.data.materials]}")
