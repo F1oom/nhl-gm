@@ -15,7 +15,7 @@ namespace Nhl3D
         public float bowlTop; // height of the last row
         public Transform root;
         public ReflectionProbe reflection;
-        public Rink rink;
+        public Rink rink; public Roof roof; public Landmarks.Shows shows;
         const float LowerDepth = 2.85f, RowY = 3.2f; static float LowerRise(float tight) => 1.05f + tight * 0.35f;
         int pitRows; // how many of the first rows stop short of the benches
         /// A stretch of a low row that would run through the benches (far side) or the penalty boxes (near side).
@@ -33,10 +33,10 @@ namespace Nhl3D
             screens = Screens.Make(root, home, away);
             bowl = new Bowl(root, a, homeC, homeC2, row0, RowY, LowerDepth, LowerRise(tight), InPit, screens.ribbon); bowlTop = bowl.top;
             rink = new Rink(root, home, away, row0, row0 + pitRows * LowerDepth, RowY + pitRows * LowerRise(tight), bowlTop + 24f, host);
-            var roof = new Roof(root, a, bowlTop, bowl.reach, homeC);
+            roof = new Roof(root, a, bowlTop, bowl.reach, homeC);
             Hanging.Build(root, a, screens, roof.At(0, 0));
             Roof.Banners(root, a, roof, Mathf.Max(bowlTop - 2f, bowl.deckY + 14f), homeC, homeC2);
-            Landmarks.Build(root, a, bowl, roof, screens, homeC, homeC2);
+            shows = Landmarks.Build(root, a, bowl, roof, screens, homeC, homeC2);
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) if (r.name == "Ice" || r.name == "Stands" || r.name == "Seats") r.gameObject.layer = Screens.Seen;
             Lights(a);
             // the arena's many lights leave no hard shadows from the building: only the players cast them

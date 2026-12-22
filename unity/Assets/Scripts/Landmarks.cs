@@ -24,32 +24,43 @@ namespace Nhl3D
             return l.ToArray();
         }
 
+        /// What a building does for a home goal (GoalMoment.cs): the cannon's mouth and which way it points, the shark's head, how far it comes
+        /// down and where its mouth is, and the coils.
+        public class Shows { public Vector3 gun, gunWay, mouth, mouthWay; public Transform shark; public float drop; public readonly List<Vector3> coils = new List<Vector3>(); }
+
         /// Everything else about the building's own: after the bowl and before the crowd comes in.
-        public static void Build(Transform root, ArenaData a, Bowl bowl, Roof roof, Screens screens, Color homeC, Color homeC2)
+        public static Shows Build(Transform root, ArenaData a, Bowl bowl, Roof roof, Screens screens, Color homeC, Color homeC2)
         {
-            Where.Clear(); var p = new Parts(); var led = new List<(Vector3 l, Vector3 r, float h)>();
+            Where.Clear(); var p = new Parts(); var shows = new Shows(); var led = new List<(Vector3 l, Vector3 r, float h)>();
             foreach (var z in Zones(a))
             {
                 // the platform's middle, and the ways along it and out from it
                 if (!bowl.Platform(z, out var at, out float deep)) continue; var outw = Oval.Out(z.q); var right = Vector3.Cross(Vector3.up, -outw);
                 var m = new Frame { at = at, r = right, f = -outw }; // (x to the right as you look out over the ice, z toward the ice)
                 Where.Add((z.name, at + Vector3.up * (z.name == "castle" || z.name == "lighthouse" ? 8f : 3f), -outw, z.half));
-                if (z.name == "cannon") Cannon(p, m); else if (z.name == "stage") Stage(p, m, z.half, bowl); else if (z.name == "castle") Castle(p, m, z.half, deep, homeC); else if (z.name == "organ") Organ(p, m); else if (z.name == "lighthouse") Lighthouse(p, m, homeC); else if (z.name == "bar") Bar(p, m, z.half, deep, bowl);
+                if (z.name == "cannon") { Cannon(p, m); shows.gunWay = (m.P(0, 4.1f, 5f) - m.P(0, 3.5f, -1.6f)).normalized; shows.gun = m.P(0, 4.1f, 5f) + shows.gunWay * 0.4f; } else if (z.name == "stage") Stage(p, m, z.half, bowl); else if (z.name == "castle") Castle(p, m, z.half, deep, homeC); else if (z.name == "organ") Organ(p, m); else if (z.name == "lighthouse") Lighthouse(p, m, homeC); else if (z.name == "bar") Bar(p, m, z.half, deep, bowl);
             }
             if (Has(a, "shark")) Where.Add(("shark", new Vector3(110f, roof.At(118f, 0) - 44f, 0), new Vector3(-0.8f, 0, -0.6f), 10f)); if (Has(a, "coils")) Where.Add(("coils", new Vector3(62f, roof.At(62f, 0) - 20f, 0), new Vector3(-0.6f, 0, -0.8f), 14f));
             if (Has(a, "gondolas")) Where.Add(("gondolas", new Vector3(0, bowl.deckY + 30f, ArenaBuilder.HW + bowl.deckFront - 13f), new Vector3(0.5f, 0, -0.85f), 60f)); if (Has(a, "bridges")) Where.Add(("bridge", new Vector3(ArenaBuilder.HL + bowl.deckFront - 6f, bowl.deckY + 19f, 0), new Vector3(-0.85f, 0, -0.5f), 60f)); if (Has(a, "press-gondola")) Where.Add(("gondola", new Vector3(0, a.camHeight, -ArenaBuilder.HW - a.camBack), new Vector3(0.4f, 0, 0.9f), 50f)); if (Has(a, "loge")) Where.Add(("loge", Oval.On(1.3f, bowl.lowerReach, bowl.lowerTop + 2f), new Vector3(0, 0, -1f), 12f));
-            if (Has(a, "shark")) Shark(p, new Vector3(118f, roof.At(118f, 0) - 42f, 0), roof);
-            if (Has(a, "coils")) foreach (float s in new[] { -1f, 1f }) Coil(p, new Vector3(s * 62f, 0, 0), roof);
+            
+            if (Has(a, "coils")) foreach (float s in new[] { -1f, 1f }) { Coil(p, new Vector3(s * 62f, 0, 0), roof); shows.coils.Add(new Vector3(s * 62f, roof.At(s * 62f, 0) - 26.4f, 0)); }
             if (Has(a, "press-gondola")) PressGondola(p, a, bowl, roof);
             if (Has(a, "gondolas")) foreach (float s in new[] { -1f, 1f }) Gondola(p, s, bowl, roof, led, root);
             if (Has(a, "bridges")) foreach (float s in new[] { -1f, 1f }) Bridge(p, s, bowl, roof, led);
             var lit = Mats.Own("NHL/House"); lit.SetFloat("_Spot", 0.42f); p.Make("Landmarks", root, lit);
+            if (Has(a, "shark"))
+            {
+                // (a thing of its own: it comes down)
+                var head = new Parts(); var at = new Vector3(118f, roof.At(118f, 0) - 42f, 0); Shark(head, at, roof); shows.shark = head.Make("Shark", root, lit).transform; shows.drop = 15f;
+                shows.mouthWay = new Vector3(-at.x, -26f, 0).normalized; shows.mouth = at + shows.mouthWay * 9f + Vector3.down * 2.5f;
+            }
             if (led.Count > 0)
             {
                 var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
                 foreach (var (l, r, h) in led) { int k = v.Count; float reps = Vector3.Distance(l, r) / (h * Screens.RibbonShape); v.Add(l); v.Add(r); v.Add(l + Vector3.up * h); v.Add(r + Vector3.up * h); uv.Add(Vector2.zero); uv.Add(new Vector2(reps, 0)); uv.Add(Vector2.up); uv.Add(new Vector2(reps, 1)); tri.AddRange(new[] { k, k + 2, k + 1, k + 2, k + 3, k + 1 }); }
                 MeshKit.Obj("Boards", root, MeshKit.Build(v, uv, tri), screens.ribbon, false);
             }
+            return shows;
         }
 
         struct Frame
@@ -152,7 +163,7 @@ namespace Nhl3D
                 // its teeth, its eyes and its gills
                 for (int k = 0; k < 11; k++) for (int j = 0; j < 2; j++) { var shape = j == 0 ? head : jaw; float t = (k + 0.6f) / 11f * (shape.Length - 1.4f) + 0.6f; int i = Mathf.Min((int)t, shape.Length - 2); float e = t - i; var (z0, w0, a0, b0) = shape[i]; var (z1, w1, a1, b1) = shape[i + 1]; float z = Mathf.Lerp(z0, z1, e), w = Mathf.Lerp(w0, w1, e) * 0.8f, y = j == 0 ? Mathf.Lerp(b0, b1, e) + 0.55f : Mathf.Lerp(a0, a1, e) - 0.35f, long_ = (j == 0 ? -1.75f : 1.5f); p.Quad(P(s * w, y, z - 0.45f), P(s * w, y, z + 0.45f), P(s * w * 0.95f, y + long_, z), P(s * w * 0.95f, y + long_, z + 0.02f), White * 1.1f, 0f); p.Quad(P(s * (w - 0.4f), y, z), P(s * w, y, z + 0.45f), P(s * w * 0.95f, y + long_, z), P(s * w * 0.95f, y + long_, z + 0.02f), White * 0.9f, 0f); }
                 Disc(p, P(s * 4.35f, 2.95f, 9.2f), (r * s + u * 0.35f + f * 0.45f).normalized, 0.75f, Black); Disc(p, P(s * 4.47f, 3.15f, 9.4f), (r * s + u * 0.35f + f * 0.45f).normalized, 0.2f, White, 1f); for (int k = 0; k < 4; k++) p.Bar(P(s * 5.02f, 3.0f, 1f + k * 1.1f), P(s * 5.05f, -0.2f, 1.4f + k * 1.1f), 0.28f, Black, 0f);
-                foreach (float z in new[] { 1.5f, 8f }) { var h = P(s * 3f, 3.6f, z); p.Bar(h, new Vector3(h.x, roof.At(h.x, h.z) - 1f, h.z), 0.14f, Steel); }
+                foreach (float z in new[] { 1.5f, 8f }) { var h = P(s * 3f, 3.6f, z); p.Bar(h, new Vector3(h.x, roof.At(h.x, h.z) + 18f, h.z), 0.14f, Steel); }
             }
         }
 

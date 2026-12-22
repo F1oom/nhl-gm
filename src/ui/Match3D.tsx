@@ -302,6 +302,14 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   const board = bug ? `${bug.period}|${bug.so ? "SO" : mmss(bug.remaining)}|${bug.shots.home}|${bug.shots.away}|${bug.so ? "" : bug.pp?.tri ?? ""}|${bug.pp && !bug.so ? mmss(bug.pp.left) : ""}` : "";
   useEffect(() => { if (status === "ready" && board) inst.current?.SendMessage("Bridge", "SetBoard", board); }, [board, status]);
   useEffect(() => { if (status === "ready") inst.current?.SendMessage("Bridge", "Hold", held ? "goal" : ""); }, [held, status]);
+  // no flashing or sweeping lights after a goal for anyone whose system asks for less motion
+  useEffect(() => {
+    if (status !== "ready") return;
+    const q = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const tell = () => inst.current?.SendMessage("Bridge", "Calm", q.matches ? "1" : "0");
+    tell(); q.addEventListener("change", tell);
+    return () => q.removeEventListener("change", tell);
+  }, [status]);
   useEffect(() => { if (status === "ready") inst.current?.SendMessage("Bridge", "SetScore", `${homeGoals}|${awayGoals}`); }, [homeGoals, awayGoals, status]);
   useEffect(() => {
     if (status === "ready") inst.current?.SendMessage("Bridge", "SetCamera", cam);

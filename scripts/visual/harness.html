@@ -32,9 +32,9 @@ const A = window.A = {
       await ready;
     }
   },
-  async load(home) {
+  async load(home, game = "TOR") { // (`game`: whose game is played in a building that has none of its own)
     await A.boot();
-    let r = await fetch(`/scenes/${home}.json`); const own = r.ok; if (!own) r = await fetch("/scenes/TOR.json");
+    let r = await fetch(`/scenes/${home}.json`); const own = r.ok; if (!own) r = await fetch(`/scenes/${game}.json`);
     const s = await r.json(); if (!own) Object.assign(s.setup, (await (await fetch("/scenes/arenas.json")).json())[home]); // (another club's building, with Toronto's game in it)
     for (const c of [s.setup.home, s.setup.away]) c.logo = URL.createObjectURL(await (await fetch(c.logo.replace(/logos\/(?!hd)/, "logos/hd/"))).blob()); // (Unity won't fetch over plain http)
     A.send("LoadMatch", JSON.stringify(s.setup));

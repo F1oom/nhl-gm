@@ -14,7 +14,8 @@ namespace Nhl3D
         public const float BenchHalf = 34f, BoxHalf = 14.6f; // how far the benches and the penalty boxes reach either side of centre
         const float Cap = 3.5f, SideGlass = 5.5f, EndGlass = 8f;
 
-        public Material[] goalLamps = new Material[2]; public Vector3[] goalGlow = new Vector3[2];
+        public readonly Vector3[] lampAt = new Vector3[2]; // where the goal lights stand (GoalMoment.cs builds them): the left net's, then the right's
+        public readonly Material[] twine = new Material[2]; // the right goal's netting, then the left's (Twine.cs)
         public IceWear wear;
         readonly Transform root; readonly Color homeC, homeC2, awayC; readonly System.Random rng;
         readonly float row0, back, backTop; // the first row's distance outside the boards; the wall behind the benches, and its height
@@ -163,9 +164,9 @@ namespace Nhl3D
         void Nets()
         {
             Color red = new Color(0.80f, 0.04f, 0.06f), white = new Color(0.7f, 0.71f, 0.73f), pad = new Color(0.94f, 0.95f, 0.96f);
-            var twine = Mats.Own("NHL/Mesh"); twine.SetColor("_Color", new Color(0.84f, 0.85f, 0.87f, 0.95f)); twine.SetFloat("_Cell", 0.135f); twine.SetFloat("_Duty", 0.13f); twine.SetFloat("_Turn", 1);
             foreach (float s in new[] { 1f, -1f })
             {
+                var mesh = twine[s > 0 ? 0 : 1] = Mats.Own("NHL/Mesh"); mesh.SetColor("_Color", new Color(0.84f, 0.85f, 0.87f, 0.95f)); mesh.SetFloat("_Cell", 0.135f); mesh.SetFloat("_Duty", 0.13f); mesh.SetFloat("_Turn", 1);
                 var net = new GameObject(s > 0 ? "NetRight" : "NetLeft").transform;
                 net.SetParent(root, false); net.localPosition = new Vector3(HL * 0.89f * s, 0, 0); net.localRotation = Quaternion.Euler(0, s > 0 ? 0 : 180, 0); // (built with x going back from the goal line)
                 const int N = 28;
@@ -189,6 +190,7 @@ namespace Nhl3D
                 IceMirror.Show(f.Make("Frame", net));
                 // the netting: down from the top curve to the bottom one all the way round, and across the top
                 var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>(); float along = 0;
+                var free = new List<Vector2>(); float Free(int i, float t) => Mathf.Sin(t * Mathf.PI) * Mathf.Min(1f, Mathf.Min(i, N - i) / 3f); // how far each bit can move when a puck strikes it: not at all where it's laced on
                 const int R = 10;
                 for (int i = 0; i <= N; i++)
                 {
@@ -197,7 +199,7 @@ namespace Nhl3D
                     {
                         float t = j / (float)R; var p = Vector3.Lerp(top[i], foot[i], t);
                         var inward = V(1.2f, p.y, 0) - p; inward.y = 0; p += inward.normalized * (Mathf.Sin(t * Mathf.PI) * 0.16f * Mathf.Min(1f, Mathf.Min(i, N - i) / 4f)); // it hangs in a little
-                        v.Add(p); uv.Add(new Vector2(along, t * 4.2f));
+                        v.Add(p); uv.Add(new Vector2(along, t * 4.2f)); free.Add(new Vector2(Free(i, t), 0));
                         if (i > 0 && j > 0) { int q = v.Count - 1; tri.AddRange(new[] { q, q - 1, q - R - 1, q - 1, q - R - 2, q - R - 1 }); }
                     }
                 }
@@ -205,16 +207,11 @@ namespace Nhl3D
                 for (int i = 0; i <= N; i++) for (int j = 0; j <= 4; j++)
                 {
                     var bar = V(0, 4.08f, Mathf.Clamp(top[i].z * 1.15f, -3f, 3f)); var p = Vector3.Lerp(bar, top[i], j / 4f); p.y -= Mathf.Sin(j / 4f * Mathf.PI) * 0.06f;
-                    v.Add(p); uv.Add(new Vector2(p.z, p.x));
+                    v.Add(p); uv.Add(new Vector2(p.z, p.x)); free.Add(new Vector2(Free(i, j / 4f), 0));
                     if (i > 0 && j > 0) { int q = o + i * 5 + j; tri.AddRange(new[] { q, q - 1, q - 5, q - 1, q - 6, q - 5 }); }
                 }
-                MeshKit.Obj("Mesh", net, MeshKit.Build(v, uv, tri), twine, false).GetComponent<MeshRenderer>().receiveShadows = false;
-                // the goal light, on top of the glass behind the net: a red dome on a black housing
-                int lamp = s > 0 ? 1 : 0; var lampAt = new Vector3(HL * s + 0.5f * s, Cap + EndGlass, 0);
-                MeshKit.Prim(PrimitiveType.Cube, "LampBase", root, lampAt + V(0, 0.35f, 0), V(1.3f, 0.7f, 1.3f), Mats.Lit(new Color(0.06f, 0.06f, 0.07f), 0.5f));
-                goalLamps[lamp] = Mats.Glow(new Color(0.35f, 0.04f, 0.04f), new Color(0.12f, 0.01f, 0.01f));
-                IceMirror.Show(MeshKit.Prim(PrimitiveType.Sphere, "GoalLight", root, lampAt + V(0, 1.05f, 0), V(1.1f, 1.1f, 1.1f), goalLamps[lamp]));
-                goalGlow[lamp] = lampAt + V(-4f * s, 2f, 0);
+                var built = MeshKit.Build(v, uv, tri); built.SetUVs(1, free); MeshKit.Obj("Mesh", net, built, mesh, false).GetComponent<MeshRenderer>().receiveShadows = false;
+                lampAt[s > 0 ? 1 : 0] = new Vector3(HL * s + 0.5f * s, Cap + EndGlass, 0); // on top of the glass behind the net
             }
         }
 

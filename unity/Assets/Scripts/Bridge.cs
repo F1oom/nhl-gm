@@ -5,7 +5,8 @@
 //   SetBoard("period|clock|home shots|away shots|power play|time left")  what the arena's own scoreboard says (Screens.cs)
 //   SetClock("t|speed|paused|through")  where the app's playback is: game-second, game-seconds per real second, paused (0/1), how far through the period (0-1), and which period
 //   SetCamera(mode)   broadcast, director or ice
-//   Hold(kind)        play has stopped for a goal ("goal") or resumes (""): the goal light goes on behind the net it went in
+//   Hold(kind)        play is held on a goal ("goal"), or goes on (""). (The goal light and the building's show see to themselves: GoalMoment.cs)
+//   Calm("1" or "0")  the viewer's system asks for less motion: no flashing, sweeping or sparkling after a goal
 //   Replay(json)      replays to play at set times on the show's clock (a goal's, a period's highlights)
 //   Audit(msg)        for scripts/visual's pictures and timings only; the app never calls it
 // It tells the app it's ready through the NhlReady() plugin (Plugins/WebGL/Bridge.jslib).
@@ -32,7 +33,7 @@ namespace Nhl3D
         Texture homeLogo, awayLogo;
         Pose[] poses = new Pose[0];
         Transform world, puck;
-        TrailRenderer puckTrail; Vector3 lastPuck; // a streak behind a shot or a hard pass, so you can follow it
+        TrailRenderer puckTrail; Vector3 lastPuck, shotFrom; // a streak behind a shot or a hard pass, so you can follow it
         CameraRig rig;
         Crowd crowd; readonly CrowdMood mood = new CrowdMood(); float through = 0.35f; int period = 1;
         ArenaBuilder arena;
@@ -43,7 +44,8 @@ namespace Nhl3D
         int homeGoals, awayGoals;
         float homeCheerUntil, awayCheerUntil; // real time: the building after a goal
         float fightUntil; // real time: the whole building on its feet for a fight
-        float lampUntil; int lampNet = -1; // real time: the goal light behind the net the puck went in (0 left, 1 right)
+        GoalMoment moment; Snow snow; Twine twine; float puckWas; int shooter = -1; readonly List<(float from, int id)> goals = new List<(float, int)>(); // the lights and the show for a goal, the snow off the skates, the nets' give
+        readonly Dictionary<int, Vector2> going = new Dictionary<int, Vector2>(); // how fast each man was going a moment ago
         readonly HashSet<int> seen = new HashSet<int>(); // roles that have been on the ice (dressed tonight)
         readonly List<(ReplayClip c, Timeline tl)> replays = new List<(ReplayClip, Timeline)>();
         bool wasReplay;
@@ -85,7 +87,8 @@ namespace Nhl3D
             if (!rig.GetComponent<IceMirror>()) rig.gameObject.AddComponent<IceMirror>();
             new GameObject("Contacts").AddComponent<Contact>().transform.SetParent(world, false);
             rig.camHeight = setup.arena.camHeight; rig.camBack = setup.arena.camBack;
-            ModelSkater.Spray = MakeSpray(world);
+            snow = Snow.Make(world); twine = new Twine(arena.rink.twine); going.Clear(); goals.Clear(); shooter = -1;
+            moment = GoalMoment.Make(world, arena, snow, homeC, homeC2);
             ringMat = Mats.Unlit(Plates.Ring(), Color.white);
             ring = MeshKit.Prim(PrimitiveType.Quad, "CarrierRing", world, new Vector3(0, 0.06f, 0), new Vector3(5.2f, 5.2f, 1f), ringMat, Quaternion.Euler(90, 0, 0)).transform;
             ring.gameObject.SetActive(false);
@@ -127,33 +130,6 @@ namespace Nhl3D
             arena.reflection.RenderProbe();
             yield return null;
             crowd.everyone = false;
-        }
-
-        /// The ice spray from hockey stops: little white flecks thrown up and falling back.
-        static ParticleSystem MakeSpray(Transform parent)
-        {
-            var go = new GameObject("IceSpray");
-            go.transform.SetParent(parent, false);
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop();
-            var main = ps.main;
-            main.loop = false; main.playOnAwake = false; main.maxParticles = 1500;
-            main.startColor = new Color(0.95f, 0.97f, 1f, 0.9f);
-            main.gravityModifier = 1.2f; main.simulationSpace = ParticleSystemSimulationSpace.World;
-            var emission = ps.emission; emission.enabled = false;
-            var shape = ps.shape; shape.enabled = false;
-            var col = ps.colorOverLifetime; col.enabled = true;
-            var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) }, new[] { new GradientAlphaKey(0.9f, 0), new GradientAlphaKey(0f, 1) });
-            col.color = g;
-            var tex = new Texture2D(16, 16, TextureFormat.RGBA32, false);
-            for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { float d = Vector2.Distance(new Vector2(x, y), new Vector2(7.5f, 7.5f)) / 7.5f; tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(1 - d) * 0.9f)); }
-            tex.Apply();
-            var r = go.GetComponent<ParticleSystemRenderer>();
-            r.material = Mats.Unlit(tex, Color.white);
-            r.renderMode = ParticleSystemRenderMode.Billboard;
-            ps.Play();
-            return ps;
         }
 
         void AddRoles(RoleData[] add)
@@ -236,7 +212,7 @@ namespace Nhl3D
         }
 
         /// The stoppages coming up, for the director to plan his shots (Director.cs).
-        public void Stops(string json) { foreach (var s in JsonUtility.FromJson<StopSet>(json).stops) rig.director.Plan(s); }
+        public void Stops(string json) { foreach (var s in JsonUtility.FromJson<StopSet>(json).stops) { rig.director.Plan(s); if (s.cause == "goal" && s.who != null && s.who.Length > 0) goals.Add((s.from, s.who[0])); } }
 
         /// The wipe into and out of each replay (one long one across the gap between two).
         void Wipes()
@@ -278,28 +254,15 @@ namespace Nhl3D
             }
         }
 
-        public void Hold(string kind)
-        {
-            // the goal light, behind whichever net the puck is in (it goes off as play resumes, or after a while)
-            if (kind == "goal" && hold != "goal" && puck != null) { lampNet = puck.position.x >= 0 ? 1 : 0; lampUntil = Time.time + 6f; }
-            hold = kind;
-        }
+        public void Hold(string kind) { hold = kind; }
+        public void Calm(string on) { GoalMoment.Calm = on == "1"; }
 
-        /// The goal lights: the one that's on turns over between bright and brighter, the way the real ones spin.
-        void GoalLights()
+        /// Snow off a man's blades: more the harder he turns or pushes off, and none when he's gliding.
+        void Cuts(int who, Vector2 at, Vector2 vel, float gameDt)
         {
-            if (arena == null) return;
-            bool lit = false;
-            for (int k = 0; k < 2; k++)
-            {
-                var m = arena.rink.goalLamps[k];
-                if (m == null) continue;
-                bool on = k == lampNet && Time.time < lampUntil;
-                float spin = 0.75f + 0.25f * Mathf.Sin(Time.time * 14f);
-                m.SetColor("_Emission", on ? new Color(4.5f, 0.35f, 0.2f) * spin : new Color(0.12f, 0.01f, 0.01f));
-                if (on) { Rig.GoalGlow(arena.rink.goalGlow[k], 34f, new Color(3f, 0.25f, 0.14f) * spin); lit = true; }
-            }
-            if (!lit) Rig.GoalGlow(Vector3.zero, 1f, Color.black);
+            if (gameDt < 1e-4f) return; float ease = 1f - Mathf.Exp(-gameDt * 9f); if (!going.TryGetValue(who, out var old)) { going[who] = vel; return; }
+            var push = (vel - old) * 9f; going[who] = Vector2.Lerp(old, vel, ease); float pull = push.magnitude;
+            if (vel.sqrMagnitude > 49f && pull > 16f && pull < 120f) snow.Carve(at, vel, push / pull, Mathf.InverseLerp(16f, 42f, pull) * Mathf.InverseLerp(7f, 20f, vel.magnitude));
         }
 
         public void SetScore(string msg)
@@ -402,14 +365,14 @@ namespace Nhl3D
             if (inReplay != wasReplay || angle != wasAngle)
             {
                 foreach (var s in players) if (s) s.Snap();
-                puckTrail.Clear(); rig.Snap();
+                puckTrail.Clear(); rig.Snap(); twine.Snap(); moment.Snap(); snow.Clear(); going.Clear();
                 wasReplay = inReplay; wasAngle = angle;
             }
             rig.replayCam = inReplay ? view.cam : ""; rig.replaySide = inReplay ? Mathf.Sign(rc.side == 0 ? 1 : rc.side) : 1f;
             float t = inReplay ? Mathf.Clamp(replayT, rtl.First, rtl.Last) : Mathf.Clamp(clock, timeline.First, timeline.Last);
             (inReplay ? rtl : timeline).Sample(t, poses, out var pk, out _, out int carrier);
             float rate = inReplay ? view.speed : 1f; // game time per show second
-            puck.position = new Vector3(pk.x, 0.08f + pk.y, pk.z);
+            var puckRaw = new Vector3(pk.x, 0.08f + pk.y, pk.z); puck.position = twine.Puck(puckRaw, gameDtPeek(clock) * rate); // (in the net, it goes on into the twine)
             // the streak shows while the puck is really moving (a shot, a hard pass), not while it's carried
             float puckSpeed = gameDtPeek(clock) * rate > 1e-4f ? Vector3.Distance(puck.position, lastPuck) / (gameDtPeek(clock) * rate) : 0f;
             puckTrail.transform.position = puck.position;
@@ -417,7 +380,10 @@ namespace Nhl3D
             if (puckSpeed >= 400f) puckTrail.Clear(); // a jump (a faceoff, a seek), not a shot
             lastPuck = puck.position;
             float gameDt = Mathf.Max(0f, clock - prevClock) * rate; // the game time that passed this frame (slower in a replay)
-            prevClock = clock;
+            prevClock = clock; snow.Step(gameDt);
+            // a shot's own chips of ice, as the stick meets the puck
+            if (puckSpeed > 50f && puckSpeed < 400f && puckWas < 38f && puckRaw.y < 0.6f && Mathf.Abs(pk.x) < 88f) snow.Chip(puckRaw, (puck.position - shotFrom).normalized, 16);
+            puckWas = puckSpeed; shotFrom = puck.position; int scorer = -1; foreach (var g in goals) if (clock > g.from - 1f && clock < g.from + 9f) scorer = g.id;
             bool homeCheer = false, awayCheer = false;
             for (int i = 0; i < players.Length; i++)
             {
@@ -442,14 +408,16 @@ namespace Nhl3D
                 bool hasPuck = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f;
                 s.velocity = p.vel;
                 if (!inReplay) arena.rink.wear.Skate(i, p.pos);
+                Cuts(i, p.pos, p.vel, gameDt);
                 s.Pose(p.pos, p.heading, p.act, hasPuck, puck.position, Mathf.Max(gameDt, 1e-4f));
                 if (p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
+                if (roles[i].team == "home" && !inReplay && (scorer >= 0 ? roles[i].id == scorer : p.act == Act.Shoot || p.act == Act.Slap || p.act == Act.Tip)) shooter = i;
                 if (p.act == Act.Fight && !inReplay) fightUntil = Time.time + 2.5f;
                 if ((p.act == Act.Shoot || p.act == Act.Slap) && rig.mode == "director" && !inReplay) rig.Cue("shot", new Vector3(p.pos.x, 0, p.pos.y), p.pos.x >= 0 ? 1f : -1f); // behind the net he's shooting at
                 if (p.act == Act.Celebrate && !inReplay) rig.Cue("goal", new Vector3(p.pos.x, 0, p.pos.y), Mathf.Sign(p.pos.x) >= 0 ? 1f : -1f);
             }
             CarrierTag(carrier, dt);
-            GoalLights();
+            moment.Step(clock, rate, puckRaw, inReplay, homeCheer, shooter >= 0 && shooter < poses.Length && poses[shooter].present ? new Vector3(poses[shooter].pos.x, 0, poses[shooter].pos.y) : puckRaw, speed, rig.Cam.transform.position);
             // the building's mood: the home fans up for a home goal, the visitors' fans for theirs, and all the rest (CrowdMood)
             if (homeCheer) homeCheerUntil = Time.time + 4.5f;
             if (awayCheer) awayCheerUntil = Time.time + 4.5f;

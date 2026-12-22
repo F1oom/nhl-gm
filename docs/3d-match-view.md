@@ -49,6 +49,13 @@ React playback (clock, speed, pause) ───────── SendMessage ─
 - **Replays, in every mode:** a goal from three cameras, a period's highlights from two each, with a wipe in and out (`Wipe.cs`).
 - A man right up against a low camera fades out of the picture (`Fade.cs`).
 
+## Effects
+
+- **The goal moment** (`GoalMoment.cs`) runs on what Unity sees: the red light on the puck being in a net, the show on the home men celebrating. The show plays at speeds up to 4; faster than that, only the light. `Calm` (from the app, when the system asks for reduced motion) leaves a half dim and still lights.
+- **House lights and spotlights** are part of the one light calculation (`Rig.cginc`: `_RigDown`, `_RigSpots`). Their loops run no times when nothing is lit.
+- **Snow** (`Snow.cs`): anything may ask `ModelSkater.Spray` for particles; they're turned into flecks that the shader flies.
+- **The net** (`Twine.cs`) moves the drawn puck once it's in, and tells the mesh where it was hit.
+
 ## Skin tones
 
 `src/engine/choreo/skin.ts` has the tone (0 fair to 4 darkest) of every real player who isn't fair, read from the NHL's headshots. It goes to Unity with each role (`skin`, and `body` where a player needs one of the eight models in particular). `ModelSkater.TryMake` picks a body that goes with the tone, and `Kit.shader` tints the skin. To fix a player, change their line.

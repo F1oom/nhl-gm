@@ -10,6 +10,7 @@ namespace Nhl3D
         const float HL = ArenaBuilder.HL, HW = ArenaBuilder.HW;
         static readonly Color Deck = new Color(0.2f, 0.2f, 0.225f), Steel = new Color(0.42f, 0.43f, 0.46f), Dark = new Color(0.09f, 0.09f, 0.1f), Duct = new Color(0.52f, 0.53f, 0.56f), White = new Color(0.62f, 0.62f, 0.62f);
         readonly Transform root; readonly ArenaData a; readonly float top, sx, sz; readonly Parts p = new Parts(), lamps = new Parts();
+        public const float LampGlow = 4.2f; public readonly Material glow; public readonly float hang; // the game's lamps (they go down for a goal), and how high the walks they're on hang
 
         /// The roof's height over a spot.
         public float At(float x, float z)
@@ -28,9 +29,9 @@ namespace Nhl3D
             else if (a.roof == "historic") Buttresses();
             else if (a.roof == "saddle") { for (int i = -5; i <= 5; i++) Net(i / 5.5f); }
             else Trusses();
-            float hang = top - (a.roof == "truss" ? 22f : 17f); Catwalks(hang); Speakers(hang - 3f);
+            hang = top - (a.roof == "truss" ? 22f : 17f); Catwalks(hang); Speakers(hang - 3f);
             if (a.roof != "historic") foreach (float s in new[] { -1f, 1f }) { var path = new List<Vector3>(); for (int i = -6; i <= 6; i++) path.Add(new Vector3(i * 22f, At(i * 22f, s * 84f) - 13f, s * 84f)); p.Tube(path, 2.6f, Duct, 0f, 12); for (int i = -5; i <= 5; i++) p.Box(new Vector3(i * 24f, At(i * 24f, s * 84f) - 13.5f, s * 81.2f), new Vector3(3f, 1.2f, 1f), Dark); }
-            p.Make("Roof", root, Mats.Of("NHL/House")); var glow = Mats.Own("NHL/House"); glow.SetFloat("_Glow", 4.2f); lamps.Make("Lamps", root, glow);
+            p.Make("Roof", root, Mats.Of("NHL/House")); glow = Mats.Own("NHL/House"); glow.SetFloat("_Glow", LampGlow); lamps.Make("Lamps", root, glow);
         }
 
         void Cover()

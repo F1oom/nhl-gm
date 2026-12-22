@@ -87,7 +87,7 @@ Shader "NHL/Crowd"
                 }
                 else if (part > 8.5 && part < 9.5) c = lerp(c, i.second, step(0.5, frac(v * 9)));
                 else if (part > 9.5 && part < 10.5) c = lerp(c, i.second, step(0.5, me));
-                return half4(c * i.light, 1);
+                return half4(min(max(c, 0), 3) * clamp(i.light, 0, 2.5), 1); // (at the edge of a fan the browser carries the colour on past its ends: without this, a pixel here and there shone)
             }
             ENDCG
         }

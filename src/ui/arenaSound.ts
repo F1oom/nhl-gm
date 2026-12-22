@@ -99,9 +99,9 @@ export class ArenaSound {
   /** Silence the murmur (paused, or the game's over). */
   hush(slow = false) { this.bedLevel = 0; this.bed.gain.setTargetAtTime(0, now(this.ctx), slow ? 2.5 : 0.25); }
 
-  /** The building on its feet: a home goal's roar, smaller for the visitors' (their fans are a section). */
-  roar(home: boolean) {
-    const t = now(this.ctx);
+  /** The building on its feet: a home goal's roar, smaller for the visitors' (their fans are a section), `late` seconds from now. */
+  roar(home: boolean, late = 0) {
+    const t = now(this.ctx) + late;
     if (home) {
       this.burst("bandpass", 900, 0.4, 0.55, 0.25, 1.6, 4.5, t);
       this.burst("bandpass", 2200, 0.7, 0.18, 0.3, 1.2, 3, t + 0.1); // the shrieks on top
@@ -113,9 +113,9 @@ export class ArenaSound {
   /** "Ooh": a big hit, a great chance, a fight. */
   ooh(size = 1) { this.burst("bandpass", 700, 0.8, 0.14 * size, 0.18, 0.4 * size, 1.4, now(this.ctx)); }
 
-  /** The home club's goal horn: a long low chord, a little flat as it starts. */
-  horn() {
-    const c = this.ctx, t = now(c);
+  /** The home club's goal horn: a long low chord, a little flat as it starts, `late` seconds from now. */
+  horn(late = 0) {
+    const c = this.ctx, t = now(c) + late;
     if (t < this.hornUntil) return;
     this.hornUntil = t + 3.6;
     const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1400; lp.Q.value = 0.7;
@@ -223,8 +223,12 @@ export function useArenaSound(s: SoundState, homeTri: string, on: boolean) {
       switch (e.type) {
         case "goal":
           if (!goals) break;
-          a.roar(e.team === homeTri);
-          if (e.team === homeTri) a.horn();
+          {
+            // the event is the shot leaving the stick: the building goes off when it's in (the 3D view's red light too)
+            const flight = 0.5 / Math.max(1, s.speed);
+            a.roar(e.team === homeTri, flight);
+            if (e.team === homeTri) a.horn(flight);
+          }
           break;
         case "shootout":
           if (goals) { if (e.scored) a.roar(e.team === homeTri); else a.ooh(0.6); }

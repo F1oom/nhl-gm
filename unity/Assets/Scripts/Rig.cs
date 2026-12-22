@@ -6,20 +6,36 @@ namespace Nhl3D
 {
     public static class Rig
     {
-        static readonly int Glow = Shader.PropertyToID("_RigGlow"), GlowColor = Shader.PropertyToID("_RigGlowColor");
+        static readonly int Glow = Shader.PropertyToID("_RigGlow"), GlowColor = Shader.PropertyToID("_RigGlowColor"), GlowWay = Shader.PropertyToID("_RigGlowWay"), DownId = Shader.PropertyToID("_RigDown"), Lit = Shader.PropertyToID("_RigSpots"), GlowOn = Shader.PropertyToID("_RigGlowOn"),
+            KeyId = Shader.PropertyToID("_RigKey"), SkyId = Shader.PropertyToID("_RigSky"), IceId = Shader.PropertyToID("_RigIce"), HouseId = Shader.PropertyToID("_RigHouse"),
+            SpotAt = Shader.PropertyToID("_SpotAt"), SpotTo = Shader.PropertyToID("_SpotTo"), SpotColor = Shader.PropertyToID("_SpotColor");
+        static readonly Vector4 Key = new Vector4(0.62f, 0.61f, 0.595f),  // the lamps, straight down: what a shadow takes away
+            Sky = new Vector4(0.62f, 0.635f, 0.655f),                     // all of them together, from everywhere above
+            Ice = new Vector4(0.5f, 0.53f, 0.57f),                        // back up off the ice
+            House = new Vector4(0.62f, 0.62f, 0.66f);                     // the seats
+        public const int Spots = 6;
 
         public static void Apply()
         {
-            Shader.SetGlobalVector("_RigKey", new Vector4(0.62f, 0.61f, 0.595f));      // the lamps, straight down: what a shadow takes away
-            Shader.SetGlobalVector("_RigSky", new Vector4(0.62f, 0.635f, 0.655f));     // all of them together, from everywhere above
-            Shader.SetGlobalVector("_RigIce", new Vector4(0.5f, 0.53f, 0.57f));     // back up off the ice
-            Shader.SetGlobalVector("_RigHouse", new Vector4(0.62f, 0.62f, 0.66f));    // the seats
+            Down(0f, Color.black); Aim(new Vector4[Spots], new Vector4[Spots], new Vector4[Spots]);
             GoalGlow(Vector3.zero, 1f, Color.black);
         }
 
-        /// The red a goal light throws (black: off).
-        public static void GoalGlow(Vector3 at, float reach, Color c)
+        /// The lights for a goal: `down` 0, the game's own, to 1, nearly out over the ice and the seats in the club's colour (in linear light).
+        public static void Down(float down, Color club)
         {
+            Shader.SetGlobalFloat(DownId, down); Shader.SetGlobalFloat(Lit, down > 0.001f ? Spots : 0);
+            Shader.SetGlobalVector(KeyId, Key * Mathf.Lerp(1f, 0.24f, down)); Shader.SetGlobalVector(SkyId, Sky * Mathf.Lerp(1f, 0.27f, down)); Shader.SetGlobalVector(IceId, Ice * Mathf.Lerp(1f, 0.32f, down));
+            Shader.SetGlobalVector(HouseId, Vector4.Lerp(House, new Vector4(0.09f + club.r, 0.09f + club.g, 0.1f + club.b), down));
+        }
+
+        /// The spotlights: where each one hangs, the way it points (w: the cosine at its edge) and its colour (black: off).
+        public static void Aim(Vector4[] at, Vector4[] to, Vector4[] c) { Shader.SetGlobalVectorArray(SpotAt, at); Shader.SetGlobalVectorArray(SpotTo, to); Shader.SetGlobalVectorArray(SpotColor, c); }
+
+        /// The red a goal light throws (black: off), and which way it's shining as it turns (none: all round).
+        public static void GoalGlow(Vector3 at, float reach, Color c, Vector3 way = default)
+        {
+            Shader.SetGlobalFloat(GlowOn, c.r + c.g + c.b > 0.001f ? 1 : 0); Shader.SetGlobalVector(GlowWay, new Vector4(way.x, 0, way.z, way == Vector3.zero ? 0 : 1));
             Shader.SetGlobalVector(Glow, new Vector4(at.x, at.y, at.z, reach));
             Shader.SetGlobalVector(GlowColor, c);
         }

@@ -46,7 +46,7 @@ namespace Nhl3D
         /// Once a frame. `goal`: the home side has just scored.
         public void Tick(bool goal, Vector3 play, Camera viewer, bool jumped)
         {
-            float beat = Mathf.Abs(Mathf.Sin(Time.time * 7f));
+            float beat = GoalMoment.Calm ? 0.45f : Mathf.Abs(Mathf.Sin(Time.time * 6f)); // (under two beats a second, and none for anyone who asks for less motion)
             // the ribbon: something new every ten seconds or so
             int turn = (int)(Time.time / 9f) % 6; string say = goal ? "goal" : power == home.tri && turn % 2 == 0 && power != "" ? $"pp|{powerLeft}" : turn == 0 || turn == 3 ? "club" : turn == 2 || turn == 5 ? $"score|{homeGoals}|{awayGoals}|{clock}|{period}|{homeShots}|{awayShots}" : turn == 1 ? "ads" : "ads2";
             if (say != rolled) { rolled = say; Roll(say.Split('|')[0]); }

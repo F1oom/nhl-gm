@@ -1,6 +1,6 @@
 # Visual overhaul of the 3D match view
 
-The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks), 4 (the crowd), 5 (the arena) and 6 (the cameras) are done.** Area 6 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
+The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks), 4 (the crowd), 5 (the arena), 6 (the cameras) and 7 (the effects) are done.** Area 7 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
 
 **The goal:** it should look like a real TV hockey broadcast and still run smoothly in a browser, with no paid assets.
 
@@ -71,7 +71,6 @@ The ice’s mirror costs about 0.4 ms of that on the Radeon at 720p. **Size:** 2
 
 - The penalty boxes stay empty: the game takes a penalized player off the ice as he reaches the door. Coaches and scorers come with the crowd, in area 4.
 - Skaters sometimes swing up to 3 feet through the boards for a second. That’s movement, not looks, so I left it.
-- The net doesn’t ripple yet (area 7).
 
 ## Area 3, players and sticks: done (Dec 21, 2026)
 
@@ -182,7 +181,6 @@ One run each for area 5. On the Radeon the slowest one frame in twenty takes 15 
 - Buildings we know nothing special about still look much alike apart from colour, tiers and suites: Anaheim, Boston, Florida, Ottawa and others.
 - The arena's own video shows the ice, boards and players but no crowd, so it stays aimed below the seats.
 - The scoreboards hang higher than some real ones, to stay out of the game camera's picture.
-- The cannon doesn't fire and the shark doesn't come down. Those belong with the goal moment in area 7.
 
 ## Area 6, the cameras: done (Dec 22, 2026)
 
@@ -230,6 +228,43 @@ The ice-level camera's gain is mostly that it now stands somewhere else and sees
 - In the lowest buildings a sliver of empty near seats shows in the bottom corner when play is deep in that end.
 - The ice-level and close-up cameras turn quickly when the puck goes past them.
 - The director shows the crowd in place of a bench that hardly anyone has sat on yet, early in a game. Joining the animation job fills the benches.
+
+## Area 7, the effects: done (Dec 22, 2026)
+
+![Before and after](visual-overhaul/area7/before-after.jpg)
+![Moments](visual-overhaul/area7/moments.jpg)
+
+**What changed**
+
+- **The goal light** (`GoalMoment.cs`): a red dome on a stand behind the glass, with a beam that sweeps round and really lights the crowd, the glass and the net. In the app the old light almost never came on, because it waited for a message that a goal's stoppage cancelled. Now it comes on when the puck is in the net.
+- **The home goal:** the house lights go down for about five seconds. Four spotlights in the club's colours sweep the ice and crowd, two white ones find the scorer, and small lights sparkle in the seats. A visitors' goal gets the red light only.
+- **Columbus's cannon fires, San Jose's shark comes down** with smoke in its mouth, and Tampa Bay's coils spark.
+- **The horn waits for the puck.** It used to sound as the shot left the stick. Now it comes with the red light, about half a second later.
+- **The net** (`Twine.cs`): the mesh gives where the puck hits it, ripples and settles, and the puck drops inside. It shows best in slow-motion replays.
+- **Ice spray** (`Snow.cs`): thousands of small flecks with a fine mist, thrown the way the skate pushes. They land and lie on the ice for a moment. A little comes off the puck and the sticks too.
+- **Stray bright dots in the crowd are gone.** They had been there since area 4.
+
+**Flashing.** No light in the show flashes quickly: the beams turn, and each sparkle comes at most once every second and a half. If the computer asks for reduced motion, the lights only dim halfway and stay still, with no sparkles, beams or smoke.
+
+This answers rows 22 and 25 of the audit's table, and the last part of row 8.
+
+**Speed** (Toronto in play; the RTX 4070 is the middle of three runs of each build, taken in turn, and the Radeon is one run each)
+
+| Card and size | View | Area 6, frames a second | Area 7, frames a second |
+|---|---|---|---|
+| RTX 4070, 1920x1080 | Broadcast | 406 | 390 |
+| Built-in Radeon, 1280x720 | Broadcast | 117 | 113 |
+| Built-in Radeon, 1280x720 | Ice level | 117 | 111 |
+| Built-in Radeon, 1280x720 | Close-up | 90 | 87 |
+| Built-in Radeon, 1280x720 | The five seconds around a home goal (Winnipeg) | 80 | 65 |
+| Built-in Radeon, 1280x720 | The house lights down, from the director's camera (Winnipeg) | 65 | 63 |
+
+The computer was slower than on the day of area 6's own table (584 on the RTX 4070), so compare across a row here, not between tables. **Size:** 23.6 MB, the same.
+
+**Still there**
+
+- The full show plays only at the "Live" speed, the 3D view's usual one. At "Watch" and faster it would go by in a second, so there you get the red light only.
+- The app's own Goal card covers the middle of the picture for the first two and a half seconds of the show. That belongs to area 8.
 
 ## Skin tones: done (Dec 22, 2026)
 

@@ -10,6 +10,11 @@
 
 half4 _RigKey, _RigSky, _RigIce, _RigHouse; // colours, in linear light
 float4 _RigGlow; half4 _RigGlowColor; // the goal light: where it is and how far it reaches (w), and its colour
+float _RigGlowOn; // 1 while it's lit
+float4 _RigGlowWay; // which way it's shining as it turns (x, z), and how much of it goes that way (w: 0, the same all round)
+half _RigDown; // 1: the house lights are down for a goal (Scripts/GoalMoment.cs)
+float _RigSpots; // how many spotlights are on: 0 but for a goal, or 6
+float4 _SpotAt[6], _SpotTo[6]; half4 _SpotColor[6]; // the spotlights then: where each hangs, where it points (w: the cosine at its edge), its colour
 
 half _MirrorOn; // 1 while the ice's mirror picture is being drawn (Scripts/IceMirror.cs)
 
@@ -18,6 +23,20 @@ float RigOutside(float3 w)
 {
     float2 q = abs(w.xz) - float2(72, 14.5); // the rink: 200 x 85 with 28 ft corners
     return max(0, length(max(q, 0)) + min(max(q.x, q.y), 0) - 28);
+}
+
+/// The spotlights of a goal, all six.
+half3 RigSpots(float3 w, half3 n)
+{
+    half3 c = 0;
+    // (a loop that runs no times, not an `if`: a browser may work out both sides of an `if`, and none are lit nearly all the time)
+    [loop] for (int i = 0; i < (int)_RigSpots; i++)
+    {
+        float3 d = w - _SpotAt[i].xyz; d /= max(length(d), 0.01); float edge = _SpotTo[i].w;
+        half on = smoothstep(edge, lerp(edge, 1, 0.85), dot(d, _SpotTo[i].xyz));
+        c += _SpotColor[i].rgb * (on * saturate(0.35 - 0.65 * dot(n, d)));
+    }
+    return c;
 }
 
 /// The light falling on a surface facing n at w. `shadow` is the key's (1: lit).
@@ -38,10 +57,14 @@ half3 RigLight(float3 w, half3 n, half3 keyDir, half shadow)
     c += _RigHouse.rgb * (face * saturate(d * 0.05) / (1 + d * 0.006));
     // the roof: what the ice throws up as far as that (nothing on the ice or in the seats is so high and faces down)
     c += _RigIce.rgb * ((1 - up) * 0.3 * smoothstep(45, 95, w.y));
-    // the goal light
-    float3 g = _RigGlow.xyz - w; float gd = length(g);
-    half fall = saturate(1 - gd / max(_RigGlow.w, 0.01));
-    c += _RigGlowColor.rgb * (fall * fall * saturate(dot(n, g / max(gd, 0.01)) * 0.7 + 0.3));
+    // the goal light (a loop for the same reason as the spotlights')
+    [loop] for (int k = 0; k < (int)_RigGlowOn; k++)
+    {
+        float3 g = _RigGlow.xyz - w; float gd = max(length(g), 0.01);
+        half fall = saturate(1 - gd / max(_RigGlow.w, 0.01)), way = saturate(0.5 - 0.5 * dot(g.xz, _RigGlowWay.xz) / gd); way *= way; way *= way;
+        c += _RigGlowColor.rgb * (fall * fall * saturate(dot(n, g / gd) * 0.7 + 0.3) * lerp(1, 0.2 + 1.6 * way, _RigGlowWay.w));
+    }
+    c += RigSpots(w, n);
     return c;
 }
 
@@ -53,7 +76,7 @@ half3 RigMirror(float3 w, half3 n, half3 v, half gloss)
     half rough = 1 - gloss;
     half4 e = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, r, rough * (1.7 - 0.7 * rough) * 6);
     // (its colour is muted: taken at centre ice, it is nearly all stands, and a red crowd turned blue boards purple)
-    half3 c = DecodeHDR(e, unity_SpecCube0_HDR);
+    half3 c = DecodeHDR(e, unity_SpecCube0_HDR) * (1 - 0.82 * _RigDown); // (the picture was taken with the lights up)
     return lerp(dot(c, half3(0.21, 0.72, 0.07)).xxx, c, 0.3);
 }
 
