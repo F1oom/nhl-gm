@@ -123,6 +123,7 @@ namespace Nhl3D
         static Soon Next(Man m, Func<float, Vector3> puck, float t)
         {
             var s = new Soon(); var now = m.at(t);
+            for (float u = -0.6f; now.act == Act.Faceoff && u < 1.4f; u += 0.02f) { Vector3 a = puck(t + u), b = puck(t + u + 0.05f) - a; if (a.y > 0.2f || new Vector2(b.x, b.z).magnitude < 0.5f) continue; s.drawing = true; s.drawIn = u; s.drawDir = b.normalized; break; }
             for (float u = 0.02f; u < (now.carry ? 0.5f : 1.2f); u += 0.02f)
             {
                 var n = m.at(t + u);
@@ -248,8 +249,9 @@ namespace Nhl3D
             yield return One("goalie-cover", "Goalie: covering a loose puck", 0f, 2f, still, t => new Vector3(2.2f, 0.08f, 0.5f), Do(Act.Save, 0.2f, 1.7f), kind: "G");
             // the rest
             {
-                Func<float, Vector3> dot = t => new Vector3(0f, t < 1.2f ? Mathf.Lerp(3.2f, 0.08f, Mathf.Clamp01((t - 0.8f) / 0.4f)) : 0.08f, t < 1.35f ? 0f : (t - 1.35f) * 20f);
-                yield return new Scene { name = "faceoff", title = "A faceoff, and the linesman's drop", t0 = 0f, t1 = 1.8f, height = 10f, puck = dot, men = new[] { Mk("F", t => new Vector2(-3f, 0f), Do(Act.Faceoff, -1f, 1.4f), heading: t => 0f), Mk("F", t => new Vector2(3f, 0f), Do(Act.Faceoff, -1f, 1.4f), heading: t => 180f, home: false, id: 4), Mk("lines", t => new Vector2(0f, 3.2f), heading: t => -90f, id: -3) } };
+                // (as the game has it: held out over the dot, a drop, a moment under the sticks, and drawn back to the left)
+                Func<float, Vector3> dot = t => t < 0.85f ? new Vector3(0f, 2.7f, 0.4f) : t < 1.2f ? new Vector3(0f, 0.08f + 2.62f * (1f - (t - 0.85f) * (t - 0.85f) / 0.1225f), 0.4f * (1.2f - t) / 0.35f) : new Vector3(-Mathf.Max(0f, t - 1.4f) * 24f, 0.08f, -Mathf.Max(0f, t - 1.4f) * 10f);
+                yield return new Scene { name = "faceoff", title = "A faceoff, and the linesman's drop", t0 = 0f, t1 = 2.1f, height = 10f, puck = dot, men = new[] { Mk("F", t => new Vector2(-2.9f, 0f), Do(Act.Faceoff, -1f, 1.75f), heading: t => 0f), Mk("F", t => new Vector2(2.9f, 0f), Do(Act.Faceoff, -1f, 1.75f), heading: t => 180f, home: false, id: 4), Mk("lines", t => new Vector2(0f, 3f + 6f * Mathf.Pow(Mathf.Max(0f, t - 1.45f), 2f)), Do(Act.Faceoff, -0.4f, 1.4f), heading: t => -90f, id: -3) } };
             }
             yield return One("celebrate", "Celebrating a goal", 0f, 2.6f, Go(9f), ahead, Do(Act.Celebrate, 0f, 6f));
             yield return One("bench-stand", "On the bench", 0f, 2.2f, still, ahead);

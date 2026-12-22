@@ -17,6 +17,7 @@ namespace Nhl3D
         public bool passing, coming, shooting;
         public float shotIn; // seconds till his shot goes (nothing: it's gone)
         public float passIn, comeIn; // seconds till it leaves his stick, and till one gets to him
+        public bool drawing; public float drawIn; public Vector3 drawDir; // a faceoff: when the puck's drawn out from under the two of them (just gone: less than nothing), and which way
         public Vector3 passDir, comeAt, comeDir; // which way it goes; where it comes within his reach (from him, the rink's axes), and which way it's going there
         /// Where a puck coming in along `dir` (past him or to him) and ending up at `at` first comes within `reach` of him.
         public static Vector3 Meet(Vector3 at, Vector3 dir, float reach)
@@ -162,6 +163,19 @@ namespace Nhl3D
                     into[role].shooting = true; into[role].shotIn = Mathf.Max(0f, frames[j].t - t);
                     break;
                 }
+            }
+            // a faceoff: the puck lands, lies there a moment, and it's away
+            for (int j = Mathf.Max(1, i0 - 6); j + 1 < frames.Count && j < i0 + 16 && !frames[j + 1].cut; j++)
+            {
+                Vector3 a = Puck(frames[j]), d = Puck(frames[j + 1]) - a;
+                if (a.y > 0.2f || Puck(frames[Mathf.Max(0, j - 4)]).y < 0.2f || d.y > 0.2f || new Vector2(d.x, d.z).magnitude < 0.8f) continue;
+                for (int i = 0; i + 4 < frames[j].p.Length; i += 5)
+                {
+                    int role = (int)frames[j].p[i];
+                    if ((int)frames[j].p[i + 4] != Act.Faceoff || role < 0 || role >= into.Length) continue;
+                    into[role].drawing = true; into[role].drawIn = frames[j].t - t; into[role].drawDir = d.normalized;
+                }
+                break;
             }
             bool gone = carrier < 0;
             for (int j = i0 + 1; j < frames.Count && frames[j].t < t + 1.3f && !frames[j].cut; j++)

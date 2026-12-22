@@ -51,6 +51,7 @@ namespace Nhl3D
         public bool Caught => !goalie && !official && !carrying && taking > 0.6f && soon.coming && soon.comeIn < 0.12f && puckAt.y < 1f
             && new Vector2(puckAt.x - transform.position.x, puckAt.z - transform.position.z).magnitude < 4.1f && (PuckSpot - transform.position - soon.comeAt).magnitude < 1.6f;
         bool snapShot; int wasAct; Vector3 pokeAt;
+        float drawn = -9f, choke, holdsOut, inHand; Vector3 drawTo; bool Won => drawTo.z < 0f; // a faceoff: how long since the puck was drawn away (less than nothing: not yet) and which way it goes (his frame); how far down the stick his bottom hand is
         float blocked, stungAt = -9f; int blockHow; // blocking a shot: how far down he's got, when it hit him, and how he does it (0 standing, 1 a knee, 2 both)
         float locked, lockedAt = -9f, against, facing, heave, closing, bodyTurn, hold; Vector3 holdAt; // a battle: how far he's into it, where the other man is (to his right, in front), whose shove it is
         float taking, gave = 9f, sentAt = -9f; Vector3 takeAt, takeDir, sendDir; // taking a pass: how far his blade's gone out to it, where, and how long he's had it
@@ -444,6 +445,8 @@ namespace Nhl3D
                 if (Saving && going < 0.2f) aimed = false;
             }
             else actT += dt;
+            if (soon.drawing && drawn < 0f) { drawn = -soon.drawIn; drawTo = transform.InverseTransformDirection(soon.drawDir); } else drawn = act != Act.Faceoff ? -9f : drawn > -9f ? drawn + dt : drawn;
+            choke = Mathf.MoveTowards(choke, act == Act.Faceoff && !official ? 1f : 0f, dt * 3f);
             sinceHit += dt;
             if (act == Act.Hit && sinceHit < 0.25f) { var j = v - knockFrom; if (j.magnitude > knock.magnitude) knock = Vector3.ClampMagnitude(j, 14f); }
             bool thrown = sinceHit < 0.7f || act == Act.Lineup || act == Act.Check; // (a collision isn't him braking or turning)
@@ -622,7 +625,14 @@ namespace Nhl3D
                     }
                     else if (!rival) { lean += 10f; drop += 0.25f; }
                     break;
-                case Act.Faceoff: if (!goalie) { lean = 45f; drop += 0.55f; fl = new Vector3(-0.85f, fy, 0.1f); fr = new Vector3(0.85f, fy, 0.1f); } break;
+                case Act.Faceoff:
+                    if (!goalie && !official)
+                    {
+                        // low and wide over the dot, and a little lower as it's dropped
+                        float set = Smooth(-0.6f, -0.3f, drawn);
+                        lean = 40f + 4f * set; drop += 0.6f + 0.1f * set; fl = new Vector3(-1.0f, fy, 0.15f); fr = new Vector3(1.0f, fy, -0.1f); yawL = -14f; yawR = 16f;
+                    }
+                    break;
                 case Act.Celebrate: lean = -4f; break;
                 case Act.Fight: if (!goalie) { lean = 12f; drop += 0.3f; fl = new Vector3(-0.75f, fy, 0.35f); fr = new Vector3(0.7f, fy, -0.45f); yawL = -20f; yawR = 25f; roll = 0f; } break; // squared up, feet apart
                 case Act.Down: if (!goalie) { drop = Mathf.Max(drop, 1.9f); lean = 32f; fl = new Vector3(-0.6f, fy, -1.3f); fr = new Vector3(0.6f, fy, -1.1f); yawL = yawR = 0f; roll = 0f; } break; // on his knees
@@ -1026,6 +1036,13 @@ namespace Nhl3D
                 lean += -4f * back + 28f * down; drop += 0.2f * back + 0.25f * down; shift = 0.35f * back - 0.75f * down;
             }
             else if (act == Act.Tip) { lean += 18f; drop += 0.4f; }
+            else if (act == Act.Faceoff)
+            {
+                // the one who wins it hauls it back, shoulders and all; the other goes in after it with his shoulder
+                float go = Smooth(-0.06f, 0.14f, drawn), done = Smooth(0.25f, 0.6f, drawn);
+                yawOut = (Won ? 30f : -18f) * go * (1f - done); lean += (Won ? -13f : 5f) * go; shift = (Won ? 0.4f : -0.35f) * go; drop -= 0.2f * done;
+                if (!Won) fr += new Vector3(-0.1f, 0f, 0.6f) * go;
+            }
             else if (act == Act.Poke)
             {
                 // a lunge behind the stick: the shoulder through, the front skate out under it, the back leg stretched
@@ -1212,7 +1229,21 @@ namespace Nhl3D
                         lowOn = false;
                     }
                     break;
-                case Act.Faceoff: if (!goalie) end = new Vector3(0.3f, 0.03f, 3.3f); break;
+                case Act.Faceoff:
+                    if (!goalie)
+                    {
+                        // the blade down on his own side of the dot, his bottom hand well down the stick. As the puck lands they both
+                        // go at it: one blade gets round it and pulls it back, the other comes through late, over nothing
+                        var dot = loose.y < 0.4f && drawn < 0.05f && loose.z > 1.5f && loose.z < 4f ? new Vector3(loose.x, 0f, loose.z) : new Vector3(0f, 0f, 2.9f);
+                        var wait = dot + new Vector3(0.75f, 0.03f, -0.95f);
+                        top = new Vector3(-1.0f, chestY - 0.5f, 0.35f);
+                        var on = Heel(dot, top, Won ? -1f : 1f);
+                        var pull = new Vector3(Mathf.Clamp(0.6f + drawTo.x * 1.4f, -0.4f, 1.7f), 0.03f, 2.15f);
+                        float go = Smooth(-0.16f, -0.01f, drawn), back = Smooth(0f, 0.2f, drawn);
+                        end = Won ? Vector3.Lerp(Vector3.Lerp(wait, on, go), pull, back) : Vector3.Lerp(wait, dot + new Vector3(-0.7f, 0.1f, -0.3f), Smooth(-0.08f, 0.16f, drawn));
+                        top += (Won ? new Vector3(0f, 0.1f, 0.1f) : new Vector3(0.1f, 0f, 0.5f)) * Smooth(0f, 0.2f, drawn);
+                    }
+                    break;
                 case Act.Lineup:
                 case Act.Check:
                     if (!goalie && (act == Act.Lineup || drove))
@@ -1411,7 +1442,7 @@ namespace Nhl3D
                     // the bottom hand, a comfortable way down the shaft: as far as his arm gets
                     var from = top - armB.position;
                     float bb = Vector3.Dot(from, along), cc = from.sqrMagnitude - reachB * reachB, disc = bb * bb - cc;
-                    float down = Mathf.Clamp(disc > 0f ? -bb + Mathf.Sqrt(disc) : -bb, 0.5f, 1.35f * size);
+                    float down = Mathf.Clamp(disc > 0f ? -bb + Mathf.Sqrt(disc) : -bb, 0.5f, (1.35f + 0.95f * Smooth(0f, 1f, choke)) * size);
                     low = Vector3.Lerp(low, top + along * down, grip);
                 }
             }
@@ -1534,6 +1565,7 @@ namespace Nhl3D
             at += transform.forward * (1.6f * Mathf.Max(0f, 1.3f * size - Vector3.Distance(at, upper.position)));
             float high = Smooth(-1f, 1f, at.y - upper.position.y);
             var pole = upper.position + transform.right * (2.6f * side) - Vector3.up * Mathf.Lerp(1.4f, 0.2f, high) - transform.forward * Mathf.Lerp(1.8f, 0.3f, high);
+            if (choke > 0f && upper == armL) pole = Vector3.Lerp(pole, upper.position - transform.right * 2.6f + Vector3.up * 1.5f + transform.forward * 0.5f, Smooth(0f, 1f, choke)); // (over a faceoff: his top elbow up and out)
             ArmIK(upper, fore, hand, at, pole);
             for (int i = 0; i < 2; i++)
             {
