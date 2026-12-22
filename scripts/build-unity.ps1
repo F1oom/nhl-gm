@@ -6,6 +6,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root "unity"
 $editor = Get-ChildItem "C:\Program Files\Unity\Hub\Editor\*\Editor\Unity.exe" | Sort-Object FullName -Descending | Select-Object -First 1
 if (-not $editor) { throw "No Unity editor found under C:\Program Files\Unity\Hub\Editor" }
+& (Join-Path $PSScriptRoot "make-models.ps1") # (the players' models aren't in git: make any that are missing or out of date)
 $log = Join-Path $project "Logs\build.log"
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 Write-Host "Building with $($editor.FullName)"

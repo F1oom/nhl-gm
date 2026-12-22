@@ -8,8 +8,11 @@ the helmet for some: eight skaters, two goalies and two officials. The parts are
 face kept sharper than the gear) and written to unity/Assets/Resources/Players as FBX, with
 the skin, eye and eyebrow textures beside them. Team colours, stripes, names and numbers
 are applied in Unity.
+
+The models aren't in git. models.json has the version of each one: raise a model's number when a change here or in gear.py
+makes it look different, and scripts/make-models.ps1 (which every Unity build runs) makes it again wherever it's old or missing.
 """
-import math, os, re, shutil, sys
+import json, math, os, re, shutil, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import bmesh
 import bpy
@@ -148,6 +151,11 @@ def build(name, kind, details, skin, brows, face, look):
                      (mhmat_texture(os.path.join(DATA, "eyebrows", brows, f"{brows}.mhmat")), f"{name}_brows.png")):
         if src and os.path.exists(src):
             shutil.copyfile(src, os.path.join(OUT, dst))
+    # which version this is, beside it (a name starting with a dot: Unity leaves it alone)
+    note = os.path.join(OUT, ".made.json")
+    made = json.load(open(note)) if os.path.exists(note) else {}
+    made[name] = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "models.json")))[name]
+    with open(note, "w") as f: json.dump(made, f, indent=2)
     print(f"MADE {name}: {verts} vertices")
 
 
