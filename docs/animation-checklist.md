@@ -1,10 +1,28 @@
 # Animation checklist
 
-What the 3D view's players, goalies and officials can do, how it looks, and what to fix first. Written Dec 21, 2026, before any animation was changed.
+What the 3D view's players, goalies and officials can do, how it looks, and what to fix first. Written Dec 21, 2026, before any animation was changed; the ranking below is from then, and what's been done since is under Progress.
 
 **How it was judged:** 69 contact sheets of 12 frames, each from the side and the front: 43 staged and 26 cut from real simulated games. The tool also measures what's hard to see: skates sliding sideways, the stick changing length, and joints snapping. How often each thing is on screen comes from six simulated games.
 
 **To see the sheets:** open `unity/Logs/sheets/before/index.html` in a browser (they aren't in git). The commands to make them again are at the bottom.
+
+## Progress
+
+**Round 1 (Dec 21, 2026): done, waiting to be watched in a game.** Measured over the same 26 clips of real play, 69 men:
+
+| | Before | After |
+|---|---|---|
+| Men with a joint that snaps (over 3,000° a second) | 42 | 0 |
+| Fastest a head turns | 7,800° a second | 254° a second |
+| A skater's stick | 1.5 to 4.6 ft, changing as he moves | one length for each man, 4.3 to 5.6 ft by his height |
+| Puck from the middle of the blade while he carries it | 2.1 ft | 0.15 ft (touching); 0.7 ft counting shots, catches and goalies |
+| Skates sliding sideways | 5.1 ft a second | 2.3 ft a second (hockey stops, where they should skid, are still in that) |
+
+1. **Shared base.** Every action eases in from what he was doing. The stick is rigid, with its blade in line with the shaft and both gloves on it, and it swings along the boards instead of through them. Heads turn at a head's speed, and a man bent forward looks up at the play.
+2. **The puck on the blade.** The blade works it from side to side and hops over it to bring it back, quicker standing still, longer at speed. It leaves from the blade on a pass or a shot, and a loose puck within reach gets a stick put to it. Only the picture moves; the game's own puck is where it was.
+3. **Backward skating.** A low seat, C-cuts with both skates on the ice, the stick out in one hand and the other arm out for balance. Turning from forward to backward no longer snaps the skates round.
+
+Shots, poke checks, celebrations and the fall got new arm paths to suit the rigid stick, but they keep their own places in the list. Sticks still pass through other players in a crowd, about as often as before: that's item 13.
 
 ## What's wrong everywhere
 

@@ -731,6 +731,13 @@ namespace Nhl3D
                 end = new Vector3((0.55f + 1.8f * sweep) * size, 0.03f, 4.6f * size);
                 low = new Vector3(1.25f, chestY - 0.95f, chestZ + 0.55f + 0.15f * s);
             }
+            if (floorY > 0.1f && !goalie)
+            {
+                // at the bench, right behind the boards: the stick stood up in front of him
+                lowOn = false;
+                top = new Vector3(-0.35f, chestY - 0.05f, chestZ + 0.75f); end = new Vector3(-0.15f, 0.03f, 1.6f);
+                low = new Vector3(0.75f, chestY - 1.35f, chestZ + 0.35f);
+            }
             if (!carrying && act != Act.Pass) cup = 1f;
             // a loose puck within reach: his blade goes to it
             var loose = transform.InverseTransformPoint(puckAt);

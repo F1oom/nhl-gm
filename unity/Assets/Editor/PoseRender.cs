@@ -390,6 +390,7 @@ namespace Nhl3D
                         m.view.gameObject.SetActive(n.on);
                         if (!n.on) continue;
                         m.view.velocity = n.vel.sqrMagnitude > 1e-6f ? n.vel : new Vector2(1e-3f, 0f); // (at exactly nothing he works it out from where he last was: the origin, the first time)
+                        m.view.floorY = sc.name == "bench-stand" ? 0.8f : 0f;
                         m.view.carrying = n.carry; m.view.puckFree = n.free && !sc.men.Any(o => o != m && o.at(t).carry);
                         m.view.Pose(n.pos, n.heading, n.act, n.has, n.carry && !first ? puck.position : raw, dt);
                         if (n.carry) carrier = m.view;
