@@ -104,6 +104,7 @@ let stops = 0, stopsSkated = 0, stopsCarried = 0, wholeGameStops = 0, games2 = 0
 let puckSteps = 0, puckJumps = 0, puckOut = 0, maxJump = 0;
 const tally = { hits: 0, landed: 0, dumps: 0, battles: 0, steals: 0, rebounds: 0, rims: 0, blocks: 0, passes: 0 };
 const openAt: Record<string, number[]> = { high: [], med: [], low: [] };
+let sides = 0, sideOk = 0;
 let goalieReact = 0, onNet = 0, celebEarly = 0, goalsSeen = 0, firstGames = 0;
 let engineHits = 0, engineTakeaways = 0;
 for (const [h, a, seed] of games) {
@@ -206,6 +207,13 @@ for (const [h, a, seed] of games) {
         for (let k = Math.round(show(e) * 10); k < Math.min(frames.length, Math.round(show(e) * 10) + 20); k++) if (Math.abs(frames[k].puck[0]) >= 88 && Math.abs(frames[k].puck[1]) <= 3.5) { inNet = true; break; }
         if (inNet) goalsIn++;
       }
+      if (e.net && e.net !== "fh" && (e.type === "goal" ? !e.emptyNet : e.result === "save")) {
+        // the side of the goalie it goes to is the side the play by play says (his glove is on his left)
+        const gp = posOf(f, roleIdx.get(e.goalie) ?? -9), t0 = Math.round(show(e) * 10);
+        let near = Infinity, left = 0;
+        if (gp && me) for (let k = t0; k < Math.min(frames.length, t0 + 12); k++) { const q = frames[k].puck, x = q[0] - gp[0], y = q[1] - gp[1], r = Math.hypot(x, y); if (r < near) { near = r; const fx = me[0] - gp[0], fy = me[1] - gp[1]; left = (fx * y - fy * x) / (Math.hypot(fx, fy) || 1); } }
+        if (near < 6) { sides++; if (left > 0 === (e.net === "hg" || e.net === "lg")) sideOk++; }
+      }
       if (e.type === "shot" && e.result === "save") {
         const gr = roleIdx.get(e.goalie);
         const gp = gr != null ? posOf(f, gr) : null;
@@ -266,6 +274,8 @@ console.log(`    ${(wholeGameStops / games2).toFixed(1)} stoppages a game; playe
 check(wholeGameStops / games2 > 45, "play stops for a faceoff about as often as in the NHL (close to 60 a game)");
 check(stopsSkated / Math.max(1, stops) > 0.9, "at a stoppage the players skate to their places for the faceoff: nobody jumps there");
 check(stopsCarried / Math.max(1, stops) > 0.85, "a linesman fetches the puck and carries it to the dot");
+console.log(`    shots to the side of the goalie the play by play says: ${sideOk}/${sides}`);
+check(sides > 100 && sideOk / sides > 0.9, "saves and goals go to the goalie's glove side or blocker side as the play by play says");
 check(goalieIn / Math.max(1, goalieN) > 0.95, "goalies are in their crease when they make a save");
 console.log(`    5-on-5 ${pct(even / frameN)} of the time; a man short on penalties ${pct(shortOk / Math.max(1, shortN))}; offside on the way in ${pct(offside / Math.max(1, rushFrames))}`);
 check(even / frameN > 0.7, "5-on-5 most of the game");

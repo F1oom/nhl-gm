@@ -721,7 +721,7 @@ namespace Nhl3D
             toChest = Mathf.MoveTowards(toChest, (1f - left) * (1f - right) * high * r, step);
             across = Mathf.MoveTowards(across, Mathf.Clamp(aim.x, -2f, 2f) * r, dt * 14f);
             Holding = act == Act.Save && toGlove + toChest > 0.5f && puckV.magnitude < 12f && at.y > 0.9f && at.magnitude < 4.5f;
-            heldFor = Holding ? heldFor + dt : 0f;
+            heldFor = Mathf.MoveTowards(heldFor, Holding ? 0.65f : 0f, Holding ? dt : dt * 1.6f);
         }
 
         /// A goalie's leg, from his crouch (0) to the butterfly (1): the knee on the ice nearly under him, the shin flared out

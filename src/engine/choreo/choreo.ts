@@ -93,6 +93,7 @@
  * dot in that end after a save.
  */
 import type { GameEvent } from "../sim/events.ts";
+import { NET_SPOTS, type NetSpot } from "../sim/net.ts";
 import type { Position, TeamId } from "../types.ts";
 
 export const RINK = { halfLength: 100, halfWidth: 42.5, goalLine: 89, blueLine: 25, dotX: 69, dotY: 22 };
@@ -1485,14 +1486,18 @@ export class Choreographer {
     if (result === "goal") {
       to = [90.5 * d, (hash(seed) - 0.5) * 4.5, 0.3 + hash(seed + 1) * 3]; hold = now + 1.2;
       if (ge) {
-        // past him, not through him: to the side of the net with the most room, as it goes by him
-        const by = (y: number) => { const k = (ge.x - from[0]) / (to[0] - from[0] || 1); return Math.abs(from[1] + (y - from[1]) * clamp(k, 0, 1) - ge.y); };
-        if (by(to[1]) < 1.4) to[1] = [2.3, -2.3].sort((p, q) => by(q) - by(p))[0];
+        // where the engine says he was beaten: his glove side (his left, looking out at the shooter) or his blocker side, high or low, by him and not through him; or between his legs
+        const k = clamp((ge.x - from[0]) / (to[0] - from[0] || 1), 0.1, 1), at = (y: number) => from[1] + (y - from[1]) * k - ge.y; // how far to the side of him it goes by
+        const glove = from[0] > ge.x ? 1 : -1, a = hash(seed), b = hash(seed + 1);
+        const five = e.net === "fh", s = e.net == null ? (Math.abs(at(2.3)) > Math.abs(at(-2.3)) ? 1 : -1) : e.net === "hg" || e.net === "lg" ? glove : -glove;
+        const past = five ? 0 : s * (1.5 + a * 0.4), y = from[1] + (ge.y + past - from[1]) / k;
+        to[1] = five ? clamp(y, -2.6, 2.6) : s > 0 ? clamp(y, 1, 2.6) : clamp(y, -2.6, -1);
+        to[2] = e.net === "hg" || e.net === "hb" ? 2.5 + b * 1.1 : e.net == null ? to[2] : 0.2 + b * 0.8;
         this.acts.set(this.roles[ge.role].id, { act: Act.Beaten, until: now + 0.9 }); // he reacts, beaten
       }
     }
     else if (result === "save") {
-      to = ge ? this.savedAt(ge, from, seed, l.whistle === "frozen") : [88 * d, 0, 1];
+      to = ge ? this.savedAt(ge, from, seed, e.net, l.whistle === "frozen") : [88 * d, 0, 1];
       if (ge) this.acts.set(this.roles[ge.role].id, { act: Act.Save, until: now + (l.whistle === "frozen" ? 1.6 : 0.7) });
       if (l.whistle === "frozen") hold = now + 1.2; // covered
       else {
@@ -1531,14 +1536,16 @@ export class Choreographer {
     this.flightEnd = this.flight.hold ?? this.flight.t1;
   }
 
-  /** Where a saved shot hits the goalie: one he holds goes in his glove (his left) or his chest, one that comes back out off his pads, his blocker or his stick. */
-  private savedAt(g: Ent, from: [number, number], seed: number, held: boolean): [number, number, number] {
+  /** Where a saved shot hits the goalie, by where the engine says it was going: in his glove (his left), off his blocker or a pad, or into the middle of him. One he holds he catches, or smothers. */
+  private savedAt(g: Ent, from: [number, number], seed: number, net: NetSpot | undefined, held: boolean): [number, number, number] {
     const dx = from[0] - g.x, dy = from[1] - g.y, m = Math.hypot(dx, dy) || 1, fx = dx / m, fy = dy / m;
-    const kind = hash(seed + 5), a = hash(seed), b = hash(seed + 6);
-    const [left, high, out] = held ? (kind < 0.65 ? [1.7 + a * 0.8, 1.4 + b * 1.5, 1.3] : [(a - 0.5) * 0.8, 1.8 + b * 0.7, 1.1])
-      : kind < 0.45 ? [(a < 0.5 ? -1 : 1) * (1 + b * 1.4), 0.2 + hash(seed + 7) * 0.6, 1.1]
-      : kind < 0.75 ? [-(1.5 + a * 0.8), 1.3 + b * 1.5, 1.3]
-      : kind < 0.88 ? [(a - 0.5) * 0.8, 0.1, 1.7] : [(a - 0.5) * 0.9, 1.7 + b * 0.8, 1.1];
+    const a = hash(seed), b = hash(seed + 6), n = net ?? NET_SPOTS[Math.floor(hash(seed + 5) * 5)];
+    // (feet to his left, up off the ice, and out in front of him)
+    const [left, high, out] = n === "hg" ? [1.7 + a * 0.8, 2.2 + b * 0.9, 1.3]
+      : n === "hb" ? (held ? [-0.4 - a * 0.1, 1.9 + b * 0.5, 1.1] : [-(1.5 + a * 0.8), 1.8 + b, 1.3])
+      : n === "lg" ? (held ? [1.5 + a * 0.7, 1.35 + b * 0.4, 1.3] : [1.2 + a * 1.2, 0.2 + b * 0.5, 1.1])
+      : n === "lb" ? (held ? [-0.5, 0.1, 1.5] : [-(1.2 + a * 1.2), 0.2 + b * 0.5, 1.1])
+      : [(a - 0.5) * 0.8, held ? 0.1 : 0.1 + b * 0.3, 1.6];
     const o = Math.min(out, m * 0.5);
     return [g.x + fx * o - fy * left, g.y + fy * o + fx * left, high];
   }
