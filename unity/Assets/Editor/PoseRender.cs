@@ -282,8 +282,8 @@ namespace Nhl3D
             var f = poses[c.focus];
             var near = new List<int> { c.focus };
             for (int i = 0; i < poses.Length; i++) if (i != c.focus && poses[i].present && Vector2.Distance(poses[i].pos, f.pos) < 14f) near.Add(i);
-            // (a line change: everyone of theirs on the ice in it, whenever)
-            if (c.name.Contains("bench")) for (float t = c.t0; t <= c.t1; t += 0.5f) { Read(t); for (int i = 0; i < poses.Length; i++) if (poses[i].present && c.roles[i].team == c.roles[c.focus].team && !near.Contains(i)) near.Add(i); }
+            // (a line change: his whole club, on the ice and off it)
+            if (c.name.Contains("bench")) for (float t = c.t0; t <= c.t1; t += 0.5f) { Read(t); for (int i = 0; i < poses.Length; i++) if (c.roles[i].team == c.roles[c.focus].team && !near.Contains(i)) near.Add(i); }
             var men = near.Select(i => new Man
             {
                 role = c.roles[i], home = c.roles[i].team == "home",

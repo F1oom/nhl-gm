@@ -17,6 +17,7 @@ namespace Nhl3D
         }
 
         const float Floor = 0.8f, Aisle = ArenaBuilder.HW + 2.1f, Seat = ArenaBuilder.HW + 6f, Hop = 0.85f, Walk = 5.5f;
+        const int Seats = 14;
         enum Way { Ice, Off, Along, Back, Sat, Up, On }
         class Man { public Way way; public Vector2 pos, from, gap; public float t, sit; public int slot = -1; public bool begun; }
         readonly Dictionary<int, Man> men = new Dictionary<int, Man>();
@@ -35,12 +36,14 @@ namespace Nhl3D
         int Free(int who, bool home, bool goalie, float x)
         {
             int best = -1; float d = 1e9f;
-            for (int s = 0; s < 14; s++)
+            for (int s = 0; s < Seats; s++)
             {
                 if (taken.TryGetValue(home ? s : 100 + s, out int w) && w != who) continue;
                 float q = Mathf.Abs(SeatX(s, home) - x) + (goalie ? (13 - s) * 50f : s == 13 ? 60f : 0f); // (the end by the door is the goalie's)
                 if (q < d) { d = q; best = s; }
             }
+            // (all taken, with the next men still sat there: he stands in front of them till there's room)
+            for (int s = Seats; best < 0 && s < Seats + 12; s++) if (!taken.TryGetValue(home ? s : 100 + s, out int w) || w == who) best = s;
             return Mathf.Max(best, 0);
         }
         void Take(int who, Man m, bool home, bool goalie, float x) { Leave(who, m, home); m.slot = Free(who, home, goalie, x); taken[home ? m.slot : 100 + m.slot] = who; }
@@ -57,7 +60,7 @@ namespace Nhl3D
                 // the start, or a jump
                 m.begun = true; m.gap = Vector2.zero; m.t = 0f;
                 if (on) { m.way = Way.Ice; Leave(who, m, home); }
-                else { m.way = Way.Sat; m.sit = 1f; if (m.slot < 0) Take(who, m, home, goalie, home ? -17f : 17f); m.pos = Place(m, home); }
+                else { m.way = Way.Sat; m.sit = 1f; if (m.slot < 0) Take(who, m, home, goalie, home ? -17f : 17f); m.pos = Place(m, home); if (Standing(m)) m.sit = 0f; }
             }
             if (on && m.way != Way.Ice && (m.way != Way.On || m.t >= 1f))
             {
@@ -77,7 +80,13 @@ namespace Nhl3D
                 // gone from the ice: over the boards if that's where he was, else (a cut, the penalty box) he's sat down already
                 m.t = 0f; m.sit = 0f; Take(who, m, home, goalie, was.x);
                 if (was.y > ArenaBuilder.HW - 5f && Mathf.Abs(was.x) < 34f) { m.way = Way.Off; m.from = new Vector2(was.x, Mathf.Min(was.y, ArenaBuilder.HW - 1.1f)); }
-                else { m.way = Way.Sat; m.sit = 1f; m.pos = was = Place(m, home); }
+                else { m.way = Way.Sat; m.sit = Standing(m) ? 0f : 1f; m.pos = was = Place(m, home); }
+            }
+            if (Standing(m) && (m.way == Way.Along || m.way == Way.Back || m.way == Way.Sat))
+            {
+                // a seat's come free
+                int s_ = Free(who, home, goalie, m.pos.x);
+                if (s_ < Seats) { Take(who, m, home, goalie, m.pos.x); m.way = Way.Along; }
             }
             var seat = Place(m, home);
             if (due < 1.9f && (m.way == Way.Sat || m.way == Way.Back || m.way == Way.Along)) m.way = Way.Up;
@@ -98,8 +107,8 @@ namespace Nhl3D
                 case Way.Back:
                     // back to the bench, and down
                     m.pos.y = Mathf.MoveTowards(m.pos.y, seat.y, 2.4f * dt);
-                    if (!goalie && seat.y - m.pos.y < 0.9f) m.sit = Mathf.MoveTowards(m.sit, 1f, dt / 0.6f);
-                    if (m.pos.y >= seat.y - 0.01f && (goalie || m.sit >= 1f)) m.way = Way.Sat;
+                    if (!goalie && !Standing(m) && seat.y - m.pos.y < 0.9f) m.sit = Mathf.MoveTowards(m.sit, 1f, dt / 0.6f);
+                    if (m.pos.y >= seat.y - 0.01f && (goalie || Standing(m) || m.sit >= 1f)) m.way = Way.Sat;
                     break;
                 case Way.Sat: m.pos = seat; break;
                 case Way.Up:
@@ -120,7 +129,8 @@ namespace Nhl3D
             return s;
         }
 
-        static Vector2 Place(Man m, bool home) => new Vector2(SeatX(Mathf.Max(0, m.slot), home), Seat);
+        static bool Standing(Man m) => m.slot >= Seats;
+        static Vector2 Place(Man m, bool home) => Standing(m) ? new Vector2(SeatX(2 + (m.slot - Seats) * 2 % 11, home), ArenaBuilder.HW + 3.4f) : new Vector2(SeatX(Mathf.Max(0, m.slot), home), Seat);
         static float Ease(float u) => u * u * (3f - 2f * u);
         /// How high his feet's floor is on the way over: up, over, and down onto the other side.
         static float Height(float u, float a, float b) => Mathf.Lerp(a, b, Ease(Mathf.Clamp01((u - 0.45f) / 0.5f))) + (1.75f - 0.5f * Mathf.Max(a, b)) * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Clamp01((u - 0.08f) / 0.88f))), 1.3f);
