@@ -71,6 +71,7 @@ namespace Nhl3D
         public float[] p = new float[0]; // [role, x, y, heading, act] for each entity on the ice
         public bool cut;
         public int c = -1; // the role carrying the puck, -1 when nobody has it
+        public int[] b = new int[0], g = new int[0]; // the roles sat in a penalty box, and the ones thrown out of the game
     }
 
     /// A replay: frames from the timeline around a moment, played in slow motion while the show's clock is

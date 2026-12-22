@@ -44,7 +44,7 @@ namespace Nhl3D
         float fightUntil; // real time: the whole building on its feet for a fight
         float lampUntil; int lampNet = -1; // real time: the goal light behind the net the puck went in (0 left, 1 right)
         readonly Benches benches = new Benches(); // everybody who isn't on the ice
-        readonly Boxes boxes = new Boxes(); readonly HashSet<int> boxed = new HashSet<int>(); // the penalty boxes, and who's there or on his way
+        readonly Boxes boxes = new Boxes(); readonly HashSet<int> boxed = new HashSet<int>(), sat = new HashSet<int>(), gone = new HashSet<int>(); // the penalty boxes, and who's there or on his way; who the timeline has sat there; who's been thrown out
         float[] due = new float[0]; Vector2[] door = new Vector2[0]; Benches.Spot[] spots = new Benches.Spot[0];
         readonly List<(ReplayClip c, Timeline tl)> replays = new List<(ReplayClip, Timeline)>();
         bool wasReplay;
@@ -340,12 +340,14 @@ namespace Nhl3D
             bool homeCheer = false, awayCheer = false;
             // the benches: who's sat there, who's climbing on or off
             if (due.Length != players.Length) { due = new float[players.Length]; door = new Vector2[players.Length]; spots = new Benches.Spot[players.Length]; }
-            (inReplay ? rtl : timeline).Due(t, 3.2f, due, door);
+            (inReplay ? rtl : timeline).Due(t, 3.2f, due, door); (inReplay ? rtl : timeline).Away(t, sat, gone);
             if (cut && gameDt > 0.5f) { benches.Snap(); boxes.Snap(); }
             for (int i = 0; i < players.Length; i++)
             {
                 if (roles[i].team == "ref") continue;
                 bool atHome = roles[i].team == "home";
+                // (a game joined partway, or jumped about in: the box has whoever should be there, seen going or not)
+                if (!inReplay && !poses[i].present && boxed.Contains(i) != sat.Contains(i)) { if (!boxed.Remove(i)) boxed.Add(i); else { boxes.Forget(i); benches.Gone(i, atHome); } }
                 if (!inReplay && poses[i].present && poses[i].act == Act.Box) { boxed.Add(i); boxes.Coming(i, atHome, poses[i].pos, poses[i].vel); }
                 else if (boxed.Contains(i) && (!inReplay || !poses[i].present))
                 {
@@ -353,7 +355,7 @@ namespace Nhl3D
                     if (poses[i].present) { poses[i].pos += spots[i].pos; if (spots[i].pos == Vector2.zero) { boxed.Remove(i); boxes.Forget(i); benches.Gone(i, atHome); } }
                     continue;
                 }
-                spots[i] = benches.Step(i, roles[i].team == "home", roles[i].kind == "G", poses[i].present, poses[i].vel.magnitude < 1f && (poses[i].act == Act.Glide || poses[i].act == Act.Skate), poses[i].pos, due[i] / rate, door[i], Mathf.Max(gameDt, 1e-4f));
+                spots[i] = benches.Step(i, roles[i].team == "home", roles[i].kind == "G", poses[i].present, poses[i].vel.magnitude < 1f && (poses[i].act == Act.Glide || poses[i].act == Act.Skate), poses[i].pos, due[i] / rate, door[i], Mathf.Max(gameDt, 1e-4f), gone.Contains(i));
                 if (poses[i].present && !spots[i].show) poses[i].pos += spots[i].pos;
             }
             boxes.Doors(gameDt);

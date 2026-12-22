@@ -17,8 +17,9 @@ namespace Nhl3D
         }
 
         const float Floor = 0.8f, Aisle = ArenaBuilder.HW + 2.1f, Seat = ArenaBuilder.HW + 6f, Hop = 0.85f, Walk = 5.5f;
+        const float Steps = 32f; // (where the bench's floor ends, and the steps down to the dressing rooms begin)
         const int Seats = 14;
-        enum Way { Ice, Off, Along, Back, Sat, Up, On }
+        enum Way { Ice, Off, Along, Back, Sat, Up, On, Out }
         class Man { public Way way; public Vector2 pos, from, gap; public float t, sit; public int slot = -1; public bool begun; }
         readonly Dictionary<int, Man> men = new Dictionary<int, Man>();
         readonly Dictionary<int, int> taken = new Dictionary<int, int>(); // seat -> who's in it (the visitors' are 100 on)
@@ -49,8 +50,8 @@ namespace Nhl3D
         void Take(int who, Man m, bool home, bool goalie, float x) { Leave(who, m, home); m.slot = Free(who, home, goalie, x); taken[home ? m.slot : 100 + m.slot] = who; }
         void Leave(int who, Man m, bool home) { int k = home ? m.slot : 100 + m.slot; if (m.slot >= 0 && taken.TryGetValue(k, out int w) && w == who) taken.Remove(k); m.slot = -1; }
 
-        /// One man, one frame. `on`: he's on the ice, at `at`. `due`: how long till he's on it again, if that's soon (else anything over 3), and `door`: where.
-        public Spot Step(int who, bool home, bool goalie, bool on, bool still, Vector2 at, float due, Vector2 door, float dt)
+        /// One man, one frame. `on`: he's on the ice, at `at`. `due`: how long till he's on it again, if that's soon (else anything over 3), and `door`: where. `gone`: thrown out of the game.
+        public Spot Step(int who, bool home, bool goalie, bool on, bool still, Vector2 at, float due, Vector2 door, float dt, bool gone = false)
         {
             if (!men.TryGetValue(who, out var m)) men[who] = m = new Man();
             if (on && Waiting(at) && still && (m.way != Way.Ice || !m.begun) && m.way != Way.On) on = false;
@@ -59,7 +60,8 @@ namespace Nhl3D
             {
                 // the start, or a jump
                 m.begun = true; m.gap = Vector2.zero; m.t = 0f;
-                if (on) { m.way = Way.Ice; Leave(who, m, home); }
+                if (gone && !on) { m.way = Way.Out; m.t = 1f; m.pos = Vector2.zero; Leave(who, m, home); }
+                else if (on) { m.way = Way.Ice; Leave(who, m, home); }
                 else { m.way = Way.Sat; m.sit = 1f; if (m.slot < 0) Take(who, m, home, goalie, home ? -17f : 17f); m.pos = Place(m, home); if (Standing(m)) m.sit = 0f; }
             }
             if (on && m.way != Way.Ice && (m.way != Way.On || m.t >= 1f))
@@ -87,6 +89,19 @@ namespace Nhl3D
                 // a seat's come free
                 int s_ = Free(who, home, goalie, m.pos.x);
                 if (s_ < Seats) { Take(who, m, home, goalie, m.pos.x); m.way = Way.Along; }
+            }
+            // thrown out: along behind the boards to the end of the bench, and down the steps to the dressing room
+            if (gone && (m.way == Way.Along || m.way == Way.Back || m.way == Way.Sat)) { m.way = Way.Out; m.t = 0f; Leave(who, m, home); }
+            if (m.way == Way.Out)
+            {
+                if (m.t >= 1f) return s;
+                float side = home ? -1f : 1f, pace = 5f;
+                m.sit = Mathf.MoveTowards(m.sit, 0f, dt / 0.5f);
+                if (m.sit < 0.4f) { m.pos.y = Mathf.MoveTowards(m.pos.y, Aisle, 3f * dt); if (m.pos.y < Aisle + 1f) m.pos.x += side * pace * dt; }
+                float down = Mathf.Abs(m.pos.x) - Steps; s.floor = Floor - 0.75f * Mathf.Max(0f, down);
+                if (s.floor < -6.5f) m.t = 1f;
+                s.show = m.t < 1f; s.pos = m.pos; s.sit = Mathf.SmoothStep(0f, 1f, m.sit); s.heading = side > 0f ? 0f : 180f; s.vel = Vector2.ClampMagnitude((m.pos - was) / Mathf.Max(dt, 1e-4f), 12f);
+                return s;
             }
             var seat = Place(m, home);
             if (due < 1.9f && (m.way == Way.Sat || m.way == Way.Back || m.way == Way.Along)) m.way = Way.Up;

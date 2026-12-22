@@ -124,7 +124,9 @@ This round the 3D view started reading a second or so ahead in the frames it alr
 
 The boxes are on the near side, under the broadcast camera, and all four live cameras look away from them, so the men in them are hardly ever in the picture. Seen working in a game with a camera turned on them for the test.
 
-**The officials' models were made again, and they aren't in git.** A copy of the project without them needs `scripts/blender/make_players.py` run with `ONLY=official_a`, then `ONLY=official_b`, before a build, or its officials have no hands.
+**The players' models aren't in git, so a copy of the project makes its own.** `scripts/blender/models.json` has the version each one should be. Every Unity build runs `scripts/make-models.ps1` first, which makes any that are missing or old in Blender (10 to 40 seconds each). Raise a model's number there after changing how it looks.
+
+**Gaps closed after round 8:** a man given a game misconduct goes to his bench, along it and down the steps to the dressing room, and isn't seen again (`choreo-check` checks it; nobody is shown serving his five minutes for him). The timeline now says who's in the box and who has been thrown out, so a game joined partway shows them where they should be.
 
 ## What's wrong everywhere
 

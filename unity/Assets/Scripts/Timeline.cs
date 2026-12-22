@@ -144,6 +144,15 @@ namespace Nhl3D
 
         static Vector3 Puck(FrameData f) => new Vector3(f.puck[0], f.puck[2], f.puck[1]);
 
+        /// Who's sat in a penalty box, and who's been thrown out of the game (whether or not we saw him go).
+        public void Away(float t, HashSet<int> box, HashSet<int> gone)
+        {
+            box.Clear(); gone.Clear(); if (frames.Count == 0) return;
+            var f = frames[IndexAt(t)];
+            if (f.b != null) box.UnionWith(f.b);
+            if (f.g != null) gone.UnionWith(f.g);
+        }
+
         /// How long till each man who's off the ice is on it, and where he'll be then (99: not soon).
         public void Due(float t, float within, float[] due, Vector2[] at)
         {

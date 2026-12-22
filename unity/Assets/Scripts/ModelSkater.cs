@@ -500,7 +500,7 @@ namespace Nhl3D
             // which way he faces
             float want = speed > 2f ? velYaw : 90f - heading;
             float backTarget = backBlend;
-            if (act == Act.Bench && floorY > 0.1f && (over >= 0f || sit > 0f || speed < 3f)) { want = 90f - heading; backTarget = 0f; }
+            if (act == Act.Bench && Mathf.Abs(floorY) > 0.1f && (over >= 0f || sit > 0f || speed < 3f)) { want = 90f - heading; backTarget = 0f; }
             else if (goalie)
             {
                 if (toPuck.sqrMagnitude > 1f) want = Quaternion.LookRotation(toPuck).eulerAngles.y;
@@ -699,7 +699,7 @@ namespace Nhl3D
             bool lowOn = Reach(hasPuck, dt, strideW, drop, lean, out var top, out var low, out var end);
             Set(P.Drop, drop); Set(P.Lean, lean); Set(P.Roll, roll); Set(P.YawL, yawL); Set(P.YawR, yawR); Set(P.Twist, shotYaw); Set(P.Shift, shift); Set(P.Fore, fore);
             Set(P.FlX, fl); Set(P.FrX, fr); Set(P.TopX, top); Set(P.LowX, low); Set(P.BladeX, end); Set(P.Grip, lowOn ? 1f : 0f);
-            Blend((this.over >= 0f ? 1000 : floorY > 0.1f ? 2000 : 0) + act * 16 + (stopTimer > 0 ? 8 : 0) + (lowOn ? 4 : 0) + (back ? 2 : 0) + (carrying ? 1 : 0), dt);
+            Blend((this.over >= 0f ? 1000 : Mathf.Abs(floorY) > 0.1f ? 2000 : 0) + act * 16 + (stopTimer > 0 ? 8 : 0) + (lowOn ? 4 : 0) + (back ? 2 : 0) + (carrying ? 1 : 0), dt);
             drop = shown[(int)P.Drop]; lean = shown[(int)P.Lean]; roll = shown[(int)P.Roll]; shift = shown[(int)P.Shift]; shotYaw = shown[(int)P.Twist];
             fl = Shown(P.FlX); fr = Shown(P.FrX); fl.y = Mathf.Max(fl.y, fy - 0.05f); fr.y = Mathf.Max(fr.y, fy - 0.05f);
 
@@ -1260,7 +1260,7 @@ namespace Nhl3D
                     low = Vector3.Lerp(low, new Vector3(1.0f, chestY - 1.75f, chestZ + 0.05f), e);
                 }
             }
-            if (floorY > 0.1f && !goalie && over < 0f)
+            if (Mathf.Abs(floorY) > 0.1f && !goalie && over < 0f)
             {
                 // at the bench, right behind the boards: the stick stood up in front of him
                 lowOn = false;

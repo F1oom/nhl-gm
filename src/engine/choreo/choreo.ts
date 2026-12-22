@@ -104,7 +104,8 @@ export type Act = (typeof Act)[keyof typeof Act];
 export interface Role { id: number; team: TeamId | "REF"; kind: "F" | "D" | "G" | "ref" | "lines"; pos?: Position; name: string; number?: number | null }
 /** One moment: the puck (x, y, height) and every entity on the ice as [role index, x, y, heading in degrees, act]. `cut`: play stopped and everyone reset (a faceoff): no motion to blend across. */
 /** `c` is the role carrying the puck (-1 when nobody has it: a pass or shot in flight, a loose puck). */
-export interface Frame { t: number; puck: [number, number, number]; p: number[]; c: number; cut?: true }
+/** (b: the roles sat in a penalty box; g: the ones thrown out of the game. Left out when there's nobody.) */
+export interface Frame { t: number; puck: [number, number, number]; p: number[]; c: number; cut?: true; b?: number[]; g?: number[] }
 export interface PlayerInfo { pos: Position; skating: number; name: string; number?: number | null }
 export interface ChoreoSetup { home: TeamId; away: TeamId; events: readonly GameEvent[]; info: (id: number) => PlayerInfo | undefined; otLength?: number }
 
@@ -421,6 +422,7 @@ export class Choreographer {
   private flightEnd = -1;
   private cutNext = false;
   private serving = new Map<Ent, { side: "home" | "away"; end: number; minor: boolean; double: boolean; from: number }>(); // who's in the box (or on his way), till when on the game clock, and not before when on the show's
+  private gone: number[] = []; // thrown out of the game (roles)
   private lag = 0; private stopClock = Infinity; // the show's clock less the game's, and the game's while play's stopped
   private signals: Signal[] = [];
   private armed: { e: GameEvent; p: Ent } | null = null; // the referee with his arm up, and what for
@@ -533,6 +535,9 @@ export class Choreographer {
     }
     const f: Frame = { t: this.t, puck: [Math.round(this.puck[0] * 10) / 10, Math.round(this.puck[1] * 10) / 10, Math.round(this.puck[2] * 10) / 10], p, c: this.carry };
     if (this.cutNext) { f.cut = true; this.cutNext = false; }
+    const sat = [...this.serving.keys()].filter((e) => !e.on).map((e) => e.role);
+    if (sat.length) f.b = sat;
+    if (this.gone.length) f.g = [...this.gone];
     return f;
   }
 
@@ -574,6 +579,8 @@ export class Choreographer {
         case "penalty": {
           const p = this.ent(e.offender);
           if (p && e.minutes > 0 && e.kind !== "bench") {
+            // (a game misconduct: off to his bench and down the tunnel, and he's not seen again)
+            if (e.ejected) { this.gone.push(p.role); if (p.on) p.leaving = "bench"; break; }
             if (p.on) p.leaving = "box";
             this.serving.set(p, { side: this.sideOf(e.team), end: e.clock + e.minutes * 60, minor: !e.offsetting && e.kind !== "major" && e.minutes < 5, double: e.minutes === 4, from: 0 });
           }

@@ -72,6 +72,8 @@ for (let seed = 1; brawlGames.length < 5; seed++) {
   if (r.events.some((e) => e.type === "penalty" && (want === "fight" ? e.kind === "fight" : e.offsetting === true))) brawlGames.push([pair[0], pair[1], seed]);
 }
 games.push(...brawlGames);
+// and two where a man's thrown out
+games.push(["TOR", "MTL", 52], ["EDM", "CGY", 126]);
 // a regular-season game decided in overtime, and a playoff game into double overtime
 let otGame: [string, string, number] | null = null;
 // an overtime of some length with nobody in the box going into it (a penalty carried over starts it 5-on-3 or 4-on-3)
@@ -101,6 +103,7 @@ let maxSkater = 0, speedBad = 0, moves = 0, outBad = 0, entSamples = 0, shotNear
 const signalled: Record<string, [number, number]> = {};
 let boxIn = 0, boxOut = 0, boxOutOk = 0;
 const boxTime: number[] = [];
+let told = 0, toldOk = 0, thrown = 0, thrownOk = 0; // the timeline says who's sat in the box, and who's been thrown out
 let offside = 0, rushFrames = 0, even = 0, frameN = 0, shortOk = 0, shortN = 0, ms = 0;
 let carried = 0, carryOk = 0, carryFrames = 0;
 let stops = 0, stopsSkated = 0, stopsCarried = 0, wholeGameStops = 0, games2 = 0;
@@ -245,9 +248,19 @@ for (const [h, a, seed] of games) {
     g[1]++;
     if (frames.slice(i0, i0 + 80).some((f) => { for (let i = 0; i < f.p.length; i += 5) if (roles[f.p[i]].team === "REF" && (what as number[]).includes(f.p[i + 4])) return true; return false; })) g[0]++;
   }
+  // whoever the timeline has sat in the box isn't on the ice; a man thrown out goes to his bench and isn't seen again
+  for (const f of frames) for (const r of f.b ?? []) { told++; let on = false; for (let i = 0; i < f.p.length; i += 5) if (f.p[i] === r) on = true; if (!on) toldOk++; }
+  for (const e of res.events) {
+    if (e.type !== "penalty" || !e.ejected) continue;
+    const r = roles.findIndex((x) => x.id === e.offender), i0 = Math.round(show(e) * 10) + 1;
+    const acts = frames.slice(i0).map((f) => { for (let i = 0; i < f.p.length; i += 5) if (f.p[i] === r) return f.p[i + 4]; return -1; });
+    const off = acts.indexOf(-1);
+    thrown++;
+    if (off >= 0 && acts.slice(0, off).every((a) => a === Act.Bench) && acts.slice(off).every((a) => a === -1) && frames.slice(i0).every((f) => f.g?.includes(r) && !f.b?.includes(r))) thrownOk++;
+  }
   // a man sent off goes in the box, and the next time he's on the ice he comes out of it
   for (const e of res.events) {
-    if (e.type !== "penalty" || !(e.minutes > 0) || e.kind === "bench") continue;
+    if (e.type !== "penalty" || !(e.minutes > 0) || e.kind === "bench" || e.ejected) continue;
     const r = roles.findIndex((x) => x.id === e.offender);
     const seen = (f: (typeof frames)[number]) => { for (let i = 0; i < f.p.length; i += 5) if (f.p[i] === r) return i; return -1; };
     let k = Math.round(show(e) * 10), i = 0;
@@ -256,6 +269,7 @@ for (const [h, a, seed] of games) {
     const last = frames[k - 1]; i = seen(last);
     if (i < 0 || last.p[i + 4] !== Act.Box) continue; // (sent off as the game ended)
     boxIn++;
+    told++; if (frames[k].b?.includes(r)) toldOk++;
     const gone = k;
     while (k < frames.length && (i = seen(frames[k])) < 0) k++;
     if (k >= frames.length) continue;
@@ -313,6 +327,9 @@ check(even / frameN > 0.7, "5-on-5 most of the game");
 console.log(`    ${boxIn} men went to the box; ${boxOutOk} of ${boxOut} came back out of it, after ${Math.min(...boxTime).toFixed(0)} to ${Math.max(...boxTime).toFixed(0)} s`);
 console.log(`    signalled: ${Object.entries(signalled).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", ")}`);
 check(Object.keys(signalled).length === 4 && Object.values(signalled).every(([a, b]) => a / b > 0.95), "an official signals each goal, icing, offside and penalty");
+console.log(`    ${thrownOk} of ${thrown} men thrown out left for good`);
+check(told > 0 && toldOk === told, "the timeline says who's in the box, for a view that joins partway");
+check(thrown > 0 && thrownOk === thrown, "a man thrown out goes to his bench and isn't seen again");
 check(boxOut > 5 && boxOutOk / boxOut > 0.95, "a man sent off comes back on the ice from the penalty box");
 check(shortOk / Math.max(1, shortN) > 0.75, "the penalized club plays a man short");
 check(offside / Math.max(1, rushFrames) < 0.05, "attackers rarely cross the blue line ahead of the puck");

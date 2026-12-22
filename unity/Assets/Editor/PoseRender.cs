@@ -260,6 +260,7 @@ namespace Nhl3D
                 Man Sub(int id, Func<float, bool> on, Func<float, Vector2> pos, float h) { var m = Mk("F", pos, t => Act.Bench, heading: t => h, id: id); var at = m.at; m.at = t => { var n = at(t); n.on = on(t); return n; }; return m; }
                 yield return new Scene { name = "bench-sit", title = "Sat on the bench", t0 = 0f, t1 = 3f, height = 9f, facing = -90f, puck = play, men = new[] { Sub(3, t => false, t => new Vector2(-17f, 40f), 90f), Sub(4, t => false, t => new Vector2(-17f, 40f), 90f), Sub(5, t => false, t => new Vector2(-17f, 40f), 90f) } };
                 yield return new Scene { name = "bench-off", title = "Off the ice and onto the bench", t0 = -0.3f, t1 = 3.6f, height = 10f, facing = 90f, puck = play, men = new[] { Sub(3, t => t < 0f, t => new Vector2(-17f, hw - 1.1f + 5f * Mathf.Min(0f, t)), 90f) } };
+                yield return new Scene { name = "bench-out", title = "Thrown out: along the bench and down the steps", t0 = 0.6f, t1 = 5.2f, height = 12f, facing = 90f, puck = play, men = new[] { Sub(3, t => t < 0f, t => new Vector2(-17f, hw - 1.1f + 5f * Mathf.Min(0f, t)), 90f) } };
                 // the penalty box: in through the door and sat down; up as the time runs out, and out of it
                 Man Pen(Func<float, bool> on, Func<float, Vector2> pos, float h) { var m = Mk("F", pos, t => on(t) && t < 5f ? Act.Box : Act.Glide, heading: t => h, id: 6); var at = m.at; m.at = t => { var n = at(t); n.on = on(t); return n; }; return m; }
                 yield return new Scene { name = "box-in", title = "Into the penalty box", t0 = -1f, t1 = 4f, height = 10f, facing = 90f, puck = play, men = new[] { Pen(t => t < 0f, t => new Vector2(-8f, -hw + 1.6f - 9f * Mathf.Min(0f, t)), -90f) } };
@@ -455,7 +456,7 @@ namespace Nhl3D
                         {
                             float till = 99f; for (float u = 0.05f; (!n.on || Benches.Waiting(n.pos)) && u < 2.2f; u += 0.05f) if (m.at(t + u).on && !Benches.Waiting(m.at(t + u).pos)) { till = u; break; }
                             if (byBox) for (float u = 0.05f; !n.on && u < 3.2f; u += 0.05f) if (m.at(t + u).on) { till = u; break; }
-                            var o = byBox ? boxes.Step(m.role.id, m.home, n.on, n.pos, till, dt) : benches.Step(m.role.id, m.home, m.role.kind == "G", n.on, n.vel.magnitude < 1f && (n.act == Act.Glide || n.act == Act.Skate), n.pos, till, n.pos, dt);
+                            var o = byBox ? boxes.Step(m.role.id, m.home, n.on, n.pos, till, dt) : benches.Step(m.role.id, m.home, m.role.kind == "G", n.on, n.vel.magnitude < 1f && (n.act == Act.Glide || n.act == Act.Skate), n.pos, till, n.pos, dt, sc.name == "bench-out");
                             if (!o.show) { bodies[Array.IndexOf(sc.men, m)].pos += o.pos; m.view.sit = 0f; m.view.over = -1f; }
                             else
                             {
