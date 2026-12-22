@@ -514,17 +514,19 @@ namespace Nhl3D
             // how much of each way of skating: striding (not when coasting to a stop), quick starts, crossovers
             float strideW = Smooth(3.5f, 9f, speed) * Smooth(-7f, -1.5f, accel);
             if (sinceHit < 0.9f) strideW *= Smooth(0.5f, 0.9f, sinceHit); // he's not striding, he's staying up
+            strideW = Mathf.Max(strideW, Smooth(4f, 12f, accel) * Smooth(0.2f, 1.5f, speed) * (1f - backBlend)); // (from a standstill, it's the first steps that get him going)
             striding = blendInit ? Mathf.MoveTowards(striding, strideW, dt * 5f) : strideW; strideW = striding; // (a stride winds down; it doesn't stop dead)
             float accW = Smooth(4f, 14f, accel) * (1f - backBlend);
             float crossW = Smooth(28f, 60f, Mathf.Abs(turnRate)) * Smooth(7f, 12f, speed) * Smooth(5f, 14f, Mathf.Abs(bank)) * strideW;
+            float runW = accW * (1f - Smooth(11f, 19f, speed)) * Smooth(0.75f, 0.95f, speed > 0.5f ? Vector3.Dot(vel / speed, transform.forward) : 1f); // the first few strides are run, on his toes
             // about two pushes a second at full speed (a full left-right cycle about once a second), quicker from a standstill
-            float cadence = back ? 0.45f + 0.022f * speed : 0.35f + 0.026f * speed + 0.7f * accW;
+            float cadence = back ? 0.45f + 0.022f * speed : Mathf.Lerp(0.35f + 0.026f * speed, 1.75f, runW);
             phase += dt * cadence * Mathf.PI * 2f;
             // quick hands standing still, longer pushes at speed, and never quite the same twice
             float mood = Mathf.PerlinNoise(seed, Clock() * 0.7f);
             dribble += dt * Mathf.PI * 2f * Mathf.Lerp(1.5f, 0.75f, k) * Mathf.Lerp(0.55f, 1.35f, mood);
-            float drop = goalie ? 1.2f * size : official ? 0.08f + 0.2f * k : 0.32f + 0.4f * k + 0.15f * accW + (back ? 0.42f * Smooth(2f, 9f, speed) : 0f); // the knees bend deeper the faster he goes
-            float lean = goalie ? 38f : official ? 6f + 10f * k : back ? 18f + 9f * Smooth(2f, 9f, speed) : 18f + 23f * k + 12f * accW;
+            float drop = goalie ? 1.2f * size : official ? 0.08f + 0.2f * k : 0.32f + 0.12f * strideW + 0.42f * k + 0.3f * runW + (back ? 0.42f * Smooth(2f, 9f, speed) : 0f); // the knees bend deeper the faster he goes
+            float lean = goalie ? 38f : official ? 6f + 10f * k : back ? 18f + 9f * Smooth(2f, 9f, speed) : 18f + 5f * strideW + 20f * k + 6f * accW + 14f * runW;
             float over = bank * Mathf.Deg2Rad, inward = Mathf.Sin(over) * 3f; // into the turn: hips inside, skates outside
             float roll = -bank * 0.85f;
             if (!goalie) drop += 3f * (1f - Mathf.Cos(over)) + 0.2f * Mathf.Abs(Mathf.Sin(over));
@@ -555,8 +557,8 @@ namespace Nhl3D
             {
                 // gliding: both blades on the ice, one a little ahead
                 var gl = new Vector3(-0.48f, fy, 0.25f); var gr = new Vector3(0.48f, fy, -0.15f);
-                var sl = Stride(-1f, phase, k, accW, back, out float yl);
-                var sr = Stride(1f, phase + Mathf.PI, k, accW, back, out float yr);
+                var sl = Stride(-1f, phase, k, runW, cadence, back, out float yl);
+                var sr = Stride(1f, phase + Mathf.PI, k, runW, cadence, back, out float yr);
                 // coasting round a turn: the inside skate leads
                 float lead = Mathf.Sin(over) * 1.1f;
                 gl.z -= lead; gr.z += lead;
@@ -570,6 +572,7 @@ namespace Nhl3D
                 fl = Vector3.Lerp(gl, sl, strideW); fr = Vector3.Lerp(gr, sr, strideW);
                 yawL = Mathf.Lerp(-8f, yl, strideW); yawR = Mathf.Lerp(8f, yr, strideW);
                 roll += Mathf.Sin(phase) * 4f * strideW; // over the gliding leg
+                if (!back) drop += 0.09f * (0.4f + k) * strideW * Mathf.Cos(phase * 2f); // down into each push, up as it ends
                 fl.x -= inward * 0.4f; fr.x -= inward * 0.4f;
                 if (stopTimer > 0)
                 {
@@ -618,7 +621,7 @@ namespace Nhl3D
             // the weight shifts over the gliding leg with each push
             pelvis.position += Vector3.down * drop + right * (Mathf.Sin(phase) * Mathf.Lerp(0.1f, 0.24f, backBlend) * strideW + shift) + fwd * shown[(int)P.Fore];
             pelvis.rotation = Quaternion.AngleAxis(lean * 0.3f, right) * Quaternion.AngleAxis(roll, fwd) * pelvis.rotation;
-            float twist = Mathf.Sin(phase) * Mathf.Lerp(7f, 4f, backBlend) * strideW; // the shoulders turn against the hips
+            float twist = Mathf.Sin(phase) * Mathf.Lerp(11f + 4f * runW, 4f, backBlend) * strideW; // the shoulders turn against the hips
             // two hands on a stick: the bottom hand's shoulder comes forward and down to it
             float two = goalie || official ? 0f : shown[(int)P.Grip];
             chestYaw = 0f;
@@ -871,7 +874,7 @@ namespace Nhl3D
         }
 
         /// Where a skate is in the stride (side -1 left, +1 right), and how far it's turned out (degrees).
-        Vector3 Stride(float side, float ph, float k, float accW, bool back, out float yawOut)
+        Vector3 Stride(float side, float ph, float k, float runW, float cadence, bool back, out float yawOut)
         {
             float fy = footY;
             float psi = Mathf.Repeat(ph, Mathf.PI * 2f);
@@ -883,20 +886,22 @@ namespace Nhl3D
                 yawOut = 0f;
                 return new Vector3(side * (0.55f + wide * push), fy, 0.15f - (0.3f + 0.45f * k) * Mathf.Cos(psi - 0.7f));
             }
-            float reach = (0.45f + 1.3f * k) * (1f - 0.4f * accW); // short, choppy pushes from a standstill
-            var under = new Vector3(side * 0.42f, fy, 0.3f + 0.3f * accW);
-            var pushed = new Vector3(side * (0.45f + reach), fy, -0.85f * reach + 0.6f * accW);
+            // the run: the skate planted, turned out, and staying where it is on the ice as he drives off it
+            float dig = Mathf.Min(speed * 0.5f / cadence, 2.4f);
+            float reach = 0.6f + 1.25f * k;
+            var under = Vector3.Lerp(new Vector3(side * 0.36f, fy, 0.35f), new Vector3(side * 0.4f, fy, 0.35f + dig * 0.35f), runW);
+            var pushed = Vector3.Lerp(new Vector3(side * (0.45f + reach), fy, -0.8f * reach), new Vector3(side * 0.75f, fy, 0.35f - dig * 0.65f), runW);
             if (psi < Mathf.PI)
             {
                 // the push: the blade on the ice, turned out, driving out to the side and back
-                float t = psi / Mathf.PI; t = t * t * (3 - 2 * t);
-                yawOut = side * (30f + 15f * accW);
+                float t = psi / Mathf.PI; t = Mathf.Lerp(t * t * (3 - 2 * t), t, runW);
+                yawOut = side * (30f + 18f * runW);
                 return Vector3.Lerp(under, pushed, t);
             }
-            // the recovery: lifted and brought back under the hips
+            // the recovery: low over the ice, and back under the hips (a run picks the knee up)
             float r = (psi - Mathf.PI) / Mathf.PI; float e = r * r * (3 - 2 * r);
-            yawOut = side * Mathf.Lerp(30f, 4f, e);
-            return Vector3.Lerp(pushed, under, e) + Vector3.up * Mathf.Sin(r * Mathf.PI) * (0.16f + 0.18f * k);
+            yawOut = side * Mathf.Lerp(30f, Mathf.Lerp(4f, 40f, runW), e);
+            return Vector3.Lerp(pushed, under, e) + Vector3.up * Mathf.Sin(r * Mathf.PI) * (0.12f + 0.13f * k + 0.35f * runW);
         }
 
         /// His eyes on the puck, at the speed a head turns. Behind him he can't follow it: he looks back over the shoulder it
@@ -937,9 +942,15 @@ namespace Nhl3D
             end = goalie ? new Vector3(0.1f, 0.03f, 2.0f) : new Vector3(1.0f * size, 0.03f, 3.7f * size);
             low = Vector3.zero;
             bool lowOn = !goalie;
+            if (!goalie && strideW > 0f && backBlend < 0.5f && !carrying)
+            {
+                // the hands and the stick go with the shoulders, side to side
+                float sw = Mathf.Sin(phase) * strideW * (0.6f + 0.4f * Mathf.Clamp01(speed / 24f));
+                top += new Vector3(-0.2f * sw, 0.06f * Mathf.Abs(sw), -0.3f * sw); end += new Vector3(-0.75f * sw, 0f, 0.15f * sw);
+            }
             // skating hard without the puck: one hand on it, the other arm swinging across him with the stride
             float s = Mathf.Sin(phase);
-            low = new Vector3(0.75f + 0.35f * s, chestY - 1.2f + 0.25f * Mathf.Abs(s), chestZ + 0.35f + 0.75f * s);
+            low = new Vector3(0.85f - 0.55f * Mathf.Max(0f, s) + 0.1f * Mathf.Min(0f, s), chestY - 1.2f + 0.45f * Mathf.Max(0f, s) + 0.15f * Mathf.Abs(s), chestZ + 0.4f + 1.05f * s);
             if (goalie) low = new Vector3(-1.45f, chestY - 0.8f, chestZ + 0.75f); // the catching glove, open and out to the side
             else if (carrying && act != Act.Pass)
             {
