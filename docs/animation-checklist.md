@@ -1,0 +1,139 @@
+# Animation checklist
+
+What the 3D view's players, goalies and officials can do, how it looks, and what to fix first. Written Dec 21, 2026, before any animation was changed.
+
+**How it was judged:** 69 contact sheets of 12 frames, each from the side and the front: 43 staged and 26 cut from real simulated games. The tool also measures what's hard to see: skates sliding sideways, the stick changing length, and joints snapping. How often each thing is on screen comes from six simulated games.
+
+**To see the sheets:** open `unity/Logs/sheets/before/index.html` in a browser (they aren't in git). The commands to make them again are at the bottom.
+
+## What's wrong everywhere
+
+These show in almost every sheet, so they come first.
+
+- **Actions switch on in a single frame.** A man goes from skating to kneeling, or from a crouch to standing, with nothing in between. In the real clips, 42 of 69 men have a joint that snaps.
+- **Heads whip round.** When the puck passes behind a man, his head jumps 130° from one shoulder to the other in one frame. It happens to 17 of 69 men in the real clips.
+- **The stick is too short and stretches.** Skaters' sticks run from 1.5 to 4.6 feet and average 3.5. From the top hand to the ice should be close to 5 and never change. The short stick is also why everyone's hands are bunched at the waist.
+- **The puck isn't on the blade.** It sits 1.6 feet in front of the man while his blade is somewhere else: about a foot away in the staged sheets, 2.3 feet in real play.
+- **Skates slide sideways.** A blade on the ice should only travel along its own length. Here it drifts sideways at about 5 feet a second.
+
+## Ranked: worst and most seen first
+
+**Looks:** 5 is the worst. **On screen:** a game's player-seconds within 25 feet of the puck, or how many times it happens.
+
+| # | Animation | Looks | On screen, a game | What's wrong |
+|---|---|---|---|---|
+| 1 | Shared base: blending, head, stick, hands | 5 | always | The first three problems above |
+| 2 | Carrying the puck and stickhandling | 5 | 2,200 s | The puck never touches the blade. The stick waves slowly beside it, the same way every time |
+| 3 | Backward skating | 4 | 2,900 s | Standing almost upright with small shuffles. No C-cuts, no low seat, no crossovers |
+| 4 | Turns and crossovers | 4 | 4,200 s | The feet never cross. A 20 ft/s crossover turn needs about 44° of lean and gets 8° |
+| 5 | Taking a hit, and giving one | 5 | 38 hits | The man hit doesn't react at all. The hitter ducks, then turns away as if stopping |
+| 6 | Goalie: stance, butterfly, getting up | 5 | about 120 saves | Stands too tall. Drops and rises in one frame. The butterfly is a wide split with the pads in the air |
+| 7 | Goalie: glove, blocker and pad saves | 5 | about 120 saves | Every save is the same pose wherever the shot goes. Beaten, he spins round on his knees to face his own net |
+| 8 | Forward stride and starts | 3 | 3,400 s | The best of the skating, but the skates slide, the arms hardly swing and a start is too upright |
+| 9 | Gliding and standing | 3 | 3,900 s | A statue: not one thing moves |
+| 10 | Passing and receiving | 4 | 750 passes | The puck leaves before the stick moves. The man receiving never reaches for it |
+| 11 | Hockey stop | 4 | 3,200 times | Happens far too often, for any hard braking. Little lean, and the knees barely bend |
+| 12 | Wrist and snap shots | 4 | 86 shots | The stick goes back without the puck. The arms finish across his face, then snap down |
+| 13 | Battles on the boards and at the net | 4 | 470 s | Two men bobbing up and down. They pass through each other, and sticks go through bodies and boards |
+| 14 | Shot block | 5 | 31 | Missing: the blocker just stands there |
+| 15 | Poke check | 3 | 570 | Reads well, but the stick stretches to reach and it starts and ends with a jolt |
+| 16 | Faceoff | 3 | 63 | The crouch is good. Nobody plays the puck: both men stand straight up |
+| 17 | Linesman's puck drop | 5 | 63 | Missing: his arms hang and the puck falls out of the air |
+| 18 | Slap shot and one-timer | 4 | 20 | A good wind-up, but the stick shrinks to 1.4 feet on the way and the finish is stiff |
+| 19 | Goalie: pushing side to side | 4 | 150 s | He slides across with both feet still |
+| 20 | Goalie: covering the puck | 5 | 23 | Missing: the save pose, glove in the air, with the puck lying in front of him |
+| 21 | Line changes and the bench | 4 | 210 changes | Men vanish at the boards and appear on the bench, standing. Nobody climbs over or sits |
+| 22 | Penalty box | 5 | 8 | Missing: he skates to the box, then appears on his team's bench. The box stays empty |
+| 23 | Officials: skating and standing | 3 | 2,700 s, off to the side | Stiff and tall. Arms hang straight, no backward skating |
+| 24 | Referee and linesman signals | 5 | at least 33 | Missing: no penalty, goal, icing, offside or washout signal |
+| 25 | Celebrations | 4 | 7 goals | Both arms up, frozen for six seconds, all five men the same. It also cuts off the shot |
+| 26 | Backhand | 4 | 8 | Missing: shown as a wrist shot |
+| 27 | Falling and getting up | 5 | rare | Drops to his knees in one frame and rises in one. The stick vanishes for 18 seconds, so by the code a man fouled on a breakaway takes his penalty shot without one |
+| 28 | Tips and deflections | 3 | 7 | Fine in outline, little movement |
+| 29 | Dekes | 4 | shootouts | Missing: he skates the path but the stick and body don't sell it |
+| 30 | Fights | 3 | rare | Good idea. One arm punches while the bodies stay still, and the gloves stay on |
+| 31 | Scrums | 4 | under 1 | The same bobbing as the battles |
+
+## The checklist
+
+**Have** works and needs polish. **Rough** is there but wrong. **Missing** has no animation of its own. A tick means it has been redone and approved.
+
+**Skating**
+- [ ] Forward stride: have (8)
+- [ ] Backward: rough (3)
+- [ ] Starts: rough (8)
+- [ ] Stops: rough (11)
+- [ ] Turns: rough (4)
+- [ ] Crossovers: rough (4)
+- [ ] Gliding and standing: rough (9)
+- [ ] Forward to backward and back again: rough (3)
+
+**Puck**
+- [ ] Stickhandling: rough (2)
+- [ ] Passing: rough (10)
+- [ ] Receiving: missing (10)
+- [ ] Wrist shot: rough (12)
+- [ ] Snap shot: missing, shown as a wrist shot (12)
+- [ ] Slap shot: rough (18)
+- [ ] One-timer: missing, shown as a slap shot (18)
+- [ ] Backhand: missing (26)
+- [ ] Tip: have (28)
+- [ ] Dekes: missing (29)
+
+**Contact**
+- [ ] Giving a check: rough (5)
+- [ ] Taking a hit: missing (5)
+- [ ] Hits into the boards: missing (5)
+- [ ] Falling and getting up: rough (27)
+- [ ] Poke check: have (15)
+- [ ] Shot block: missing (14)
+- [ ] Battles on the boards and at the net: rough (13)
+
+**Goalie**
+- [ ] Stance: rough (6)
+- [ ] Butterfly: rough (6)
+- [ ] Glove save: missing (7)
+- [ ] Blocker save: missing (7)
+- [ ] Pad save: missing (7)
+- [ ] Side-to-side push: rough (19)
+- [ ] Covering the puck: missing (20)
+- [ ] Recovery: missing (6)
+
+**Other**
+- [ ] Faceoffs: have (16)
+- [ ] Linesman's puck drop: missing (17)
+- [ ] Celebrations: rough (25)
+- [ ] Fights: have (30)
+- [ ] Scrums: rough (31)
+- [ ] Line changes: missing (21)
+- [ ] Sitting on the bench: missing (21)
+- [ ] Penalty box: missing (22)
+- [ ] Officials skating: rough (23)
+- [ ] Referee signals: missing (24)
+- [ ] Linesman signals: missing (24)
+
+## Order of work
+
+Three at a time, with a new build to watch after each round. The first four rounds:
+
+1. **Round 1:** the shared base (1), the puck on the blade (2), backward skating (3).
+2. **Round 2:** turns and crossovers (4), hits (5), the goalie's stance and butterfly (6).
+3. **Round 3:** the goalie's saves (7), the stride and starts (8), gliding and standing (9).
+4. **Round 4:** passing and receiving (10), the hockey stop (11), wrist and snap shots (12).
+
+The rest follow the table.
+
+**New action tags:** some things can't be shown until `choreo.ts` says they're happening: who took a hit, a shot block, a backhand or snap shot, covering the puck, an official's signal, and sitting in the box. Tags only label what's already there, so results don't change.
+
+**Reference frames:** there's no `/reference/` folder, so these were judged against how the game is played, not matched to footage. Frames put in `reference/` will be matched.
+
+## Making the sheets
+
+From the project's folder, with the Unity editor closed:
+
+```
+node --import tsx scripts/anim-usage.ts
+Unity.exe -batchmode -quit -projectPath unity -executeMethod Nhl3D.PoseRender.Sheets -logFile unity/Logs/sheets.log -tag before
+```
+
+The first counts what's on screen and cuts the clips from real games. The second draws the sheets; add `-sheets backward,crossover` for only some of them.

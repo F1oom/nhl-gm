@@ -2,11 +2,24 @@
 //   Unity.exe -batchmode -quit -projectPath unity -executeMethod Nhl3D.PoseRender.Run -logFile Logs/poses.log
 // (not -nographics: it renders). Writes unity/Logs/poses.png: a wrist shot and a slap shot, frame by frame,
 // from the side and from in front.
+// Nhl3D.PoseRender.Sheets renders any animation as a contact sheet: twelve frames, each from the side and from in front.
+//   Unity.exe -batchmode -quit -projectPath unity -executeMethod Nhl3D.PoseRender.Sheets -logFile unity/Logs/sheets.log -sheets wrist,slap -tag before
+// (-sheets: names from Scenes() below, or clips of real plays by file name; all of them if it's left out. -tag: a
+// folder of its own, to lay two runs side by side.) Writes unity/Logs/sheets/<tag>/<name>.png and measures.csv: how far
+// the skates slide sideways, how much the stick stretches, what passes through what, and how sharply a joint snaps.
+// index.html there shows them all. The clips of real plays are unity/Logs/clips/*.json, made by scripts/anim-usage.ts.
 // Nhl3D.PoseRender.Lineup writes unity/Logs/lineup.png instead: every body (eight skaters, two goalies, two
 // officials) dressed by the game, the head and shoulders from in front and from behind.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Text;
 using UnityEditor;
 using UnityEngine;
+
+using Object = UnityEngine.Object;
 
 namespace Nhl3D
 {
@@ -74,6 +87,381 @@ namespace Nhl3D
             var path = Path.Combine(Directory.GetCurrentDirectory(), "Logs", "lineup.png");
             File.WriteAllBytes(path, sheet.EncodeToPNG());
             Debug.Log("LINEUP written to " + path);
+        }
+
+        // --- contact sheets of any animation ------------------------------------------------------
+
+        /// Where a man is and what he's doing at a moment.
+        struct Now { public Vector2 pos, vel; public float heading; public int act; public bool has, on; }
+
+        class Man { public RoleData role; public bool home = true; public Func<float, Now> at; public ModelSkater view; public Measure m; }
+
+        /// One animation to render: who's in it, the puck, and the moments shown (t0 to t1; it runs from a little before, to settle).
+        class Scene
+        {
+            public string name, title;
+            public float t0, t1, lead = 1.2f, height = 7.4f, facing;
+            public Man[] men; public Func<float, Vector3> puck; public int focus;
+            public Action<float> sample; // a real clip: read the timeline once for everybody
+        }
+
+        static Man Mk(string kind, Func<float, Vector2> pos, Func<float, int> act = null, Func<float, bool> has = null, Func<float, float> heading = null, bool home = true, int id = 3, Func<float, Vector3> puck = null)
+        {
+            var man = new Man { home = home, role = new RoleData { id = id, team = kind == "ref" || kind == "lines" ? "ref" : home ? "home" : "away", kind = kind, number = 10 + id, name = "Test Player" } };
+            man.at = t =>
+            {
+                const float e = 0.05f;
+                var p = pos(t); var v = (pos(t + e) - pos(t - e)) / (2f * e);
+                // he faces where he's going; standing, the puck (as the position layer has it)
+                float h = heading != null ? heading(t) : v.magnitude > 3f ? Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg : puck != null ? Mathf.Atan2(puck(t).z - p.y, puck(t).x - p.x) * Mathf.Rad2Deg : 0f;
+                return new Now { pos = p, vel = v, heading = h, act = act != null ? act(t) : v.magnitude > 6f ? Act.Skate : Act.Glide, has = has != null && has(t), on = true };
+            };
+            return man;
+        }
+
+        static float Ease(float a, float b, float t) { float k = Mathf.Clamp01((t - a) / (b - a)); return k * k * (3 - 2 * k); }
+        /// The distance covered speeding up (or slowing down) from v0 to v1 between ta and tb.
+        static float Ramp(float v0, float v1, float ta, float tb, float t)
+        {
+            if (t <= ta) return v0 * (t - ta);
+            float d = tb - ta, u = Mathf.Min(t, tb) - ta;
+            return v0 * u + (v1 - v0) * u * u / (2f * d) + (t > tb ? v1 * (t - tb) : 0f);
+        }
+        static Func<float, int> Do(int act, float from, float to, int otherwise = Act.Glide) => t => t >= from && t < to ? act : otherwise;
+
+        /// The puck where the position layer has it when it's carried: 1.6 feet ahead of him.
+        static Func<float, Vector3> Carried(Func<float, Vector2> pos) => t =>
+        {
+            var p = pos(t); var v = pos(t + 0.05f) - pos(t - 0.05f);
+            var d = v.magnitude > 0.3f ? v.normalized : Vector2.right;
+            return new Vector3(p.x + d.x * 1.6f, 0.08f, p.y + d.y * 1.6f);
+        };
+        static Func<float, Vector3> Then(Func<float, Vector3> a, float at, Func<float, Vector3> b) => t => t < at ? a(t) : b(t);
+        static Func<float, Vector3> Line(Vector3 a, Vector3 b, float ta, float tb, float past = 1.5f) => t => Vector3.LerpUnclamped(a, b, Mathf.Clamp((t - ta) / (tb - ta), 0f, past));
+
+        /// Every animation worth a sheet. All of them face or travel toward +x, so "side" and "front" mean the same on each.
+        static IEnumerable<Scene> Scenes()
+        {
+            Func<float, Vector2> still = t => Vector2.zero;
+            Func<float, Vector2> Go(float v) => t => new Vector2(v * t, 0f);
+            Func<float, Vector3> ahead = t => new Vector3(60f, 0.08f, 0f);
+            Func<float, Vector3> puck0 = t => new Vector3(1.6f, 0.08f, 0f);
+            Scene One(string name, string title, float t0, float t1, Func<float, Vector2> pos, Func<float, Vector3> pk, Func<float, int> act = null, Func<float, bool> has = null, string kind = "F", Func<float, float> heading = null) =>
+                new Scene { name = name, title = title, t0 = t0, t1 = t1, puck = pk,
+                    height = new[] { "wrist", "wrist-moving", "slap", "one-timer", "celebrate", "poke" }.Contains(name) ? 9.5f : 7.4f, men = new[] { Mk(kind, pos, act, has, heading, puck: pk) } };
+
+            // skating
+            yield return One("stand", "Standing, waiting", 0f, 2.2f, still, ahead);
+            yield return One("stride-fast", "Forward stride, 28 ft/s", 0f, 1f, Go(28f), t => new Vector3(28f * t + 30f, 0.08f, 0f));
+            yield return One("stride-easy", "Forward stride, 14 ft/s", 0f, 1.4f, Go(14f), t => new Vector3(14f * t + 30f, 0.08f, 0f));
+            yield return One("glide", "Gliding, 5 ft/s", 0f, 1.6f, Go(5f), ahead);
+            Func<float, Vector2> start = t => new Vector2(Ramp(0f, 26f, 0f, 1.4f, t), 0f);
+            yield return One("start", "Quick start", 0f, 1.5f, start, t => new Vector3(start(t).x + 25f, 0.08f, 0f));
+            Func<float, Vector2> stop = t => new Vector2(Ramp(24f, 0f, 0f, 1f, t), 0f);
+            yield return One("stop", "Hockey stop from 24 ft/s", -0.1f, 1.4f, stop, t => new Vector3(20f, 0.08f, 14f));
+            Func<float, Vector2> Arc(float v, float r) => t => { float a = Mathf.Clamp(t, -0.6f, 2.2f) * v / r; return new Vector2(r * Mathf.Sin(a), r * (1f - Mathf.Cos(a))) + (t < -0.6f ? new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * v * (t + 0.6f) : Vector2.zero); };
+            yield return One("turn", "Wide turn, 20 ft/s", 0f, 1.4f, Arc(20f, 28f), t => { var p = Arc(20f, 28f)(t + 0.7f); return new Vector3(p.x, 0.08f, p.y); });
+            yield return One("crossover", "Crossovers, 20 ft/s", 0f, 1.6f, Arc(20f, 13f), t => { var p = Arc(20f, 13f)(t + 0.7f); return new Vector3(p.x, 0.08f, p.y); });
+            // (backward: he travels -x and faces the puck at +x)
+            yield return One("backward", "Backward, 16 ft/s", 0f, 1.4f, t => new Vector2(-16f * t, 0f), t => new Vector3(-16f * t + 25f, 0.08f, 0f));
+            yield return One("pivot-to-back", "Forward to backward", -0.2f, 1.2f, t => new Vector2(-18f * t, 0f), t => new Vector3(-18f * t + (t < 0f ? -25f : 25f), 0.08f, 6f));
+            yield return One("pivot-to-forward", "Backward to forward", -0.2f, 1.2f, t => new Vector2(18f * t, 0f), t => new Vector3(18f * t + (t < 0f ? -25f : 25f), 0.08f, 6f));
+            // the puck
+            Func<float, bool> yes = t => true;
+            yield return One("stickhandle", "Stickhandling on the spot", 0f, 1.6f, still, puck0, null, yes);
+            yield return One("carry", "Carrying it, 22 ft/s", 0f, 1.2f, Go(22f), Carried(Go(22f)), null, yes);
+            yield return One("pass", "A pass", -0.2f, 0.9f, Go(8f), Then(Carried(Go(8f)), 0f, Line(new Vector3(1.6f, 0.08f, 0f), new Vector3(45f, 0.08f, 25f), 0f, 0.6f)), Do(Act.Pass, 0f, 0.3f, Act.Skate), t => t < 0f);
+            yield return One("receive", "Taking a pass", -0.6f, 0.5f, Go(10f), Then(Line(new Vector3(20f, 0.08f, 45f), new Vector3(1.6f, 0.08f, 0f), -0.6f, 0f), 0f, Carried(Go(10f))), null, t => t >= 0f);
+            Func<float, Vector3> Shot(float off, float lift) => Then(puck0, off, Line(new Vector3(1.6f, 0.08f, 0f), new Vector3(41.6f, lift, 0f), off, off + 0.3f));
+            Func<float, float> net = t => 0f;
+            yield return One("wrist", "Wrist or snap shot", 0f, 1.25f, still, Shot(0.5f, 3f), Do(Act.Shoot, 0f, 1.1f), t => t < 0.5f, heading: net);
+            yield return One("wrist-moving", "Wrist shot in stride", -0.2f, 1.2f, Go(16f), Then(Carried(Go(16f)), 0.5f, Line(new Vector3(9.6f, 0.08f, 0f), new Vector3(49.6f, 3f, 0f), 0.5f, 0.8f)), Do(Act.Shoot, 0f, 1.1f, Act.Skate), t => t < 0.5f, heading: net);
+            yield return One("slap", "Slap shot", 0f, 1.5f, still, Shot(0.75f, 3f), Do(Act.Slap, 0f, 1.35f), t => t < 0.75f, heading: net);
+            yield return One("one-timer", "One-timer (a pass, then a slap shot)", 0f, 1.4f, still, Then(Line(new Vector3(10f, 0.08f, 45f), new Vector3(1.6f, 0.08f, 0f), 0.15f, 0.75f), 0.75f, Line(new Vector3(1.6f, 0.08f, 0f), new Vector3(41.6f, 3f, 0f), 0.75f, 1.05f)), Do(Act.Slap, 0f, 1.35f), t => false, heading: net);
+            yield return One("tip", "A tip in front", -0.1f, 0.9f, still, Then(Line(new Vector3(-45f, 0.08f, 0f), new Vector3(1.4f, 0.6f, 0f), -0.15f, 0.25f), 0.25f, Line(new Vector3(1.4f, 0.6f, 0f), new Vector3(12f, 2.5f, 1f), 0.25f, 0.37f)), Do(Act.Tip, 0f, 0.85f), heading: net);
+            yield return One("poke", "A poke check", -0.1f, 0.7f, Go(6f), t => new Vector3(6f * t + 4.5f, 0.08f, 0f), Do(Act.Poke, 0f, 0.4f));
+            Func<float, Vector2> deke = t => new Vector2(16f * t, 3.2f * Ease(0.5f, 1.1f, t) - 1.6f);
+            yield return One("deke", "A deke (shootout)", 0f, 1.6f, deke, Carried(deke), null, yes);
+            // contact
+            {
+                // a hit in open ice: he's skated at, then knocked away (10 ft/s), as the position layer does it
+                Func<float, Vector2> vic = t => new Vector2(3.2f + (t < 0f ? 6f * t : 14f * t - 4f * Mathf.Clamp(t, 0, 1) * Mathf.Clamp(t, 0, 1)), 0f);
+                Func<float, Vector2> hit = t => new Vector2(t < 0f ? 24f * t : 8.4f * t, 0f);
+                Func<float, Vector3> pk = t => new Vector3(vic(t).x + 1.6f, 0.08f, 0f);
+                yield return new Scene { name = "hit", title = "A hit, and the man taking it", t0 = -0.4f, t1 = 1f, height = 9.5f, puck = pk, men = new[] { Mk("F", hit, Do(Act.Check, 0f, 0.5f, Act.Skate), puck: pk), Mk("F", vic, null, yes, home: false, id: 4, puck: pk) } };
+                // into the boards: the rink's near side, seen along it and from the ice
+                const float B = -42.5f;
+                Func<float, Vector2> vb = t => new Vector2(12f * Mathf.Min(t, 0.1f) + 3f * Mathf.Clamp(t - 0.1f, 0f, 0.6f), Mathf.Max(B + 1.5f, B + 3.5f - 10f * Mathf.Max(0f, t)));
+                Func<float, Vector2> hb = t => new Vector2(12f * Mathf.Min(t, 0.1f), t < 0f ? B + 6.5f - 20f * t : Mathf.Max(B + 4f, B + 6.5f - 8f * t));
+                Func<float, Vector3> pb = t => new Vector3(vb(t).x + 1.6f, 0.08f, vb(t).y);
+                yield return new Scene { name = "hit-boards", title = "A hit into the boards", t0 = -0.3f, t1 = 1.1f, height = 9.5f, facing = 180f, puck = pb, men = new[] { Mk("F", hb, Do(Act.Check, 0f, 0.5f, Act.Skate), puck: pb), Mk("F", vb, null, yes, home: false, id: 4, puck: pb) } };
+                Func<float, Vector2> b1 = t => new Vector2(-1.2f, B + 2f), b2 = t => new Vector2(1.6f, B + 2.4f);
+                Func<float, Vector3> pw = t => new Vector3(0.2f, 0.08f, B + 0.6f);
+                yield return new Scene { name = "board-battle", title = "A battle along the boards", t0 = 0f, t1 = 1.8f, height = 9.5f, facing = 180f, puck = pw, men = new[] { Mk("F", b1, t => Mathf.Repeat(t, 1.1f) < 0.8f ? Act.Check : Act.Glide, puck: pw), Mk("D", b2, t => Mathf.Repeat(t, 0.9f) < 0.6f ? Act.Check : Act.Glide, home: false, id: 4, puck: pw) } };
+                Func<float, Vector3> pn = t => new Vector3(-20f, 0.08f, 8f);
+                yield return new Scene { name = "net-front", title = "Battling in front of the net", t0 = 0f, t1 = 1.8f, height = 9.5f, puck = pn, men = new[] { Mk("F", t => new Vector2(-1.3f, 0f), t => Mathf.Repeat(t, 1.2f) < 0.5f ? Act.Check : Act.Glide, puck: pn), Mk("D", t => new Vector2(1.5f, 0.6f), t => Mathf.Repeat(t, 1.2f) < 0.5f ? Act.Check : Act.Glide, home: false, id: 4, puck: pn) } };
+                yield return new Scene { name = "fight", title = "A fight", t0 = 0f, t1 = 1.4f, height = 9f, puck = pn, men = new[] { Mk("F", t => new Vector2(-1.45f, 0f), t => Act.Fight, heading: t => 0f), Mk("F", t => new Vector2(1.45f, 0f), t => Act.Fight, heading: t => 180f, home: false, id: 4) } };
+                yield return new Scene { name = "scrum", title = "A scrum at the net", t0 = 0f, t1 = 1.8f, height = 9.5f, puck = pn, men = new[] { Mk("F", t => new Vector2(-1.1f, 0f), t => Mathf.Repeat(t, 0.8f) < 0.45f ? Act.Check : Act.Glide, heading: t => 0f), Mk("D", t => new Vector2(1.1f, 0f), t => Mathf.Repeat(t + 0.3f, 0.8f) < 0.45f ? Act.Check : Act.Glide, heading: t => 180f, home: false, id: 4) } };
+            }
+            yield return One("down", "Knocked down, getting up", -0.3f, 2.4f, t => new Vector2(Ramp(14f, 0f, 0f, 1.4f, t), 0f), ahead, Do(Act.Down, 0f, 1.6f));
+            yield return One("block", "A shot block", -0.3f, 1.2f, t => new Vector2(Ramp(12f, 0f, -0.5f, 0.3f, t), 0f), Then(Line(new Vector3(40f, 0.08f, 0f), new Vector3(3f, 1f, 0f), 0f, 0.5f), 0.5f, Line(new Vector3(3f, 1f, 0f), new Vector3(8f, 0.08f, 12f), 0.5f, 1.1f)), Do(Act.Save, 0f, 1f));
+            // the goalie
+            Func<float, Vector3> shotAtHim = Then(t => new Vector3(35f, 0.08f, 0f), 0.4f, Line(new Vector3(35f, 0.08f, 0f), new Vector3(1.5f, 1.5f, 0f), 0.4f, 0.7f, 1f));
+            yield return One("goalie-stance", "Goalie: the stance", 0f, 2.2f, still, t => new Vector3(35f, 0.08f, 0f), kind: "G");
+            yield return One("goalie-save", "Goalie: a save (butterfly) and getting up", 0f, 1.9f, still, shotAtHim, Do(Act.Save, 0.35f, 1.3f), kind: "G");
+            yield return One("goalie-glove", "Goalie: a shot high to the glove side", 0.2f, 1.4f, still, Then(t => new Vector3(35f, 0.08f, 0f), 0.4f, Line(new Vector3(35f, 0.08f, 0f), new Vector3(1.2f, 3.6f, 2f), 0.4f, 0.7f, 1f)), Do(Act.Save, 0.35f, 1.3f), kind: "G");
+            yield return One("goalie-blocker", "Goalie: a shot high to the blocker side", 0.2f, 1.4f, still, Then(t => new Vector3(35f, 0.08f, 0f), 0.4f, Line(new Vector3(35f, 0.08f, 0f), new Vector3(1.2f, 3.6f, -2f), 0.4f, 0.7f, 1f)), Do(Act.Save, 0.35f, 1.3f), kind: "G");
+            yield return One("goalie-beaten", "Goalie: beaten, the puck in the net behind him", 0f, 1.9f, still, Then(t => new Vector3(35f, 0.08f, 0f), 0.4f, Line(new Vector3(35f, 0.08f, 0f), new Vector3(-4f, 0.8f, 1.8f), 0.4f, 0.75f, 1f)), Do(Act.Save, 0.35f, 1.3f), kind: "G");
+            yield return One("goalie-push", "Goalie: pushing across", -0.1f, 1.1f, t => new Vector2(0f, 5f * Ease(0f, 0.8f, t) - 2.5f), t => new Vector3(30f, 0.08f, Mathf.Lerp(-22f, 22f, Mathf.Clamp01(t / 0.5f))), kind: "G");
+            yield return One("goalie-cover", "Goalie: covering a loose puck", 0f, 2f, still, t => new Vector3(2.2f, 0.08f, 0.5f), Do(Act.Save, 0.2f, 1.7f), kind: "G");
+            // the rest
+            {
+                Func<float, Vector3> dot = t => new Vector3(0f, t < 1.2f ? Mathf.Lerp(3.2f, 0.08f, Mathf.Clamp01((t - 0.8f) / 0.4f)) : 0.08f, t < 1.35f ? 0f : (t - 1.35f) * 20f);
+                yield return new Scene { name = "faceoff", title = "A faceoff, and the linesman's drop", t0 = 0f, t1 = 1.8f, height = 10f, puck = dot, men = new[] { Mk("F", t => new Vector2(-3f, 0f), Do(Act.Faceoff, -1f, 1.4f), heading: t => 0f), Mk("F", t => new Vector2(3f, 0f), Do(Act.Faceoff, -1f, 1.4f), heading: t => 180f, home: false, id: 4), Mk("lines", t => new Vector2(0f, 3.2f), heading: t => -90f, id: -3) } };
+            }
+            yield return One("celebrate", "Celebrating a goal", 0f, 2.6f, Go(9f), ahead, Do(Act.Celebrate, 0f, 6f));
+            yield return One("bench-stand", "On the bench", 0f, 2.2f, still, ahead);
+            yield return One("line-change", "Off at a line change", 0f, 2f, t => new Vector2(Ramp(18f, 3f, 0.6f, 1.8f, t), 0f), t => new Vector3(-40f, 0.08f, -20f), t => Act.Bench);
+            yield return One("official-skate", "An official skating, 16 ft/s", 0f, 1.4f, Go(16f), t => new Vector3(16f * t + 20f, 0.08f, 15f), kind: "ref");
+            yield return One("official-stand", "An official standing", 0f, 2f, still, t => new Vector3(20f, 0.08f, 0f), kind: "ref");
+        }
+
+        [Serializable] class RealClip { public string name; public int focus; public float t0, t1; public RoleData[] roles; public FrameData[] frames; }
+
+        /// A clip of a real play: everyone within 14 feet of the man it's about, moved by the game's own timeline.
+        static Scene Real(string file)
+        {
+            var c = JsonUtility.FromJson<RealClip>(File.ReadAllText(file));
+            var tl = new Timeline(); tl.Add(c.frames);
+            var poses = new Pose[c.roles.Length]; Vector3 pk = Vector3.zero; int carrier = -1; float last = float.NaN;
+            void Read(float t) { if (t == last) return; last = t; tl.Sample(Mathf.Clamp(t, tl.First, tl.Last), poses, out pk, out _, out carrier); }
+            var mid = (c.t0 + c.t1) / 2f;
+            Read(mid);
+            var f = poses[c.focus];
+            var near = new List<int> { c.focus };
+            for (int i = 0; i < poses.Length; i++) if (i != c.focus && poses[i].present && Vector2.Distance(poses[i].pos, f.pos) < 14f) near.Add(i);
+            var men = near.Select(i => new Man
+            {
+                role = c.roles[i], home = c.roles[i].team == "home",
+                at = t => { Read(t); var p = poses[i]; return new Now { pos = p.pos, vel = p.vel, heading = p.heading, act = p.act, on = p.present, has = i == carrier || carrier < 0 && Vector2.Distance(p.pos, new Vector2(pk.x, pk.z)) < 3f && pk.y < 0.5f }; },
+            }).ToArray();
+            return new Scene { name = c.name, title = c.name, t0 = c.t0, t1 = c.t1, lead = 1.2f, height = 10f, facing = f.heading, men = men, focus = 0, puck = t => { Read(t); return new Vector3(pk.x, 0.08f + pk.y, pk.z); } };
+        }
+
+        // --- what a sheet can't show at a glance: measured every step of the way ---------------------
+
+        class Measure
+        {
+            Transform[] joints; Quaternion[] was; Transform footL, footR, ballL, ballR, handL, handR, head, pelvis, chest, thighL, thighR, stick, blade; Vector3 lastL, lastR; bool begun; float footY;
+            public float slide, slideN, stickMin = 99f, stickMax, grip, gripN, puckGap, puckN, snap, snapAt, through, throughN, wall, under, stickOn; public string snapOf = "-";
+            public Measure(ModelSkater s)
+            {
+                Transform F(string n) => s.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == n);
+                footL = F("foot_l"); footR = F("foot_r"); ballL = F("ball_l"); ballR = F("ball_r"); handL = F("hand_l"); handR = F("hand_r"); head = F("head"); pelvis = F("pelvis"); chest = F("spine_03"); thighL = F("thigh_l"); thighR = F("thigh_r");
+                stick = F("Stick"); blade = F("Blade");
+                joints = new[] { "pelvis", "spine_01", "spine_03", "head", "thigh_l", "thigh_r", "calf_l", "calf_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r" }.Select(F).Where(t => t).ToArray();
+                was = new Quaternion[joints.Length];
+                footY = Mathf.Min(footL.position.y, footR.position.y);
+            }
+            /// The closest two segments come to each other.
+            static float Gap(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+            {
+                float best = 99f;
+                for (int i = 0; i <= 12; i++) { var p = Vector3.Lerp(a, b, i / 12f); var cd = d - c; var q = c + cd * Mathf.Clamp01(Vector3.Dot(p - c, cd) / Mathf.Max(1e-6f, cd.sqrMagnitude)); best = Mathf.Min(best, Vector3.Distance(p, q)); }
+                return best;
+            }
+            static bool Outside(Vector3 p)
+            {
+                const float r = 28f;
+                float x = Mathf.Abs(p.x), z = Mathf.Abs(p.z);
+                if (x > 72f && z > 14.5f) return new Vector2(x - 72f, z - 14.5f).magnitude > r;
+                return x > 100f || z > 42.5f;
+            }
+            public void Step(Transform root, float dt, float t, bool count, bool has, Vector3 puck, IEnumerable<Measure> others)
+            {
+                for (int i = 0; i < joints.Length; i++)
+                {
+                    var q = Quaternion.Inverse(joints[i].parent.rotation) * joints[i].rotation;
+                    if (begun && count) { float a = Quaternion.Angle(was[i], q) / dt; if (a > snap) { snap = a; snapAt = t; snapOf = joints[i].name; } }
+                    was[i] = q;
+                }
+                foreach (var left in new[] { true, false })
+                {
+                    var foot = left ? footL : footR; var ball = left ? ballL : ballR; var last = left ? lastL : lastR;
+                    if (begun && count && foot.position.y < footY + 0.06f)
+                    {
+                        // a blade on the ice glides along its own length: anything sideways is a slide
+                        var v = (foot.position - last) / dt; v.y = 0; var d = ball.position - foot.position; d.y = 0; d.Normalize();
+                        slide += (v - d * Vector3.Dot(v, d)).magnitude; slideN++;
+                    }
+                    if (left) lastL = foot.position; else lastR = foot.position;
+                }
+                begun = true;
+                if (!count) return;
+                throughN++;
+                bool hit = false, out_ = Outside(head.position) || Outside(handL.position) || Outside(handR.position) || Outside(footL.position) || Outside(footR.position);
+                if (stick && stick.gameObject.activeSelf)
+                {
+                    Vector3 a = stick.position, b = stick.position + stick.forward * stick.localScale.z; float len = (b - a).magnitude;
+                    stickOn++; stickMin = Mathf.Min(stickMin, len); stickMax = Mathf.Max(stickMax, len);
+                    grip += Gap(handR.position, handR.position + Vector3.up * 0.01f, a, b); gripN++;
+                    var from = Vector3.Lerp(a, b, 0.12f);
+                    foreach (var o in others.Append(this))
+                    {
+                        if (Gap(from, b, o.pelvis.position, o.chest.position) < 0.42f || Gap(from, b, o.thighL.position, o.footL.position) < 0.24f || Gap(from, b, o.thighR.position, o.footR.position) < 0.24f || Gap(from, b, o.chest.position, o.head.position) < 0.3f) hit = true;
+                    }
+                    if (Outside(b)) out_ = true;
+                    if (b.y < -0.25f) under++;
+                    var mid = blade.position - stick.right * 0.42f;
+                    if (has) { puckGap += new Vector2(mid.x - puck.x, mid.z - puck.z).magnitude; puckN++; }
+                }
+                if (hit) through++;
+                if (out_) wall++;
+            }
+            static string N(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+            public string Row(string scene, string who) => string.Join(",", scene, who, N(slideN > 0 ? slide / slideN : 0), stickOn > 0 ? N(stickMin) : "", stickOn > 0 ? N(stickMax) : "", gripN > 0 ? N(grip / gripN) : "", puckN > 0 ? N(puckGap / puckN) : "", N(100f * through / Mathf.Max(1f, throughN)), N(100f * wall / Mathf.Max(1f, throughN)), N(snap), snapOf, N(snapAt));
+            public const string Head = "sheet,who,skate slide ft/s,stick min ft,stick max ft,right hand off stick ft,puck off blade ft,stick through a body %,through the boards %,fastest joint deg/s,joint,at s";
+        }
+
+        static string Arg(string name) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, name); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
+
+        public static void Sheets()
+        {
+            try { MakeSheets(); }
+            catch (Exception e) { Debug.LogError("SHEETS failed: " + e); EditorApplication.Exit(1); }
+        }
+
+        static void MakeSheets()
+        {
+            const int S = 250, Cols = 6, Frames = 12;
+            var logs = Path.Combine(Directory.GetCurrentDirectory(), "Logs");
+            var dir = Path.Combine(logs, "sheets", Arg("-tag") ?? "now");
+            Directory.CreateDirectory(dir);
+            var want = Arg("-sheets")?.Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
+            var clips = Path.Combine(logs, "clips");
+            var scenes = Scenes().Concat(Directory.Exists(clips) ? Directory.GetFiles(clips, "*.json").OrderBy(x => x).Select(Real) : Enumerable.Empty<Scene>()).Where(s => want == null || want.Contains(s.name)).ToList();
+            foreach (var missing in want?.Where(x => scenes.All(s => s.name != x)) ?? Enumerable.Empty<string>()) Debug.LogError("SHEETS: there's no \"" + missing + "\"");
+
+            var cam = new GameObject("Cam").AddComponent<Camera>();
+            cam.backgroundColor = new Color(0.62f, 0.68f, 0.75f); cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.fieldOfView = 16f; cam.nearClipPlane = 1f; cam.farClipPlane = 400f;
+            var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.1f; sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.6f;
+            sun.transform.rotation = Quaternion.Euler(60, -30, 0);
+            float shadows = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 90f;
+            RenderSettings.ambientLight = new Color(0.55f, 0.55f, 0.6f);
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Rink();
+            var puck = MeshKit.Prim(PrimitiveType.Cylinder, "Puck", null, Vector3.zero, new Vector3(0.25f, 0.04f, 0.25f), Mats.Lit(new Color(0.02f, 0.02f, 0.02f), 0.3f)).transform;
+            var label = new GameObject("Label").AddComponent<TextMesh>();
+            label.font = font; label.GetComponent<MeshRenderer>().sharedMaterial = font.material; label.fontSize = 48; label.color = new Color(0.05f, 0.08f, 0.15f); label.anchor = TextAnchor.UpperLeft;
+            label.transform.SetParent(cam.transform, false);
+
+            var rt = new RenderTexture(S, S, 24) { antiAliasing = 4 }; cam.targetTexture = rt;
+            var shot = new Texture2D(S, S, TextureFormat.RGB24, false);
+            float clock = 0f; ModelSkater.Clock = () => clock;
+            var csv = new StringBuilder(Measure.Head + "\n");
+            foreach (var sc in scenes)
+            {
+                UnityEngine.Random.InitState(7);
+                clock += 100f; // (nobody's stick is still on the ice from the last fight)
+                foreach (var m in sc.men)
+                {
+                    m.view = ModelSkater.TryMake(null, m.role, m.home, m.home ? new Color(0.05f, 0.15f, 0.45f) : new Color(0.6f, 0.08f, 0.1f), Color.white, font, m.home ? "TOR" : "MTL");
+                    if (m.view == null) throw new Exception("no player models in Resources/Players (scripts/blender/make_players.py makes them)");
+                }
+                var sheet = new Texture2D(S * Cols, S * 4, TextureFormat.RGB24, false);
+                float t = sc.t0 - sc.lead, start = clock - t; int shown = 0; const float step = 1f / 60f;
+                bool first = true;
+                while (shown < Frames)
+                {
+                    float due = sc.t0 + (sc.t1 - sc.t0) * shown / (Frames - 1);
+                    float dt = first ? 1e-4f : Mathf.Min(step, due - t);
+                    // (a step no shorter than a millisecond, so the measures don't divide by nothing)
+                    if (!first && dt < 1e-3f) dt = 1e-3f;
+                    if (!first) t += dt;
+                    clock = start + t;
+                    puck.position = sc.puck(t);
+                    foreach (var m in sc.men)
+                    {
+                        var n = m.at(t);
+                        m.view.gameObject.SetActive(n.on);
+                        if (!n.on) continue;
+                        m.view.velocity = n.vel.sqrMagnitude > 1e-6f ? n.vel : new Vector2(1e-3f, 0f); // (at exactly nothing he works it out from where he last was: the origin, the first time)
+                        m.view.Pose(n.pos, n.heading, n.act, n.has, puck.position, dt);
+                    }
+                    foreach (var m in sc.men)
+                    {
+                        if (!m.view.gameObject.activeSelf) continue;
+                        m.m ??= new Measure(m.view);
+                        m.m.Step(m.view.transform, dt, t - sc.t0, t >= sc.t0 && !first, m.at(t).has, puck.position, sc.men.Where(o => o != m && o.m != null && o.view.gameObject.activeSelf).Select(o => o.m));
+                    }
+                    first = false;
+                    if (t < due - 1e-4f) continue;
+                    // the picture: side (from his right, as the main camera has it when he's going to the right), then front
+                    var at = sc.men.Length > 1 && !sc.name.StartsWith("real") ? sc.men.Aggregate(Vector3.zero, (v, m) => v + m.view.transform.position) / sc.men.Length : sc.men[sc.focus].view.transform.position;
+                    var look = at + Vector3.up * (sc.height * 0.36f);
+                    var baked = sc.men.Where(m => m.view.gameObject.activeSelf).Select(m => Bake(m.view)).ToList();
+                    float far = sc.height / 2f / Mathf.Tan(8f * Mathf.Deg2Rad);
+                    for (int view = 0; view < 2; view++)
+                    {
+                        var dirn = Quaternion.Euler(0, -sc.facing, 0) * (view == 0 ? new Vector3(0, 0, -1f) : new Vector3(1f, 0, 0));
+                        cam.transform.position = look + (dirn + Vector3.up * 0.16f).normalized * far;
+                        cam.transform.LookAt(look);
+                        label.text = (shown == 0 && view == 0 ? sc.title + "\n" : "") + (t - sc.t0).ToString("0.00", CultureInfo.InvariantCulture) + " s " + (view == 0 ? "side" : "front");
+                        label.characterSize = 0.0062f; label.transform.localPosition = new Vector3(-0.272f, 0.276f, 2f); label.transform.localRotation = Quaternion.identity;
+                        cam.Render();
+                        RenderTexture.active = rt; shot.ReadPixels(new Rect(0, 0, S, S), 0, 0); shot.Apply(); RenderTexture.active = null;
+                        int row = shown / Cols * 2 + view;
+                        sheet.SetPixels(shown % Cols * S, (3 - row) * S, S, S, shot.GetPixels());
+                    }
+                    foreach (var (go, mesh, smr) in baked) { smr.enabled = true; Object.DestroyImmediate(go); Object.DestroyImmediate(mesh); }
+                    shown++;
+                }
+                sheet.Apply();
+                File.WriteAllBytes(Path.Combine(dir, sc.name + ".png"), sheet.EncodeToPNG());
+                Object.DestroyImmediate(sheet);
+                foreach (var m in sc.men) { if (m.m != null) csv.AppendLine(m.m.Row(sc.name, m.role.kind + " " + m.role.team)); Object.DestroyImmediate(m.view.gameObject); }
+                Debug.Log("SHEET " + sc.name);
+            }
+            ModelSkater.Clock = () => Time.time;
+            QualitySettings.shadowDistance = shadows; // (or it's saved into the project)
+            // (sheets from an earlier run that weren't made again keep their measures)
+            var table = Path.Combine(dir, "measures.csv");
+            if (File.Exists(table)) foreach (var line in File.ReadAllLines(table).Skip(1)) if (scenes.All(x => x.name != line.Split(',')[0])) csv.AppendLine(line);
+            File.WriteAllText(table, csv.ToString());
+            // a page to look through them all
+            var page = new StringBuilder("<!doctype html><meta charset=utf-8><title>Animation sheets</title><style>body{font:16px sans-serif;margin:24px;background:#eef1f5}img{width:100%;max-width:1500px;display:block}</style>");
+            foreach (var png in Directory.GetFiles(dir, "*.png").Select(Path.GetFileNameWithoutExtension).OrderBy(x => x.StartsWith("real") ? 1 : 0).ThenBy(x => x)) page.Append("<h2 id=\"" + png + "\">" + png + "</h2><img loading=lazy src=\"" + png + ".png\">");
+            File.WriteAllText(Path.Combine(dir, "index.html"), page.ToString());
+            Debug.Log("SHEETS written to " + dir + ": " + scenes.Count);
+        }
+
+        /// His mesh as it's posed now, standing in for the live one (batch mode doesn't re-skin it).
+        static (GameObject go, Mesh mesh, SkinnedMeshRenderer smr) Bake(ModelSkater s)
+        {
+            var smr = s.GetComponentInChildren<SkinnedMeshRenderer>();
+            var mesh = new Mesh(); smr.BakeMesh(mesh, true);
+            var go = new GameObject("Baked");
+            go.transform.SetParent(smr.transform.parent, false);
+            go.transform.localPosition = smr.transform.localPosition; go.transform.localRotation = smr.transform.localRotation;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = smr.sharedMaterials;
+            smr.enabled = false;
+            return (go, mesh, smr);
+        }
+
+        /// The ice with a line every five feet (so a sliding skate shows), and the boards.
+        static void Rink()
+        {
+            const int N = 128;
+            var tex = new Texture2D(N, N, TextureFormat.RGB24, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) tex.SetPixel(x, y, x < 3 || y < 3 ? new Color(0.45f, 0.6f, 0.8f) : new Color(0.93f, 0.95f, 0.97f));
+            tex.Apply();
+            var ice = Mats.Lit(Color.white, 0.1f, 0f, tex); ice.mainTextureScale = new Vector2(40f, 40f);
+            MeshKit.Prim(PrimitiveType.Quad, "Ice", null, Vector3.zero, new Vector3(200f, 200f, 1f), ice, Quaternion.Euler(90, 0, 0));
+            var wall = Mats.Lit(new Color(0.88f, 0.9f, 0.93f), 0.2f); var kick = Mats.Lit(new Color(0.95f, 0.8f, 0.15f), 0.2f);
+            var o = MeshKit.Outline(100f, 42.5f, 28f);
+            MeshKit.Obj("Boards", null, MeshKit.Wall(o, 0f, 0.6f, 3.5f), wall); MeshKit.Obj("Kickplate", null, MeshKit.Wall(o, 0f, 0f, 0.6f), kick);
         }
 
         public static void Run()

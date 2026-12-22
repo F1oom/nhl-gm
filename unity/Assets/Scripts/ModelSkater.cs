@@ -39,6 +39,8 @@ namespace Nhl3D
         bool first = true;
         /// The ice spray thrown up by a hockey stop (one system for the whole rink, set by the bridge).
         public static ParticleSystem Spray;
+        /// The clock the animations run on (the contact sheets put their own in: batch mode's doesn't move).
+        public static System.Func<float> Clock = () => Time.time;
         Material jerseyMat;
         string tri = "";
 
@@ -346,8 +348,8 @@ namespace Nhl3D
             speed = vel.magnitude;
             transform.position = p;
             lastPos = p;
-            if (a != act) { act = a; actStart = Time.time; actT = 0f; } else actT += dt;
-            if (act == Act.Fight || act == Act.Down) lastFight = Time.time;
+            if (a != act) { act = a; actStart = Clock(); actT = 0f; } else actT += dt;
+            if (act == Act.Fight || act == Act.Down) lastFight = Clock();
             // how fast his direction of travel is turning (degrees a second)
             if (speed > 2f)
             {
@@ -405,7 +407,7 @@ namespace Nhl3D
         {
             foreach (var (t, r, lp) in rest) { t.localRotation = r; t.localPosition = lp; }
             float k = Mathf.Clamp01(speed / 30f);
-            float since = Time.time - actStart;
+            float since = Clock() - actStart;
             bool back = backBlend > 0.5f;
             // how much of each way of skating: striding (not when coasting to a stop), quick starts, crossovers
             float strideW = Smooth(3.5f, 9f, speed) * Smooth(-7f, -1.5f, accel);
@@ -581,7 +583,7 @@ namespace Nhl3D
                     // a fist in his sweater, the other cocked and thrown at his head
                     freeHands = true;
                     if (punchSeed < 0f) punchSeed = Random.value; // his own rhythm
-                    float pt = Mathf.Repeat(Time.time * 1.5f + punchSeed, 1f);
+                    float pt = Mathf.Repeat(Clock() * 1.5f + punchSeed, 1f);
                     float thrown = pt < 0.22f ? pt / 0.22f : pt < 0.42f ? 1f - (pt - 0.22f) / 0.2f : 0f;
                     lh = new Vector3(-0.15f, 4.4f, 1.5f);
                     rh = Vector3.Lerp(new Vector3(0.75f, 5.0f, 0.15f), new Vector3(0.15f, 5.3f, 2.1f), thrown);
@@ -615,7 +617,7 @@ namespace Nhl3D
             var wEnd = transform.TransformPoint(curEnd);
             var along = wEnd - wTop;
             float len = Mathf.Max(0.5f, along.magnitude);
-            if (stick) stick.gameObject.SetActive(Time.time - lastFight > 18f); // the gloves and stick come off for a fight
+            if (stick) stick.gameObject.SetActive(Clock() - lastFight > 18f); // the gloves and stick come off for a fight
             if (stick)
             {
                 stick.position = wTop;
