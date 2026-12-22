@@ -11,6 +11,7 @@ const { simulateGame } = await import("../../src/engine/sim/engine.ts");
 const { Choreographer } = await import("../../src/engine/choreo/choreo.ts");
 const { stopPlan } = await import("../../src/engine/choreo/broadcast.ts");
 const { REPLAY, replayLength } = await import("../../src/engine/choreo/choreo.ts");
+const { skinOf } = await import("../../src/engine/choreo/skin.ts");
 const { ARENAS, arenaForUnity } = await import("../../src/engine/arenas.ts");
 const { teamColor } = await import("../../src/ui/teamColors.ts");
 const history = JSON.parse(fs.readFileSync("src/data/generated/history.json", "utf8")) as { champions: Record<string, string> };
@@ -44,7 +45,7 @@ for (const [home, away, seed] of process.argv.includes("--arenas") ? [] : GAMES)
   const setup = {
     arena: arenaForUnity(home, cups(home)),
     home: club(home), away: club(away),
-    roles: c.roles.map((r) => ({ id: r.id, team: r.team === "REF" ? "ref" : r.team === home ? "home" : "away", kind: r.kind, number: r.number ?? -1, name: r.name })),
+    roles: c.roles.map((r) => ({ id: r.id, team: r.team === "REF" ? "ref" : r.team === home ? "home" : "away", kind: r.kind, number: r.number ?? -1, name: r.name, skin: skinOf(r.id, home).tone, body: skinOf(r.id, home).body ?? "" })),
   };
   // the stoppages and the goals' replays, as Match3D sends them
   const last = frames.at(-1)!.t, stops = res.events.flatMap((e, i) => { const drop = e.type === "faceoff" ? c.showTime(e) : null; return drop && drop < last ? [stopPlan(res.events, i, drop, home, (x) => c.showTime(x))] : []; });

@@ -66,6 +66,8 @@ namespace Nhl3D
         public string kind = "F"; // F, D, G, ref, lines
         public int number = -1;
         public string name = "";
+        public int skin = -1; // his skin tone, 0 (fair) to 4; -1 leaves it to the body his id draws (src/engine/choreo/skin.ts)
+        public string body = ""; // the skater model he must have (a to h), or none
     }
 
     [Serializable]

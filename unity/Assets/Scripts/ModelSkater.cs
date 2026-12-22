@@ -132,6 +132,9 @@ namespace Nhl3D
             bool goalie = role.kind == "G", official = role.kind == "ref" || role.kind == "lines";
             // a body for him, the same every game (by his id): eight skaters, two goalies, two officials
             string kind = goalie ? "goalie_" : official ? "official_" : "skater_", letters = goalie || official ? "ab" : "abcdefgh";
+            // (one whose face goes with his skin, when the app has told us it: skin.ts)
+            if (role.skin >= 0 && !goalie && !official) letters = role.body.Length == 1 && letters.Contains(role.body) ? role.body : role.skin >= 2 ? "bhc" : role.skin == 1 ? "ac" : "acefg";
+            else if (role.skin >= 2 && official) letters = "b";
             string variant = kind + letters[Mathf.Abs(role.id * 7919) % letters.Length];
             var prefab = Resources.Load<GameObject>("Players/" + variant);
             if (prefab == null) { variant = kind + "a"; prefab = Resources.Load<GameObject>("Players/" + variant); } // (a build from before the others)
@@ -359,16 +362,17 @@ namespace Nhl3D
             Color bright = deep == primary ? secondary : primary;
             Color club = home ? deep : white, gear = new Color(0.05f, 0.05f, 0.05f);
             Color hair = new Color(0.23f, 0.16f, 0.12f), brows = new Color(0.25f, 0.18f, 0.12f);
-            Texture2D skin = null; bool visor = false;
+            Texture2D skin = null; var tint = Vector4.one; bool visor = false;
             var prefabMats = smr.sharedMaterials;
             foreach (var pm in prefabMats)
             {
                 string mn = pm ? pm.name : "";
-                if (mn.StartsWith("Skin")) skin = SkinTexture(mn, variant);
+                if (mn.StartsWith("Skin")) skin = SkinTexture(mn, variant, role.skin, out tint);
                 else if (mn.StartsWith("Eyebrows")) brows = HairColor(mn, brows);
                 else if (mn.StartsWith("Hair")) hair = HairColor(mn, hair);
                 else if (mn.StartsWith("Visor")) visor = true;
             }
+            if (role.skin >= 2) hair = brows = new Color(0.09f, 0.07f, 0.06f); // (dark hair with darker skin)
             // every part's colour and gloss (Parts has the order)
             var slot = new Vector4[Slots];
             void Put(int k, Color c, float gloss) { var l = c.linear; slot[k] = new Vector4(l.r, l.g, l.b, gloss); }
@@ -387,6 +391,7 @@ namespace Nhl3D
             if (role.kind == "ref") { m.SetVector("_Arm", new Vector4(0.33f, 0.4f, 0, 0)); m.SetColor("_ArmColor", new Color(0.95f, 0.35f, 0.04f)); } // (a linesman has none)
             m.SetTexture("_Weave", Weave()); m.SetTexture("_Folds", Folds());
             if (skin) m.SetTexture("_SkinTex", skin);
+            m.SetVector("_SkinTint", tint);
             m.SetTexture("_EyesTex", Resources.Load<Texture2D>("Players/eyes"));
             m.SetColor("_Belt", dark * 0.6f);
             m.SetColor("_Laces", new Color(0.92f, 0.92f, 0.92f, official ? 0 : 1));
@@ -409,13 +414,29 @@ namespace Nhl3D
 
         /// The skin texture the material names ("Skin_young_african_male": Players/skin_young_african_male, shared by the
         /// players who have that skin), or one beside the model (a build from before).
-        static Texture2D SkinTexture(string materialName, string variant)
+        /// With a tone (skin.ts) the texture is tinted to that tone's colour, on whichever of the light and dark ones is nearer.
+        static Texture2D SkinTexture(string materialName, string variant, int tone, out Vector4 tint)
         {
+            tint = Vector4.one;
             string skin = materialName.Length > 5 ? materialName.Substring(5) : "";
             int dot = skin.IndexOf('.'); if (dot >= 0) skin = skin.Substring(0, dot); // (Blender's ".001")
+            bool dark = skin.Contains("african");
+            if (tone >= 0 && dark != tone >= 4) { skin = skin.Contains("middleage") ? "middleage_" : "young_"; skin += tone >= 4 ? "african_male" : "caucasian_male"; }
+            if (tone >= 1 && TextureTone.TryGetValue(skin, out var from))
+            {
+                Color to = Tones[Mathf.Min(tone, 4)], a = ((Color)from).linear; to = to.linear;
+                tint = new Vector4(to.r / a.r, to.g / a.g, to.b / a.b, 1f);
+            }
             var t = skin.Length > 0 ? Resources.Load<Texture2D>("Players/skin_" + skin) : null;
             return t ? t : Resources.Load<Texture2D>($"Players/{variant}_skin");
         }
+
+        /// The five tones: what the cheeks and forehead of the players in each measure in the NHL's own photos.
+        static readonly Color32[] Tones = { new Color32(210, 155, 135, 255), new Color32(203, 145, 114, 255), new Color32(182, 122, 92, 255), new Color32(150, 98, 70, 255), new Color32(113, 66, 47, 255) };
+        /// The middle colour of each skin texture.
+        static readonly Dictionary<string, Color32> TextureTone = new Dictionary<string, Color32> {
+            ["middleage_african_male"] = new Color32(102, 64, 44, 255), ["young_african_male"] = new Color32(90, 57, 41, 255), ["middleage_caucasian_male"] = new Color32(214, 171, 142, 255),
+            ["young_asian_male"] = new Color32(207, 166, 139, 255), ["young_caucasian_male"] = new Color32(227, 174, 142, 255), ["young_caucasian_male2"] = new Color32(207, 166, 138, 255) };
 
         /// The colour make_players.py writes into the name of a hair material ("Hair_6a3a22", "Hair_a3814f.001").
         static Color HairColor(string materialName, Color fallback)

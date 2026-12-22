@@ -231,6 +231,20 @@ The ice-level camera's gain is mostly that it now stands somewhere else and sees
 - The ice-level and close-up cameras turn quickly when the puck goes past them.
 - The director shows the crowd in place of a bench that hardly anyone has sat on yet, early in a game. Joining the animation job fills the benches.
 
+## Skin tones: done (Dec 22, 2026)
+
+![Fifteen players](visual-overhaul/skin-tones.jpg)
+
+You spotted that Lane Hutson and Michael Bunting were drawn as Black. The body was picked from a player's id number, and three of the eight skaters aren't white, so more than a third of the league came out wrong.
+
+- Each player now has one of five tones (`src/engine/choreo/skin.ts`). It lists the 60 rostered players and prospects who aren't fair, plus Kevin He, who is fair but gets a different face. Everyone else is fair.
+- The tones come from the players' official NHL headshots: all 841 on a roster, and the prospects who have one. The skin was measured, then checked by eye. Wikipedia's [list of Black NHL players](https://en.wikipedia.org/wiki/List_of_black_NHL_players) and [race and ethnicity in the NHL](https://en.wikipedia.org/wiki/Race_and_ethnicity_in_the_NHL) were the cross-check. No photo is kept or shipped.
+- In the game the five tones come out in nearly the same steps as in the photos.
+- Invented players and officials follow the league's own mix: about one in twenty isn't fair.
+- `scripts/skin-check.ts` checks the list against the game's players.
+
+**What it isn't:** a likeness. Faces, hair and beards still come from the eight bodies. A prospect with no headshot is drawn fair.
+
 ## The trial join with the animation job
 
 ![This branch and the two joined](visual-overhaul/area4/joined.jpg)

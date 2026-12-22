@@ -33,6 +33,7 @@ Shader "NHL/Kit"
         _SockA ("Sock stripe bands", Vector) = (0,0,0,0)
         _SockB ("Sock stripe 2 bands", Vector) = (0,0,0,0)
         _SkinTex ("Skin", 2D) = "white" {}
+        _SkinTint ("Skin tone (linear, over the texture)", Vector) = (1, 1, 1, 0)
         _EyesTex ("Eyes", 2D) = "white" {}
         _Belt ("Belt (breezers)", Color) = (0,0,0,1)
         _Side ("Side stripe (breezers; alpha 0 = none)", Color) = (0,0,0,0)
@@ -63,6 +64,7 @@ Shader "NHL/Kit"
         float4 _BandsA, _BandsB, _SockA, _SockB, _BackRect, _FrontRect, _SleeveRect, _Arm, _Chest;
         float _Fade, _YokeY, _NeckY, _WeaveTile, _WeaveStrength, _VStripes;
         sampler2D _BackTex, _FrontTex, _SleeveTex, _Weave, _Folds, _SkinTex, _EyesTex;
+        float4 _SkinTint;
         struct Input { float4 band; float4 bind; float2 gearUV; float3 worldPos; }; // (not "uv...": surface shaders read those as texture names)
         void vert (inout appdata_full v, out Input o)
         {
@@ -132,7 +134,7 @@ Shader "NHL/Kit"
                 if (fwd > -0.03 && across < 0.021 && b > 0.13 && b < 0.215 && frac(b * 55 + across * 30) < 0.4) c = _Laces.rgb;
             }
             else if (part > 5.5 && part < 6.5) {
-                c = tex2D(_SkinTex, IN.gearUV).rgb;
+                c = tex2D(_SkinTex, IN.gearUV).rgb * _SkinTint.rgb;
                 // his beard (or none), thinning out at its edges
                 float hairs = tex2D(_Folds, IN.gearUV * 23.0).a, grown = smoothstep(0.35, 0.75, IN.band.w + (hairs - 0.35) * 0.45) * step(0.02, IN.band.w);
                 c = lerp(c, _Slot[8].rgb * (0.75 + 0.6 * hairs), grown * 0.92);

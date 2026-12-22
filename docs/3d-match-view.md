@@ -49,6 +49,10 @@ React playback (clock, speed, pause) ───────── SendMessage ─
 - **Replays, in every mode:** a goal from three cameras, a period's highlights from two each, with a wipe in and out (`Wipe.cs`).
 - A man right up against a low camera fades out of the picture (`Fade.cs`).
 
+## Skin tones
+
+`src/engine/choreo/skin.ts` has the tone (0 fair to 4 darkest) of every real player who isn't fair, read from the NHL's headshots. It goes to Unity with each role (`skin`, and `body` where a player needs one of the eight models in particular). `ModelSkater.TryMake` picks a body that goes with the tone, and `Kit.shader` tints the skin. To fix a player, change their line.
+
 ## Arena research (32 of 32)
 
 `src/engine/arenas.ts` has every 2026-27 arena with its opening year and hockey capacity. It also records each one's seating tiers, suite rings, scoreboard, roof, press location, main camera and distinctive features. Examples:
