@@ -14,7 +14,8 @@ namespace Nhl3D
     /// pass before it goes, and have his blade where one's going to get to him.
     public struct Soon
     {
-        public bool passing, coming;
+        public bool passing, coming, shooting;
+        public float shotIn; // seconds till his shot goes (nothing: it's gone)
         public float passIn, comeIn; // seconds till it leaves his stick, and till one gets to him
         public Vector3 passDir, comeAt, comeDir; // which way it goes; where it comes within his reach (from him, the rink's axes), and which way it's going there
         /// Where a puck coming in along `dir` (past him or to him) and ending up at `at` first comes within `reach` of him.
@@ -146,8 +147,24 @@ namespace Nhl3D
         public void Ahead(float t, int carrier, Soon[] into)
         {
             for (int i = 0; i < into.Length; i++) into[i] = default;
+            int i0 = IndexAt(t);
+            // a shot: when the puck really goes, however long he had to wind up
+            var next = i0 + 1 < frames.Count && !frames[i0 + 1].cut ? frames[i0 + 1] : null;
+            for (int i = 0; next != null && i + 4 < next.p.Length; i += 5)
+            {
+                int role = (int)next.p[i], what = (int)next.p[i + 4];
+                if (what != Act.Shoot && what != Act.Slap || role < 0 || role >= into.Length) continue;
+                for (int j = Mathf.Max(0, i0 - 1); j + 1 < frames.Count && j < i0 + 9 && !frames[j + 1].cut; j++)
+                {
+                    if (!Find(frames[j], role, out var p0, out _, out _) || !Find(frames[j + 1], role, out var p1, out _, out _)) break;
+                    var a = new Vector2(frames[j].puck[0], frames[j].puck[1]); var b = new Vector2(frames[j + 1].puck[0], frames[j + 1].puck[1]);
+                    if ((b - a).magnitude < 50f * (frames[j + 1].t - frames[j].t) || (b - p1).magnitude < (a - p0).magnitude + 1.5f || (a - p0).magnitude > 6f) continue;
+                    into[role].shooting = true; into[role].shotIn = Mathf.Max(0f, frames[j].t - t);
+                    break;
+                }
+            }
             bool gone = carrier < 0;
-            for (int j = IndexAt(t) + 1; j < frames.Count && frames[j].t < t + 1.3f && !frames[j].cut; j++)
+            for (int j = i0 + 1; j < frames.Count && frames[j].t < t + 1.3f && !frames[j].cut; j++)
             {
                 var f = frames[j];
                 if (!gone)

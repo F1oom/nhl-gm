@@ -203,6 +203,7 @@ namespace Nhl3D
             Func<float, Vector3> Shot(float off, float lift) => Then(puck0, off, Line(new Vector3(1.6f, 0.08f, 0f), new Vector3(41.6f, lift, 0f), off, off + 0.3f));
             Func<float, float> net = t => 0f;
             yield return One("wrist", "Wrist or snap shot", 0f, 1.25f, still, Shot(0.5f, 3f), Do(Act.Shoot, 0f, 1.1f), t => t < 0.5f, heading: net);
+            yield return new Scene { name = "snap", title = "The same, another man", t0 = 0f, t1 = 1.25f, height = 9.5f, puck = Shot(0.5f, 3f), men = new[] { Mk("F", still, Do(Act.Shoot, 0f, 1.1f), t => t < 0.5f, net, id: 8, puck: Shot(0.5f, 3f)) } };
             yield return One("wrist-moving", "Wrist shot in stride", -0.2f, 1.2f, Go(16f), Then(Carried(Go(16f)), 0.5f, Line(new Vector3(9.6f, 0.08f, 0f), new Vector3(49.6f, 3f, 0f), 0.5f, 0.8f)), Do(Act.Shoot, 0f, 1.1f, Act.Skate), t => t < 0.5f, heading: net);
             yield return One("slap", "Slap shot", 0f, 1.5f, still, Shot(0.75f, 3f), Do(Act.Slap, 0f, 1.35f), t => t < 0.75f, heading: net);
             yield return One("one-timer", "One-timer (a pass, then a slap shot)", 0f, 1.4f, still, Then(Line(new Vector3(10f, 0.08f, 45f), new Vector3(1.6f, 0.08f, 0f), 0.15f, 0.75f), 0.75f, Line(new Vector3(1.6f, 0.08f, 0f), new Vector3(41.6f, 3f, 0f), 0.75f, 1.05f)), Do(Act.Slap, 0f, 1.35f), t => false, heading: net);

@@ -48,6 +48,7 @@ namespace Nhl3D
         /// A pass is on his blade: it's his from here, as far as the picture goes (the timeline has it run on to his skates).
         public bool Caught => !goalie && !official && !carrying && taking > 0.6f && soon.coming && soon.comeIn < 0.12f && puckAt.y < 1f
             && new Vector2(puckAt.x - transform.position.x, puckAt.z - transform.position.z).magnitude < 4.1f && (PuckSpot - transform.position - soon.comeAt).magnitude < 1.6f;
+        bool snapShot;
         float taking, gave = 9f, sentAt = -9f; Vector3 takeAt, takeDir, sendDir; // taking a pass: how far his blade's gone out to it, where, and how long he's had it
         bool Saving => goalie && (act == Act.Save || act == Act.Beaten);
         Vector3 knock, knockFrom; float knockYaw, sinceHit = 9f, handsOff; bool drove; // a hit: which way it sends him and how hard, and what it does to him
@@ -433,7 +434,9 @@ namespace Nhl3D
             {
                 if (a == Act.Hit) { knock = Vector3.zero; knockFrom = vel; knockYaw = yaw; sinceHit = 0f; }
                 if (a == Act.Check) drove = act == Act.Lineup; // (a man just leaning on another, in a battle, hasn't come at him)
+                if (a == Act.Shoot) snapShot = speed > 15f || Mathf.PerlinNoise(seed + 90f, Clock() * 3f) > 0.55f; // in stride he snaps it; with time, he drags it
                 act = a; actStart = Clock(); actT = 0f;
+                if (soon.shooting && (act == Act.Shoot || act == Act.Slap)) actT = Mathf.Max(0f, (act == Act.Slap ? 0.72f : 0.47f) - soon.shotIn); // (no time to wind up: a rebound, a quick one. The blade goes through it when it goes)
                 if (Saving && going < 0.2f) aimed = false;
             }
             else actT += dt;
@@ -861,11 +864,24 @@ namespace Nhl3D
         /// and finishes high. (They're a stick's length apart, give or take: Hands() makes it exact.)
         static readonly (float t, Vector3 hand, Vector3 blade)[] WristKeys =
         {
-            (0f, new Vector3(-0.3f, 3.3f, 1.1f), new Vector3(1.0f, 0.03f, 3.6f)),
-            (0.33f, new Vector3(-0.3f, 3.4f, 1.3f), new Vector3(2.7f, 0.03f, -0.3f)),
-            (0.5f, new Vector3(-0.9f, 3.3f, 0.9f), new Vector3(1.6f, 0.03f, 2.9f)),
-            (0.62f, new Vector3(-0.7f, 3.5f, 1.0f), new Vector3(0.3f, 1.0f, 4.7f)),
-            (0.95f, new Vector3(-0.5f, 3.7f, 1.2f), new Vector3(-0.5f, 2.6f, 5.5f)),
+            (0f, new Vector3(-0.3f, 3.3f, 1.1f), new Vector3(1.0f, 0.03f, 3.4f)),
+            (0.3f, new Vector3(-0.1f, 3.4f, 1.5f), new Vector3(2.5f, 0.03f, 0.2f)),
+            (0.38f, new Vector3(-0.2f, 3.4f, 1.45f), new Vector3(2.5f, 0.03f, 0.5f)),
+            (0.5f, new Vector3(-0.8f, 3.2f, 0.95f), new Vector3(1.4f, 0.03f, 3.3f)),
+            (0.6f, new Vector3(-0.95f, 3.1f, 0.85f), new Vector3(0.5f, 0.7f, 4.9f)),
+            (0.78f, new Vector3(-0.95f, 3.15f, 0.95f), new Vector3(-0.1f, 1.7f, 5.4f)),
+            (1.1f, new Vector3(-0.6f, 3.2f, 1.05f), new Vector3(0.5f, 0.7f, 4.8f)),
+        };
+        /// A snap shot: hardly drawn back at all, and away.
+        static readonly (float t, Vector3 hand, Vector3 blade)[] SnapKeys =
+        {
+            (0f, new Vector3(-0.3f, 3.3f, 1.1f), new Vector3(1.0f, 0.03f, 3.4f)),
+            (0.22f, new Vector3(-0.4f, 3.3f, 1.2f), new Vector3(1.5f, 0.03f, 2.9f)),
+            (0.4f, new Vector3(-0.2f, 3.4f, 1.4f), new Vector3(2.1f, 0.03f, 1.7f)),
+            (0.5f, new Vector3(-0.7f, 3.2f, 1.0f), new Vector3(1.4f, 0.03f, 3.3f)),
+            (0.58f, new Vector3(-0.85f, 3.15f, 0.95f), new Vector3(0.7f, 0.45f, 4.7f)),
+            (0.74f, new Vector3(-0.85f, 3.2f, 1.0f), new Vector3(0.2f, 1.1f, 5.2f)),
+            (1.05f, new Vector3(-0.5f, 3.25f, 1.05f), new Vector3(0.7f, 0.4f, 4.6f)),
         };
         static readonly (float t, Vector3 hand, Vector3 blade)[] SlapKeys =
         {
@@ -916,9 +932,14 @@ namespace Nhl3D
             }
             if (act == Act.Shoot)
             {
-                float load = Smooth(0f, 0.45f, t), rel = Smooth(0.45f, 0.62f, t), fol = Smooth(0.62f, 0.95f, t);
-                yawOut = 35f * load - 60f * rel - 12f * fol;
-                lean += 8f * load + 16f * rel; drop += 0.25f * load + 0.1f * rel; shift = 0.3f * load - 0.6f * rel;
+                // weight on the back foot, then through onto the front one; on a hard one the back foot comes up off the ice behind
+                // him. His chest finishes square to the net, and he stands up out of it
+                float big = snapShot ? 0.55f : 1f, load = Smooth(0f, 0.36f, t), rel = Smooth(0.38f, 0.56f, t), done = Smooth(0.8f, 1.15f, t);
+                yawOut = 36f * load * big - (36f * big + 14f) * rel + 10f * done;
+                lean += 6f * load + 12f * rel - 8f * done; drop += (0.42f * load - 0.12f * rel) * (1f - 0.6f * done); shift = (0.42f * load - 0.8f * rel) * (0.6f + 0.4f * big) * (1f - done);
+                float kick = Smooth(0.46f, 0.68f, t) * (1f - Smooth(0.85f, 1.12f, t)) * (snapShot ? 0.45f : 1f);
+                fl = new Vector3(-0.6f, fy, 0.35f + 0.45f * rel); fr = new Vector3(0.75f - 0.15f * kick, fy + 0.55f * kick, -0.4f - 1.1f * kick);
+                return;
             }
             else if (act == Act.Slap)
             {
@@ -1085,7 +1106,7 @@ namespace Nhl3D
             if (reachFor > 0f && !goalie) end = Vector3.Lerp(end, Heel(looseAt, top, 1f), reachFor * reachFor * (3f - 2f * reachFor));
             switch (act)
             {
-                case Act.Shoot: if (!goalie) { ShotKeys(WristKeys, actT, out top, out end); top.y *= size; } break; // a wrist or snap shot
+                case Act.Shoot: if (!goalie) { ShotKeys(snapShot ? SnapKeys : WristKeys, actT, out top, out end); top.y *= size; } break; // a wrist or snap shot
                 case Act.Slap: if (!goalie) { ShotKeys(SlapKeys, actT, out top, out end); top.y *= size; } break; // a slap shot
                 case Act.Tip: if (!goalie) { float f = Smooth(0.25f, 0.4f, actT); end = Vector3.Lerp(new Vector3(0.6f, 0.03f, 3.4f), new Vector3(-0.3f, 0.5f, 3.6f), f); } break; // the blade down in front, a flick
                 case Act.Poke:
