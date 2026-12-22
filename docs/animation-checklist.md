@@ -8,7 +8,7 @@ What the 3D view's players, goalies and officials can do, how it looks, and what
 
 ## Progress
 
-**Round 1 (Dec 21, 2026): done, waiting to be watched in a game.** Measured over the same 26 clips of real play, 69 men:
+**Round 1 (Dec 21, 2026): done and approved.** Measured over the same 26 clips of real play, 69 men:
 
 | | Before | After |
 |---|---|---|
@@ -24,7 +24,7 @@ What the 3D view's players, goalies and officials can do, how it looks, and what
 
 Shots, poke checks, celebrations and the fall got new arm paths to suit the rigid stick, but they keep their own places in the list. Sticks still pass through other players in a crowd, about as often as before: that's item 13.
 
-**Round 2 (Dec 21, 2026): done, waiting to be watched in a game.** The same clips of real play, 69 men. The skate measure was corrected this round (it misread a skate tilted on its edge), so round 1 was measured again the same way:
+**Round 2 (Dec 21, 2026): done and approved.** The same clips of real play, 69 men. The skate measure was corrected this round (it misread a skate tilted on its edge), so round 1 was measured again the same way:
 
 | | After round 1 | After round 2 |
 |---|---|---|
@@ -37,7 +37,7 @@ Shots, poke checks, celebrations and the fall got new arm paths to suit the rigi
 5. **Hits.** The hitter comes in low behind a shoulder and drives up through his man. The man hit is thrown the way he's sent, puts a foot out to catch himself, and the boards stop him. Two new labels in `choreo.ts`, `Lineup` and `Hit`, say who's who; results are unchanged. About 33 of a game's 38 hits show it. Nobody is knocked down yet: that's item 27.
 6. **Goalie.** A deep crouch with the glove open and the blocker to the shooter; both knees down together with the pads flat along the ice; up again a leg at a time. Beaten, he no longer spins round to face his own net.
 
-**Round 3 (Dec 21, 2026): done, waiting to be watched in a game.** Measured over 78 men in clips of real play, before and after. This round was about how things look, so the numbers mostly had to hold still:
+**Round 3 (Dec 21, 2026): done and approved.** Measured over 78 men in clips of real play, before and after. This round was about how things look, so the numbers mostly had to hold still:
 
 | | After round 2 | After round 3 |
 |---|---|---|
@@ -50,7 +50,7 @@ Shots, poke checks, celebrations and the fall got new arm paths to suit the rigi
 8. **Stride and starts.** From a standstill he drops low and runs his first few strides on turned-out skates. At speed the free arm swings, the shoulders turn with each push and he sinks into it.
 9. **Gliding and standing.** Everyone breathes, shifts his weight and moves his hands a little. With the puck far away, a man standing still eases up: some stand tall with a hand off the stick, some bend over with it across their knees, and a goalie comes up out of his crouch.
 
-**Round 4 (Dec 21, 2026): done, waiting to be watched in a game.** Measured over 102 men in clips of real play, before and after:
+**Round 4 (Dec 21, 2026): done and approved.** Measured over 102 men in clips of real play, before and after:
 
 | | After round 3 | After round 4 |
 |---|---|---|
@@ -66,7 +66,7 @@ This round the 3D view started reading a second or so ahead in the frames it alr
 11. **Hockey stop.** Only a man who comes to a dead stop from speed does one: skates thrown across, leaning back hard against it, knees deep, snow off the front of the blades. A man who's only easing off sits back on his skates.
 12. **Wrist and snap shots.** The puck goes back with the blade, his weight comes through onto the front foot, the back skate lifts and the blade finishes pointing at the net. A man in stride, or in a hurry, takes a shorter snap shot. On a rebound he no longer winds up after the puck has gone.
 
-**Round 5 (Dec 21, 2026): done, waiting to be watched in a game.** Measured in clips of real play, before and after:
+**Round 5 (Dec 21, 2026): done and approved.** Measured in clips of real play, before and after:
 
 | | After round 4 | After round 5 |
 |---|---|---|
@@ -83,7 +83,7 @@ This round the 3D view started reading a second or so ahead in the frames it alr
 
 **A fix to round 4 too:** `choreo.ts` only started a shooter's wind-up, and sent the blocker into the lane, once the shot had already gone, so neither was ever seen. It looks a moment ahead now. Results are unchanged.
 
-**Round 6 (Dec 21, 2026): done, waiting to be watched in a game.** Measured over four games (245 faceoffs) and in clips, before and after:
+**Round 6 (Dec 21, 2026): done and approved.** Measured over four games (245 faceoffs) and in clips, before and after:
 
 | | After round 5 | After round 6 |
 |---|---|---|
@@ -96,7 +96,7 @@ This round the 3D view started reading a second or so ahead in the frames it alr
 17. **Linesman's puck drop.** He carries the puck in his hand, bends over the dot and holds it out, lets it go and backs away. If the puck is a long way off, his partner fetches it and throws it to him.
 18. **Slap shot and one-timer.** Up behind him with the weight on his back leg, a step into it, the bottom hand sliding down the stick, and a finish off the front leg that settles instead of freezing. The point man who fires it in for a tip winds up for it now.
 
-**Round 7 (Dec 21, 2026): done, waiting to be watched in a game.** Measured in the contact sheets and in the same clips of real play, before and after:
+**Round 7 (Dec 21, 2026): done and approved.** Measured in the contact sheets and in the same clips of real play, before and after:
 
 | | After round 6 | After round 7 |
 |---|---|---|
@@ -109,7 +109,7 @@ This round the 3D view started reading a second or so ahead in the frames it alr
 20. **Goalie covering the puck.** When it's lying in front of him he drops over it, glove flat on top, with the paddle down along the ice in front. If somebody's right on top of him he keeps the paddle in tight.
 21. **Line changes and the bench.** A man coming off puts a hand on the boards and swings his legs over, walks along the bench and sits down. The next man stands up, comes to the boards and hops over as he's due. Everyone who's dressed to skate is on the bench from the start; at a whistle the next line stays sat down till it's time to go. There's no glass in front of the benches now. `choreo.ts` spreads the men along the boards instead of all using one spot; results are unchanged.
 
-**Round 8 (Dec 21, 2026): done, waiting to be watched in a game.** Before and after:
+**Round 8 (Dec 21, 2026): done and approved.** Before and after:
 
 | | After round 7 | After round 8 |
 |---|---|---|
@@ -128,7 +128,7 @@ The boxes are on the near side, under the broadcast camera, and all four live ca
 
 **Gaps closed after round 8:** a man given a game misconduct goes to his bench, along it and down the steps to the dressing room, and isn't seen again (`choreo-check` checks it; nobody is shown serving his five minutes for him). The timeline now says who's in the box and who has been thrown out, so a game joined partway shows them where they should be.
 
-**Round 9 (Dec 22, 2026): done, waiting to be watched in a game.** Before and after:
+**Round 9 (Dec 22, 2026): done and approved.** Before and after:
 
 | | After round 8 | After round 9 |
 |---|---|---|
@@ -143,7 +143,7 @@ The boxes are on the near side, under the broadcast camera, and all four live ca
 
 Still to be seen: in the middle of a five-man hug an elbow sometimes flicks round in a single frame, and the men near one who's down don't step round him.
 
-**Round 10 (Dec 22, 2026): done, waiting to be watched in a game.** Before and after:
+**Round 10 (Dec 22, 2026): done and approved.** Before and after:
 
 | | After round 9 | After round 10 |
 |---|---|---|
@@ -157,7 +157,7 @@ Still to be seen: in the middle of a five-man hug an elbow sometimes flicks roun
 
 Still to be seen: when a deke goes across his body, or two men are right up against each other in a fight, an arm sometimes moves too fast for a frame or two. In open play a deke can take the stick through his own legs for a moment.
 
-**Round 11 (Dec 22, 2026): done, waiting to be watched in a game.** That's every item on the list.
+**Round 11 (Dec 22, 2026): done and approved.** That's every item on the list.
 
 31. **Scrums.** They used to stand side by side facing the same way, twitching. Now everybody finds a man: two or three pairs, nose to nose in front of the net, gloves and sticks still in hand, a fistful of sweater each. Every second or so one gives the other a two-handed shove and he reels back and comes in again, and now and then it's a glove in the face. The rest drift in to watch. A linesman goes to each of the first and last pairs, gets in between with a hand on each man, and holds them apart. Three new act tags in `choreo.ts`: a hold, a shove, and a linesman getting in between (he does it in a fight as well).
 
@@ -215,61 +215,61 @@ These show in almost every sheet, so they come first.
 
 ## The checklist
 
-**Have** works and needs polish. **Rough** is there but wrong. **Missing** has no animation of its own. A tick means it has been redone and approved. Everything has now been redone; the ticks wait for a look in a game.
+**Have** works and needs polish. **Rough** is there but wrong. **Missing** has no animation of its own. A tick means it has been redone and approved. Everything was redone and approved by Dec 22, 2026.
 
 **Skating**
-- [ ] Forward stride: have (8)
-- [ ] Backward: have (3)
-- [ ] Starts: have (8)
-- [ ] Stops: have (11)
-- [ ] Turns: have (4)
-- [ ] Crossovers: have (4)
-- [ ] Gliding and standing: have (9)
-- [ ] Forward to backward and back again: have (3)
+- [x] Forward stride: have (8)
+- [x] Backward: have (3)
+- [x] Starts: have (8)
+- [x] Stops: have (11)
+- [x] Turns: have (4)
+- [x] Crossovers: have (4)
+- [x] Gliding and standing: have (9)
+- [x] Forward to backward and back again: have (3)
 
 **Puck**
-- [ ] Stickhandling: have (2)
-- [ ] Passing: have (10)
-- [ ] Receiving: have (10)
-- [ ] Wrist shot: have (12)
-- [ ] Snap shot: have (12)
-- [ ] Slap shot: have (18)
-- [ ] One-timer: have, as a slap shot that meets the pass (18)
-- [ ] Backhand: have (26)
-- [ ] Tip: have (28)
-- [ ] Dekes: have (29)
+- [x] Stickhandling: have (2)
+- [x] Passing: have (10)
+- [x] Receiving: have (10)
+- [x] Wrist shot: have (12)
+- [x] Snap shot: have (12)
+- [x] Slap shot: have (18)
+- [x] One-timer: have, as a slap shot that meets the pass (18)
+- [x] Backhand: have (26)
+- [x] Tip: have (28)
+- [x] Dekes: have (29)
 
 **Contact**
-- [ ] Giving a check: have (5)
-- [ ] Taking a hit: have (5)
-- [ ] Hits into the boards: have (5)
-- [ ] Falling and getting up: have (27)
-- [ ] Poke check: have (15)
-- [ ] Shot block: have (14)
-- [ ] Battles on the boards and at the net: have (13)
+- [x] Giving a check: have (5)
+- [x] Taking a hit: have (5)
+- [x] Hits into the boards: have (5)
+- [x] Falling and getting up: have (27)
+- [x] Poke check: have (15)
+- [x] Shot block: have (14)
+- [x] Battles on the boards and at the net: have (13)
 
 **Goalie**
-- [ ] Stance: have (6)
-- [ ] Butterfly: have (6)
-- [ ] Glove save: have (7)
-- [ ] Blocker save: have (7)
-- [ ] Pad save: have (7)
-- [ ] Side-to-side push: have (19)
-- [ ] Covering the puck: have (20)
-- [ ] Recovery: have (6)
+- [x] Stance: have (6)
+- [x] Butterfly: have (6)
+- [x] Glove save: have (7)
+- [x] Blocker save: have (7)
+- [x] Pad save: have (7)
+- [x] Side-to-side push: have (19)
+- [x] Covering the puck: have (20)
+- [x] Recovery: have (6)
 
 **Other**
-- [ ] Faceoffs: have (16)
-- [ ] Linesman's puck drop: have (17)
-- [ ] Celebrations: have (25)
-- [ ] Fights: have (30)
-- [ ] Scrums: have (31)
-- [ ] Line changes: have (21)
-- [ ] Sitting on the bench: have (21)
-- [ ] Penalty box: have (22)
-- [ ] Officials skating: have (23)
-- [ ] Referee signals: have (24)
-- [ ] Linesman signals: have (24)
+- [x] Faceoffs: have (16)
+- [x] Linesman's puck drop: have (17)
+- [x] Celebrations: have (25)
+- [x] Fights: have (30)
+- [x] Scrums: have (31)
+- [x] Line changes: have (21)
+- [x] Sitting on the bench: have (21)
+- [x] Penalty box: have (22)
+- [x] Officials skating: have (23)
+- [x] Referee signals: have (24)
+- [x] Linesman signals: have (24)
 
 ## Order of work
 
