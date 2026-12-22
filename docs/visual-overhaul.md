@@ -1,6 +1,6 @@
 # Visual overhaul of the 3D match view
 
-The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks), 4 (the crowd), 5 (the arena), 6 (the cameras), 7 (the effects) and 8 (the on-screen graphics) are done.** That is the whole plan. Area 8 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
+The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink), 3 (players and sticks), 4 (the crowd), 5 (the arena), 6 (the cameras), 7 (the effects) and 8 (the on-screen graphics) are done.** That is the whole plan. The finished animations are [joined in](#joined-with-the-animations-done-dec-22-2026) too. The audit's numbers and pictures below are from before any changes.
 
 **The goal:** it should look like a real TV hockey broadcast and still run smoothly in a browser, with no paid assets.
 
@@ -99,8 +99,8 @@ On the Radeon in the broadcast view, the slowest one frame in twenty went from a
 
 **Still there**
 
-- **Hands on the stick:** they don't always close round it, and the blade doesn't always lie flat. The animation job places both. **A trial join of the two branches (Dec 22, 2026) fixes both:** see [the trial join](#the-trial-join-with-the-animation-job) below.
-- **Bulkier gear may poke through** in some poses. The animation job's pose sheets need another run after the two are joined.
+- **Hands on the stick:** they don't always close round it, and the blade doesn't always lie flat. The animation job places both. **Fixed by [joining the animations](#joined-with-the-animations-done-dec-22-2026).**
+- **Bulkier gear may poke through** in some poses. **Checked after the join:** see the same section.
 - ~~When a goalie bows his head, the mask's long chin can dip into his collar.~~ Fixed Dec 22, 2026: the chin is shorter and the front of his collar is cut lower.
 
 ## Area 4, the crowd: done (Dec 21, 2026)
@@ -227,7 +227,7 @@ The ice-level camera's gain is mostly that it now stands somewhere else and sees
 - **Ice level isn't clear every moment.** A man farther than 8 feet away can still cross in front of the puck.
 - In the lowest buildings a sliver of empty near seats shows in the bottom corner when play is deep in that end.
 - The ice-level and close-up cameras turn quickly when the puck goes past them.
-- The director shows the crowd in place of a bench that hardly anyone has sat on yet, early in a game. Joining the animation job fills the benches.
+- The director shows the crowd in place of a bench that hardly anyone has sat on yet, early in a game. **Fixed by joining the animations:** both benches are full from the start.
 
 ## Area 7, the effects: done (Dec 22, 2026)
 
@@ -323,15 +323,47 @@ You spotted that Lane Hutson and Michael Bunting were drawn as Black. The body w
 
 **What it isn't:** a likeness. Faces, hair and beards still come from the eight bodies. A prospect with no headshot is drawn fair.
 
-## The trial join with the animation job
+## Joined with the animations: done (Dec 22, 2026)
 
-![This branch and the two joined](visual-overhaul/area4/joined.jpg)
+![Before and after](visual-overhaul/joined/before-after.jpg)
 
-On Dec 22, 2026 I joined `3d-visuals` and `3d-animation` in a throwaway folder and looked at Toronto and New York. Neither branch was changed.
+All eleven rounds of the animation job are in this branch, by merging `master`. The motion is as you approved it.
 
-- **Fixed by joining:** in the pictures, both gloves close round the shaft and the blade lies flat on the ice. The benches fill with players, in front of the coaches.
-- **Files that clash:** `docs/3d-match-view.md`, `gear.py`, `ArenaBuilder.cs`, `Bridge.cs` and `ModelSkater.cs`. They're small to settle.
-- **Work left for the real join:** the animation job's swinging penalty box doors were built into the old boards, so they need rebuilding in `Rink.cs`. Then its pose sheets and all the checks need another run.
+**What the animations fix here**
+
+- **Both gloves hold the stick, the blade lies flat,** and the puck stays on the blade.
+- **The benches are full.** The men on them are the real line-up, and they hop over the boards to change.
+- **A penalized player skates to the box,** goes in through its door, sits, and comes out when his time is up.
+- **Fights and scrums:** gloves and sticks drop on the ice, bare hands come up, and the linesmen step in.
+
+**What had to be rebuilt to fit the new look**
+
+- **The penalty box doors** (`Rink.cs`): each carries its own piece of the sponsor's board and its own pane of glass, so the ad runs unbroken when it's shut. The box floor, its seat and the attendant are higher, so a man sitting there shows over the boards.
+- **A way out at the end of each bench,** for a man who's thrown out of the game.
+- **Dropped gloves and bare hands** (`ModelSkater.cs`): rebuilt for the new players, whose gear is all one material.
+- **The cameras** look at a fight from the side, and at a scorer the way he's really facing.
+
+**Checked:** the animation job's whole set of pose sheets was drawn again with the new gear. Every measurement (stick length, puck to blade, skates sliding, joints snapping) matches that job's own. I looked closely at 24 of the staged sheets and saw no gear poking through.
+
+**Speed** (Toronto in play, against area 7's build on the same day)
+
+| Card and size | View | Area 7, frames a second | Joined, frames a second |
+|---|---|---|---|
+| RTX 4070, 1920x1080 (two runs each, in turn) | Broadcast | 565 and 424 | 252 and 340 |
+| RTX 4070, 1920x1080 (two runs each, in turn) | Close-up | 461 and 345 | 254 and 349 |
+| Built-in Radeon, 1280x720 (one run each) | Broadcast | 102 | 96 |
+| Built-in Radeon, 1280x720 (one run each) | Close-up | 72 | 71 |
+| Built-in Radeon, 1280x720 (one run each) | Director | 114 | 100 |
+
+The cost is about 40 more men, posed every frame. The RTX 4070's runs vary a lot, but all are at least four times the suggested floor of 60. The first cut to the close-up camera has one frame of about 0.05 seconds. **Size:** 23.8 MB, up 0.1.
+
+**Cameras and checks:** on the same stretch of play the broadcast camera moves exactly as it did in area 7's build. All 60 check scripts pass (the one that times the choreographer only passes when nothing else is running).
+
+**Still there**
+
+- In a fight or a scrum an official can stand between the camera and the players for a moment.
+- **Now and then a man leaving the ice skates behind the boards to his bench,** sometimes past the other club's (about 1 in 40 of the men who left in the test games). It was there before the join: the movement data puts him up to 10 feet outside the rink, and full benches make it easier to see. Movement is a separate job, so it isn't changed here.
+- Right after a goal, the director's camera sometimes shows the scorer's back as he turns to his teammates.
 
 ## Decisions for you
 
@@ -521,7 +553,7 @@ I haven't measured URP on this project. The lighting code will sit in one shared
 
 ## Working beside the animation job
 
-That job is on branch `3d-animation`. Its rounds 1 to 3 are finished and waiting for you to watch them. The two overlap in a few places:
+**Over: that job is finished and joined into this branch (Dec 22, 2026).** This was the plan while both were running. The two overlapped in a few places:
 
 | Where | Animation job | This job |
 |---|---|---|

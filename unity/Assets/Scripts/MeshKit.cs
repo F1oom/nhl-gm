@@ -25,9 +25,30 @@ namespace Nhl3D
             return pts;
         }
 
-        /// A vertical wall along an outline (offset outward by `off`), from height y0 to y1, facing inward (or both ways).
-        public static Mesh Wall(List<(Vector2 p, Vector2 n)> outline, float off, float y0, float y1, bool inward = true, float uScale = 0.05f)
+        /// The outline with points put in at the edges of the gaps (from x to x, pairs of them) in its near side, the straight at the lowest y.
+        public static List<(Vector2 p, Vector2 n)> Cut(List<(Vector2 p, Vector2 n)> outline, float[] gaps)
         {
+            var o = new List<(Vector2, Vector2)>();
+            for (int i = 0; i < outline.Count; i++)
+            {
+                var (p, n) = outline[i]; var (q, _) = outline[(i + 1) % outline.Count];
+                o.Add((p, n));
+                if (p.y < 0f && Mathf.Abs(p.y - q.y) < 0.01f && q.x - p.x > 80f) foreach (float x in gaps) o.Add((new Vector2(x, p.y), n));
+            }
+            return o;
+        }
+        public static bool InGap(Vector2 a, Vector2 b, float[] gaps)
+        {
+            if (gaps == null || a.y > 0f || Mathf.Abs(a.y - b.y) > 0.01f) return false;
+            float x = (a.x + b.x) / 2f;
+            for (int i = 0; i + 1 < gaps.Length; i += 2) if (x > gaps[i] && x < gaps[i + 1]) return true;
+            return false;
+        }
+
+        /// A vertical wall along an outline (offset outward by `off`), from height y0 to y1, facing inward (or both ways).
+        public static Mesh Wall(List<(Vector2 p, Vector2 n)> outline, float off, float y0, float y1, bool inward = true, float uScale = 0.05f, float[] gaps = null)
+        {
+            if (gaps != null) outline = Cut(outline, gaps);
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
             float u = 0;
             for (int i = 0; i <= outline.Count; i++)
@@ -37,7 +58,7 @@ namespace Nhl3D
                 if (i > 0) { var (pp, pn) = outline[(i - 1) % outline.Count]; u += Vector2.Distance(pp + pn * off, q) * uScale; }
                 v.Add(new Vector3(q.x, y0, q.y)); uv.Add(new Vector2(u, 0));
                 v.Add(new Vector3(q.x, y1, q.y)); uv.Add(new Vector2(u, 1));
-                if (i == 0) continue;
+                if (i == 0 || InGap(outline[i - 1].p, p, gaps)) continue;
                 int b = v.Count - 4;
                 // Unity's front faces wind clockwise as seen: inward faces the ice
                 if (inward) { tri.AddRange(new[] { b, b + 2, b + 1, b + 2, b + 3, b + 1 }); }
@@ -47,8 +68,9 @@ namespace Nhl3D
         }
 
         /// A flat ring between two offsets of an outline at height y (a tread of seats, a concourse, a ledge).
-        public static Mesh Ring(List<(Vector2 p, Vector2 n)> outline, float off0, float off1, float y, float y1 = float.NaN)
+        public static Mesh Ring(List<(Vector2 p, Vector2 n)> outline, float off0, float off1, float y, float y1 = float.NaN, float[] gaps = null)
         {
+            if (gaps != null) outline = Cut(outline, gaps);
             if (float.IsNaN(y1)) y1 = y;
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
             for (int i = 0; i <= outline.Count; i++)
@@ -57,7 +79,7 @@ namespace Nhl3D
                 var a = p + n * off0; var b = p + n * off1;
                 v.Add(new Vector3(a.x, y, a.y)); uv.Add(new Vector2(i, 0));
                 v.Add(new Vector3(b.x, y1, b.y)); uv.Add(new Vector2(i, 1));
-                if (i == 0) continue;
+                if (i == 0 || InGap(outline[i - 1].p, p, gaps)) continue;
                 int k = v.Count - 4;
                 tri.AddRange(new[] { k, k + 2, k + 1, k + 2, k + 3, k + 1 });
             }

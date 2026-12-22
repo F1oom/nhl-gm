@@ -22,6 +22,7 @@ namespace Nhl3D
         {
             if (!men.TryGetValue(v, out var w)) { if (to >= 1f) return; men[v] = w = new Who { all = v.GetComponentsInChildren<Renderer>(true) }; }
             float a = cut ? to : Mathf.MoveTowards(w.a, to, dt * 6f); if (Mathf.Approximately(a, w.a)) return;
+            if (w.a >= 1f) w.all = v.GetComponentsInChildren<Renderer>(true); // (he may have dropped his gloves since)
             bool was = w.a < 1f, now = a < 1f; w.a = a; if (was != now) { going += now ? 1 : -1; if (going > 0) Shader.EnableKeyword("NHL_FADE"); else Shader.DisableKeyword("NHL_FADE"); }
             foreach (var r in w.all)
             {

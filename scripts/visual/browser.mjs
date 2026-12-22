@@ -44,6 +44,6 @@ export async function open({ build = "public/unity", w = 1600, h = 900, dpr = 1,
   return {
     run, logs, cdp, on: (method, f) => { heard[method] = f; },
     async shot(file) { const { data } = await cdp("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: w, height: h, scale: 1 } }); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(data, "base64")); },
-    async close() { await cdp("Browser.close").catch(() => {}); server.close(); ws.close(); proc.kill(); await new Promise((r) => setTimeout(r, 1000)); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* Edge still has a file open: it is only a temp folder */ } },
+    async close() { await Promise.race([cdp("Browser.close").catch(() => {}), new Promise((r) => setTimeout(r, 3000))]); server.close(); ws.close(); proc.kill(); await new Promise((r) => setTimeout(r, 1000)); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* Edge still has a file open: it is only a temp folder */ } },
   };
 }

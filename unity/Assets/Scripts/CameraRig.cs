@@ -96,6 +96,18 @@ namespace Nhl3D
         /// The lens that shows `tall` feet from top to bottom at a distance.
         static float Lens(float tall, float far) => 2f * Mathf.Atan(tall / 2f / Mathf.Max(1f, far)) * Mathf.Rad2Deg;
 
+        /// Two men squared up: the close camera goes round to the side of them, so neither has his back to it.
+        Vector3 sideOn = new Vector3(-0.73f, 0f, -0.68f); float squared;
+        public void Between(Vector2 line, float dt)
+        {
+            squared = Mathf.MoveTowards(squared, line.sqrMagnitude > 0.1f ? 1f : 0f, dt * 0.8f);
+            if (line.sqrMagnitude < 0.1f) return;
+            var s = new Vector3(-line.y, 0f, line.x).normalized;
+            // (from the near side of the ice, unless it's been going round from there)
+            if (squared < 0.1f ? s.z > 0f : Vector3.Dot(s, sideOn) < 0f) s = -s;
+            sideOn = Vector3.Slerp(sideOn, s, 1f - Mathf.Exp(-dt / 0.7f)).normalized;
+        }
+
         public void Follow(Vector3 puck, Vector3 play, float dt)
         {
             if (held)
@@ -171,6 +183,7 @@ namespace Nhl3D
                 // close: trailing the play at head height, a little to the near side
                 // trailing the play at head height from the near side, kept clear of the nets
                 pos = new Vector3(Mathf.Clamp(focus.x - 16f, -78f, 78f), 7.5f, Mathf.Clamp(focus.z - 15f, -38f, 30f));
+                if (squared > 0f) { var at = focus + Quaternion.Euler(0f, 36f, 0f) * sideOn * 16f; /* (a linesman comes in square to them: not from behind him) */ pos = Vector3.Lerp(pos, new Vector3(Mathf.Clamp(at.x, -86f, 86f), 8.5f, Mathf.Clamp(at.z, -38f, 38f)), Mathf.SmoothStep(0f, 1f, squared)); }
                 target = new Vector3(focus.x, 3f, focus.z);
                 fov = 42f; ease = 0.7f;
                 // (turned toward the puck, and wide enough to have it in, when it gets away from the men)
@@ -198,7 +211,7 @@ namespace Nhl3D
             }
             else if (now == "fight")
             {
-                if (cut) { var two = new Man { pos = new Vector2(play.x, play.z), role = -1, heading = -90f }; var ring = men.FindAll(m => (m.pos - two.pos).sqrMagnitude > 25f); var p = Director.FaceOn(two, ring, 24f); spot = new Vector3(p.x, 6.4f, p.y) - play; }
+                if (cut) { var two = new Man { pos = new Vector2(play.x, play.z), role = -1, heading = squared > 0.05f ? Mathf.Atan2(sideOn.z, sideOn.x) * Mathf.Rad2Deg : -90f }; /* (from the side of the two of them, so neither has his back to it) */ var ring = men.FindAll(m => (m.pos - two.pos).sqrMagnitude > 25f); var p = Director.FaceOn(two, ring, 24f); spot = new Vector3(p.x, 6.4f, p.y) - play; }
                 pos = play + spot; pos.y = 6.4f; { var p = Director.Inside(new Vector2(pos.x, pos.z), 4f); pos.x = p.x; pos.z = p.y; }
                 target = new Vector3(play.x, 3.3f, play.z); fov = Lens(9.5f, Vector3.Distance(pos, target)); ease = 0.6f;
             }

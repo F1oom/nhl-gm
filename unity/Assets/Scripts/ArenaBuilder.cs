@@ -44,6 +44,26 @@ namespace Nhl3D
             return root;
         }
 
+        // --- the penalty box doors -----------------------------------------------------------------
+
+        /// The doors to the penalty boxes, home then visitors: where they are along the boards (each is hung at the end nearer centre; Rink.cs builds them).
+        public static readonly float[] BoxGaps = { -9.4f, -6.6f, 6.6f, 9.4f };
+        /// A plain one, for the pose sheets.
+        public static Transform Door(Transform root, bool home, Material kick, Material white)
+        {
+            const float w = 2.8f; float s = home ? -1f : 1f;
+            var d = new GameObject(home ? "BoxDoorHome" : "BoxDoorAway").transform;
+            d.SetParent(root, false); d.localPosition = new Vector3(s * 6.6f, 0f, -HW);
+            MeshKit.Prim(PrimitiveType.Cube, "Kick", d, new Vector3(s * w / 2f, 0.375f, -0.25f), new Vector3(w - 0.06f, 0.75f, 0.5f), kick);
+            MeshKit.Prim(PrimitiveType.Cube, "Panel", d, new Vector3(s * w / 2f, 2.13f, -0.25f), new Vector3(w - 0.06f, 2.76f, 0.48f), white);
+            MeshKit.Prim(PrimitiveType.Cube, "Pane", d, new Vector3(s * w / 2f, 6.25f, -0.25f), new Vector3(w - 0.1f, 5.5f, 0.05f), ClearGlass());
+            return d;
+        }
+        /// Glass that doesn't go white seen edge on.
+        static Material ClearGlass() { var m = Mats.Glass(new Color(0.85f, 0.93f, 1f, 0.03f)); m.SetFloat("_Rim", 0.12f); return m; }
+        /// Swung into the box: 0 shut, 1 wide open.
+        public static void Swing(Transform door, bool home, float open) { if (door) door.localRotation = Quaternion.Euler(0f, (home ? -1f : 1f) * 88f * Mathf.SmoothStep(0f, 1f, open), 0f); }
+
         void Lights(ArenaData a)
         {
             // the ice reflects the bowl, the lamps and the boards (rendered once the arena is built)
