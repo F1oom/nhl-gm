@@ -109,7 +109,22 @@ This round the 3D view started reading a second or so ahead in the frames it alr
 20. **Goalie covering the puck.** When it's lying in front of him he drops over it, glove flat on top, with the paddle down along the ice in front. If somebody's right on top of him he keeps the paddle in tight.
 21. **Line changes and the bench.** A man coming off puts a hand on the boards and swings his legs over, walks along the bench and sits down. The next man stands up, comes to the boards and hops over as he's due. Everyone who's dressed to skate is on the bench from the start; at a whistle the next line stays sat down till it's time to go. There's no glass in front of the benches now. `choreo.ts` spreads the men along the boards instead of all using one spot; results are unchanged.
 
-A man in the penalty box is no longer drawn on his team's bench, so for now he isn't seen until he comes out: that's item 22.
+**Round 8 (Dec 21, 2026): done, waiting to be watched in a game.** Before and after:
+
+| | After round 7 | After round 8 |
+|---|---|---|
+| Men who come back on from the penalty box (the test games) | 0 of 160: over the boards from the bench | 160 of 160 |
+| Goals, icings, offsides and minor penalties an official signals (the test games) | 0 of 708 | 708 of 708 |
+| The four officials' time spent skating, a game | 11,440 s between them | 8,894 s between them |
+| Officials' arms and legs, fastest joint | | 2,318° a second (over 3,000 looks like a snap) |
+
+22. **Penalty box.** He skates to the door, which opens for him, steps up, finds a seat and sits down facing the ice, his stick between his knees. As his time runs out he gets up and comes out of the same door. A power-play goal lets out the man it should. The boxes have a seat and a door each. In `choreo.ts` he now comes back on from the box rather than the bench; `choreo-check` checks it.
+23. **Officials: skating and standing.** Knees bent, elbows up, arms swinging with the stride. They skate backward to keep facing the play and stop hard, as the players do. Waiting, they stand with hands on hips, hands behind them, or bent over with hands on knees. Each keeps to his own end or blue line, where all four used to race up and down each time the puck changed hands. They had no hands at all: they do now.
+24. **Referee and linesman signals.** A referee points at the net for a goal. For a penalty his arm goes up about two seconds before the whistle, then he shows what it's for (ten signs; for anything else he points to the box). A linesman puts his arm up for icing and folds his arms, or points along the blue line for offside. A goal called back gets both arms swept out. New act tags in `choreo.ts`, labels only; results are unchanged.
+
+The boxes are on the near side, under the broadcast camera, and all four live cameras look away from them, so the men in them are hardly ever in the picture. Seen working in a game with a camera turned on them for the test.
+
+**The officials' models were made again, and they aren't in git.** A copy of the project without them needs `scripts/blender/make_players.py` run with `ONLY=official_a`, then `ONLY=official_b`, before a build, or its officials have no hands.
 
 ## What's wrong everywhere
 
@@ -212,10 +227,10 @@ These show in almost every sheet, so they come first.
 - [ ] Scrums: rough (31)
 - [ ] Line changes: have (21)
 - [ ] Sitting on the bench: have (21)
-- [ ] Penalty box: missing (22)
-- [ ] Officials skating: rough (23)
-- [ ] Referee signals: missing (24)
-- [ ] Linesman signals: missing (24)
+- [ ] Penalty box: have (22)
+- [ ] Officials skating: have (23)
+- [ ] Referee signals: have (24)
+- [ ] Linesman signals: have (24)
 
 ## Order of work
 

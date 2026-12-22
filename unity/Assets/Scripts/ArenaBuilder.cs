@@ -87,9 +87,11 @@ namespace Nhl3D
             d.SetParent(root, false); d.localPosition = new Vector3(s * 6.6f, 0f, -HW);
             MeshKit.Prim(PrimitiveType.Cube, "Kick", d, new Vector3(s * w / 2f, 0.375f, -0.25f), new Vector3(w - 0.06f, 0.75f, 0.5f), kick);
             MeshKit.Prim(PrimitiveType.Cube, "Panel", d, new Vector3(s * w / 2f, 2.13f, -0.25f), new Vector3(w - 0.06f, 2.76f, 0.48f), white);
-            MeshKit.Prim(PrimitiveType.Cube, "Pane", d, new Vector3(s * w / 2f, 6.25f, -0.25f), new Vector3(w - 0.1f, 5.5f, 0.05f), Mats.Glass(new Color(0.85f, 0.93f, 1f, 0.03f)));
+            MeshKit.Prim(PrimitiveType.Cube, "Pane", d, new Vector3(s * w / 2f, 6.25f, -0.25f), new Vector3(w - 0.1f, 5.5f, 0.05f), ClearGlass());
             return d;
         }
+        /// Glass that doesn't go white seen edge on.
+        static Material ClearGlass() { var m = Mats.Glass(new Color(0.85f, 0.93f, 1f, 0.03f)); m.SetFloat("_Rim", 0.12f); return m; }
         /// Swung into the box: 0 shut, 1 wide open.
         public static void Swing(Transform door, bool home, float open) { if (door) door.localRotation = Quaternion.Euler(0f, (home ? -1f : 1f) * 88f * Mathf.SmoothStep(0f, 1f, open), 0f); }
 
@@ -217,7 +219,7 @@ namespace Nhl3D
             }
             // glass between the boxes and the timekeeper
             foreach (float x in new[] { -13f, -3.5f, 3.5f, 13f })
-                MeshKit.Prim(PrimitiveType.Cube, "BoxGlass", root, new Vector3(x, 4.6f, -HW - 4f), new Vector3(0.08f, 7.6f, 6.5f), Mats.Glass(new Color(0.85f, 0.93f, 1f, 0.06f)));
+                MeshKit.Prim(PrimitiveType.Cube, "BoxGlass", root, new Vector3(x, 4.6f, -HW - 4f), new Vector3(0.08f, 7.6f, 6.5f), ClearGlass());
         }
 
         // --- the bowl ----------------------------------------------------------------------------
