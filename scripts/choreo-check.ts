@@ -442,7 +442,7 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
     for (const b of c.brawls) {
       const [ra, rb] = b.ids.map((id) => roleIdx.get(id)!);
       let n = 0, ok = 0, checks = 0;
-      for (let t = b.t0 + 0.2; t < b.t1; t += 0.1) {
+      for (let t = b.t0 + (b.kind === "fight" ? 2.5 : 0.2); t < b.t1; t += 0.1) { // (they go round each other first)
         const f = at(t), pa = posOf(f, ra), pb = posOf(f, rb);
         n++;
         if (!pa || !pb) continue;
@@ -465,7 +465,7 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
     }
   }
   console.log(`    fights ${fights}: squared off ${squared}, linesmen in between ${separated}, both to the box ${boxed}; scrums ${scrums}: shoving at close range ${shoved}`);
-  check(fights >= 3 && squared === fights, "fighters square off at close quarters, fists up, for the whole fight");
+  check(fights >= 3 && squared === fights, "fighters are at close quarters, fists up, once they've squared off");
   check(separated === fights && boxed === fights, "the linesmen step in between them and both go to the box before the faceoff");
   check(scrums >= 2 && shoved === scrums, "a scrum's two shove each other at close range until it's broken up");
 }

@@ -145,6 +145,18 @@ namespace Nhl3D
             return s;
         }
 
+        /// Two men fighting: they go round each other, close, and trade punches; the second goes down at `down` (0: he doesn't).
+        static Man[] Fight(float down)
+        {
+            Func<float, float> r = t => 3.2f - 1.8f * Ease(1.7f, 2.3f, t), th = t => 0.3f * t;
+            Func<float, int> act = t => t < 0f ? Act.Glide : Act.Fight;
+            return new[]
+            {
+                Mk("F", t => new Vector2(-Mathf.Cos(th(t)), -Mathf.Sin(th(t))) * r(t), act, heading: t => th(t) * Mathf.Rad2Deg),
+                Mk("F", t => new Vector2(Mathf.Cos(th(t)), Mathf.Sin(th(t))) * r(t), t => down > 0f && t >= down ? Act.Down : act(t), heading: t => th(t) * Mathf.Rad2Deg + 180f, home: false, id: 4),
+            };
+        }
+
         static float Ease(float a, float b, float t) { float k = Mathf.Clamp01((t - a) / (b - a)); return k * k * (3 - 2 * k); }
         /// The distance covered speeding up (or slowing down) from v0 to v1 between ta and tb.
         static float Ramp(float v0, float v1, float ta, float tb, float t)
@@ -247,7 +259,9 @@ namespace Nhl3D
                 yield return new Scene { name = "board-battle", title = "A battle along the boards", t0 = 0f, t1 = 1.8f, height = 9.5f, facing = 180f, puck = pw, men = new[] { Mk("F", b1, t => Mathf.Repeat(t, 1.1f) < 0.8f ? Act.Check : Act.Glide, puck: pw), Mk("D", b2, t => Mathf.Repeat(t, 0.9f) < 0.6f ? Act.Check : Act.Glide, home: false, id: 4, puck: pw) } };
                 Func<float, Vector3> pn = t => new Vector3(-20f, 0.08f, 8f);
                 yield return new Scene { name = "net-front", title = "Battling in front of the net", t0 = 0f, t1 = 1.8f, height = 9.5f, puck = pn, men = new[] { Mk("F", t => new Vector2(-1.3f, 0f), t => Mathf.Repeat(t, 1.2f) < 0.5f ? Act.Check : Act.Glide, puck: pn), Mk("D", t => new Vector2(1.5f, 0.6f), t => Mathf.Repeat(t, 1.2f) < 0.5f ? Act.Check : Act.Glide, home: false, id: 4, puck: pn) } };
-                yield return new Scene { name = "fight", title = "A fight", t0 = 0f, t1 = 1.4f, height = 9f, puck = pn, men = new[] { Mk("F", t => new Vector2(-1.45f, 0f), t => Act.Fight, heading: t => 0f), Mk("F", t => new Vector2(1.45f, 0f), t => Act.Fight, heading: t => 180f, home: false, id: 4) } };
+                yield return new Scene { name = "fight", title = "A fight: gloves off, and in close", t0 = -0.2f, t1 = 3.1f, height = 9.5f, facing = 35f, puck = pn, men = Fight(0f) };
+                yield return new Scene { name = "fight-close", title = "A fight, trading punches", t0 = 4f, t1 = 6.4f, lead = 4.8f, height = 7.5f, facing = 35f, puck = pn, men = Fight(0f) };
+                yield return new Scene { name = "fight-end", title = "A fight: one of them goes down", t0 = 3.4f, t1 = 6f, lead = 4.2f, height = 9f, facing = 35f, puck = pn, men = Fight(4f) };
                 yield return new Scene { name = "scrum", title = "A scrum at the net", t0 = 0f, t1 = 1.8f, height = 9.5f, puck = pn, men = new[] { Mk("F", t => new Vector2(-1.1f, 0f), t => Mathf.Repeat(t, 0.8f) < 0.45f ? Act.Check : Act.Glide, heading: t => 0f), Mk("D", t => new Vector2(1.1f, 0f), t => Mathf.Repeat(t + 0.3f, 0.8f) < 0.45f ? Act.Check : Act.Glide, heading: t => 180f, home: false, id: 4) } };
             }
             {
@@ -521,7 +535,7 @@ namespace Nhl3D
                     // the picture: side (from his right, as the main camera has it when he's going to the right), then front
                     var at = sc.men.Length > 1 && !sc.name.StartsWith("real") ? sc.men.Aggregate(Vector3.zero, (v, m) => v + m.view.transform.position) / sc.men.Length : sc.men[sc.focus].view.transform.position;
                     var look = at + Vector3.up * (sc.height * 0.36f);
-                    var baked = sc.men.Where(m => m.view.gameObject.activeSelf).Select(m => Bake(m.view)).ToList();
+                    var baked = sc.men.Where(m => m.view.gameObject.activeSelf).SelectMany(m => m.view.GetComponentsInChildren<SkinnedMeshRenderer>()).Select(Bake).ToList();
                     float far = sc.height / 2f / Mathf.Tan(8f * Mathf.Deg2Rad);
                     for (int view = 0; view < 2; view++)
                     {
@@ -560,9 +574,8 @@ namespace Nhl3D
         }
 
         /// His mesh as it's posed now, standing in for the live one (batch mode doesn't re-skin it).
-        static (GameObject go, Mesh mesh, SkinnedMeshRenderer smr) Bake(ModelSkater s)
+        static (GameObject go, Mesh mesh, SkinnedMeshRenderer smr) Bake(SkinnedMeshRenderer smr)
         {
-            var smr = s.GetComponentInChildren<SkinnedMeshRenderer>();
             var mesh = new Mesh(); smr.BakeMesh(mesh, true);
             var go = new GameObject("Baked");
             go.transform.SetParent(smr.transform.parent, false);

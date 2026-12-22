@@ -2049,7 +2049,9 @@ export class Choreographer {
     if (now < b.t0 || now >= b.t1) return;
     const tau = now - b.t0;
     const th = b.ang + 0.22 * tau + 0.35 * Math.sin(0.6 * tau);
-    const r = 1.45 + 0.2 * Math.sin(2.1 * tau);
+    // (squared off at first, going round each other with their fists up; then one of them gets in close)
+    const shut = clamp((tau - 1.7) / 0.6, 0, 1);
+    const r = 3.2 + (1.4 + 0.14 * Math.sin(2.1 * tau) - 3.2) * shut * shut * (3 - 2 * shut);
     const c: [number, number] = [b.spot[0] + Math.sin(0.19 * tau) * 2.2, b.spot[1] + (1 - Math.cos(0.15 * tau)) * 1.6];
     const place = (p: Ent, x: number, y: number) => {
       let dx = x - p.x, dy = y - p.y;

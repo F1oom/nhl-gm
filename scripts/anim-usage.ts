@@ -115,16 +115,25 @@ for (const [h, a, seed] of GAMES) {
     if (e.type === "faceoff") { const t = ch.showTime(e)!; const i = at(t - 1); if (i > 600) { const f = frames[i]; let best = -1, bd = 1e9; for (let q = 0; q < f.p.length; q += 5) if (roles[f.p[q]].kind === "lines") { const d = Math.hypot(f.p[q + 1] - f.puck[0], f.p[q + 2] - f.puck[1]); if (d < bd) { bd = d; best = f.p[q]; } } clip("linesman-drop", at(t), best); } }
   }
   for (const b of (ch as unknown as { brawls: { kind: string; ids: number[]; t0: number }[] }).brawls ?? []) { bump(b.kind); if (b.kind === "scrum") clip("scrum", at(b.t0), roleOf(b.ids[0])); }
-  for (const { k, i, role } of found) {
-    got[k] = (got[k] ?? 0) + 1;
-    const [b, z] = LEN[k] ?? [0.4, 1.2];
-    const t0 = frames[i].t - b, t1 = frames[i].t + z;
-    fs.writeFileSync(`${outDir}/real-${k.toLowerCase()}-${got[k]}.json`, JSON.stringify({
-      name: `real-${k.toLowerCase()}-${got[k]}`, focus: role, t0, t1,
-      roles: roles.map((r) => ({ id: r.id, team: r.team === h ? "home" : r.team === a ? "away" : "ref", kind: r.kind, number: r.number ?? -1, name: r.name })),
-      frames: frames.filter((f) => f.t > t0 - 1.6 && f.t < t1 + 0.5),
-    }));
-  }
+  for (const { k, i, role } of found) { const [b, z] = LEN[k] ?? [0.4, 1.2]; save(k, h, a, roles, frames, role, frames[i].t - b, frames[i].t + z); }
+}
+function save(k: string, h: string, a: string, roles: InstanceType<typeof Choreographer>["roles"], frames: Frame[], role: number, t0: number, t1: number) {
+  got[k] = (got[k] ?? 0) + 1;
+  fs.writeFileSync(`${outDir}/real-${k.toLowerCase()}-${got[k]}.json`, JSON.stringify({
+    name: `real-${k.toLowerCase()}-${got[k]}`, focus: role, t0, t1,
+    roles: roles.map((r) => ({ id: r.id, team: r.team === h ? "home" : r.team === a ? "away" : "ref", kind: r.kind, number: r.number ?? -1, name: r.name })),
+    frames: frames.filter((f) => f.t > t0 - 1.6 && f.t < t1 + 0.5),
+  }));
+}
+// a fight's rare: the first one these two have, squaring off, in the middle of it and breaking up (not counted in the averages)
+for (let seed = 1; seed < 400; seed++) {
+  const res = simulateGame(team("BOS"), team("MTL"), seed);
+  if (!res.events.some((e) => e.type === "penalty" && e.kind === "fight")) continue;
+  const ch = new Choreographer({ home: "BOS", away: "MTL", events: res.events, info }), frames = ch.advanceTo(ch.length + 1), b = ch.brawls.find((x) => x.kind === "fight")!;
+  const role = ch.roles.findIndex((r) => r.id === b.ids[0]);
+  for (const [t0, t1] of [[b.t0 - 0.5, b.t0 + 3.5], [b.t0 + 5, b.t0 + 7], [b.t1 - 1.8, b.t1 + 5]]) save("Fight", "BOS", "MTL", ch.roles, frames, role, t0, t1);
+  console.log(`(a fight: BOS-MTL, seed ${seed}, at ${b.t0.toFixed(0)} s on the show clock)\n`);
+  break;
 }
 const n = GAMES.length, f1 = (v: number) => (v / n).toFixed(v / n < 10 ? 1 : 0).padStart(8);
 console.log(`a game (average of ${n})                         all ice   near puck    times\n                                             seconds     seconds`);
