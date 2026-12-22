@@ -56,7 +56,7 @@ npm run check -- arcs live
 |---|---|
 | **Ratings** — EA NHL 27 attributes fused with live NHL stats + a hidden FM-style potential/development layer | `src/engine/ratings.ts` |
 | **Match engine** — seeded, possession-based sim emitting a full event stream (calibrated to NHL averages). Shifts vary in length so lines mix against different opposing lines, and better units get more and better chances, so stars drive play as in the NHL (elite forwards about 55% of expected goals at 5-on-5, fourth-liners about 46%) | `src/engine/sim/` |
-| **Match viewer** — animated scoreboard, 2D rink, play-by-play, box score | `src/ui/MatchViewer.tsx` |
+| **Match viewer** — animated scoreboard, 2D rink, play-by-play, box score. Plays at 1× (real time), 2×, 4×, 8× or 16×, with about how long is left; 2D and 3D each remember their own speed (`src/ui/playbackSpeed.ts`, timed by `scripts/speed-check.ts`) | `src/ui/MatchViewer.tsx` |
 | **Season** — 84-game schedule, standings, NHL playoff bracket to a champion | `src/engine/season/`, `src/ui/season/` |
 | **GM tools** — roster, salary cap, lineup editor | `src/ui/gm/TeamPage.tsx` |
 | **Trades** — asset valuation + AI accept/reject, cap-aware | `src/engine/trades.ts`, `src/ui/gm/TradeCenter.tsx` |

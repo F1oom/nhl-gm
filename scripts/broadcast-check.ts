@@ -22,7 +22,7 @@ const team = (tri: string) => buildSimTeam(L.players, L.teams.find((t) => t.tri 
 const HOME = "TOR", AWAY = "NYR", home = team(HOME), away = team(AWAY), STEP = 0.1;
 
 interface Up { key: string; g: Graphic; from: number; to: number }
-/** Every graphic of one game at Live, from the stoppages the app itself would play (useMatchPlayback, Match3D). */
+/** Every graphic of one game at 1× (real time), from the stoppages the app itself would play (useMatchPlayback, Match3D). */
 function watch(events: GameEvent[]) {
   const ups: Up[] = [], tabs = new Set<string>(), over: string[] = [];
   let dead = 0, last: Moment["last"] = null, stop = 0;
@@ -54,7 +54,7 @@ function watch(events: GameEvent[]) {
   return { ups, tabs, over, stop };
 }
 
-console.log("Whole games at Live");
+console.log("Whole games at 1×");
 let goals = 0, withScorer = 0, withAssists = 0, pens = 0, penShown = 0, breaks = 0, boards = 0, over = 0, starts = 0, short: string[] = [];
 const tabs = new Set<string>(), GAMES = 24;
 for (let seed = 1; seed <= GAMES; seed++) {
@@ -87,13 +87,13 @@ const kind = (m: Partial<Moment>) => graphicNow({ ...m0, ...m })?.kind ?? null;
 check("a goal shows for as long as play is held on it, with the assists", kind({}) === "goal" && (graphicNow(m0) as { assists: boolean }).assists && kind({ goal: null }) === null);
 const pen = { type: "penalty", team: HOME, offender: 5, minutes: 2, infraction: "Hooking", ...at } as PenaltyEvent;
 const penalized = { goal: null, last: null, revealed: [pen], stoppage: { cause: "penalty", team: HOME } as Stoppage, show: 501 };
-check("a penalty shows at Watch, not at Normal", kind({ ...penalized, speed: 6 }) === "penalties" && kind({ ...penalized }) === null);
+check("a penalty shows at 4×, not at 16×", kind({ ...penalized, speed: 4 }) === "penalties" && kind({ ...penalized, speed: 16 }) === null);
 check("the final stays up at any speed", kind({ goal: null, stoppage: null, done: true }) === "board" && kind({ goal: null, stoppage: null, done: true, speed: 1 }) === "board");
 check("an overtime winner shows before the final", kind({ done: true, stoppage: null }) === "goal");
 {
   const won = goalOf({ clock: 3700, period: 4 }), last = { goal: won, at: 4000.6 }, sent = [{ from: 4006, to: 4017.2, title: "Replay", line: "", goal: won }];
   const seen: string[] = []; for (let show = 4000; show < 4026; show += STEP) { const g = graphicNow({ ...m0, speed: 1, done: show >= 4000.6 /* (GamePlayback) */, period: 4, clock: 3700, revealed: [won], goal: null, last: show < 4000.6 ? null : last, sent, stopAt: 4000, show }), k = g ? (g.kind === "goal" ? (g.assists ? "assists" : "scorer") : g.kind) : "-"; if (k !== seen.at(-1)) seen.push(k); }
-  check("at Live the final waits for the overtime winner's replay", seen.join(" ") === "- scorer - assists board", seen.join(" "));
+  check("at 1× the final waits for the overtime winner's replay", seen.join(" ") === "- scorer - assists board", seen.join(" "));
 }
 check("a game waiting at an intermission shows the board", [1, 45].every((speed) => kind({ goal: null, stoppage: null, speed, revealed: [g1, { type: "periodEnd", label: "", clock: 1200, period: 1 }] }) === "board"));
 

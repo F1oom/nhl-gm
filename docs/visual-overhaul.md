@@ -286,7 +286,7 @@ One design of our own for everything drawn over the picture, sized from the pict
 
 This answers row 18 of the audit's table, and what area 7 left over.
 
-**Faster speeds.** At Live each graphic gets five to eight seconds. At Watch they pass quickly. Past that, only goals, shootouts, a coached game's intermissions and the final show, because the rest would be a flicker.
+**Faster speeds.** At 1× (real time) each graphic gets five to eight seconds. At 4× they pass quickly. Past that, only goals, shootouts, a coached game's intermissions and the final show, because the rest would be a flicker.
 
 **Checked:** `scripts/broadcast-check.ts` plays 24 whole games through the timing rules: every one of the 138 goals, 142 penalties and 53 period breaks got its graphic, and none covered a replay.
 
