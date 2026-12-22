@@ -124,6 +124,12 @@ namespace Nhl3D
         {
             var s = new Soon(); var now = m.at(t);
             for (float u = -0.6f; now.act == Act.Faceoff && u < 1.4f; u += 0.02f) { Vector3 a = puck(t + u), b = puck(t + u + 0.05f) - a; if (a.y > 0.2f || new Vector2(b.x, b.z).magnitude < 0.5f) continue; s.drawing = true; s.drawIn = u; s.drawDir = b.normalized; break; }
+            float best = 4.5f;
+            for (float u = -0.7f; now.act == Act.Tip && u < 0.9f; u += 0.1f)
+            {
+                Vector3 From(float at) { var him = m.at(at).pos; return puck(at) - new Vector3(him.x, 0f, him.y); }
+                if (s.Tip(From(t + u), From(t + u + 0.1f), m.at(t + u).heading, ref best, out float k)) s.tipIn = u + 0.1f * k;
+            }
             for (float u = 0.02f; u < (now.carry ? 0.5f : 1.2f); u += 0.02f)
             {
                 var n = m.at(t + u);
@@ -210,7 +216,11 @@ namespace Nhl3D
             yield return One("backhand-moving", "Backhand in stride", -0.2f, 1.2f, Go(16f), Then(Carried(Go(16f)), 0.5f, Line(new Vector3(11.6f, 0.08f, 1.2f), new Vector3(49.6f, 3f, 0f), 0.5f, 0.8f)), Do(Act.Backhand, 0f, 1.1f, Act.Skate), t => t < 0.5f, heading: net);
             yield return One("slap", "Slap shot", 0f, 1.5f, still, Shot(0.75f, 3f), Do(Act.Slap, 0f, 1.35f), t => t < 0.75f, heading: net);
             yield return One("one-timer", "One-timer (a pass, then a slap shot)", 0f, 1.4f, still, Then(Line(new Vector3(10f, 0.08f, 45f), new Vector3(1.6f, 0.08f, 0f), 0.15f, 0.75f), 0.75f, Line(new Vector3(1.6f, 0.08f, 0f), new Vector3(41.6f, 3f, 0f), 0.75f, 1.05f)), Do(Act.Slap, 0f, 1.35f), t => false, heading: net);
-            yield return One("tip", "A tip in front", -0.1f, 0.9f, still, Then(Line(new Vector3(-45f, 0.08f, 0f), new Vector3(1.4f, 0.6f, 0f), -0.15f, 0.25f), 0.25f, Line(new Vector3(1.4f, 0.6f, 0f), new Vector3(12f, 2.5f, 1f), 0.25f, 0.37f)), Do(Act.Tip, 0f, 0.85f), heading: net);
+            // (out in front of the net, half turned to the point; he looks round after it)
+            Func<float, float> inFront = t => 180f * Ease(0.95f, 1.4f, t);
+            Func<float, float, Func<float, Vector3>> tipped = (y, side) => { var on = new Vector3(1.9f, y, side); return Then(Line(new Vector3(48f, 0.08f, -17f), on, 0.15f, 0.6f), 0.6f, Line(on, new Vector3(-9f, 1.8f, 1.5f), 0.6f, 0.7f, 1f)); };
+            yield return One("tip", "A tip in front", 0.2f, 1.3f, still, tipped(0.35f, -2.9f), Do(Act.Tip, 0f, 1.2f), heading: inFront);
+            yield return One("tip-high", "A tip, waist high", 0.2f, 1.3f, still, tipped(2.1f, -2.6f), Do(Act.Tip, 0f, 1.2f), heading: inFront);
             yield return One("poke", "A poke check", -0.1f, 0.7f, Go(6f), t => new Vector3(6f * t + 4.5f, 0.08f, 0f), Do(Act.Poke, 0f, 0.4f));
             Func<float, Vector2> deke = t => new Vector2(16f * t, 3.2f * Ease(0.5f, 1.1f, t) - 1.6f);
             yield return One("deke", "A deke (shootout)", 0f, 1.6f, deke, Carried(deke), null, yes);

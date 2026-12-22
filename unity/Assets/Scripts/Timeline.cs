@@ -17,8 +17,20 @@ namespace Nhl3D
         public bool passing, coming, shooting;
         public float shotIn; // seconds till his shot goes (nothing: it's gone)
         public float passIn, comeIn; // seconds till it leaves his stick, and till one gets to him
+        public bool tipping; public float tipIn; public Vector3 tipAt, tipTo; // a tip: when the puck gets to him (gone by: less than nothing), where (from him, the rink's axes, and how high), and which way it goes from there
         public bool drawing; public float drawIn; public Vector3 drawDir; // a faceoff: when the puck's drawn out from under the two of them (just gone: less than nothing), and which way
         public Vector3 passDir, comeAt, comeDir; // which way it goes; where it comes within his reach (from him, the rink's axes), and which way it's going there
+        /// A step of the puck (from him, the rink's axes) while he's tipping one: whether it goes by the place he holds his blade
+        /// (ahead of him and out to his stick side) nearer than `best` did, and how far along the step it does.
+        public bool Tip(Vector3 a, Vector3 b, float heading, ref float best, out float k)
+        {
+            float h = heading * Mathf.Deg2Rad; var blade = new Vector3(Mathf.Cos(h) * 1.9f + Mathf.Sin(h) * 2.9f, 0f, Mathf.Sin(h) * 1.9f - Mathf.Cos(h) * 2.9f);
+            var d = b - a; d.y = 0f; k = 0f; if (d.magnitude < 0.5f) return false;
+            var to = blade - a; to.y = 0f; k = Mathf.Clamp01(Vector3.Dot(to, d) / d.sqrMagnitude);
+            float off = (to - d * k).magnitude; if (off >= best) return false;
+            best = off; tipping = true; tipAt = Vector3.Lerp(a, b, k); tipTo = d.normalized;
+            return true;
+        }
         /// Where a puck coming in along `dir` (past him or to him) and ending up at `at` first comes within `reach` of him.
         public static Vector3 Meet(Vector3 at, Vector3 dir, float reach)
         {
@@ -185,6 +197,18 @@ namespace Nhl3D
                     if ((b - a).magnitude < 50f * (frames[j + 1].t - frames[j].t) || (b - p1).magnitude < (a - p0).magnitude + 1.5f || (a - p0).magnitude > 6f) continue;
                     into[role].shooting = true; into[role].shotIn = Mathf.Max(0f, frames[j].t - t);
                     break;
+                }
+            }
+            // a tip: the puck comes to him from the point, and off his blade
+            var here = frames[i0];
+            for (int i = 0; i + 4 < here.p.Length; i += 5)
+            {
+                int role = (int)here.p[i]; if ((int)here.p[i + 4] != Act.Tip || role < 0 || role >= into.Length) continue;
+                float best = 4.5f;
+                for (int j = Mathf.Max(0, i0 - 7); j + 1 < frames.Count && j < i0 + 9; j++)
+                {
+                    if (frames[j + 1].cut || !Find(frames[j], role, out var p0, out float h0, out _) || !Find(frames[j + 1], role, out var p1, out _, out _)) continue;
+                    if (into[role].Tip(Puck(frames[j]) - new Vector3(p0.x, 0f, p0.y), Puck(frames[j + 1]) - new Vector3(p1.x, 0f, p1.y), h0, ref best, out float k)) into[role].tipIn = Mathf.Lerp(frames[j].t, frames[j + 1].t, k) - t;
                 }
             }
             // a faceoff: the puck lands, lies there a moment, and it's away
