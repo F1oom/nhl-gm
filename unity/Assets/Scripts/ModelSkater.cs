@@ -51,6 +51,7 @@ namespace Nhl3D
         public bool Caught => !goalie && !official && !carrying && taking > 0.6f && soon.coming && soon.comeIn < 0.12f && puckAt.y < 1f
             && new Vector2(puckAt.x - transform.position.x, puckAt.z - transform.position.z).magnitude < 4.1f && (PuckSpot - transform.position - soon.comeAt).magnitude < 1.6f;
         bool snapShot, hurried; int wasAct; Vector3 pokeAt;
+        float pushed, pushSide = 1f; // a goalie going across: how far through a push he is, and which way
         float drawn = -9f, slid, choke, holdsOut, inHand; Vector3 drawTo; bool Won => drawTo.z < 0f; // a faceoff: how long since the puck was drawn away (less than nothing: not yet) and which way it goes (his frame); how far down the stick his bottom hand is
         float blocked, stungAt = -9f; int blockHow; // blocking a shot: how far down he's got, when it hit him, and how he does it (0 standing, 1 a knee, 2 both)
         float locked, lockedAt = -9f, against, facing, heave, closing, bodyTurn, hold; Vector3 holdAt; // a battle: how far he's into it, where the other man is (to his right, in front), whose shove it is
@@ -557,7 +558,24 @@ namespace Nhl3D
             {
                 // the crouch: feet wide, knees bent and in, chest over them
                 fl = new Vector3(-1.15f * size, fy, 0f); fr = new Vector3(1.15f * size, fy, 0f); yawL = -14f; yawR = 14f;
-                if (speed > 2f) { float sh = Mathf.Sin(phase) * 0.3f; fl.x += sh; fr.x += sh; } // the shuffle
+                {
+                    // across his crease. The skate he pushes off stays where it is on the ice while the rest of him goes, then closes up
+                    // behind him; short, square steps when it's a little way, and for a long one the front skate turned to
+                    // where he's going and gliding, with one hard push behind it
+                    var go = transform.InverseTransformDirection(vel); float side = go.x >= 0f ? 1f : -1f, fast = Mathf.Abs(go.x);
+                    float wt = Smooth(0.7f, 2f, fast) * (1f - Mathf.Max(downL, downR)), far = Smooth(4.5f, 8f, fast), len = Mathf.Lerp(1.1f, 2.9f, far) * size;
+                    if (pushSide != side && fast > 0.7f) { pushSide = side; pushed = 0f; }
+                    pushed = fast < 0.5f ? Mathf.MoveTowards(pushed, 0f, dt * 2f) : Mathf.Repeat(pushed + fast * dt / len, 1f);
+                    float half = 0.5f * len, off_ = pushed < 0.5f ? pushed * len : half * (1f - Smooth(0.5f, 1f, pushed)); // (the pushing skate: how far behind him it's been left)
+                    float step = pushed < 0.5f ? half * Smooth(0f, 0.5f, pushed) : half - (pushed - 0.5f) * len; // (the front one, stepping: out ahead of him, then it stays put while he comes over it)
+                    float lift = 0.12f * size * Mathf.Sin(Mathf.PI * Mathf.Clamp01(pushed < 0.5f ? 0f : (pushed - 0.5f) * 2f)), liftF = 0.1f * size * (1f - far) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(pushed * 2f));
+                    var trail = new Vector3(-side * off_, lift, -0.25f * far * off_); var front = new Vector3(side * Mathf.Lerp(step, 0.12f, far), liftF, 0.12f * far);
+                    if (side > 0f) { fl += trail * wt; fr += front * wt; yawR += 72f * far * wt; } else { fr += trail * wt; fl += front * wt; yawL -= 72f * far * wt; }
+                    drop += 0.16f * size * wt * far; roll -= side * (2f + 5f * far) * wt;
+                    // out of his net and back into it: the skates in and out, one after the other
+                    float inOut = Smooth(1.5f, 4f, Mathf.Abs(go.z)) * (1f - wt) * (1f - Mathf.Max(downL, downR)), c = Mathf.Sin(phase);
+                    fl.x -= 0.32f * Mathf.Max(0f, c) * inOut; fr.x += 0.32f * Mathf.Max(0f, -c) * inOut; yawL -= 16f * c * inOut; yawR -= 16f * c * inOut;
+                }
                 // down in the butterfly: both knees to the ice at once, faster than you can see; up again a leg at a time
                 bool down = Saving;
                 if (down) { downL = Mathf.MoveTowards(downL, 1f, dt / 0.2f); downR = Mathf.MoveTowards(downR, 1f, dt / 0.2f); }
