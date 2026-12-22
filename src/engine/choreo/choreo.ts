@@ -237,6 +237,7 @@ export const shootoutOver = (n: number) => SHOOTOUT.intro + n * SHOOTOUT.attempt
 const DT = 0.1;
 const OUT_EVERY = 1; // a frame every step (10 a second)
 const BENCH: Record<"home" | "away", [number, number]> = { home: [-17, 44], away: [17, 44] };
+const DOOR = 2.6; // how far apart men go over the boards
 const BOX: Record<"home" | "away", [number, number]> = { home: [-8, -44], away: [8, -44] };
 const REFS: Role[] = [
   { id: -1, team: "REF", kind: "ref", name: "Referee" }, { id: -2, team: "REF", kind: "ref", name: "Referee" },
@@ -451,6 +452,8 @@ export class Choreographer {
       }
       // a change at a stoppage is made before the faceoff, not just after the puck drops
       if (e.type === "lineChange") {
+        // (everyone who'll play is known from the start: the picture has him on the bench till then)
+        for (const id of [...(e.ids ?? []), ...(e.goalie != null ? [e.goalie] : [])]) this.roleOf(id, this.sideOf(e.team));
         let k = this.evs.length - 1;
         while (k >= this.ev && this.evs[k].type === "lineChange" && this.evs[k].clock === e.clock) k--;
         const f = this.evs[k];
@@ -673,13 +676,14 @@ export class Choreographer {
     const now = new Set([...ids, ...(goalie != null ? [goalie] : [])]);
     const busy = this.stop?.brawl && !this.stop.brawl.sent ? this.stop.brawl.men : [];
     for (const id of was) if (!now.has(id)) { const p = this.ent(id); if (p && p.on && !p.leaving && !busy.includes(p)) p.leaving = "bench"; }
+    let k = 0;
     for (const id of now) {
       const r = this.roleOf(id, side);
       const p = this.ents[r];
       if (!p.on) {
         p.on = true; p.leaving = null;
         if (this.roles[r].kind === "G") { const d = this.dir(side, this.period); p.x = -RINK.goalLine * d + 4 * d; p.y = 0; }
-        else { [p.x, p.y] = BENCH[side]; p.y -= 2; }
+        else { p.x = BENCH[side][0] + ((k++ % 5) - 2) * DOOR; p.y = BENCH[side][1] - 2; } // (over the boards side by side)
         p.vx = 0; p.vy = 0;
       } else p.leaving = null;
     }
@@ -1262,7 +1266,7 @@ export class Choreographer {
     for (const p of this.ents) {
       if (!p.on || !p.leaving || p.side === "ref") continue;
       if (pl && pl.taker != null && pl.got == null && this.roles[p.role].id === pl.taker) continue; // he takes the puck first
-      const dest = p.leaving === "bench" ? BENCH[p.side] : BOX[p.side];
+      const dest: [number, number] = p.leaving === "bench" ? [BENCH[p.side][0] + (((p.role * 3) % 5) - 2) * DOOR, BENCH[p.side][1]] : BOX[p.side];
       targets.set(p, dest);
       if (Math.hypot(dest[0] - p.x, dest[1] - p.y) < 2.5) { p.on = false; p.leaving = null; }
     }

@@ -96,6 +96,20 @@ namespace Nhl3D
                 v.Add(new Vector3(q.x, top, q.y)); uv.Add(new Vector2(i, 1));
                 if (i == 0) continue;
                 int b = v.Count - 4;
+                if (p.y > HW - 0.1f && n.y > 0.99f && Mathf.Abs(outline[i - 1].p.x - p.x) > 80f)
+                {
+                    // none in front of the benches: they go over the boards there
+                    float from = outline[i - 1].p.x, to = p.x, d = Mathf.Sign(to - from);
+                    foreach (var (x0, x1) in new[] { (from, 33f * d * -1f), (3f * d * -1f, 3f * d), (33f * d, to) })
+                    {
+                        int g = v.Count;
+                        foreach (var x in new[] { x0, x1 }) { v.Add(new Vector3(x, 3.5f, q.y)); uv.Add(new Vector2(x, 0)); v.Add(new Vector3(x, 9f, q.y)); uv.Add(new Vector2(x, 1)); }
+                        tri.AddRange(new[] { g, g + 2, g + 1, g + 2, g + 3, g + 1 });
+                    }
+                    // (the next stretch starts from here)
+                    v.Add(new Vector3(q.x, 3.5f, q.y)); uv.Add(new Vector2(i, 0)); v.Add(new Vector3(q.x, top, q.y)); uv.Add(new Vector2(i, 1));
+                    continue;
+                }
                 tri.AddRange(new[] { b, b + 2, b + 1, b + 2, b + 3, b + 1 });
             }
             var glassMat = Mats.Glass(new Color(0.85f, 0.93f, 1f, 0.03f));

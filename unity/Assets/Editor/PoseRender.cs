@@ -254,7 +254,14 @@ namespace Nhl3D
                 yield return new Scene { name = "faceoff", title = "A faceoff, and the linesman's drop", t0 = 0f, t1 = 2.1f, height = 10f, puck = dot, men = new[] { Mk("F", t => new Vector2(-2.9f, 0f), Do(Act.Faceoff, -1f, 1.75f), heading: t => 0f), Mk("F", t => new Vector2(2.9f, 0f), Do(Act.Faceoff, -1f, 1.75f), heading: t => 180f, home: false, id: 4), Mk("lines", t => new Vector2(0f, 3f + 6f * Mathf.Pow(Mathf.Max(0f, t - 1.45f), 2f)), Do(Act.Faceoff, -0.4f, 1.4f), heading: t => -90f, id: -3) } };
             }
             yield return One("celebrate", "Celebrating a goal", 0f, 2.6f, Go(9f), ahead, Do(Act.Celebrate, 0f, 6f));
-            yield return One("bench-stand", "On the bench", 0f, 2.2f, still, ahead);
+{
+                // on the bench: sat there; off the ice, over the boards and down; up, over and away
+                float hw = ArenaBuilder.HW; Func<float, Vector3> play = t => new Vector3(-30f + 12f * t, 0.08f, 0f);
+                Man Sub(int id, Func<float, bool> on, Func<float, Vector2> pos, float h) { var m = Mk("F", pos, t => Act.Bench, heading: t => h, id: id); var at = m.at; m.at = t => { var n = at(t); n.on = on(t); return n; }; return m; }
+                yield return new Scene { name = "bench-sit", title = "Sat on the bench", t0 = 0f, t1 = 3f, height = 9f, facing = -90f, puck = play, men = new[] { Sub(3, t => false, t => new Vector2(-17f, 40f), 90f), Sub(4, t => false, t => new Vector2(-17f, 40f), 90f), Sub(5, t => false, t => new Vector2(-17f, 40f), 90f) } };
+                yield return new Scene { name = "bench-off", title = "Off the ice and onto the bench", t0 = -0.3f, t1 = 3.6f, height = 10f, facing = 90f, puck = play, men = new[] { Sub(3, t => t < 0f, t => new Vector2(-17f, hw - 1.1f + 5f * Mathf.Min(0f, t)), 90f) } };
+                yield return new Scene { name = "bench-on", title = "Up, over the boards and away", t0 = -2f, t1 = 1.3f, height = 10f, facing = -90f, puck = play, men = new[] { Sub(3, t => t >= 0f, t => new Vector2(-17f, hw - 0.5f - 7f * Mathf.Max(0f, t) * Mathf.Max(0f, t)), -90f) } };
+            }
             yield return One("line-change", "Off at a line change", 0f, 2f, t => new Vector2(Ramp(18f, 3f, 0.6f, 1.8f, t), 0f), t => new Vector3(-40f, 0.08f, -20f), t => Act.Bench);
             yield return One("official-skate", "An official skating, 16 ft/s", 0f, 1.4f, Go(16f), t => new Vector3(16f * t + 20f, 0.08f, 15f), kind: "ref");
             yield return One("official-stand", "An official standing", 0f, 2f, still, t => new Vector3(20f, 0.08f, 0f), kind: "ref");
@@ -275,6 +282,8 @@ namespace Nhl3D
             var f = poses[c.focus];
             var near = new List<int> { c.focus };
             for (int i = 0; i < poses.Length; i++) if (i != c.focus && poses[i].present && Vector2.Distance(poses[i].pos, f.pos) < 14f) near.Add(i);
+            // (a line change: everyone of theirs on the ice in it, whenever)
+            if (c.name.Contains("bench")) for (float t = c.t0; t <= c.t1; t += 0.5f) { Read(t); for (int i = 0; i < poses.Length; i++) if (poses[i].present && c.roles[i].team == c.roles[c.focus].team && !near.Contains(i)) near.Add(i); }
             var men = near.Select(i => new Man
             {
                 role = c.roles[i], home = c.roles[i].team == "home",
@@ -403,7 +412,7 @@ namespace Nhl3D
             foreach (var sc in scenes)
             {
                 UnityEngine.Random.InitState(7);
-                onBlade.Snap(); apart.Snap(); var bodies = new Apart.Body[sc.men.Length];
+                onBlade.Snap(); apart.Snap(); var benches = new Benches(); bool byBench = sc.name.Contains("bench"); var bodies = new Apart.Body[sc.men.Length];
                 clock = 500f; // (the same moment for every sheet: his small random movements go by the clock)
                 foreach (var m in sc.men)
                 {
@@ -430,10 +439,23 @@ namespace Nhl3D
                     foreach (var m in sc.men)
                     {
                         var n = m.at(t);
+                        if (byBench && m.role.team != "ref")
+                        {
+                            float till = 99f; for (float u = 0.05f; (!n.on || Benches.Waiting(n.pos)) && u < 2.2f; u += 0.05f) if (m.at(t + u).on && !Benches.Waiting(m.at(t + u).pos)) { till = u; break; }
+                            var o = benches.Step(m.role.id, m.home, m.role.kind == "G", n.on, n.vel.magnitude < 1f && (n.act == Act.Glide || n.act == Act.Skate), n.pos, till, n.pos, dt);
+                            if (!o.show) { bodies[Array.IndexOf(sc.men, m)].pos += o.pos; m.view.sit = 0f; m.view.over = -1f; }
+                            else
+                            {
+                                m.view.gameObject.SetActive(true); m.view.floorY = o.floor; m.view.sit = o.sit; m.view.over = o.over; m.view.carrying = false; m.view.soon = default; m.view.slowest = 99f; m.view.rival = null; m.view.near.Clear();
+                                m.view.velocity = o.vel.sqrMagnitude > 1e-6f ? o.vel : new Vector2(1e-3f, 0f);
+                                m.view.Pose(o.pos, o.heading, Act.Bench, false, raw, dt);
+                                continue;
+                            }
+                        }
                         m.view.gameObject.SetActive(n.on);
                         if (!n.on) continue;
                         m.view.velocity = n.vel.sqrMagnitude > 1e-6f ? n.vel : new Vector2(1e-3f, 0f); // (at exactly nothing he works it out from where he last was: the origin, the first time)
-                        m.view.floorY = sc.name == "bench-stand" ? 0.8f : 0f;
+                        m.view.floorY = 0f;
                         m.view.carrying = n.carry; m.view.slowest = sc.name.StartsWith("real") ? n.slowest : Enumerable.Range(0, 8).Min(i => m.at(t + i * 0.1f).vel.magnitude); m.view.soon = sc.name.StartsWith("real") ? n.soon : Next(m, sc.puck, t); m.view.puckFree = n.free && !sc.men.Any(o => o != m && o.at(t).carry);
                         int who = Array.IndexOf(sc.men, m); var moved = apart.Moved(who); m.view.soon.comeAt -= new Vector3(moved.x, 0f, moved.y);
                         m.view.Pose(bodies[who].pos, n.heading, n.act, n.has, n.carry && !first ? puck.position : raw, dt);
@@ -514,6 +536,7 @@ namespace Nhl3D
             MeshKit.Prim(PrimitiveType.Quad, "Ice", null, Vector3.zero, new Vector3(200f, 200f, 1f), ice, Quaternion.Euler(90, 0, 0));
             var wall = Mats.Lit(new Color(0.88f, 0.9f, 0.93f), 0.2f); var kick = Mats.Lit(new Color(0.95f, 0.8f, 0.15f), 0.2f);
             var o = MeshKit.Outline(100f, 42.5f, 28f);
+            MeshKit.Prim(PrimitiveType.Cube, "BenchFloor", null, new Vector3(-18f, 0.4f, ArenaBuilder.HW + 4f), new Vector3(28f, 0.8f, 6.5f), Mats.Lit(new Color(0.3f, 0.3f, 0.34f))); MeshKit.Prim(PrimitiveType.Cube, "Bench", null, new Vector3(-18f, 1.9f, ArenaBuilder.HW + 6.2f), new Vector3(28f, 0.4f, 1.6f), Mats.Lit(new Color(0.2f, 0.2f, 0.25f)));
             MeshKit.Obj("Boards", null, MeshKit.Wall(o, 0f, 0.6f, 3.5f), wall); MeshKit.Obj("Kickplate", null, MeshKit.Wall(o, 0f, 0f, 0.6f), kick);
         }
 

@@ -144,6 +144,20 @@ namespace Nhl3D
 
         static Vector3 Puck(FrameData f) => new Vector3(f.puck[0], f.puck[2], f.puck[1]);
 
+        /// How long till each man who's off the ice is on it, and where he'll be then (99: not soon).
+        public void Due(float t, float within, float[] due, Vector2[] at)
+        {
+            for (int i = 0; i < due.Length; i++) due[i] = 99f;
+            for (int j = IndexAt(t) + 1; j < frames.Count && frames[j].t < t + within && !frames[j].cut; j++)
+                for (int i = 0; i + 4 < frames[j].p.Length; i += 5)
+                {
+                    int role = (int)frames[j].p[i];
+                    if (role < 0 || role >= due.Length || due[role] < 99f) continue;
+                    if (Benches.Waiting(new Vector2(frames[j].p[i + 1], frames[j].p[i + 2]))) continue;
+                    due[role] = frames[j].t - t; at[role] = new Vector2(frames[j].p[i + 1], frames[j].p[i + 2]);
+                }
+        }
+
         /// The next pass and who gets it, for everyone at time t (`carrier` as Sample gave it).
         public void Ahead(float t, int carrier, Soon[] into)
         {
