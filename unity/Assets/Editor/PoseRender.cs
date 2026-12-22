@@ -252,16 +252,19 @@ namespace Nhl3D
 
         class Measure
         {
-            Transform[] joints; Quaternion[] was; Transform footL, footR, ballL, ballR, handL, handR, knuckleA, knuckleB, head, pelvis, chest, thighL, thighR, stick, blade; Vector3 lastL, lastR; bool begun; float footY;
+            Transform[] joints; Quaternion[] was; Transform footL, footR, handL, handR, knuckleA, knuckleB, head, pelvis, chest, thighL, thighR, stick, blade; Vector3 lastL, lastR, alongL, alongR, downL, downR; bool begun; float footY;
             public float slide, slideN, stickMin = 99f, stickMax, grip, gripN, puckGap, puckN, snap, snapAt, through, throughN, wall, under, stickOn; public string snapOf = "-";
             public Measure(ModelSkater s)
             {
                 Transform F(string n) => s.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == n);
-                footL = F("foot_l"); footR = F("foot_r"); ballL = F("ball_l"); ballR = F("ball_r"); handL = F("hand_l"); handR = F("hand_r"); head = F("head"); pelvis = F("pelvis"); chest = F("spine_03"); thighL = F("thigh_l"); thighR = F("thigh_r");
+                footL = F("foot_l"); footR = F("foot_r"); handL = F("hand_l"); handR = F("hand_r"); head = F("head"); pelvis = F("pelvis"); chest = F("spine_03"); thighL = F("thigh_l"); thighR = F("thigh_r");
                 knuckleA = F("index_01_r"); knuckleB = F("pinky_01_r"); stick = F("Stick"); blade = F("Blade");
                 joints = new[] { "pelvis", "spine_01", "spine_03", "head", "thigh_l", "thigh_r", "calf_l", "calf_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r" }.Select(F).Where(t => t).ToArray();
                 was = new Quaternion[joints.Length];
                 footY = Mathf.Min(footL.position.y, footR.position.y);
+                // each blade: which way it runs, and where it meets the ice (he's standing in his rest pose here)
+                Vector3 In(Transform foot, Vector3 v) => Quaternion.Inverse(foot.rotation) * v;
+                alongL = In(footL, s.transform.forward); alongR = In(footR, s.transform.forward); downL = In(footL, Vector3.down * footY); downR = In(footR, Vector3.down * footY);
             }
             /// The closest two segments come to each other.
             static float Gap(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
@@ -287,14 +290,14 @@ namespace Nhl3D
                 }
                 foreach (var left in new[] { true, false })
                 {
-                    var foot = left ? footL : footR; var ball = left ? ballL : ballR; var last = left ? lastL : lastR;
-                    if (begun && count && foot.position.y < footY + 0.06f)
+                    var foot = left ? footL : footR; var last = left ? lastL : lastR; var at = foot.position + foot.rotation * (left ? downL : downR);
+                    if (begun && count && at.y < 0.06f)
                     {
                         // a blade on the ice glides along its own length: anything sideways is a slide
-                        var v = (foot.position - last) / dt; v.y = 0; var d = ball.position - foot.position; d.y = 0; d.Normalize();
+                        var v = (at - last) / dt; v.y = 0; var d = foot.rotation * (left ? alongL : alongR); d.y = 0; d.Normalize();
                         slide += (v - d * Vector3.Dot(v, d)).magnitude; slideN++;
                     }
-                    if (left) lastL = foot.position; else lastR = foot.position;
+                    if (left) lastL = at; else lastR = at;
                 }
                 begun = true;
                 if (!count) return;
