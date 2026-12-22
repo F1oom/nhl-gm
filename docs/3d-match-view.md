@@ -105,10 +105,10 @@ The engine decides the possession, the shot, who takes it, from where, when, and
 
 The players are made in Blender (Steam install) by `scripts/blender/make_players.py`, run headless:
 - **Bodies:** MPFB, the MakeHuman add-on, builds realistic bodies with faces, skin, eyes and eyebrows on the game-engine skeleton. The bodies and the system assets are CC0.
-- **Gear:** `scripts/blender/gear.py` models the hockey gear around each body (jersey and sleeves, breezers, socks, gloves, helmet and visor, skates with holders and blades; goalie pads, blocker, catching glove and caged mask; an official's long pants). The gear keeps the body's skin weights.
+- **Gear:** `scripts/blender/gear.py` builds the hockey gear from rings measured off each body and pushed out by the padding: jersey and sleeves, breezers, socks, gloves, helmet and clear visor, skates with holders and blades; goalie pads, blocker, trapper and caged mask; an official's long pants. Cloth takes the nearest skin's weights, hard gear rides on one bone.
 - **Variants:** four skaters of different builds and skin tones, a goalie and an official. Each is exported to `unity/Assets/Resources/Players` (generated, so not in git).
 - **Far-off versions:** `scripts/blender/make_far.py` makes a lighter `_far` copy of each for the cameras in the stands. Run it after `make_players.py`; without the copies the full models are used everywhere.
-- **In Unity:** `ModelSkater.cs` dresses each player in his club's kit with the `NHL/Kit` shader: home dark, road white, hem, sleeve and sock stripes, his name and number on the back, and the crest on the chest. It poses the skeleton by IK with the same motion as the procedural figures, which remain as a fallback.
+- **In Unity:** `ModelSkater.cs` dresses each player in his club's kit with the `NHL/Kit` shader: home dark, road white, each club's own stripes (`Stripes`), cloth folds, his name and number on the back, and the crest on the chest. It poses the skeleton by IK with the same motion as the procedural figures, which remain as a fallback. `StickLook.cs` puts the stick's look on it: shaft, taped blade, knob, goalie paddle.
 
 ## Phases
 

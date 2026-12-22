@@ -1,6 +1,6 @@
 # Visual overhaul of the 3D match view
 
-The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed) and 2 (the rink) are done.** Area 2 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
+The audit and the plan, written Dec 21, 2026, and OK’d the same day. **Areas 1 (light and speed), 2 (the rink) and 3 (players and sticks) are done.** Area 3 is waiting for you to check it. The audit's numbers and pictures below are from before any changes.
 
 **The goal:** it should look like a real TV hockey broadcast and still run smoothly in a browser, with no paid assets.
 
@@ -72,6 +72,37 @@ The ice’s mirror costs about 0.4 ms of that on the Radeon at 720p. **Size:** 2
 - The penalty boxes stay empty: the game takes a penalized player off the ice as he reaches the door. Coaches and scorers come with the crowd, in area 4.
 - Skaters sometimes swing up to 3 feet through the boards for a second. That’s movement, not looks, so I left it.
 - The net doesn’t ripple yet (area 7).
+
+## Area 3, players and sticks: done (Dec 21, 2026)
+
+![Before and after](visual-overhaul/area3/before-after.jpg)
+![The goalie's mask](visual-overhaul/area3/goalie-mask.jpg)
+
+**What changed**
+
+- **Bugs:** stripes go round the sleeves instead of down them, the number is clear of the pants, the crest is on the chest, and crests and sleeve numbers are no longer mirrored. Officials have striped sleeves, and referees have orange armbands.
+- **Jerseys:** a looser cut with cloth folds and a collar, and a stripe pattern for each club. Montréal, Washington, Florida, New Jersey and Philadelphia now wear their real red or orange at home instead of navy or black.
+- **Helmets:** a real shape with vents, white on the road, and a clear visor, so faces show. Beards are painted into the skin.
+- **Gear:** gloves with cuffs and fingers, padded breezers with a side stripe, socks over shin pads, and boots with laces and blade holders.
+- **Goalies:** shaped pads with rolls and straps, a blocker, a trapper with a pocket, and a mask modelled on your pictures: ridged shell, long chin, a cage that curves both ways, air holes, and webbing straps with clips. Brand names are left off.
+- **Sticks:** a flat-sided shaft, a curved and taped blade, a knob, and a paddle on the goalie's.
+
+**Speed** (old and new builds in turn on the same evening, two runs each. The PC was busier than when area 2 was timed, so compare across a row, not with the table above)
+
+| Card and size | Camera, Toronto | Area 2 | Area 3 | Average frames a second now |
+|---|---|---|---|---|
+| RTX 4070, 1920x1080 | Broadcast | 2.7 and 2.5 ms | 2.6 and 2.6 ms | 387 and 387 |
+| RTX 4070, 1920x1080 | Close-up | 3.7 and 3.3 ms | 3.5 and 3.5 ms | 289 and 282 |
+| Built-in Radeon, 1280x720 | Broadcast | 7.0 and 6.5 ms | 7.0 and 7.2 ms | 140 and 139 |
+| Built-in Radeon, 1280x720 | Close-up | 8.7 and 7.4 ms | 8.6 and 8.7 ms | 117 and 116 |
+
+On the Radeon in the broadcast view, the slowest one frame in twenty went from about 8 ms to 13 ms, still inside the 16.7 ms that 60 frames a second allows. Draw calls went from 162 to 176. **Size:** 21.7 MB, down from 22.6.
+
+**Still there**
+
+- **Hands on the stick:** they don't always close round it, and the blade doesn't always lie flat. The animation job places both. The new stick is built on that job's stick, so it should follow once the two are joined.
+- **Bulkier gear may poke through** in some poses. The animation job's pose sheets need another run after the two are joined.
+- When a goalie bows his head, the mask's long chin can dip into his collar.
 
 ## Decisions for you
 
@@ -311,4 +342,4 @@ The same seeds, moments and cameras are used every time, with a fresh browser fo
 
 ## Downloaded assets
 
-None so far. The sponsors' lettering is Inter (SIL Open Font License), from the copy that comes with Blender, drawn into a picture; the font file itself isn't in the project. No others are planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.
+None so far, area 3 included. The sponsors' lettering is Inter (SIL Open Font License), from the copy that comes with Blender, drawn into a picture; the font file itself isn't in the project. No others are planned: textures and models are made in code or in Blender. If one is worth having, you'll get the file, source and size to approve before it's downloaded. Each will be listed here.

@@ -3,7 +3,7 @@
  * from the same cameras every run, so any two runs can be laid side by side.
  *
  *   node --import tsx scripts/visual/scenes.ts                        (once: the games)
- *   node scripts/visual/shots.mjs <label> [--build public/unity] [--arenas TOR,NYR] [--only goalie,net]
+ *   node scripts/visual/shots.mjs <label> [--build public/unity] [--arenas TOR,NYR] [--only goalie,net] [--full TOR,NYR]
  *
  * Pictures go to .cache/visual/<label>/<ARENA>-<shot>.png (not in git).
  */
@@ -13,7 +13,7 @@ import { open, ROOT } from "./browser.mjs";
 
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
 const label = args[0] ?? "now", only = opt("only", "").split(",").filter(Boolean);
-const FULL = "TOR", arenas = opt("arenas", "TOR,NYR,CGY,SEA,DET,WPG").split(",");
+const FULL = opt("full", "TOR").split(","), arenas = opt("arenas", "TOR,NYR,CGY,SEA,DET,WPG").split(",");
 const out = path.join(ROOT, ".cache/visual", label);
 const HW = 42.5, HL = 100;
 
@@ -55,12 +55,14 @@ function plan(scene, full) {
     add("face", M.live, near(me, 4.4, 20, 5.2, 5.0, 26));
     add("gloves-stick", M.live, near(me, 6, 50, 4.0, 2.9, 34));
     add("stick-blade", M.live, [M.live.f.puck[0] + face(me)[0] * 3 - face(me)[1] * 3, 1.6, M.live.f.puck[1] + face(me)[1] * 3 + face(me)[0] * 3, M.live.f.puck[0], 0.2, M.live.f.puck[1], 34]);
+    { const f = face(me), c = [me.x + f[0] * 2.4, me.z + f[1] * 2.4]; add("blade", M.live, [c[0] + f[0] * 3.4 - f[1] * 2, 2.2, c[1] + f[1] * 3.4 + f[0] * 2, c[0], 0.5, c[1], 40]); }
     add("skates", M.live, near(me, 5, 80, 1.3, 0.8, 34));
   }
   if (aw) { add("skater-away-front", M.away, near(aw, 10, 35, 4.6, 3.1, 36)); add("skater-away-back", M.away, near(aw, 10, 160, 4.8, 3.3, 36)); }
   const g = M.zone.m.find((x) => x.kind === "G" && Math.sign(x.x) === Math.sign(M.zone.f.puck[0])) ?? M.zone.m.find((x) => x.kind === "G"), s = Math.sign(g.x);
   add("goalie-front", M.zone, [g.x - s * 11, 4.2, g.z + 4, g.x, 2.6, g.z, 36]);
   add("goalie-mask", M.zone, [g.x - s * 4.6, 4.8, g.z + 1.8, g.x, 4.5, g.z, 28]);
+  add("goalie-head", M.zone, [g.x - s * 4, 6.1, g.z + 2.2, g.x, 5.7, g.z, 22]);
   add("goalie-back", M.zone, [s * 100, 7, 7, g.x, 2.4, g.z, 36]);
   add("net-front", M.zone, [-s * 74, 4, 7, -s * 90, 1.9, 0, 36]);
   add("net-side", M.zone, [-s * 89, 3.2, 13, -s * 90.5, 2, 0, 36]);
@@ -91,7 +93,7 @@ function plan(scene, full) {
 /** One arena in a browser of its own: a match loaded after another in the same page comes out brighter than the first. */
 async function arena(home) {
   const scene = JSON.parse(fs.readFileSync(path.join(ROOT, `.cache/visual/scenes/${home}.json`), "utf8"));
-  const began = Date.now(); const { M, S } = plan(scene, home === FULL);
+  const began = Date.now(); const { M, S } = plan(scene, FULL.includes(home));
   if (!S.length) return;
   const b = await open({ build: opt("build", "public/unity"), flags: ["--use-angle=d3d11", "--disable-frame-rate-limit", "--disable-gpu-vsync"] });
   try {
