@@ -98,6 +98,8 @@ let playoffGame: [string, string, number] | null = null;
 for (let seed = 1; !playoffGame; seed++) if (simulateGame(team("FLA"), team("EDM"), seed, undefined, 1, PLAYOFF_OT).events.some((e) => e.type === "periodStart" && e.period >= 5)) playoffGame = ["FLA", "EDM", seed];
 
 let maxSkater = 0, speedBad = 0, moves = 0, outBad = 0, entSamples = 0, shotNear = 0, shots = 0, goalsIn = 0, goals = 0, foOk = 0, fos = 0, goalieIn = 0, goalieN = 0;
+let boxIn = 0, boxOut = 0, boxOutOk = 0;
+const boxTime: number[] = [];
 let offside = 0, rushFrames = 0, even = 0, frameN = 0, shortOk = 0, shortN = 0, ms = 0;
 let carried = 0, carryOk = 0, carryFrames = 0;
 let stops = 0, stopsSkated = 0, stopsCarried = 0, wholeGameStops = 0, games2 = 0;
@@ -232,6 +234,24 @@ for (const [h, a, seed] of games) {
   // strengths on the ice, and offside on the way in
   const poss = res.events.filter((e): e is Extract<typeof e, { type: "possession" }> => e.type === "possession");
   const holderAt = (t: number) => { let lo = 0, hi = poss.length - 1, ans = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (show(poss[m]) <= t) { ans = m; lo = m + 1; } else hi = m - 1; } return ans >= 0 ? poss[ans].team : null; };
+  // a man sent off goes in the box, and the next time he's on the ice he comes out of it
+  for (const e of res.events) {
+    if (e.type !== "penalty" || !(e.minutes > 0) || e.kind === "bench") continue;
+    const r = roles.findIndex((x) => x.id === e.offender);
+    const seen = (f: (typeof frames)[number]) => { for (let i = 0; i < f.p.length; i += 5) if (f.p[i] === r) return i; return -1; };
+    let k = Math.round(show(e) * 10), i = 0;
+    while (k < frames.length && (i = seen(frames[k])) >= 0) k++;
+    if (k >= frames.length || k === 0) continue;
+    const last = frames[k - 1]; i = seen(last);
+    if (i < 0 || last.p[i + 4] !== Act.Box) continue; // (sent off as the game ended)
+    boxIn++;
+    const gone = k;
+    while (k < frames.length && (i = seen(frames[k])) < 0) k++;
+    if (k >= frames.length) continue;
+    boxOut++;
+    if (Math.abs(frames[k].p[i + 1]) < 12 && frames[k].p[i + 2] < -36) boxOutOk++;
+    boxTime.push((k - gone) / 10);
+  }
   const pens = res.events.filter((e): e is Extract<typeof e, { type: "penalty" }> => e.type === "penalty" && e.minutes === 2 && !e.offsetting && e.kind !== "bench" && e.kind !== "ps" && e.period <= 3);
   for (let k = 0; k < frames.length; k += 10) {
     const f = frames[k];
@@ -279,6 +299,8 @@ check(sides > 100 && sideOk / sides > 0.9, "saves and goals go to the goalie's g
 check(goalieIn / Math.max(1, goalieN) > 0.95, "goalies are in their crease when they make a save");
 console.log(`    5-on-5 ${pct(even / frameN)} of the time; a man short on penalties ${pct(shortOk / Math.max(1, shortN))}; offside on the way in ${pct(offside / Math.max(1, rushFrames))}`);
 check(even / frameN > 0.7, "5-on-5 most of the game");
+console.log(`    ${boxIn} men went to the box; ${boxOutOk} of ${boxOut} came back out of it, after ${Math.min(...boxTime).toFixed(0)} to ${Math.max(...boxTime).toFixed(0)} s`);
+check(boxOut > 5 && boxOutOk / boxOut > 0.95, "a man sent off comes back on the ice from the penalty box");
 check(shortOk / Math.max(1, shortN) > 0.75, "the penalized club plays a man short");
 check(offside / Math.max(1, rushFrames) < 0.05, "attackers rarely cross the blue line ahead of the puck");
 check(carryOk === carried && carried / Math.max(1, carryFrames) > 0.4, `the frames say who carries the puck: a skater on the ice, with the puck on his stick (${Math.round((carried / Math.max(1, carryFrames)) * 100)}% of the game)`);

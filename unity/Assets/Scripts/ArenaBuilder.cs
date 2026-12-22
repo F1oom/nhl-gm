@@ -77,29 +77,47 @@ namespace Nhl3D
 
         // --- boards, glass, nets, benches --------------------------------------------------------
 
+        /// The doors to the penalty boxes, home then visitors: where they are along the boards, and the doors themselves (hung at the end nearer centre).
+        public static readonly float[] BoxGaps = { -9.4f, -6.6f, 6.6f, 9.4f };
+        public readonly Transform[] doors = new Transform[2];
+        public static Transform Door(Transform root, bool home, Material kick, Material white)
+        {
+            const float w = 2.8f; float s = home ? -1f : 1f;
+            var d = new GameObject(home ? "BoxDoorHome" : "BoxDoorAway").transform;
+            d.SetParent(root, false); d.localPosition = new Vector3(s * 6.6f, 0f, -HW);
+            MeshKit.Prim(PrimitiveType.Cube, "Kick", d, new Vector3(s * w / 2f, 0.375f, -0.25f), new Vector3(w - 0.06f, 0.75f, 0.5f), kick);
+            MeshKit.Prim(PrimitiveType.Cube, "Panel", d, new Vector3(s * w / 2f, 2.13f, -0.25f), new Vector3(w - 0.06f, 2.76f, 0.48f), white);
+            MeshKit.Prim(PrimitiveType.Cube, "Pane", d, new Vector3(s * w / 2f, 6.25f, -0.25f), new Vector3(w - 0.1f, 5.5f, 0.05f), Mats.Glass(new Color(0.85f, 0.93f, 1f, 0.03f)));
+            return d;
+        }
+        /// Swung into the box: 0 shut, 1 wide open.
+        public static void Swing(Transform door, bool home, float open) { if (door) door.localRotation = Quaternion.Euler(0f, (home ? -1f : 1f) * 88f * Mathf.SmoothStep(0f, 1f, open), 0f); }
+
         void Boards(Color homeC)
         {
             var white = Mats.Lit(new Color(0.95f, 0.95f, 0.95f), 0.5f);
             var kick = Mats.Lit(new Color(0.95f, 0.78f, 0.1f), 0.4f);
-            MeshKit.Obj("Kickplate", root, MeshKit.Wall(outline, 0, 0, 0.75f), kick);
-            MeshKit.Obj("Boards", root, MeshKit.Wall(outline, 0, 0.75f, 3.5f), Mats.Lit(Color.white, 0.4f, 0, AdTexture(homeC)));
-            MeshKit.Obj("BoardsBack", root, MeshKit.Wall(outline, 0.5f, 0, 3.5f, false), white);
-            MeshKit.Obj("Rail", root, MeshKit.Ring(outline, -0.05f, 0.55f, 3.5f), white);
+            MeshKit.Obj("Kickplate", root, MeshKit.Wall(outline, 0, 0, 0.75f, gaps: BoxGaps), kick);
+            MeshKit.Obj("Boards", root, MeshKit.Wall(outline, 0, 0.75f, 3.5f, gaps: BoxGaps), Mats.Lit(Color.white, 0.4f, 0, AdTexture(homeC)));
+            MeshKit.Obj("BoardsBack", root, MeshKit.Wall(outline, 0.5f, 0, 3.5f, false, gaps: BoxGaps), white);
+            MeshKit.Obj("Rail", root, MeshKit.Ring(outline, -0.05f, 0.55f, 3.5f, gaps: BoxGaps), white);
+            doors[0] = Door(root, true, kick, white); doors[1] = Door(root, false, kick, white);
             // the glass: about 5.5 ft above the boards along the sides, 8 ft behind the nets
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
-            for (int i = 0; i <= outline.Count; i++)
+            var panes = MeshKit.Cut(outline, BoxGaps);
+            for (int i = 0; i <= panes.Count; i++)
             {
-                var (p, n) = outline[i % outline.Count];
+                var (p, n) = panes[i % panes.Count];
                 var q = p + n * 0.25f;
                 float top = 3.5f + Mathf.Lerp(5.5f, 8f, Mathf.InverseLerp(60f, 85f, Mathf.Abs(p.x)));
                 v.Add(new Vector3(q.x, 3.5f, q.y)); uv.Add(new Vector2(i, 0));
                 v.Add(new Vector3(q.x, top, q.y)); uv.Add(new Vector2(i, 1));
-                if (i == 0) continue;
+                if (i == 0 || MeshKit.InGap(panes[i - 1].p, p, BoxGaps)) continue;
                 int b = v.Count - 4;
-                if (p.y > HW - 0.1f && n.y > 0.99f && Mathf.Abs(outline[i - 1].p.x - p.x) > 80f)
+                if (p.y > HW - 0.1f && n.y > 0.99f && Mathf.Abs(panes[i - 1].p.x - p.x) > 80f)
                 {
                     // none in front of the benches: they go over the boards there
-                    float from = outline[i - 1].p.x, to = p.x, d = Mathf.Sign(to - from);
+                    float from = panes[i - 1].p.x, to = p.x, d = Mathf.Sign(to - from);
                     foreach (var (x0, x1) in new[] { (from, 33f * d * -1f), (3f * d * -1f, 3f * d), (33f * d, to) })
                     {
                         int g = v.Count;
@@ -195,8 +213,11 @@ namespace Nhl3D
             foreach (var (x0, x1) in new[] { (-13f, -4f), (4f, 13f), (-3f, 3f) })
             {
                 MeshKit.Prim(PrimitiveType.Cube, "BoxFloor", root, new Vector3((x0 + x1) / 2, 0.4f, -HW - 4f), new Vector3(x1 - x0, 0.8f, 6.5f), floor);
-                MeshKit.Prim(PrimitiveType.Cube, "BoxGlass", root, new Vector3((x0 + x1) / 2, 6f, -HW - 0.5f), new Vector3(x1 - x0, 5f, 0.1f), Mats.Glass(new Color(0.85f, 0.93f, 1f, 0.06f)));
+                MeshKit.Prim(PrimitiveType.Cube, "BoxSeat", root, new Vector3((x0 + x1) / 2, 1.9f, -HW - 6.2f), new Vector3(x1 - x0, 0.4f, 1.6f), seat);
             }
+            // glass between the boxes and the timekeeper
+            foreach (float x in new[] { -13f, -3.5f, 3.5f, 13f })
+                MeshKit.Prim(PrimitiveType.Cube, "BoxGlass", root, new Vector3(x, 4.6f, -HW - 4f), new Vector3(0.08f, 7.6f, 6.5f), Mats.Glass(new Color(0.85f, 0.93f, 1f, 0.06f)));
         }
 
         // --- the bowl ----------------------------------------------------------------------------

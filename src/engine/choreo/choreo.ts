@@ -413,6 +413,8 @@ export class Choreographer {
   private launches: { at: number; e: Extract<GameEvent, { type: "shot" | "goal" }>; whistle?: string }[] = [];
   private flightEnd = -1;
   private cutNext = false;
+  private serving = new Map<Ent, { side: "home" | "away"; end: number; minor: boolean; double: boolean; from: number }>(); // who's in the box (or on his way), till when on the game clock, and not before when on the show's
+  private lag = 0; private stopClock = Infinity; // the show's clock less the game's, and the game's while play's stopped
   private acts = new Map<number, { act: Act; until: number }>();
   private end = 0;
   private seen = 0; // events looked at for the end of the timeline
@@ -536,10 +538,15 @@ export class Choreographer {
       this.ev++;
       if (e.type === "shootout") continue;
       switch (e.type) {
+        case "faceoff": this.lag = t - e.clock; this.dropPuck(now); break;
         case "lineChange": this.shift(this.sideOf(e.team), e.ids ?? [], e.goalie ?? null); break;
         case "possession": this.newPlan(this.sideOf(e.team), t, !!e.rush); break;
-        case "faceoff": this.dropPuck(now); break;
         case "shot": case "goal": {
+          if (e.type === "goal" && e.strength === "PP") {
+            // a power-play goal lets the first of their minors out (a double's first half, if it was in it), as the engine has it
+            const out = [...this.serving.values()].filter((s) => s.minor && s.end > e.clock && s.side !== this.sideOf(e.team)).sort((u, v) => u.end - v.end)[0];
+            if (out) { out.end = out.double && out.end - e.clock > 120 ? e.clock + 120 : e.clock; if (out.end === e.clock) out.from = t + 3; }
+          }
           if (e.penaltyShot) break; // played out in its stoppage (stepPenaltyShot)
           // a rebound follows the save it came off
           const prev = this.launches.length ? this.launches[this.launches.length - 1].at : this.flightEnd;
@@ -549,7 +556,14 @@ export class Choreographer {
           this.launches.push({ at: e.type === "shot" && e.rebound && prev >= t - 0.05 ? prev + 0.45 : Math.max(t, prev + 0.05), e, whistle });
           break;
         }
-        case "penalty": { const p = this.ent(e.offender); if (p && p.on && e.minutes > 0 && e.kind !== "bench") p.leaving = "box"; break; } // (a fight's or a scrum's men wait: beginStop)
+        case "penalty": {
+          const p = this.ent(e.offender);
+          if (p && e.minutes > 0 && e.kind !== "bench") {
+            if (p.on) p.leaving = "box";
+            this.serving.set(p, { side: this.sideOf(e.team), end: e.clock + e.minutes * 60, minor: !e.offsetting && e.kind !== "major" && e.minutes < 5, double: e.minutes === 4, from: 0 });
+          }
+          break;
+        } // (a fight's or a scrum's men wait: beginStop)
         case "hit": {
           // the engine counts a possession's hits at its start: spread them through it
           const room = this.plan ? this.plan.end - t : 4;
@@ -588,6 +602,7 @@ export class Choreographer {
     if (br) cause = br.kind;
     const psAt = br ? null : penaltyShotAt(raw, raw.indexOf(f));
     const t0 = psAt ? start + PS.release : start; // a penalty shot: the stoppage as such goes on once it's taken
+    this.stopClock = f.clock;
     this.period = Math.max(this.period, f.period);
     const winner = this.sideOf(f.winner);
     const d = this.dir(winner, f.period);
@@ -683,9 +698,11 @@ export class Choreographer {
       if (!p.on) {
         p.on = true; p.leaving = null;
         if (this.roles[r].kind === "G") { const d = this.dir(side, this.period); p.x = -RINK.goalLine * d + 4 * d; p.y = 0; }
+        else if (this.serving.has(p)) { p.x = BOX[side][0]; p.y = BOX[side][1] + 3; } // (straight out of the box)
         else { p.x = BENCH[side][0] + ((k++ % 5) - 2) * DOOR; p.y = BENCH[side][1] - 2; } // (over the boards side by side)
         p.vx = 0; p.vy = 0;
       } else p.leaving = null;
+      this.serving.delete(p);
     }
     this.onIce[side] = ids;
     this.goalie[side] = goalie;
@@ -1261,6 +1278,13 @@ export class Choreographer {
           targets.set(p, [(RINK.blueLine - 6) * d, tg[1]]);
         }
       }
+    }
+    // time served: out of the door, and across to his bench (unless he's straight into the play: shift)
+    const clock = st ? Math.min(this.stopClock, now - this.lag) : now - this.lag;
+    for (const [p, s] of this.serving) {
+      if (p.on || clock < s.end || now < s.from) continue;
+      this.serving.delete(p);
+      p.on = true; p.leaving = "bench"; p.x = BOX[s.side][0]; p.y = BOX[s.side][1] + 3; p.vx = 0; p.vy = 0;
     }
     // leaving for the bench or the box
     for (const p of this.ents) {

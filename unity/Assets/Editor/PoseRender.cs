@@ -260,6 +260,10 @@ namespace Nhl3D
                 Man Sub(int id, Func<float, bool> on, Func<float, Vector2> pos, float h) { var m = Mk("F", pos, t => Act.Bench, heading: t => h, id: id); var at = m.at; m.at = t => { var n = at(t); n.on = on(t); return n; }; return m; }
                 yield return new Scene { name = "bench-sit", title = "Sat on the bench", t0 = 0f, t1 = 3f, height = 9f, facing = -90f, puck = play, men = new[] { Sub(3, t => false, t => new Vector2(-17f, 40f), 90f), Sub(4, t => false, t => new Vector2(-17f, 40f), 90f), Sub(5, t => false, t => new Vector2(-17f, 40f), 90f) } };
                 yield return new Scene { name = "bench-off", title = "Off the ice and onto the bench", t0 = -0.3f, t1 = 3.6f, height = 10f, facing = 90f, puck = play, men = new[] { Sub(3, t => t < 0f, t => new Vector2(-17f, hw - 1.1f + 5f * Mathf.Min(0f, t)), 90f) } };
+                // the penalty box: in through the door and sat down; up as the time runs out, and out of it
+                Man Pen(Func<float, bool> on, Func<float, Vector2> pos, float h) { var m = Mk("F", pos, t => on(t) && t < 5f ? Act.Box : Act.Glide, heading: t => h, id: 6); var at = m.at; m.at = t => { var n = at(t); n.on = on(t); return n; }; return m; }
+                yield return new Scene { name = "box-in", title = "Into the penalty box", t0 = -1f, t1 = 4f, height = 10f, facing = 90f, puck = play, men = new[] { Pen(t => t < 0f, t => new Vector2(-8f, -hw + 1.6f - 9f * Mathf.Min(0f, t)), -90f) } };
+                yield return new Scene { name = "box-out", title = "Out of the penalty box", t0 = 7f, t1 = 11f, lead = 9f, height = 10f, facing = 90f, puck = play, men = new[] { Pen(t => t < 0f || t > 10f, t => new Vector2(-8f, -hw + 1.6f + 7f * Mathf.Max(0f, t - 10f) * Mathf.Max(0f, t - 10f) - 9f * Mathf.Min(0f, t)), 90f) } };
                 yield return new Scene { name = "bench-on", title = "Up, over the boards and away", t0 = -2f, t1 = 1.3f, height = 10f, facing = -90f, puck = play, men = new[] { Sub(3, t => t >= 0f, t => new Vector2(-17f, hw - 0.5f - 7f * Mathf.Max(0f, t) * Mathf.Max(0f, t)), -90f) } };
             }
             yield return One("line-change", "Off at a line change", 0f, 2f, t => new Vector2(Ramp(18f, 3f, 0.6f, 1.8f, t), 0f), t => new Vector3(-40f, 0.08f, -20f), t => Act.Bench);
@@ -412,7 +416,7 @@ namespace Nhl3D
             foreach (var sc in scenes)
             {
                 UnityEngine.Random.InitState(7);
-                onBlade.Snap(); apart.Snap(); var benches = new Benches(); bool byBench = sc.name.Contains("bench"); var bodies = new Apart.Body[sc.men.Length];
+                onBlade.Snap(); apart.Snap(); var benches = new Benches(); bool byBench = sc.name.Contains("bench"), byBox = sc.name.Contains("box"); var boxes = new Boxes(); var bodies = new Apart.Body[sc.men.Length];
                 clock = 500f; // (the same moment for every sheet: his small random movements go by the clock)
                 foreach (var m in sc.men)
                 {
@@ -433,16 +437,19 @@ namespace Nhl3D
                     var raw = sc.puck(t); ModelSkater carrier = null;
                     for (int i = 0; i < bodies.Length; i++) { var m = sc.men[i]; var n = m.at(t); bodies[i] = new Apart.Body { pos = n.pos, act = n.act, on = n.on, team = m.role.team == "ref" ? 2 : m.home ? 0 : 1, fixed_ = m.role.kind == "G" }; }
                     int Close() { int c = 0; if (sc.name.StartsWith("real") && !first && t >= sc.t0) for (int i = 0; i < bodies.Length; i++) for (int j = i + 1; j < bodies.Length; j++) if (bodies[i].on && bodies[j].on && !bodies[i].fixed_ && !bodies[j].fixed_ && bodies[i].act != Act.Fight && bodies[i].act != Act.Bench && bodies[j].act != Act.Bench && (bodies[i].pos - bodies[j].pos).magnitude < 1.4f) c++; return c; }
+                    boxes.Doors(dt); if (byBox) { ArenaBuilder.Swing(doors[0], true, boxes.open[0]); ArenaBuilder.Swing(doors[1], false, boxes.open[1]); }
                     closeWas += Close();
                     apart.Step(bodies, sc.men.Select(m => (PlayerView)m.view).ToArray(), dt);
                     closeNow += Close();
                     foreach (var m in sc.men)
                     {
                         var n = m.at(t);
-                        if (byBench && m.role.team != "ref")
+                        if (byBox && n.on && n.act == Act.Box) boxes.Coming(m.role.id, m.home, n.pos, n.vel);
+                        if ((byBench || byBox && (!n.on ? boxes.Has(m.role.id) || m == sc.men[0] : n.act != Act.Box && boxes.Has(m.role.id))) && m.role.team != "ref")
                         {
                             float till = 99f; for (float u = 0.05f; (!n.on || Benches.Waiting(n.pos)) && u < 2.2f; u += 0.05f) if (m.at(t + u).on && !Benches.Waiting(m.at(t + u).pos)) { till = u; break; }
-                            var o = benches.Step(m.role.id, m.home, m.role.kind == "G", n.on, n.vel.magnitude < 1f && (n.act == Act.Glide || n.act == Act.Skate), n.pos, till, n.pos, dt);
+                            if (byBox) for (float u = 0.05f; !n.on && u < 3.2f; u += 0.05f) if (m.at(t + u).on) { till = u; break; }
+                            var o = byBox ? boxes.Step(m.role.id, m.home, n.on, n.pos, till, dt) : benches.Step(m.role.id, m.home, m.role.kind == "G", n.on, n.vel.magnitude < 1f && (n.act == Act.Glide || n.act == Act.Skate), n.pos, till, n.pos, dt);
                             if (!o.show) { bodies[Array.IndexOf(sc.men, m)].pos += o.pos; m.view.sit = 0f; m.view.over = -1f; }
                             else
                             {
@@ -526,6 +533,7 @@ namespace Nhl3D
         }
 
         /// The ice with a line every five feet (so a sliding skate shows), and the boards.
+        static readonly Transform[] doors = new Transform[2];
         static void Rink()
         {
             const int N = 128;
@@ -537,7 +545,9 @@ namespace Nhl3D
             var wall = Mats.Lit(new Color(0.88f, 0.9f, 0.93f), 0.2f); var kick = Mats.Lit(new Color(0.95f, 0.8f, 0.15f), 0.2f);
             var o = MeshKit.Outline(100f, 42.5f, 28f);
             MeshKit.Prim(PrimitiveType.Cube, "BenchFloor", null, new Vector3(-18f, 0.4f, ArenaBuilder.HW + 4f), new Vector3(28f, 0.8f, 6.5f), Mats.Lit(new Color(0.3f, 0.3f, 0.34f))); MeshKit.Prim(PrimitiveType.Cube, "Bench", null, new Vector3(-18f, 1.9f, ArenaBuilder.HW + 6.2f), new Vector3(28f, 0.4f, 1.6f), Mats.Lit(new Color(0.2f, 0.2f, 0.25f)));
-            MeshKit.Obj("Boards", null, MeshKit.Wall(o, 0f, 0.6f, 3.5f), wall); MeshKit.Obj("Kickplate", null, MeshKit.Wall(o, 0f, 0f, 0.6f), kick);
+            MeshKit.Obj("Boards", null, MeshKit.Wall(o, 0f, 0.6f, 3.5f, gaps: ArenaBuilder.BoxGaps), wall); MeshKit.Obj("Kickplate", null, MeshKit.Wall(o, 0f, 0f, 0.6f, gaps: ArenaBuilder.BoxGaps), kick); MeshKit.Obj("Back", null, MeshKit.Wall(o, 0.5f, 0f, 3.5f, false, gaps: ArenaBuilder.BoxGaps), wall);
+            doors[0] = ArenaBuilder.Door(null, true, kick, wall); doors[1] = ArenaBuilder.Door(null, false, kick, wall);
+            foreach (float x in new[] { -8.5f, 8.5f }) { MeshKit.Prim(PrimitiveType.Cube, "BoxFloor", null, new Vector3(x, 0.4f, -ArenaBuilder.HW - 4f), new Vector3(9f, 0.8f, 6.5f), Mats.Lit(new Color(0.3f, 0.3f, 0.34f))); MeshKit.Prim(PrimitiveType.Cube, "BoxSeat", null, new Vector3(x, 1.9f, -ArenaBuilder.HW - 6.2f), new Vector3(9f, 0.4f, 1.6f), Mats.Lit(new Color(0.2f, 0.2f, 0.25f))); }
         }
 
         public static void Run()
