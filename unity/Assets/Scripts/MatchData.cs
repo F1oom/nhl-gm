@@ -86,6 +86,7 @@ namespace Nhl3D
         public float[] puck = new float[3];
         public float[] p = new float[0]; // [role, x, y, heading, act] for each entity on the ice
         public bool cut;
+        public bool n; // the puck's in the net for a goal
         public int c = -1; // the role carrying the puck, -1 when nobody has it
         public int[] b = new int[0], g = new int[0]; // the roles sat in a penalty box, and the ones thrown out of the game
     }

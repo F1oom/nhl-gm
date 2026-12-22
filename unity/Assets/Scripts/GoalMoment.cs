@@ -85,12 +85,12 @@ namespace Nhl3D
 
         static float Ease(float a, float b, float x) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, x));
 
-        /// Once a frame. `clock`: the show's; `rate`: how fast its picture runs (a replay's is slow); `cheer`: the home men are celebrating, live.
-        public void Step(float clock, float rate, Vector3 puck, bool replay, bool cheer, Vector3 scorer, float speed, Vector3 eye)
+        /// Once a frame. `clock`: the show's; `rate`: how fast its picture runs (a replay's is slow); `goal`: the puck's in the net for one; `cheer`: the home men are celebrating, live.
+        public void Step(float clock, float rate, Vector3 puck, bool goal, bool replay, bool cheer, Vector3 scorer, float speed, Vector3 eye)
         {
             float dt = Time.deltaTime; if (Mathf.Abs(clock - clockWas) > 3f) { Snap(); home = -99f; } clockWas = clock;
             // the red light: on as the puck crosses the line, for as long as it's in there and a few seconds at least
-            bool inside = Twine.Inside(puck); if (inside && !was) { lit = clock; net = puck.x >= 0 ? 1 : 0; } was = inside;
+            bool inside = goal && Twine.Inside(puck); if (inside && !was) { lit = clock; net = puck.x >= 0 ? 1 : 0; } was = inside;
             float since = clock - lit; bool on = net >= 0 && since >= 0 && (since < 5f || inside && since < 9f), first = warm > 0; if (warm > 0) warm--;
             turn += dt * 400f * (replay ? Mathf.Max(rate, 0.35f) : 1f); var way = Quaternion.Euler(0, turn, 0) * Vector3.forward;
             for (int k = 0; k < 2; k++)
