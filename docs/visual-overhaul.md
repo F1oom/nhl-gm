@@ -268,13 +268,14 @@ The computer was slower than on the day of area 6's own table (584 on the RTX 40
 
 ## Club logos: done (Dec 22, 2026)
 
-![Old and new](visual-overhaul/logos.jpg)
+![Four of them at centre ice](visual-overhaul/logos.jpg)
 
-You sent a picture of all 32 logos. Each one in it is 75 to 95 pixels across, where the game's files were 42 to 63. `scripts/visual/logo-sheet.mjs` cuts them out, lifts them off the white and leaves out the ® and ™ marks. `logos.mjs` then redraws them sharp for the 3D view. They're used everywhere: centre ice, jerseys, the scoreboard, the ribbon boards and the app's own pages.
+You supplied files of 1200 to 1500 pixels for all 32 clubs. `scripts/visual/logos.mjs` crops and centres each one, leaves out the ® and ™ marks, and writes two sizes: 1024 pixels for the 3D view and 256 for the app's own pages. They're used everywhere: centre ice, jerseys, the scoreboard, the ribbon boards, the replay wipe and the menus.
 
-- Colours that were off are now right. St. Louis's blue is the clearest case.
+- Edmonton's and Tampa Bay's white was see-through in the files, so it's filled in. Otherwise the ice or a navy jersey would show through.
+- Boston's is the newer logo, with the gold B.
 - On the dark start screen each logo has a thin pale edge, so Washington's navy lettering shows.
-- Very small lettering is still a little soft up close, such as “Los Angeles” above “Kings”. A bigger picture of any one club can replace its file, and the same script redraws it.
+- A match loads in the same 4.8 seconds as before. The app itself is about 5 MB bigger, and the 3D build is the same size.
 
 ## Skin tones: done (Dec 22, 2026)
 
@@ -303,7 +304,7 @@ On Dec 22, 2026 I joined `3d-visuals` and `3d-animation` in a throwaway folder a
 ## Decisions for you
 
 1. **The plan and its order.** I'd start with area 1, light and speed.
-2. **Club logos.** The files in `public/logos` are only 42 to 63 pixels across, so the logo at centre ice, 22 feet wide, is a blur. Sharper official logos aren't CC0, so I can't download them. **Done in area 2:** the ones we have are cleaned up in code (`scripts/visual/logos.mjs`, into `public/logos/hd`), but they’re still soft at centre ice. **Then on Dec 22** you sent a sharper picture of all 32, and they're used now (see “Club logos” above).
+2. **Club logos.** The files in `public/logos` are only 42 to 63 pixels across, so the logo at centre ice, 22 feet wide, is a blur. Sharper official logos aren't CC0, so I can't download them. **Done in area 2:** the ones we have are cleaned up in code (`scripts/visual/logos.mjs`, into `public/logos/hd`), but they’re still soft at centre ice. **Then on Dec 22** you supplied big files for all 32, and they're used now (see “Club logos” above).
 3. **The speed floor.** I suggest 60 frames a second on your RTX 4070 at 1080p, 30 on built-in graphics at 720p (it managed 12 to 22 at the audit, and 87 to 113 in play after area 7), and a build of 25 MB at most. Anything that would break one of these comes to you with its numbers first.
 
 ## Where it stands: speed and size
@@ -531,8 +532,7 @@ node scripts/visual/shots.mjs after --arenas TOR,WPG     pictures, into .cache/v
 sh scripts/visual/sheets.sh after .cache/visual/sheets   contact sheets (after a run of all six arenas)
 node scripts/visual/fps.mjs                              frame times and build size
 node scripts/visual/camera.mjs                           how smoothly the cameras move, and what gets in their way
-node scripts/visual/logo-sheet.mjs sheet.png public/logos   the club logos, cut out of one picture of all 32
-node scripts/visual/logos.mjs                            the sharper club logos, from public/logos
+node scripts/visual/logos.mjs <folder>                   the club logos, from a folder of big ones
 node scripts/visual/sponsors.mjs                         the boards' sponsors
 node scripts/visual/letters.mjs                          the lettering on the arena's screens
 blender -b -P scripts/blender/make_fans.py               the crowd's people (the models aren't in git)
