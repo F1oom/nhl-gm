@@ -83,6 +83,19 @@ This round the 3D view started reading a second or so ahead in the frames it alr
 
 **A fix to round 4 too:** `choreo.ts` only started a shooter's wind-up, and sent the blocker into the lane, once the shot had already gone, so neither was ever seen. It looks a moment ahead now. Results are unchanged.
 
+**Round 6 (Dec 21, 2026): done, waiting to be watched in a game.** Measured over four games (245 faceoffs) and in clips, before and after:
+
+| | After round 5 | After round 6 |
+|---|---|---|
+| Faceoffs with a linesman at the dot | 182 of 245 | all 248 |
+| How far apart the centres stand | 3 ft | 5.8 ft |
+| How long the puck lies there before it's drawn away | 0 s | 0.2 s |
+| Slap shots and wind-ups on screen, a game | 25 s | 28 s |
+
+16. **Faceoff.** The centres get down low and wide, face to face, a hand well down the stick. As the puck lands both go at it: the winner gets his blade round it and hauls it back, the loser comes through late and goes in with his shoulder.
+17. **Linesman's puck drop.** He carries the puck in his hand, bends over the dot and holds it out, lets it go and backs away. If the puck is a long way off, his partner fetches it and throws it to him.
+18. **Slap shot and one-timer.** Up behind him with the weight on his back leg, a step into it, the bottom hand sliding down the stick, and a finish off the front leg that settles instead of freezing. The point man who fires it in for a tip winds up for it now.
+
 ## What's wrong everywhere
 
 These show in almost every sheet, so they come first.
@@ -151,8 +164,8 @@ These show in almost every sheet, so they come first.
 - [ ] Receiving: missing (10)
 - [ ] Wrist shot: rough (12)
 - [ ] Snap shot: missing, shown as a wrist shot (12)
-- [ ] Slap shot: rough (18)
-- [ ] One-timer: missing, shown as a slap shot (18)
+- [ ] Slap shot: have (18)
+- [ ] One-timer: have, as a slap shot that meets the pass (18)
 - [ ] Backhand: missing (26)
 - [ ] Tip: have (28)
 - [ ] Dekes: missing (29)
@@ -178,7 +191,7 @@ These show in almost every sheet, so they come first.
 
 **Other**
 - [ ] Faceoffs: have (16)
-- [ ] Linesman's puck drop: missing (17)
+- [ ] Linesman's puck drop: have (17)
 - [ ] Celebrations: rough (25)
 - [ ] Fights: have (30)
 - [ ] Scrums: rough (31)
