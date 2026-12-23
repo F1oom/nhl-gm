@@ -137,6 +137,9 @@ select option { background: var(--sheet); color: var(--ink); }
 /* ------------------------------------------------------------------ shell: the top bar */
 .shell { min-height: 100vh; }
 .topbar { position: sticky; top: 0; z-index: 30; background: var(--bar); border-bottom: 2px solid var(--rule-strong); }
+.skip { position: absolute; left: var(--sp-5); top: -60px; z-index: 40; padding: 10px var(--sp-4); background: var(--ink); color: var(--sheet); font-family: var(--display); font-weight: 600; }
+.skip:focus { top: 8px; }
+.main:focus { outline: none; }
 .topbar-main { display: flex; align-items: center; gap: var(--sp-4); height: 60px; padding: 0 var(--sp-5); max-width: 1488px; margin: 0 auto; }
 .club-mark { display: flex; align-items: center; gap: var(--sp-3); height: 100%; padding-right: var(--sp-2); border: 0; background: none; cursor: pointer; text-align: left; color: var(--ink); }
 .club-mark:hover .tri { color: var(--accent); }
@@ -196,7 +199,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .sim-wrap .menu { left: auto; right: 0; top: calc(100% + 6px); min-width: 250px; }
 .menu .sub { display: block; font-family: var(--body); font-weight: 400; font-size: var(--fs-xs); color: var(--ink-3); }
 
-.main { min-width: 0; padding: var(--sp-6) var(--sp-5) 64px; }
+.main { scroll-margin-top: var(--bar-h, 106px); min-width: 0; padding: var(--sp-6) var(--sp-5) 64px; }
 .page { max-width: 1440px; margin: 0 auto; }
 
 /* ------------------------------------------------------------------ home */
