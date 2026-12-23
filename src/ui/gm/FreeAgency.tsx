@@ -102,7 +102,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     <>
       <PageHead
         title={`${fa.year} free agency`}
-        sub="Teams are cut down to 30 contracts (23 NHL plus the minors). Re-sign your own players, then shop the open market."
+        sub="A club can hold up to 50 contracts: 23 in the NHL, plus the minors. Re-sign your own players, then shop the open market."
         actions={<button className="btn btn-primary" disabled={!!blocker} onClick={() => start.current()} title={blocker ? `${blocker} before the season can start` : undefined}>Start the {seasonLabel(fa.year)} season</button>}
       />
       {leaving && (
@@ -125,7 +125,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
       {you && (
         <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
           <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
-            <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of next season’s {formatCap(SALARY_CAP)} cap</div></div>
+            <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">payroll, of next season’s {formatCap(SALARY_CAP)} cap</div></div>
             <div className="stat"><div className={`v ${space >= 0 ? "" : "bad-t"}`}>{formatCap(Math.abs(space))}</div><div className="k">{space >= 0 ? "cap space" : "over the cap"}</div></div>
             <div className="stat"><div className="v">{roster.length}</div><div className="k">players under contract</div></div>
           </div>

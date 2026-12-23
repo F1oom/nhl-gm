@@ -79,7 +79,7 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
           <div className="stat"><div className="v" aria-label={`${talk.patience} of ${talk.startPatience} patience left`}>
             {Array.from({ length: talk.startPatience }, (_, i) => <span key={i} style={{ color: i < talk.patience ? "var(--accent)" : "var(--rule)" }}>●</span>)}
           </div><div className="k">patience left</div></div>
-          <div className="stat"><div className="v">{talk.prefYears}</div><div className="k">years he wants{talk.age >= 30 ? " (wants security)" : talk.age <= 24 ? " (won’t be locked up cheap)" : ""}</div></div>
+          <div className="stat"><div className="v">{talk.prefYears}</div><div className="k">years he wants{talk.age >= 30 && talk.prefYears >= 3 ? " (wants security)" : talk.age <= 24 ? " (won’t be locked up cheap)" : ""}</div></div>
         </div>
         {has(traitsOf(p), "loyal") && kind !== "fa" && <p className="small good-t" style={{ marginBottom: "var(--sp-2)" }}>He’s loyal to the club: a lower ask and more patience than most.</p>}
         {has(traitsOf(p), "mercenary") && <p className="small warn-t" style={{ marginBottom: "var(--sp-2)" }}>He’s a mercenary: he’s asking for more, and other clubs' interest pushes his price up.</p>}
