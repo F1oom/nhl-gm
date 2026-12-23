@@ -34,7 +34,7 @@ export default function StandingsTable({ title, rows, nameOf, clinch, wildcard, 
                   <span className="row" style={{ gap: 0 }}>
                     <span className="rank">{i + 1}</span>
                     <TeamLink tri={r.tri} label={nameOf(r.tri)} />
-                    {spot && <span className={`badge ${spot === "division" ? "good" : "warn"}`} style={{ marginLeft: 6 }} title={spot === "division" ? "In a division playoff spot" : "In a wild-card spot"}>{spot === "division" ? "x" : "wc"}</span>}
+                    {spot && <span className={`badge ${spot === "division" ? "good" : "warn"}`} style={{ marginLeft: 6 }} title={spot === "division" ? "In a division playoff spot" : "In a wild-card spot"}>{spot === "division" ? "div" : "wc"}</span>}
                   </span>
                 </td>
                 <td>{r.gp}</td>{phone && <td className="strong">{r.pts}</td>}<td>{r.w}</td><td>{r.l}</td><td>{r.otl}</td>

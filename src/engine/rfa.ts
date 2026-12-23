@@ -17,6 +17,7 @@
  * The game tracks one figure per contract (the cap hit), so qualifying offers
  * are figured from it rather than from base salary.
  */
+import { andJoin } from "./words.ts";
 import type { LeaguePlayer } from "./roster.ts";
 import type { Contract } from "./types.ts";
 import { capForYear, LEAGUE_MIN } from "./contracts.ts";
@@ -88,7 +89,6 @@ export function compensation(aav: number, years: number, year: number): CompPick
 export const pickId = (tri: string, p: CompPick) => `${tri}-${p.year}-R${p.round}`;
 const ROUND = ["", "first", "second", "third"];
 const COUNT = ["", "one", "two", "three", "four"];
-const andJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** "a 2028 first-round pick", "2028 first-, second- and third-round picks", "four first-round picks (2028, 2029, 2030, 2031)". */
 export function describeComp(picks: CompPick[]): string {
   if (!picks.length) return "no compensation";

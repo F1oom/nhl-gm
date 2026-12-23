@@ -103,7 +103,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
     if (lot && !s.draft.lotteryRevealed) {
       out.push({ id: `lottery-${s.draft.year}`, kind: "season", year: y, when: "Offseason", title: "It’s draft lottery night",
         body: slot >= 0
-          ? `The 16 teams that missed the playoffs are drawn for the top two picks. You go in with the ${ordinal(slot + 1)}-worst record and a ${lot.odds[slot]}% chance at first overall.`
+          ? `The 16 teams that missed the playoffs are drawn for the top two picks. You go in with the ${slot ? `${ordinal(slot + 1)}-` : ""}worst record and a ${lot.odds[slot]}% chance at first overall.`
           : `The 16 teams that missed the playoffs are drawn for the top two picks. You made the playoffs, so you’re not in it${first >= lot.field.length ? `: your first pick is ${ordinal(first + 1)} overall` : ""}.`,
         links: [{ label: "Watch the lottery", view: "draft" }] });
     } else {

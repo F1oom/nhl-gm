@@ -156,7 +156,7 @@ export default function SeasonDashboard() {
             return <StandingsTable key={d} title={d} rows={tris.map((tri) => season.records[tri])} nameOf={shortName} clinch={clinch} wildcard={wildcard} mine={myTeam} />;
           })}
           <p className="small faint" style={{ gridColumn: "1 / -1" }}>
-            <span className="badge good">x</span> holds a division playoff spot &nbsp;&nbsp; <span className="badge warn">wc</span> holds a wild-card spot
+            <span className="badge good">div</span> holds a division playoff spot &nbsp;&nbsp; <span className="badge warn">wc</span> holds a wild-card spot
           </p>
         </div>
 
@@ -170,7 +170,7 @@ export default function SeasonDashboard() {
                       <tr key={d.playerId}>
                         <td className="l"><strong>{d.playerName}</strong> <span className="faint small">{d.pos} {d.overall}</span></td>
                         <td className="l small">{d.fromTeam} to {d.toTeam}</td>
-                        <td className="dim small">{d.pickLabel}</td>
+                        <td className="l dim small" style={{ whiteSpace: "normal" }}>{d.pickLabel}</td>
                       </tr>
                     ))}
                   </tbody>

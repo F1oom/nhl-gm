@@ -17,6 +17,7 @@
  *  - Every deal fits both caps, no club trades its best player in a hockey
  *    deal, and nobody is left with fewer than two goalies.
  */
+import { andJoin } from "../words.ts";
 import type { LeaguePlayer } from "../roster.ts";
 import { valueOfPlayer, worthOfPick, planPickFactor, picksInPlay, type DraftPickAsset } from "../trades.ts";
 import { groupOf, groupStrength, type Group } from "./offers.ts";
@@ -113,7 +114,7 @@ function pack(assets: Asset[], buyer: Club, seller: Club, target: number): Asset
 
 const capFits = (c: Club, out: number, inn: number, cap: number) => { const after = c.capUsed - out + inn; return after <= cap || after <= c.capUsed; };
 const salaryOf = (xs: Asset[]) => xs.reduce((s, a) => s + (a.kind === "player" ? hit(a.p) : 0), 0);
-const words = (ctx: GmContext, xs: Asset[]) => xs.map((a) => (a.kind === "pick" ? `a ${a.pick.year} ${["1st", "2nd", "3rd", "4th"][a.pick.round - 1]}${a.pick.originalTeam !== ctx.pickOwner(a.pick.id, a.pick.originalTeam) ? "" : ""}` : a.p.name)).join(" and ");
+const words = (ctx: GmContext, xs: Asset[]) => andJoin(xs.map((a) => (a.kind === "pick" ? `a ${a.pick.year} ${["1st", "2nd", "3rd", "4th"][a.pick.round - 1]}${a.pick.originalTeam !== ctx.pickOwner(a.pick.id, a.pick.originalTeam) ? "" : ""}` : a.p.name)));
 
 function deal(ctx: GmContext, kind: DealKind, a: string, aGives: Asset[], b: string, bGives: Asset[], text: string): GmDeal {
   const pa = aGives.find((x) => x.kind === "player"), pb = bGives.find((x) => x.kind === "player");

@@ -29,7 +29,7 @@ export default function Modal({ open, onClose, title, description, className = "
       <Dialog.Portal container={full ?? undefined}>
         <Dialog.Overlay className="scrim">
           <Dialog.Content className={className} {...(description ? {} : { "aria-describedby": undefined })}
-            ref={content} onOpenAutoFocus={focusFirst ? undefined : (e) => { e.preventDefault(); content.current?.focus(); }}>
+            ref={content} onOpenAutoFocus={focusFirst ? undefined : (e) => { e.preventDefault(); content.current?.focus({ preventScroll: true }); }}>
             <Dialog.Title className="sr-only">{title}</Dialog.Title>
             {description && <Dialog.Description className="sr-only">{description}</Dialog.Description>}
             {children}

@@ -67,8 +67,10 @@ const AHEAD = 30; // show-seconds of timeline kept ahead of the clock
 export type Camera3D = "broadcast" | "director" | "ice" | "close";
 const CAMS: { v: Camera3D; label: string }[] = [{ v: "broadcast", label: "Broadcast" }, { v: "director", label: "Director" }, { v: "ice", label: "Ice level" }, { v: "close", label: "Close-up" }];
 
+/** A player, or one of your prospects you've called up. */
+const findPlayer = (id: number) => playerById(id) ?? useGm.getState().prospects.find((p) => p.id === id);
 const info = (id: number) => {
-  const p = playerById(id);
+  const p = findPlayer(id);
   if (!p) return undefined;
   const s = p.skater;
   return { pos: p.pos, skating: s ? (s.speed + s.acceleration + s.agility) / 3 : 60, name: p.name, number: p.jersey ?? null };
@@ -194,7 +196,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     const out: { from: number; to: number; at: number; cam: string; side: number; team: string; frames: Frame[] }[] = [];
     const whose = (tri: string) => (tri === homeTri ? "home" : "away");
     const add: Sent[] = [];
-    const name = (id: number) => playerById(id)?.name ?? "";
+    const name = (id: number) => findPlayer(id)?.name ?? "";
     const sideOf = (clip: { at: number; frames: Frame[] }) => { const f = clip.frames.find((x) => x.t >= clip.at) ?? clip.frames[clip.frames.length - 1]; return f && f.puck[0] < 0 ? -1 : 1; };
     const events = startedOn.current;
     events.forEach((f, i) => {

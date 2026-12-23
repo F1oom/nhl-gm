@@ -2,6 +2,7 @@
  * Your inbox: the owner, trade offers, injuries, milestones and league news,
  * newest first. Each message links to the page where you deal with it.
  */
+import { keepScores } from "../engine/words.ts";
 import { useState } from "react";
 import { useGm } from "./store.ts";
 import { useNav } from "./nav.ts";
@@ -86,7 +87,7 @@ export default function InboxPage() {
               <button className="btn btn-sm btn-quiet inbox-back" onClick={() => setOpenId(null)}>Back to messages</button>
               <div className="small muted">{KIND_LABEL[open.kind]}, {seasonLabel(open.year)}, {whenLabel(open.when, open.year)}</div>
               <h2 style={{ margin: "var(--sp-1) 0 var(--sp-3)" }} className={open.tone ? `${open.tone}-t` : undefined}>{open.title}</h2>
-              <p style={{ lineHeight: 1.55, maxWidth: "62ch" }}>{open.body}</p>
+              <p style={{ lineHeight: 1.55, maxWidth: "62ch" }}>{keepScores(open.body)}</p>
               {open.links && open.links.length > 0 && (
                 <div className="row-wrap" style={{ marginTop: "var(--sp-4)" }}>
                   {open.links.map((l, i) => <LinkButton key={l.label} link={l} primary={i === 0} />)}

@@ -205,7 +205,7 @@ function BenchPanel({ game, redraw, clock }: { game: Live; redraw: () => void; c
   const plan = useGm((s) => s.gamePlans[oppTri]);
   const done = sim.done;
   const act = (f: () => void) => { if (!done) { f(); redraw(); } };
-  const tiredBar = (v: number) => <div className="meter over" title={`${v.toFixed(1)} rating points lost to fatigue`}><span style={{ width: `${Math.min(100, v * 25)}%` }} /></div>;
+  const tiredBar = (v: number) => <div className={`meter${v >= 3 ? " over" : ""}`} title={`${v.toFixed(1)} rating points lost to fatigue`}><span style={{ width: `${Math.min(100, v * 25)}%` }} /></div>;
   const shadow = b.shadow ?? { fwd: null, def: null };
   const toNum = (v: string) => (v === "off" ? null : Number(v));
   return (

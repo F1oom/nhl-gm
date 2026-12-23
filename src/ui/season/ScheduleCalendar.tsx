@@ -11,6 +11,7 @@ import { seasonCalendar, dateOf, fmtDay, MONTHS, WEEKDAYS } from "../../engine/s
 import { teamByTri } from "../league.ts";
 import TeamLink from "../TeamLink.tsx";
 import TeamLogo from "../TeamLogo.tsx";
+import { usePhone } from "../usePhone.ts";
 
 export interface CalRow { key: string; day?: number; home: string; away: string; result?: GameResult; gameId?: number; rec?: string; label: string }
 
@@ -20,7 +21,7 @@ export default function ScheduleCalendar({ season, you, rows, nextKey, canSim, o
   season: Season; you: string; rows: CalRow[]; nextKey?: string; canSim: boolean; today: number;
   onWatch: (r: CalRow) => void; onSimTo: (gameId: number) => void; onBox: (key: string) => void;
 }) {
-  const cal = seasonCalendar(season.year);
+  const cal = seasonCalendar(season.year), phone = usePhone();
   const byDay = new Map<number, CalRow>();
   for (const r of rows) if (r.day != null) byDay.set(r.day, r);
   // the months the season spans
@@ -64,6 +65,14 @@ export default function ScheduleCalendar({ season, you, rows, nextKey, canSim, o
     return w + l + o ? `${w}-${l}-${o} this month` : "";
   })();
 
+  // on a phone the squares are too small for words: the month's events and breaks are listed under it
+  const notes = cells.flatMap((c) => {
+    const d = c == null ? -1 : seasonDay(c);
+    if (d < 0 || d > cal.lastDay) return [];
+    const b = breakOf(d);
+    return [...(b && d === b.from ? [b.label] : []), ...eventsOf(d).map((e) => e.label)].map((text) => ({ d, text }));
+  });
+
   const pickedDay = picked;
   const pickedRow = pickedDay != null ? byDay.get(pickedDay) : undefined;
   const nightGames = pickedDay != null ? season.schedule.filter((g) => g.day === pickedDay) : [];
@@ -105,19 +114,20 @@ export default function ScheduleCalendar({ season, you, rows, nextKey, canSim, o
               <span className="cal-date">{new Date(date).getUTCDate()}</span>
               {r ? (
                 <span className="cal-game">
-                  <span className="cal-opp"><TeamLogo tri={opp} size={16} /> {home ? "vs" : "@"} {teamByTri(opp)?.short ?? opp}</span>
-                  {res ? <span className={`cal-res ${won ? "good-t" : res.endedIn === "REG" ? "bad-t" : "warn-t"}`}>{won ? "W" : res.endedIn === "REG" ? "L" : "OTL"} {mine}-{theirs}{res.endedIn !== "REG" ? ` ${res.endedIn}` : ""}</span>
-                    : r.key === nextKey ? <span className="cal-res accent-t">Next game</span> : null}
+                  <span className="cal-opp"><TeamLogo tri={opp} size={phone ? 20 : 16} /> {phone ? <span className="nowrap">{home ? "" : "@"}{opp}</span> : <>{home ? "vs" : "@"} {teamByTri(opp)?.short ?? opp}</>}</span>
+                  {res ? <span className={`cal-res ${won ? "good-t" : res.endedIn === "REG" ? "bad-t" : "warn-t"}`}>{won ? "W" : res.endedIn === "REG" ? "L" : "OTL"} {`${mine}\u2060-\u2060${theirs}`}{res.endedIn !== "REG" ? ` ${res.endedIn}` : ""}</span>
+                    : r.key === nextKey ? <span className="cal-res accent-t">{phone ? "Next" : "Next game"}</span> : null}
                 </span>
               ) : inSeason && !brk ? <span className="cal-off">Off</span> : null}
-              {r && byDay.has(d - 1) && <span className="cal-note warn-t" title="The second night of a back-to-back: tired legs, and usually the backup in goal">Back-to-back</span>}
-              {brk && d === brk.from && <span className="cal-note">{brk.label}</span>}
-              {evs.map((e) => <span key={e.label} className="cal-note" title="League event">★ {e.label}</span>)}
+              {r && byDay.has(d - 1) && <span className="cal-note warn-t" title="The second night of a back-to-back: tired legs, and usually the backup in goal">{phone ? "B2B" : "Back-to-back"}</span>}
+              {brk && !phone && d === brk.from && <span className="cal-note">{brk.label}</span>}
+              {evs.map((e) => <span key={e.label} className="cal-note" title={e.label}>{phone ? "★" : `★ ${e.label}`}</span>)}
             </button>
           );
         })}
       </div>
-      <div className="small faint sheet-pad" style={{ paddingTop: 0 }}>Home games shaded; ★ marks league events. Opening night {fmtDay(season.year, 0, true)}; the regular season ends {fmtDay(season.year, cal.lastDay, true)}; trade deadline {fmtDay(season.year, cal.deadline, true)}.</div>
+      {phone && notes.length > 0 && <ul className="small muted sheet-pad cal-list">{notes.map((n) => <li key={n.d + n.text}><strong>{fmtDay(season.year, n.d)}</strong> {n.text}</li>)}</ul>}
+      <div className="small faint sheet-pad" style={{ paddingTop: 0 }}>Home games shaded;{phone ? " B2B is the second night of a back-to-back;" : ""} ★ marks league events. Opening night {fmtDay(season.year, 0, true)}; the regular season ends {fmtDay(season.year, cal.lastDay, true)}; trade deadline {fmtDay(season.year, cal.deadline, true)}.</div>
 
       {pickedDay != null && (
         <div className="sheet-pad" style={{ borderTop: "1px solid var(--rule)" }}>

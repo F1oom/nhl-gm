@@ -19,6 +19,7 @@ import { combineClass, combineResults, showResult, testField, rankIn, TESTS, COM
 import { combineHeld } from "../combineOffice.ts";
 import { saveStorage } from "../saveStore.ts";
 import { ProspectName } from "../ProspectCard.tsx";
+import { usePhone } from "../usePhone.ts";
 
 /** Time on the clock for each pick: the NHL gives a club three minutes to make its selection. */
 const PICK_SECONDS = 180;
@@ -52,6 +53,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
   const scouting = useGm((s) => s.scouting);
   const classYear = useGm((s) => draftClassYear(s));
   const go = useNav((s) => s.go);
+  const phone = usePhone(); // the ratings right after the name there, with his position and age under it
   useEffect(() => { runScouting(); }, []);
   const progress = (id: number) => (scouting.year === classYear ? (scouting.levels[id] ?? 0) : 0);
   const levelOf = (id: number) => Math.floor(progress(id) + 1e-9);
@@ -82,7 +84,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
     .slice(0, 120);
 
   const rating = (est: number, half: number, exact: boolean, good?: boolean) => (
-    <span className={good ? "good-t" : undefined}><strong>{est}</strong>{!exact && <span className="faint xs"> ±{half}</span>}</span>
+    <span className={good ? "good-t" : undefined}><strong>{est}</strong>{!exact && !phone && <span className="faint xs"> ±{half}</span>}</span>
   );
 
   return (
@@ -108,7 +110,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
               </tr>
             ) : (
             <tr>
-              <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th><th className="l">Pos</th><th>Age</th><th className="l" title="Where he plays: send an amateur scout there to see him">Region</th>
+              <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th>{!phone && <><th className="l">Pos</th><th>Age</th><th className="l" title="Where he plays: send an amateur scout there to see him">Region</th></>}
               <th title="Estimated current rating">OVR</th><th title="Estimated potential">POT</th><th className="l">Report</th><th className="act"><span className="sr-only">Actions</span></th>
             </tr>
             )}
@@ -131,17 +133,17 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
             ) : (
               <tr key={p.id}>
                 <td className="l dim">{consensusRank.get(p.id)}</td>
-                <td className="l"><ProspectName p={p} />{invited?.has(p.id) && <div><Traits p={p} /></div>}</td>
-                <td className="l dim">{p.pos}</td>
+                <td className="l"><ProspectName p={p} />{phone && <div className="faint small">{p.pos}, {draftAge(p, classYear)}</div>}{invited?.has(p.id) && <div><Traits p={p} /></div>}</td>
+                {!phone && <><td className="l dim">{p.pos}</td>
                 <td>{draftAge(p, classYear)}</td>
-                <td className="l small muted">{REGION[prospectRegionOf(p)].name}</td>
+                <td className="l small muted">{REGION[prospectRegionOf(p)].name}</td></>}
                 <td>{rating(r.ovr, (r.ovrHi - r.ovrLo) / 2, r.exact)}</td>
                 <td>{rating(r.pot, Math.round((r.potHi - r.potLo) / 2), r.exact)}</td>
                 <td className="l">
                   <span className="row" style={{ gap: 3 }} role="img" title={SCOUT_LEVEL_LABEL[r.level]} aria-label={SCOUT_LEVEL_LABEL[r.level]}>
                     {Array.from({ length: MAX_SCOUT_LEVEL }, (_, i) => {
                       const fill = Math.max(0, Math.min(1, progress(p.id) - i)); // part-way to the next level, from the games your scouts have seen him in
-                      return <span key={i} style={{ width: 14, height: 5, borderRadius: 2, background: `linear-gradient(90deg, ${r.exact ? "var(--good)" : "var(--accent)"} ${fill * 100}%, var(--rule) ${fill * 100}%)` }} />;
+                      return <span key={i} style={{ width: 14, height: 5, borderRadius: 2, background: `linear-gradient(90deg, ${r.exact ? "var(--good)" : "var(--ink-2)"} ${fill * 100}%, var(--rule) ${fill * 100}%)` }} />;
                     })}
                   </span>
                 </td>
@@ -333,7 +335,7 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
       <div className={`callout ${done && yourPick >= 0 ? (yourPick < yourSlot ? "good" : yourPick > yourSlot ? "warn" : "") : ""}`} style={{ marginBottom: "var(--sp-4)" }}>
         <span>
           {yourSlot < 0 ? <>You made the playoffs, so you’re not in the lottery.{yourFirst >= n || (done && yourFirst >= 0) ? <> Your first pick is {ordinal(yourFirst + 1)} overall.</> : null}</>
-            : !done ? <>You go in with the {ordinal(yourSlot + 1)}-worst record and a <strong>{lot.odds[yourSlot]}%</strong> chance at the first pick.</>
+            : !done ? <>You go in with the {yourSlot ? `${ordinal(yourSlot + 1)}-` : ""}worst record and a <strong>{lot.odds[yourSlot]}%</strong> chance at the first pick.</>
             : yourPick < yourSlot ? <><strong>You moved up!</strong> You pick {ordinal(yourPick + 1)}, up from {ordinal(yourSlot + 1)}.</>
             : yourPick > yourSlot ? <>Bad luck. You drop to {ordinal(yourPick + 1)}, from {ordinal(yourSlot + 1)}.</>
             : <>No change: you pick {ordinal(yourPick + 1)}.</>}
