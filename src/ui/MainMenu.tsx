@@ -1,7 +1,7 @@
 /**
  * The main menu: what the game opens on, and where "Main menu" in the top bar
  * comes back to. Dark, like the broadcast of the 3D view. The choices sit on the
- * left; the panel beside them shows what the one you're on opens: your career as
+ * left, your club's crest stands large like the cover of a program; the panel beside them shows what the one you're on opens: your career as
  * you left it (record, cap space, unread mail, the next game), the clubs you could
  * take over, your other careers. Arrow keys move, Enter picks, Escape goes back to
  * the career you're playing.
@@ -202,8 +202,8 @@ function ContinuePane() {
   return (
     <>
       <div className="mm-club">
-        <TeamLogo tri={you} size={112} />
         <div><h2>{team.name}</h2><p>{when}</p></div>
+        <TeamLogo tri={you} size={288} />
       </div>
       <dl className="mm-facts">
         <div><dt>{r && r.gp > 0 ? `${ordinal(place)} in the ${team.division}` : "No games played yet"}</dt><dd>{r ? `${r.w}-${r.l}-${r.otl}` : "0-0-0"}</dd></div>
