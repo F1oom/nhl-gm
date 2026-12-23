@@ -78,7 +78,7 @@ You already chose the serif numbers, the club stripe and the hockey card (D1 to 
 | ✅ | 3.6 | **Phone: tables hide the key columns.** | Happened. Home standings hide points, and League stats hides games, goals and points. | Keep the name in place, put the key columns first and fade the edge when there's more. | M | UI P2 |
 | ✅ | 3.7 | **Lines can't be set on a phone.** | Happened. 63 menus, some only 45 px wide. | Phone: one line at a time with full-width rows. Desktop: a line chart with name, number and rating, where you click a slot to choose. | L | UI P3 |
 | ✅ | 3.8 | **Phone: the trade bar covers the screen.** | Happened, and worse than reported: 789 of 844 px in my trade. | Shrink it to one row with the verdict and Propose trade. Tap to open. | M | UI P4 |
-| ☐ | 3.9 | **Phone: the current tab is off screen.** | Happened. | Scroll to the current tab when the page changes. | S | UI P5 |
+| ✅ | 3.9 | **Phone: the current tab is off screen.** | Happened. | Scroll to the current tab when the page changes. | S | UI P5 |
 | ☐ | 3.10 | **Phone: very tall rows** in power rankings, waivers and the Hall of Fame. | Happened for power rankings (103 px). Report's pictures for the others. | Put the comment under the name, full width. | S | UI P6 |
 | ☐ | 3.11 | **Phone: the live game's score bar** loses its clock, and club names shrink to one letter. | Report's pictures | Use short club names and keep the clock. | S | UI Details |
 | ☐ | 3.12 | **Desktop: other things cut off.** "Let go", deadline deals, prospect stats and the record book's awards. | Happened for "Let go" (24 to 47 px hidden). Report's pictures for the others. | Stack the free agency tables on narrower screens and let the long text wrap. | S | UI L1 |

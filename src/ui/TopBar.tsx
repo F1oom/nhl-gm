@@ -89,6 +89,13 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
     return () => { document.removeEventListener("mousedown", click); document.removeEventListener("keydown", key); };
   }, [open]);
 
+  // the current page's tab, brought into view when the row is too long for the screen
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = tabs.current, tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (row && tab && row.scrollWidth > row.clientWidth) row.scrollTo({ left: tab.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2 });
+  }, [view]);
+
   const team = teamTri ? teamByTri(teamTri) : null;
   const current = sectionOf(view);
   const job = jobStatus(trust);
@@ -136,7 +143,7 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
         </div>
       </div>
       {team && !fired && current.id !== "home" && (
-        <nav className="subnav" aria-label={`${current.label} pages`}>
+        <nav className="subnav" ref={tabs} aria-label={`${current.label} pages`}>
           {current.items.filter((i) => shown(i.v)).map((i) => (
             <button key={i.v} aria-current={view === i.v ? "page" : undefined} onClick={() => pick(i.v)}>{i.label}<Badge b={badge(i.v)} label="new" /></button>
           ))}
