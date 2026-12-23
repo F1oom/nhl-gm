@@ -150,7 +150,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .section-btn { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3); border: 0; background: none; color: var(--ink-3); font-family: var(--display); font-weight: 500; font-size: 16px; cursor: pointer; white-space: nowrap; }
 .section-btn:hover, .section-btn[aria-expanded="true"] { color: var(--ink); }
 .section-btn:active { color: var(--accent); }
-.section-btn[aria-current="true"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent-fill); }
+.section-btn[aria-current="true"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent); }
 .section-btn .caret { font-size: 10px; opacity: 0.6; }
 .section-btn .count { margin-left: 2px; }
 .menu { position: absolute; z-index: 40; top: calc(100% + 2px); left: 0; min-width: 236px; padding: var(--sp-1) 0; background: var(--sheet); border: 1px solid var(--rule-strong); border-top: 2px solid var(--rule-strong); }
@@ -169,7 +169,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .subnav button { display: flex; align-items: center; gap: 6px; flex: none; padding: 10px var(--sp-3); border: 0; background: none; color: var(--ink-3); font-family: var(--display); font-size: 15px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .subnav button:hover { color: var(--ink); }
 .subnav button:active { color: var(--accent); }
-.subnav button[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent-fill); }
+.subnav button[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent); }
 .subnav .count { margin-left: 2px; }
 
 /* the scoreboard: your next game (or last result) */
@@ -502,8 +502,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 
 /* cap meter */
 .meter { height: 6px; background: var(--sheet-2); border: 1px solid var(--rule-desk); overflow: hidden; }
-.meter > span { display: block; height: 100%; background: var(--accent-fill); }
-.meter.over > span { background: var(--bad); }
+.meter > span { display: block; height: 100%; background: var(--accent-fill); box-shadow: inset 0 0 0 1px var(--accent); }
+.meter.over > span { background: var(--bad); box-shadow: none; }
 
 /* rating bar */
 .bar { display: grid; grid-template-columns: 116px 1fr 28px; gap: var(--sp-2); align-items: center; font-size: var(--fs-sm); margin-bottom: 3px; }
