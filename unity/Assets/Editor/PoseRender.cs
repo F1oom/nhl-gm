@@ -597,8 +597,8 @@ namespace Nhl3D
                     float far = sc.height / 2f / Mathf.Tan(8f * Mathf.Deg2Rad);
                     if (film)
                     {
-                        // (from in front of him on his stick side, where the swing is)
-                        cam.transform.position = look + (Quaternion.Euler(0, -sc.facing, 0) * new Vector3(0.62f, 0, -1f) + Vector3.up * 0.24f).normalized * far * 1.02f; cam.transform.LookAt(look);
+                        // (from in front of him on his stick side, where the swing is; a goalie or an official from straight ahead, near enough)
+                        cam.transform.position = look + (Quaternion.Euler(0, -sc.facing, 0) * (sc.men[0].role.kind == "F" || sc.men[0].role.kind == "D" ? new Vector3(0.62f, 0, -1f) : new Vector3(1.1f, 0, -0.35f)) + Vector3.up * 0.24f).normalized * far * 1.02f; cam.transform.LookAt(look);
                         label.text = ""; cam.targetTexture = wide; cam.Render(); RenderTexture.active = wide; frame.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0); frame.Apply(); RenderTexture.active = null; cam.targetTexture = rt;
                         File.WriteAllBytes(Path.Combine(dir, sc.name, shown.ToString("0000") + ".jpg"), frame.EncodeToJPG(95));
                     }

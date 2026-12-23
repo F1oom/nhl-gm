@@ -1928,7 +1928,7 @@ namespace Nhl3D
             // skating hard without the puck: one hand on it, the other arm swinging across him with the stride
             float s = Mathf.Sin(phase);
             low = new Vector3(0.85f - 0.55f * Mathf.Max(0f, s) + 0.1f * Mathf.Min(0f, s), chestY - 1.2f + 0.45f * Mathf.Max(0f, s) + 0.15f * Mathf.Abs(s), chestZ + 0.4f + 1.05f * s);
-            if (goalie) low = new Vector3(-1.45f, chestY - 0.8f, chestZ + 0.75f); // the catching glove, open and out to the side
+            if (goalie) low = new Vector3(-1.5f, chestY - 0.42f, chestZ + 0.8f); // the catching glove, open and out to the side
             else if (carrying && (act != Act.Pass || soon.passing))
             {
                 // stickhandling: from side to side in front of him, the blade behind it one way and then hopping over to bring it back
@@ -2287,12 +2287,13 @@ namespace Nhl3D
             // each glove closes on the shaft: the palm at it, the thumb side toward the blade
             if (goalie)
             {
-                Arm(armR, foreR, handR, gripRestR, top, along, has ? 1f : 0f, 1f); Arm(armL, foreL, handL, gripRestL, low, along, 0f, -1f);
-                // the glove open to the puck: palm to it, fingers up and out
-                var palmTo = Vector3.Slerp(transform.forward, (puckAt - handL.position).normalized, Holding ? 0f : 0.5f); var fingers = Vector3.up * 0.8f - transform.right * 0.6f;
+                Arm(armR, foreR, handR, gripRestR, top, along, has ? 1f : 0f, 1f);
+                // the glove open to the puck: palm to it, fingers up and out (as far as his wrist goes)
+                var palmTo = Vector3.Slerp(transform.forward, (puckAt - low).normalized, Holding ? 0f : 0.5f); var fingers = Vector3.up * 0.8f - transform.right * 0.6f;
                 if (covering > 0f) { float c = Smooth(0f, 1f, covering); palmTo = Vector3.Slerp(palmTo, Vector3.down, c); fingers = Vector3.Slerp(fingers, transform.forward - transform.right * 0.2f, c); }
-                fingers = Vector3.ProjectOnPlane(fingers, palmTo).normalized;
-                handL.rotation = Quaternion.LookRotation(fingers, Vector3.Cross(fingers, palmTo)) * Quaternion.Inverse(gripRestL);
+                catchUp = Vector3.ProjectOnPlane(fingers, palmTo).normalized; catchPalm = palmTo;
+                Arm(armL, foreL, handL, gripRestL, low, along, 1f, -1f);
+                fingers = handL.rotation * gripRestL * Vector3.forward; palmTo = Vector3.ProjectOnPlane(palmTo, fingers).normalized;
                 PuckSpot = handL.position + fingers * (palm * 0.8f) + palmTo * 0.42f; // in the pocket
             }
             else { if (has) heldAlong = transform.InverseTransformDirection(along); else if (letGo > 0f) along = transform.TransformDirection(heldAlong); Arm(armL, foreL, handL, gripRestL, top, along, has ? 1f : letGo, -1f); Arm(armR, foreR, handR, gripRestR, low, along, Mathf.Max(grip, letGo), 1f); }
@@ -2421,9 +2422,9 @@ namespace Nhl3D
         /// A shoulder goes with a hand that reaches out in front of him or across him (a collarbone's worth: it's what keeps his arm off his chest).
         void Shrug(Transform collar, Transform arm, Vector3 at, float side)
         {
-            if (!collar) return; Vector3 to = Quaternion.Inverse(trunkTurn[trunk.Length - 1]) * (at - arm.position);
+            if (!collar) return; Vector3 to = Quaternion.Inverse(trunkTurn[trunk.Length - 2]) * (at - arm.position);
             float across = Smooth(-0.2f, 0.9f, -side * to.x) * Smooth(0f, 0.6f, to.z), far = Smooth(1.1f, 1.7f, to.magnitude) * Smooth(0.2f, 1f, to.z), high = Smooth(0.1f, 1f, to.y);
-            var up = trunkTurn[trunk.Length - 1] * Vector3.up; var fwd = trunkTurn[trunk.Length - 1] * Vector3.forward;
+            var up = trunkTurn[trunk.Length - 2] * Vector3.up; var fwd = trunkTurn[trunk.Length - 2] * Vector3.forward;
             collar.rotation = Quaternion.AngleAxis(-side * 30f * Mathf.Max(across, far * 0.6f), up) * Quaternion.AngleAxis(side * 18f * high, fwd) * collar.rotation;
         }
         Girth[] trunk; Vector3[] trunkAt; Quaternion[] trunkTurn;
@@ -2431,7 +2432,7 @@ namespace Nhl3D
         void Round()
         {
             if (trunk == null || trunk.Length < 2) return; int n = trunk.Length; if (trunkAt == null) { trunkAt = new Vector3[n + 1]; trunkTurn = new Quaternion[n]; }
-            for (int i = 0; i < n; i++) { trunkAt[i] = trunk[i].bone.position; trunkTurn[i] = trunk[i].bone.rotation * trunk[i].turn; } trunkAt[n] = neck.position;
+            for (int i = 0; i < n; i++) { trunkAt[i] = trunk[i].bone.position; trunkTurn[i] = trunk[i].bone.rotation * trunk[i].turn; } trunkAt[n] = neck.position + (neck.position - spine3.position).normalized * 0.15f;
         }
         public float Inside(Vector3 p, float r, out Vector3 way) { Round(); return Deep(p, r, out way); }
         void Trunk(SkinnedMeshRenderer smr, Mesh mesh)
@@ -2439,7 +2440,7 @@ namespace Nhl3D
             var v = mesh.vertices; var bw = mesh.boneWeights; var names = smr.bones.Select(b => b ? b.name : "").ToArray(); var made = new List<Girth>();
             var pts = new List<Vector3>();
             for (int i = 0; i < v.Length; i++) { string b = names[bw[i].boneIndex0]; if (b == "pelvis" || b.StartsWith("spine")) pts.Add(transform.InverseTransformPoint(smr.transform.TransformPoint(v[i]))); }
-            foreach (var b in new[] { pelvis, spine1, spine2, spine3 })
+            foreach (var b in new[] { pelvis, spine1, spine2, spine3, neck })
             {
                 if (!b) continue; var c = transform.InverseTransformPoint(b.position); var g = new Girth { bone = b, turn = Quaternion.Inverse(b.rotation) * transform.rotation };
                 foreach (var p in pts) if (Mathf.Abs(p.y - c.y) < 0.2f) { g.wide = Mathf.Max(g.wide, Mathf.Abs(p.x - c.x)); g.front = Mathf.Max(g.front, p.z - c.z); g.back = Mathf.Max(g.back, c.z - p.z); }
@@ -2503,7 +2504,7 @@ namespace Nhl3D
                 }
                 elbows[a] = transform.InverseTransformDirection(want);
             }
-            if (!goalie && !official && trunkAt != null) { Hold(upper, fore, hand, axes, at, shaft, grip, side, pole); return; }
+            if (trunkAt != null) { Hold(upper, fore, hand, axes, at, shaft, grip, side, pole); return; }
             ArmIK(upper, fore, hand, at, pole);
             for (int i = 0; i < 2; i++)
             {
@@ -2520,6 +2521,7 @@ namespace Nhl3D
             }
         }
 
+        Vector3 catchUp, catchPalm; // (a goalie's glove: where he'd have the fingers and the palm)
         readonly bool[] held = new bool[2]; readonly float[] wrung = new float[2]; readonly Vector3[] crook = new Vector3[2]; readonly Quaternion[] wristWas = new Quaternion[2], foreWas = new Quaternion[2], upperWas = new Quaternion[2];
         /// A hand on the stick. The hand has to be where it is; the elbow is free to go round the line from his shoulder to it, and
         /// goes where a man's does: clear of his body, with his wrist as near straight as the shaft lets it be, his forearm not wrung.
@@ -2529,13 +2531,18 @@ namespace Nhl3D
             var line = (at - sh).normalized; var usual = Vector3.ProjectOnPlane(pole - sh, line); if (usual.sqrMagnitude < 1e-4f) usual = Vector3.ProjectOnPlane(Vector3.down, line); usual.Normalize();
             var inward = transform.right * -side * 0.3f + transform.forward * 0.15f;
             // which way his fingers go: on past his wrist, as near as a hand closed on the shaft can (it can sit a little skew on it)
-            Vector3 Fingers(Vector3 d) { var f = d + inward; f -= shaft * Vector3.Dot(f, shaft); f = f.sqrMagnitude > 1e-5f ? f.normalized : transform.forward; return (f + shaft * Mathf.Clamp(Vector3.Dot(d, shaft), -0.45f, 0.45f)).normalized; }
+            bool catching = goalie && a == 0, blocking = goalie && a == 1 && grip > 0.5f; var face = (transform.forward + Vector3.up * 0.12f).normalized; float reach = official ? 0f : palm; // (an official's is his wrist's place)
+            Vector3 Fingers(Vector3 d) {
+                if (catching) return Vector3.RotateTowards(d, catchUp, 62f * Mathf.Deg2Rad, 0f);
+                // (a blocker's face is to the shooter: the hand lies flat behind it, and he holds the paddle on a slant to have it so)
+                if (blocking) { var flat = Vector3.ProjectOnPlane(d - Vector3.up * 0.2f, face); flat -= shaft * (Vector3.Dot(flat, shaft) * 0.35f); flat = Vector3.ProjectOnPlane(flat, face); return flat.sqrMagnitude > 1e-4f ? Vector3.RotateTowards(d, flat.normalized, 60f * Mathf.Deg2Rad, 0f) : d; }
+                var f = d + inward; f -= shaft * Vector3.Dot(f, shaft); f = f.sqrMagnitude > 1e-5f ? f.normalized : transform.forward; return (f + shaft * Mathf.Clamp(Vector3.Dot(d, shaft), -0.45f, 0.45f)).normalized; }
             void Bent(float deg, out Vector3 elbow, out Vector3 wrist, out Vector3 d, out Vector3 f)
             {
                 var out_ = Quaternion.AngleAxis(deg, line) * usual; d = (at - (sh + line * (l1 * 0.6f) + out_ * (l1 * 0.6f))).normalized; f = Fingers(d); elbow = wrist = sh;
                 for (int i = 0; i < 2; i++)
                 {
-                    wrist = at - f * palm; var to = wrist - sh; float m = Mathf.Clamp(to.magnitude, Mathf.Abs(l1 - l2) + 0.15f, (l1 + l2) * 0.995f); to.Normalize();
+                    wrist = at - f * reach; var to = wrist - sh; float m = Mathf.Clamp(to.magnitude, Mathf.Abs(l1 - l2) + 0.15f, (l1 + l2) * 0.995f); to.Normalize();
                     float cos = Mathf.Clamp((l1 * l1 + m * m - l2 * l2) / (2f * l1 * m), -1f, 1f); var o = Vector3.ProjectOnPlane(out_, to).normalized;
                     elbow = sh + to * (l1 * cos) + o * (l1 * Mathf.Sqrt(1f - cos * cos)); d = (wrist - elbow).normalized; f = Fingers(d);
                 }
@@ -2545,13 +2552,15 @@ namespace Nhl3D
             {
                 Bent(deg, out var e, out var w, out var d, out var f);
                 float bend = Mathf.Max(0f, Vector3.Angle(d, f) - 15f) / 40f, c = bend * bend * grip;
+                if (catching) { float off = Vector3.Angle(f, catchUp) / 60f; c += off * off; }
+                else if (blocking) { float off = (90f - Vector3.Angle(f, face)) / 35f; c += off * off; }
                 float i1 = Deep(e, 0.24f, out _), i2 = Deep(Vector3.Lerp(e, w, 0.5f), 0.22f, out _); c += (i1 * i1 + i2 * i2) * 80f;
                 var thumb = Vector3.ProjectOnPlane(shaft, d); var easy = Vector3.ProjectOnPlane(sh - e, d);
-                if (thumb.sqrMagnitude > 0.05f && easy.sqrMagnitude > 0.01f) { float over = Mathf.Max(0f, Vector3.Angle(thumb, easy) - 75f) / 45f; c += over * over * 1.6f * grip; }
+                if (!catching && !blocking && thumb.sqrMagnitude > 0.05f && easy.sqrMagnitude > 0.01f) { float over = Mathf.Max(0f, Vector3.Angle(thumb, easy) - 75f) / 45f; c += over * over * 1.6f * grip; }
                 // (nor his upper arm turned in its shoulder more than it goes)
-                float rolled = Mathf.Max(0f, Vector3.Angle(Quaternion.FromToRotation(hung, e - sh) * bends, Vector3.Cross(e - sh, w - e)) - 45f) / 45f; c += rolled * rolled * 0.7f;
+                float rolled = Mathf.Max(0f, Vector3.Angle(Quaternion.FromToRotation(hung, e - sh) * bends, Vector3.Cross(e - sh, w - e)) - 45f) / 45f; c += rolled * rolled * (official ? 0f : 0.7f);
                 float high = Mathf.Max(0f, e.y - Mathf.Max(sh.y, w.y) + 0.1f); c += high * high * 3f;
-                return c + deg * deg * 0.00004f;
+                return c + deg * deg * (official ? 0.0002f : 0.00004f);
             }
             // (where his elbow was a moment ago, as a turn from the usual place for it)
             var last = Vector3.ProjectOnPlane(transform.TransformDirection(crook[a]), line); bool known = held[a] && frameDt > 0f && last.sqrMagnitude > 0.04f; float was = known ? Vector3.SignedAngle(usual, last, line) : 0f;
@@ -2562,7 +2571,7 @@ namespace Nhl3D
             crook[a] = transform.InverseTransformDirection(Quaternion.AngleAxis(best, line) * usual);
             Bent(best, out var elbow, out var wrist, out var dir, out var fingers);
             ArmIK(upper, fore, hand, wrist, elbow);
-            var straight = hand.rotation; var up = Vector3.ProjectOnPlane(shaft, fingers).normalized;
+            var straight = hand.rotation; var up = catching ? Vector3.Cross(fingers, catchPalm).normalized : blocking ? Vector3.Cross(fingers, face).normalized : Vector3.ProjectOnPlane(shaft, fingers).normalized;
             var rot = Quaternion.Slerp(straight, Quaternion.LookRotation(fingers, up) * Quaternion.Inverse(axes), grip);
             // his forearm turns with his hand (half of it: the rest is at the wrist), or the cuff wrings
             var q = rot * Quaternion.Inverse(straight); float twist = 2f * Mathf.Atan2(Vector3.Dot(new Vector3(q.x, q.y, q.z), dir), q.w) * Mathf.Rad2Deg; twist = 50f * Mathf.Sin(twist * Mathf.Deg2Rad); if (held[a] && frameDt > 0f) twist = Mathf.MoveTowards(wrung[a], twist, 600f * frameDt); wrung[a] = twist; // (as far as a forearm goes, and no jump from all the way one way to all the way the other)
@@ -2585,6 +2594,7 @@ namespace Nhl3D
             float over = Smooth(0f, 1f, holdsOut), c = Smooth(0f, 1f, inHand), e = Smooth(0f, 1f, easy) * (1f - over) * (1f - Smooth(0f, 0.4f, striding)), back = Smooth(0f, 1f, backBlend) * Smooth(3f, 9f, speed);
             float stop = Mathf.MoveTowards(stopArms, stopTimer > 0f ? 1f : 0f, dt * 5f); stopArms = stop;
             bool part = act == Act.Part, sig = Signalling || part; signed_ = Mathf.MoveTowards(signed_, sig ? 1f : 0f, sig ? 1f : dt / 0.4f);
+            Round();
             for (int i = 0; i < 2; i++)
             {
                 float s = i == 0 ? -1f : 1f; Transform arm = i == 0 ? armL : armR, fore = i == 0 ? foreL : foreR, hand = i == 0 ? handL : handR, calf = i == 0 ? calfL : calfR;
@@ -2611,16 +2621,22 @@ namespace Nhl3D
                     var free = (at_ - sh) / len; if (!signOn[i]) { signOn[i] = true; signAt[i] = free; signPole[i] = pole; }
                     if (sig && (part ? HandsOn(s, sh, len, out var to, out var out_, out float grip) : Sign(s, actT, sh, len, calf, out to, out out_, out grip)))
                     {
+                        // (a long way round, from one signal straight to another: by way of the front of him, not past his neck)
+                        to = Vector3.Slerp(to, new Vector3(s * 0.4f, 0.1f, 0.9f), Smooth(45f, 130f, Vector3.Angle(signAt[i], to)));
                         float ease = 1f - Mathf.Exp(-13f * dt), turn = Mathf.Min(Vector3.Angle(signAt[i], to) * ease, 620f * dt);
                         signAt[i] = Vector3.RotateTowards(signAt[i].normalized, to.normalized, turn * Mathf.Deg2Rad, 0f) * Mathf.Lerp(signAt[i].magnitude, to.magnitude, ease);
                         signPole[i] = Vector3.Lerp(signPole[i], out_, ease); signGrip[i] = Mathf.Lerp(signGrip[i], grip, ease);
                     }
                     else if (sig) { signAt[i] = Vector3.Slerp(signAt[i], free, 1f - Mathf.Exp(-9f * dt)); signPole[i] = Vector3.Lerp(signPole[i], pole, 1f - Mathf.Exp(-9f * dt)); signGrip[i] = fist; }
                     float on = Smooth(0f, 1f, signed_);
-                    at_ = sh + Vector3.Slerp(free, signAt[i], on) * len; pole = Vector3.Lerp(pole, signPole[i], on); fist = Mathf.Lerp(fist, signGrip[i], on);
+                    // (down again by way of the front of him and out to this side, the more so the further it has to come)
+                    float apart = Vector3.Angle(free, signAt[i]); var by = (free.normalized + signAt[i].normalized + new Vector3(s * 0.6f, 0f, 0.9f) * (apart / 80f)).normalized * ((free.magnitude + signAt[i].magnitude) * 0.5f);
+                    at_ = sh + Vector3.Slerp(Vector3.Slerp(free, by, on), Vector3.Slerp(by, signAt[i], on), on) * len; pole = Vector3.Lerp(pole, signPole[i], on); fist = Mathf.Lerp(fist, signGrip[i], on);
                 }
                 else signOn[i] = false;
-                ArmIK(arm, fore, hand, transform.TransformPoint(at_), arm.position + transform.rotation * pole);
+                // (round the outside of him, not through him)
+                var there = transform.TransformPoint(at_); for (int j = 0; j < 4; j++) { float deep = Deep(there, 0.16f, out var way); if (deep < 0.004f) break; there += way * deep; }
+                Hold(arm, fore, hand, i == 0 ? gripRestL : gripRestR, there, transform.right, 0f, s, arm.position + transform.rotation * pole);
                 Curl(i == 0, fist);
             }
             PuckSpot = handR.position + (handR.position - foreR.position).normalized * 0.32f - Vector3.up * 0.06f;
