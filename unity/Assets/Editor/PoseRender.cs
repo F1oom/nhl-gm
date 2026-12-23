@@ -480,7 +480,7 @@ namespace Nhl3D
 
         static void MakeSheets()
         {
-            const int S = 250, Cols = 6, Frames = 12;
+            const int S = 250, Cols = 6; bool film = Array.IndexOf(Environment.GetCommandLineArgs(), "-film") >= 0; // (-film: every moment as a picture of its own, 120 a second, to make a video of)
             var logs = Path.Combine(Directory.GetCurrentDirectory(), "Logs");
             var dir = Path.Combine(logs, "sheets", Arg("-tag") ?? "now");
             Directory.CreateDirectory(dir);
@@ -505,6 +505,7 @@ namespace Nhl3D
 
             var rt = new RenderTexture(S, S, 24) { antiAliasing = 4 }; cam.targetTexture = rt;
             var shot = new Texture2D(S, S, TextureFormat.RGB24, false);
+            var wide = film ? new RenderTexture(1280, 720, 24) { antiAliasing = 8 } : null; var frame = film ? new Texture2D(1280, 720, TextureFormat.RGB24, false) : null;
             float clock = 0f; ModelSkater.Clock = () => clock;
             var onBlade = new PuckOnBlade(); var apart = new Apart(); int closeWas = 0, closeNow = 0; // (two men in the same place, in the clips of real play: before they're moved apart, and after)
             var csv = new StringBuilder(Measure.Head + "\n");
@@ -520,6 +521,7 @@ namespace Nhl3D
                     if (m.view == null) throw new Exception("no player models in Resources/Players (scripts/blender/make_players.py makes them)");
                 }
                 var sheet = new Texture2D(S * Cols, S * 4, TextureFormat.RGB24, false);
+                int Frames = film ? Mathf.CeilToInt((sc.t1 - sc.t0) * 120f) + 1 : 12; if (film) Directory.CreateDirectory(Path.Combine(dir, sc.name));
                 float t = sc.t0 - sc.lead, start = clock - t; int shown = 0; const float step = 1f / 60f;
                 bool first = true;
                 while (shown < Frames)
@@ -578,7 +580,14 @@ namespace Nhl3D
                     var look = at + Vector3.up * (sc.height * 0.36f);
                     var baked = sc.men.Where(m => m.view.gameObject.activeSelf).SelectMany(m => m.view.GetComponentsInChildren<SkinnedMeshRenderer>()).Where(r => r.name != "Far").Select(Bake).ToList();
                     float far = sc.height / 2f / Mathf.Tan(8f * Mathf.Deg2Rad);
-                    for (int view = 0; view < 2; view++)
+                    if (film)
+                    {
+                        // (from in front of him on his stick side, where the swing is)
+                        cam.transform.position = look + (Quaternion.Euler(0, -sc.facing, 0) * new Vector3(0.62f, 0, -1f) + Vector3.up * 0.24f).normalized * far * 1.02f; cam.transform.LookAt(look);
+                        label.text = ""; cam.targetTexture = wide; cam.Render(); RenderTexture.active = wide; frame.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0); frame.Apply(); RenderTexture.active = null; cam.targetTexture = rt;
+                        File.WriteAllBytes(Path.Combine(dir, sc.name, shown.ToString("0000") + ".jpg"), frame.EncodeToJPG(95));
+                    }
+                    for (int view = 0; view < 2 && !film; view++)
                     {
                         var dirn = Quaternion.Euler(0, -sc.facing, 0) * (view == 0 ? new Vector3(0, 0, -1f) : new Vector3(1f, 0, 0));
                         cam.transform.position = look + (dirn + Vector3.up * 0.16f).normalized * far;
@@ -593,8 +602,7 @@ namespace Nhl3D
                     foreach (var (go, mesh, smr) in baked) { smr.enabled = true; Object.DestroyImmediate(go); Object.DestroyImmediate(mesh); }
                     shown++;
                 }
-                sheet.Apply();
-                File.WriteAllBytes(Path.Combine(dir, sc.name + ".png"), sheet.EncodeToPNG());
+                if (!film) { sheet.Apply(); File.WriteAllBytes(Path.Combine(dir, sc.name + ".png"), sheet.EncodeToPNG()); }
                 Object.DestroyImmediate(sheet);
                 foreach (var m in sc.men) if (m.m != null && m.m.through > 0) Debug.Log("THROUGH " + sc.name + " " + m.role.kind + " " + m.role.team + ": " + (int)m.m.through + " of " + (int)m.m.throughN + ", himself " + (int)m.m.own);
                 foreach (var m in sc.men) { if (m.m != null) csv.AppendLine(m.m.Row(sc.name, m.role.kind + " " + m.role.team)); Object.DestroyImmediate(m.view.gameObject); }

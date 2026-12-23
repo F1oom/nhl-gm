@@ -144,7 +144,7 @@ namespace Nhl3D
             if (first) { pan = aim; panVel = Vector3.zero; span = spanTo = want; spanVel = 0; focus = new Vector3(play.x, 0, play.z); focusVel = Vector3.zero; slideTo = slide = Slide(puck, 0); slideVel = 0; }
             pan = Vector3.SmoothDamp(pan, aim, ref panVel, Mathf.Lerp(0.3f, 0.9f, Mathf.InverseLerp(12f, 60f, Vector3.Distance(pan, aim))), Mathf.Infinity, Mathf.Max(dt, 1e-5f));
             span = Mathf.SmoothDamp(span, spanTo, ref spanVel, 1.3f, Mathf.Infinity, Mathf.Max(dt, 1e-5f));
-            focus = Vector3.SmoothDamp(focus, new Vector3(play.x, 0, play.z), ref focusVel, 0.6f);
+            focus = Vector3.SmoothDamp(focus, new Vector3(play.x, 0, play.z), ref focusVel, Mathf.Lerp(0.6f, 0.35f, withHim));
 
             Vector3 pos, target; float fov, ease = 0.35f; bool rigid = false; int subject = -1;
             if (now == "replay side") { GameView(lead, 62f, out pos, out target, out fov); rigid = true; }
@@ -182,15 +182,21 @@ namespace Nhl3D
             {
                 // close: trailing the play at head height, a little to the near side
                 // trailing the play at head height from the near side, kept clear of the nets
-                pos = new Vector3(Mathf.Clamp(focus.x - 16f, -78f, 78f), 7.5f, Mathf.Clamp(focus.z - 15f, -38f, 30f));
+                // (a one-timer from down by the end boards: from up the ice of him, where there's room)
+                float back = Mathf.Lerp(-16f, 16f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-50f, -64f, focus.x)) * withHim);
+                pos = new Vector3(Mathf.Clamp(focus.x + back, -78f, 78f), 7.5f, Mathf.Clamp(focus.z - 15f, -38f, 30f));
                 if (squared > 0f) { var at = focus + Quaternion.Euler(0f, 36f, 0f) * sideOn * 16f; /* (a linesman comes in square to them: not from behind him) */ pos = Vector3.Lerp(pos, new Vector3(Mathf.Clamp(at.x, -86f, 86f), 8.5f, Mathf.Clamp(at.z, -38f, 38f)), Mathf.SmoothStep(0f, 1f, squared)); }
                 target = new Vector3(focus.x, 3f, focus.z);
-                fov = 42f; ease = 0.7f;
+                fov = 42f; ease = Mathf.Lerp(0.7f, 0.32f, withHim);
                 // (turned toward the puck, and wide enough to have it in, when it gets away from the men)
                 if (!fight && !party)
                 {
                     var p = new Vector3(lead.x, 1.5f, lead.z); target = Vector3.Lerp(target, p, Mathf.Lerp(0.55f, 0.1f, withHim)); // (a one-timer: on him, and not off ahead to the net, till he's hit it)
                     fov = Mathf.Clamp(Vector3.Angle(target - transform.position, p - transform.position) * 1.7f + 12f, 42f, Mathf.Lerp(58f, 48f, withHim));
+                    // a pass right across the ice: it looks ahead of itself, not at its own feet, till it has backed off far enough to see him
+                    Vector3 ahead = focus - pos, gap = target - transform.position; ahead.y = gap.y = 0f; ahead.Normalize();
+                    float under = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(6f, 15f, Vector3.Dot(gap, ahead))); ease = Mathf.Lerp(ease, 0.32f, under);
+                    var clear = transform.position + ahead * 24f; clear.y = 3f; target = Vector3.Lerp(target, clear, under);
                 }
             }
             else if (now == "shot")
