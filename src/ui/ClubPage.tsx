@@ -14,6 +14,7 @@ import { useGm, gmFor, usePlayerPool, capUsedFor, currentCap, offerContext, staf
 import { ROLES, ROLE_LABEL, grade } from "../engine/coaches.ts";
 import { askingPrice } from "../engine/season/offers.ts";
 import Deal from "./gm/Deal.tsx";
+import TradeConfirm, { tradeResult } from "./gm/TradeConfirm.tsx";
 import { allPlayers, teamByTri } from "./league.ts";
 import { splitRoster, aiAssignments, minorsSet, capCharge } from "../engine/minors.ts";
 import { aiTacticsMap } from "../engine/aiCoach.ts";
@@ -56,7 +57,8 @@ function Club({ tri }: { tri: string }) {
   const executeOffer = useGm((s) => s.executeOffer);
   const offseason = useGm((s) => !!s.draft || !!s.fa);
   const [askId, setAskId] = useState<number | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirming, setConfirming] = useState(false); // the asking price, waiting on your OK
   const team = teamByTri(tri)!;
 
   const season = getSeason(seasonEpoch, seasonYear);
@@ -160,7 +162,13 @@ function Club({ tri }: { tri: string }) {
         <Meter pct={(capUsed / cap) * 100} over={capUsed > cap} />
       </section>
 
-      {done && <div className="callout good" style={{ marginBottom: "var(--sp-4)" }}><span>{done}</span><span className="actions"><button className="btn btn-sm" onClick={() => setDone(null)}>OK</button></span></div>}
+      {done && <div className={`callout ${done.ok ? "good" : "warn"}`} role="status" style={{ marginBottom: "var(--sp-4)" }}><span>{done.text}</span><span className="actions"><button className="btn btn-sm" onClick={() => setDone(null)}>OK</button></span></div>}
+      {confirming && ask?.offer && <TradeConfirm offer={ask.offer} byId={byId} onNo={() => setConfirming(false)} onYes={() => {
+        const offer = ask.offer!, say = tradeResult(offer, byId);
+        const ok = executeOffer(offer, terms);
+        setConfirming(false); setDone({ ok, text: ok ? say.done : say.off });
+        if (ok) setAskId(null);
+      }} />}
       {askPlayer && ask && (
         <section className="sheet" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--accent-line)" }}>
           <div className="sheet-head">
@@ -171,9 +179,7 @@ function Club({ tri }: { tri: string }) {
             {ask.offer ? (
               <Deal offer={ask.offer} byId={byId} worth={terms.worth}
                 header={<span className="muted small">{ask.reason}</span>}
-                actions={<button className="btn btn-sm btn-primary" onClick={() => {
-                  if (executeOffer(ask.offer!, terms)) { setDone(`Done: ${askPlayer.name} is yours.`); setAskId(null); }
-                }}>Make the trade</button>} />
+                actions={<button className="btn btn-sm btn-primary" onClick={() => setConfirming(true)}>Make the trade</button>} />
             ) : <p className="muted" style={{ padding: "var(--sp-3) 0" }}>{ask.reason}</p>}
           </div>
         </section>

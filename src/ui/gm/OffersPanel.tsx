@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { useGm, usePlayerPool } from "../store.ts";
 import { allPlayers, teamByTri } from "../league.ts";
 import { formatCap, termText } from "../../engine/contracts.ts";
@@ -8,6 +9,7 @@ import TeamLink from "../TeamLink.tsx";
 import { hourLabel } from "../../engine/season/deadlineDesk.ts";
 import { tradeTerms } from "../tradeOffice.ts";
 import { peekSeason } from "../season/seasonSession.ts";
+import TradeConfirm, { tradeResult } from "./TradeConfirm.tsx";
 
 const pickLabel = (id: string) => {
   const [team, year, r] = id.split("-");
@@ -18,11 +20,19 @@ const pickRound = (id: string) => Number(id.split("-R")[1]);
 /** Incoming trade proposals from AI GMs: accept or decline. */
 export default function OffersPanel() {
   const offers = useGm((s) => s.tradeOffers);
-  const acceptOffer = useGm((s) => s.acceptOffer);
+  const executeOffer = useGm((s) => s.executeOffer);
   const declineOffer = useGm((s) => s.declineOffer);
   const locked = useGm((s) => s.tradeDeadline.passed && !s.draft && !s.fa);
   const pool = usePlayerPool();
-  if (locked || !offers.length) return null;
+  const [asking, setAsking] = useState<string | null>(null); // an offer you've accepted, waiting on your OK
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const declined = useRef(0); // when you last turned one down: the next offer slides up under the cursor
+  const note = result && (
+    <div className={`callout ${result.ok ? "good" : "warn"}`} role="status" style={{ marginBottom: "var(--sp-4)" }}>
+      <span>{result.text}</span><span className="actions"><button className="btn btn-sm btn-quiet" onClick={() => setResult(null)}>Dismiss</button></span>
+    </div>
+  );
+  if (locked || !offers.length) return note;
 
   const byId = new Map(allPlayers(pool).map((p) => [p.id, p]));
   const gm = useGm.getState();
@@ -38,7 +48,15 @@ export default function OffersPanel() {
     </div>
   );
 
-  return (
+  const asked = offers.find((o) => o.id === asking);
+
+  return (<>
+    {note}
+    {asked && <TradeConfirm offer={asked} byId={byId} onNo={() => setAsking(null)} onYes={() => {
+      const say = tradeResult(asked, byId);
+      const ok = executeOffer(asked, terms);
+      setAsking(null); setResult({ ok, text: ok ? say.done : say.off });
+    }} />}
     <section className="sheet" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--accent-line)" }}>
       <div className="sheet-head">
         <h2>Offers from other teams</h2>
@@ -84,13 +102,13 @@ export default function OffersPanel() {
                 </span>
                 <span className="spacer" />
                 {blocked && <span className="small warn-t">{blocked}</span>}
-                <button className="btn btn-primary btn-sm" onClick={() => acceptOffer(o.id, terms)} disabled={!!blocked} title={blocked ?? undefined}>Accept</button>
-                <button className="btn btn-sm" onClick={() => declineOffer(o.id)}>Decline</button>
+                <button className="btn btn-primary btn-sm" onClick={() => { setResult(null); setAsking(o.id); }} disabled={!!blocked} title={blocked ?? undefined}>Accept</button>
+                <button className="btn btn-sm" onClick={() => { if (Date.now() - declined.current < 400) return; declined.current = Date.now(); declineOffer(o.id); }}>Decline</button>
               </div>
             </div>
           );
         })}
       </div>
     </section>
-  );
+  </>);
 }

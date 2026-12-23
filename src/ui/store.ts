@@ -748,7 +748,6 @@ export interface GmState {
   scoutProspect: (playerId: number) => void;
   executeTrade: (t: TradePayload) => void;
   refreshOffers: (p: { phase: "season" | "offseason"; day: number; records?: Record<string, TeamRecord>; wantsOut: number[]; terms?: TradeTerms }) => void;
-  acceptOffer: (id: string, terms?: TradeTerms) => void;
   executeOffer: (o: TradeOffer, terms?: TradeTerms) => boolean; // with terms, a player whose clause blocks the move stops it
   toggleBlock: (playerId: number) => void;
   ensureCapCompliance: () => void;
@@ -1876,11 +1875,6 @@ export const useGm = create<GmState>()(
         offers = [...offers, ...fresh.filter((o) => !offers.some((x) => x.id === o.id))];
         return { tradeOffers: offers, offerClock: { year, phase, day } };
       }),
-
-      acceptOffer: (id, terms) => {
-        const o = useGm.getState().tradeOffers.find((x) => x.id === id);
-        if (o) useGm.getState().executeOffer(o, terms);
-      },
 
       // Carry out a deal (an AI offer, a shopped package or an asking price) if it's still possible.
       executeOffer: (o, terms) => {
