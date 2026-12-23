@@ -92,6 +92,13 @@ const second = pool().filter((p) => p.team === "BOS" && p.id !== mine.id).sort((
 G().setDemand({ id: second.id, name: second.name, team: "BOS", year: season.year, since: currentDay(season) });
 const t2 = G().startTalks(second.id, "extend", 1, 3);
 check(!!t2 && /won[’']t re-sign/.test(t2), "a player who won't re-sign refuses extension talks");
+// said while you were talking, and then he signs: he's not leaving any more
+const third = pool().filter((p) => p.team === "BOS" && p.contract?.yearsRemaining === 1 && !p.contract.extension && !p.contract.unsigned && p.id !== mine.id && p.id !== second.id).sort((a, b) => a.overall - b.overall)[0];
+if (!G().startTalks(third.id, "extend", 1, 1)) {
+  G().setDemand({ id: third.id, name: third.name, team: "BOS", year: season.year, since: currentDay(season) });
+  for (let i = 0; i < 6 && G().talks[third.id].status === "open"; i++) { const t = G().talks[third.id]; const no = G().talkOffer(third.id, { aav: Math.ceil((t.ask.aav * 1.3) / 25_000) * 25_000, years: t.ask.years }); if (no) { console.log("  " + no); break; } }
+  check(G().talks[third.id].status === "signed" && !G().demands[third.id], `once ${third.name} signs, nobody says he won't re-sign`);
+} else check(false, "talks opened with a depth player in the last year of his deal");
 
 // Detroit deals Larkin to a club on his list
 while (season.phase === "regular" && G().holdouts[lark.id] && currentDay(season) < 120) simWith((s) => { for (let i = 0; i < 7; i++) simDay(s); });

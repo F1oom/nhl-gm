@@ -1157,6 +1157,7 @@ export const useGm = create<GmState>()(
           out.headlines = [{ id: `h-agent-${playerId}-${talk.year}`, year: talk.year, when: s.fa ? "Offseason" : "Season", source: "press" as const,
             text: `${p.name}'s agent goes public: he wants ${formatCap(next.ask.aav)} a season`, tone: "bad" as const }, ...(s.headlines ?? [])].slice(0, 60);
         }
+        if (next.status === "signed" && s.demands?.[playerId]) { const d = { ...s.demands }; delete d[playerId]; out.demands = d; } // he's signed after all
         if (next.status === "signed" && holdRfa) {
           out.contracts = { ...s.contracts, [playerId]: deal(offer) };
           const h = { ...(s.holdouts ?? {}) }; delete h[playerId]; out.holdouts = h; // the holdout's over
