@@ -10,7 +10,7 @@ import { useGm } from "./store.ts";
 import { allPlayers } from "./league.ts";
 import { getSeason, myTeamMorale, useSeasonTick } from "./season/seasonSession.ts";
 import { currentDay } from "../engine/season/season.ts";
-import { moodOf, type Mood } from "../engine/morale.ts";
+import { moodOf, moodTone } from "../engine/morale.ts";
 import { traitsOf, has } from "../engine/personality.ts";
 import { agentFor, STYLE_LABEL as AGENT_STYLE_LABEL } from "../engine/agents.ts";
 import { stageLabel, type Meeting } from "../engine/locker.ts";
@@ -19,7 +19,6 @@ import { PageHead } from "./kit.tsx";
 import PlayerLink from "./PlayerLink.tsx";
 
 /** each mood in the status colours: good, plain, caution, bad */
-const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good-t", Happy: "good-t", Content: "", Unhappy: "warn-t", Furious: "bad-t" };
 
 export default function LockerRoom() {
   useSeasonTick((t) => t.n);
@@ -45,7 +44,7 @@ export default function LockerRoom() {
       <PageHead title="Locker room" sub="How the room feels, who’s unhappy and how far it’s gone. Grievances build over weeks: frustrated, then a private trade request, then public. A meeting and a promise can head it off, if you keep your word." />
       {note && <p className="small accent-t" style={{ marginBottom: "var(--sp-3)" }}>{note}</p>}
       <section className="sheet sheet-pad locker-head">
-        <div><span className="k">The room</span><span className={`v ${MOOD_TONE[moodOf(avg)]}`}>{moodOf(avg)}</span><span className="s dim">average morale {Math.round(avg)}</span></div>
+        <div><span className="k">The room</span><span className={`v ${moodTone(avg) ? `${moodTone(avg)}-t` : ""}`}>{moodOf(avg)}</span><span className="s dim">average morale {Math.round(avg)}</span></div>
         <div><span className="k">Unhappy</span><span className="v">{scores.filter((s) => s < 50).length}</span><span className="s dim">of {players.length}</span></div>
         <div><span className="k">Open situations</span><span className="v">{open.length}</span><span className="s dim">{open.filter((g) => g.stage === "public").length} public</span></div>
         <div><span className="k">Leaders</span><span className="v">{leaders.length}</span><span className="s dim">{leaders.slice(0, 3).map((p) => p.name.split(" ").slice(-1)[0]).join(", ") || "none"}</span></div>
@@ -97,9 +96,9 @@ export default function LockerRoom() {
             return (
               <tr key={p.id}>
                 <td className="l"><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.pos}</span></td>
-                <td><span className={`strong ${m ? MOOD_TONE[m.mood] : ""}`}>{m?.score ?? "-"}</span></td>
+                <td><span className={`strong ${m && moodTone(m.score) ? `${moodTone(m.score)}-t` : ""}`}>{m?.score ?? "-"}</span></td>
                 <td><Trend points={room.log[p.id] ?? []} /></td>
-                <td className={`l small ${top ? (top.delta < 0 ? "bad-t" : "good-t") : "dim"}`}>{top ? `${top.label} (${signed(top.delta)})` : "-"}</td>
+                <td className={`l small ${top ? (top.delta < 0 ? "bad-t" : "") : "dim"}`}>{top ? `${top.label} (${signed(top.delta)})` : "-"}</td>
               </tr>
             );
           })}</tbody>

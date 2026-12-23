@@ -19,9 +19,9 @@ import { valueOfPlayer } from "../engine/trades.ts";
 import { arcOf, curveDelta, ARC_LABEL, ARC_NOTE, KIND_LABEL, GOOD_KINDS } from "../engine/arcs.ts";
 import { splitRoster, aiAssignments } from "../engine/minors.ts";
 import { skaterOffense, skaterDefense, goalieQuality } from "../engine/playerPower.ts";
-import { wantsTrade } from "../engine/morale.ts";
+import { wantsTrade, moodTone } from "../engine/morale.ts";
 import PlayerCareer, { DraftAndAwards } from "./PlayerCareer.tsx";
-import { traitsOf, TRAIT_LABEL, TRAIT_TIP, TRAIT_TONE } from "../engine/personality.ts";
+import { traitsOf, TRAIT_LABEL, TRAIT_TIP } from "../engine/personality.ts";
 import { peekSeason, myTeamMorale } from "./season/seasonSession.ts";
 import { currentDay } from "../engine/season/season.ts";
 import UnderlyingNumbers from "./UnderlyingNumbers.tsx";
@@ -209,7 +209,7 @@ export default function PlayerCard() {
                 ) : <p className="muted">{isRetired ? "Retired." : "Not under contract."}</p>}
               </section>
               {mood && !(hold && (hold.kind === "refuses" || hold.kind === "suspended")) && ( /* a standoff says it all: "content" beside it wouldn't */
-                <div className={`callout ${mood.score >= 70 ? "good" : mood.score < 32 ? "bad" : mood.score < 50 ? "warn" : ""}`}>
+                <div className={`callout ${moodTone(mood.score)}`}>
                   <div>
                     <strong>{mood.mood}</strong> <span className="muted">(morale {mood.score}){wantsTrade(mood.score) ? ", has asked to be traded" : ""}</span>
                     <div className="small muted" style={{ marginTop: 2 }}>{mood.factors.length ? mood.factors.map((f) => `${signed(f.delta)} ${f.label}`).join("; ") : "No complaints."}</div>
@@ -221,7 +221,7 @@ export default function PlayerCard() {
                   <h3 style={{ marginBottom: "var(--sp-2)" }}>Personality</h3>
                   {traitsOf(p).map((t) => (
                     <div key={t} className="small" style={{ marginBottom: 4 }}>
-                      <span className={`badge ${TRAIT_TONE[t]}`}>{TRAIT_LABEL[t]}</span> <span className="muted">{TRAIT_TIP[t]}</span>
+                      <span className={"badge"}>{TRAIT_LABEL[t]}</span> <span className="muted">{TRAIT_TIP[t]}</span>
                     </div>
                   ))}
                 </section>
