@@ -12,7 +12,8 @@ import { useGm, usePlayerPool, FRESH_ARCS, ARC_BASE, type CareerRow, type AhlRow
 import { peekAhl } from "./ahlSession.ts";
 import { estimateFromToday } from "./medicalOffice.ts";
 import { allPlayers, playerById, teamByTri } from "./league.ts";
-import { barColor as teamBar } from "./teamColors.ts";
+import { darkAccent } from "./teamColors.ts";
+import TeamLogo from "./TeamLogo.tsx";
 import { formatCap } from "../engine/contracts.ts";
 import { valueOfPlayer } from "../engine/trades.ts";
 import { arcOf, curveDelta, ARC_LABEL, ARC_NOTE, KIND_LABEL, GOOD_KINDS } from "../engine/arcs.ts";
@@ -41,18 +42,17 @@ const SKATER_GROUPS: [string, [keyof SkaterAttributes, string][]][] = [
   ["Defense", [["defensiveIQ", "Defensive IQ"], ["checking", "Checking"], ["shotBlocking", "Shot blocking"], ["faceoffs", "Faceoffs"]]],
   ["Physical & mental", [["strength", "Strength"], ["stamina", "Stamina"], ["discipline", "Discipline"], ["hockeyIQ", "Hockey IQ"]]],
 ];
+const POS_LABEL: Record<string, string> = { C: "Centre", LW: "Left wing", RW: "Right wing", D: "Defence", G: "Goalie" };
 const GOALIE_ATTRS: [keyof GoalieAttributes, string][] = [
   ["reflexes", "Reflexes"], ["positioning", "Positioning"], ["glove", "Glove"], ["blocker", "Blocker"], ["lowShots", "Low shots"],
   ["reboundControl", "Rebound control"], ["puckHandling", "Puck handling"], ["composure", "Composure"], ["stamina", "Stamina"],
 ];
 
-const barColor = (v: number) => (v >= 85 ? "var(--good)" : v >= 75 ? "var(--accent)" : v >= 60 ? "var(--ink-3)" : "var(--warn)");
-
 function Bar({ label, value }: { label: string; value: number }) {
   return (
     <div className="bar">
       <span className="muted">{label}</span>
-      <span className="track"><span className="fill" style={{ width: `${value}%`, background: barColor(value) }} /></span>
+      <span className="track"><span className="fill" style={{ width: `${value}%` }} /></span>
       <span className="num" style={{ textAlign: "right", fontWeight: 600 }}>{value}</span>
     </div>
   );
@@ -84,7 +84,6 @@ export default function PlayerCard() {
   if (!p) return null;
   const isRetired = retired.includes(id);
   const team = isRetired ? null : p.team && p.team !== "FA" ? p.team : null;
-  const color = team ? teamBar(team) : "#456";
   const age = p.age ?? 27;
   const pot = p.potential ?? p.overall;
   // what your club knows about him (everything, if he's yours or you've scouted him)
@@ -138,77 +137,60 @@ export default function PlayerCard() {
     rows.push(r);
   }
   const isG = p.pos === "G";
+  const space = p.name.indexOf(" "); // "James van Riemsdyk": the first name, then everything after it
+  const first = space > 0 ? p.name.slice(0, space) : "", last = space > 0 ? p.name.slice(space + 1) : p.name;
   const sk = p.skater, gk = p.goalie;
   const c = p.contract;
 
   return (
     <Modal open onClose={close} title={`${p.name}, player profile`}>
-        <div className="dialog-head" style={{ alignItems: "stretch" }}>
-          <span style={{ width: 6, borderRadius: 3, background: color }} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h2 style={{ fontSize: "var(--fs-xl)" }}>{p.name}{p.jersey != null && <span className="faint" style={{ fontWeight: 500 }}> #{p.jersey}</span>}</h2>
-            <div className="muted" style={{ marginTop: 2 }}>
-              {p.pos}, age {age}, shoots {p.shoots === "L" ? "left" : p.shoots === "R" ? "right" : "-"}. {isRetired ? "Retired" : team ? <span onClickCapture={close}><TeamLink tri={team} label={teamByTri(team)?.name} bare /></span> : "Free agent"}{team && inMinors ? " (in the minors)" : ""}
-            </div>
-            <div style={{ marginTop: 4 }}><DraftAndAwards id={id} /></div>
-          </div>
-          <div className="stats" style={{ gap: "var(--sp-5)", alignItems: "center" }}>
-            <div className="stat"><div className="v">{seen.known.ovrExact ? p.overall : rangeText(seen.report.ovrLo, seen.report.ovrHi)}</div><div className="k">overall</div></div>
-            {full ? pot > p.overall && <div className="stat"><div className="v good-t">{pot}</div><div className="k">ceiling</div></div>
-              : <div className="stat"><div className="v range">{rangeText(seen.report.potLo, seen.report.potHi)}</div><div className="k">ceiling, scouts' range</div></div>}
-          </div>
-          {!mine && !isRetired && <div style={{ display: "grid", gap: 4, alignSelf: "center" }}>
+        {/* the front of a hockey card: the club's crest and colour, the sweater number set huge, the name */}
+        <header className="hcard" style={{ "--club": team ? darkAccent(team) : "var(--tv-ink-4)" } as React.CSSProperties}>
+          {p.jersey != null && !isRetired && <span className="hcard-no" aria-hidden>{p.jersey}</span>}
+          {team && <TeamLogo tri={team} size={46} />}
+          <h2 className={p.jersey != null && !isRetired ? "beside" : undefined}><span className="hcard-first">{first}</span> <span className="hcard-last">{last}</span>{p.jersey != null && !isRetired && <span className="sr-only">, number {p.jersey}</span>}</h2>
+          <p className="hcard-facts">
+            {POS_LABEL[p.pos] ?? p.pos}, {age}{p.shoots === "L" || p.shoots === "R" ? `, ${p.pos === "G" ? "catches" : "shoots"} ${p.shoots === "L" ? "left" : "right"}` : ""}, <b>{seen.known.ovrExact ? p.overall : rangeText(seen.report.ovrLo, seen.report.ovrHi)} overall</b>
+            {full ? (pot > p.overall && !isRetired ? `, ${pot} potential` : "") : `, ${rangeText(seen.report.potLo, seen.report.potHi)} potential by your scouts’ estimate`}.{" "}
+            {isRetired ? "Retired." : team ? <><span onClickCapture={close}><TeamLink tri={team} label={teamByTri(team)?.name} bare /></span>{inMinors ? ", in the minors" : ""}.</> : "Free agent."}
+          </p>
+          <DraftAndAwards id={id} />
+        </header>
+        <div className="hcard-row">
+          {!mine && !isRetired && <>
             {myTeam && team && everyone.some((x) => x.id === id) && <button className="btn btn-sm btn-primary" disabled={gmAll.tradeDeadline.passed} title={gmAll.tradeDeadline.passed ? "The trade deadline has passed" : undefined} onClick={() => { close(); tradeWith(team, id); }}>Trade for him</button>}
             <button className="btn btn-sm" aria-pressed={listed} onClick={() => gmAll.toggleShortlist(p.id)}>{listed ? "★ Shortlisted" : "☆ Shortlist"}</button>
             {!full && <button className="btn btn-sm" aria-pressed={watched} onClick={() => gmAll.toggleWatch(p.id)} title="Your pro scouts watch the players on your scouting list first whenever they’re in his region">{watched ? "✓ On scouting list" : "+ Scouting list"}</button>}
-          </div>}
-          <button className="btn btn-quiet" onClick={close} aria-label="Close profile" style={{ alignSelf: "center" }}>Close</button>
+          </>}
+          <button className="btn btn-quiet" onClick={close} aria-label="Close profile" style={{ marginLeft: "auto" }}>Close</button>
         </div>
 
         <div className="dialog-body">
-          <div className="cols cols-wide" style={{ marginBottom: "var(--sp-4)" }}>
-            <div>
-              {!full && <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>{KNOWLEDGE_LABEL[seen.known.level]}: you don’t have a full scouting report on him, so his detailed ratings and true ceiling are unknown.{watched ? ` He’s on your scouting list: your pro scouts watch him first whenever they’re in ${proRegionName(gmAll, p)}.` : ` Put him on your scouting list, and send a pro scout to ${proRegionName(gmAll, p)}, to find out.`}</p>}
-              {full && sk && SKATER_GROUPS.map(([g, attrs]) => (
-                <div key={g} style={{ marginBottom: "var(--sp-3)" }}>
-                  <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>{g}</h3>
-                  {attrs.map(([k, label]) => <Bar key={k} label={label} value={sk[k]} />)}
-                </div>
-              ))}
-              {full && gk && (
-                <div>
-                  <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>Goaltending</h3>
-                  {GOALIE_ATTRS.map(([k, label]) => <Bar key={k} label={label} value={gk[k]} />)}
-                </div>
-              )}
-              {full && <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
-                {sk && <>The sim rates him {Math.round(skaterOffense(sk))} on offense and {Math.round(skaterDefense(sk))} on defense.</>}
-                {gk && <>The sim rates his goaltending {Math.round(goalieQuality(gk))}.</>}
-              </p>}
-            </div>
-
-            <div className="stack" style={{ gap: "var(--sp-3)" }}>
-              {traitsOf(p).length > 0 && (
-                <section className="sheet sheet-pad">
-                  <h3 style={{ marginBottom: "var(--sp-2)" }}>Personality</h3>
-                  {traitsOf(p).map((t) => (
-                    <div key={t} className="small" style={{ marginBottom: 4 }}>
-                      <span className={`badge ${TRAIT_TONE[t]}`}>{TRAIT_LABEL[t]}</span> <span className="muted">{TRAIT_TIP[t]}</span>
-                    </div>
-                  ))}
-                </section>
-              )}
-              {hold && <div className="callout bad"><span><strong>{hold.kind === "suspended" ? "Suspended without pay" : hold.kind === "refuses" ? "Refusing to play" : hold.kind === "rfa" ? "Unsigned: holding out" : "Out for the season"}</strong>{hold.kind === "refuses" || hold.kind === "suspended" ? `: he wants a trade${hold.approved.length < 31 ? ` to ${hold.approved.join(", ")}` : ""}.` : hold.kind === "rfa" ? ": he must sign by December 1 to play this season." : ": he missed the December 1 deadline."}</span></div>}
-              {demand && <div className="callout warn"><span><strong>Won’t re-sign:</strong> he’s told his club he’ll test free agency.</span></div>}
-              {injured && <div className="callout bad"><span><strong>Injured:</strong> {injured.type} ({injured.severity}). Out: {estimateFromToday(injured, currentDay(season!)).toLowerCase()}{gmAll.ltir?.[id] ? ", on LTIR" : ""}.</span></div>}
-              {mood && !(hold && (hold.kind === "refuses" || hold.kind === "suspended")) && ( /* a standoff says it all: "content" beside it wouldn't */
-                <div className={`callout ${mood.score >= 70 ? "good" : mood.score < 32 ? "bad" : mood.score < 50 ? "warn" : ""}`}>
-                  <div>
-                    <strong>{mood.mood}</strong> <span className="muted">(morale {mood.score}){wantsTrade(mood.score) ? ", has asked to be traded" : ""}</span>
-                    <div className="small muted" style={{ marginTop: 2 }}>{mood.factors.length ? mood.factors.map((f) => `${signed(f.delta)} ${f.label}`).join("; ") : "No complaints."}</div>
-                  </div>
-                </div>
-              )}
+          {hold && <div className="callout bad"><span><strong>{hold.kind === "suspended" ? "Suspended without pay" : hold.kind === "refuses" ? "Refusing to play" : hold.kind === "rfa" ? "Unsigned: holding out" : "Out for the season"}</strong>{hold.kind === "refuses" || hold.kind === "suspended" ? `: he wants a trade${hold.approved.length < 31 ? ` to ${hold.approved.join(", ")}` : ""}.` : hold.kind === "rfa" ? ": he must sign by December 1 to play this season." : ": he missed the December 1 deadline."}</span></div>}
+          {demand && <div className="callout warn"><span><strong>Won’t re-sign:</strong> he’s told his club he’ll test free agency.</span></div>}
+          {injured && <div className="callout bad"><span><strong>Injured:</strong> {injured.type} ({injured.severity}). Out: {estimateFromToday(injured, currentDay(season!)).toLowerCase()}{gmAll.ltir?.[id] ? ", on LTIR" : ""}.</span></div>}
+          <div className="hcard-ratings">
+            {!full && <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>{KNOWLEDGE_LABEL[seen.known.level]}: you don’t have a full scouting report on him, so his detailed ratings and true ceiling are unknown.{watched ? ` He’s on your scouting list: your pro scouts watch him first whenever they’re in ${proRegionName(gmAll, p)}.` : ` Put him on your scouting list, and send a pro scout to ${proRegionName(gmAll, p)}, to find out.`}</p>}
+            {full && sk && SKATER_GROUPS.map(([g, attrs]) => (
+              <div key={g} style={{ marginBottom: "var(--sp-3)" }}>
+                <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>{g}</h3>
+                {attrs.map(([k, label]) => <Bar key={k} label={label} value={sk[k]} />)}
+              </div>
+            ))}
+            {full && gk && (
+              <div>
+                <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>Goaltending</h3>
+                {GOALIE_ATTRS.map(([k, label]) => <Bar key={k} label={label} value={gk[k]} />)}
+              </div>
+            )}
+            {full && <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
+              {sk && <>The sim rates him {Math.round(skaterOffense(sk))} on offense and {Math.round(skaterDefense(sk))} on defense.</>}
+              {gk && <>The sim rates his goaltending {Math.round(goalieQuality(gk))}.</>}
+            </p>}
+          </div>
+          <PlayerCareer id={id} isG={isG} league={rows} ahl={ahlCareerRows} />
+          <div className="cols cols-2 hcard-rest">
+            <div className="stack">
               <section className="sheet sheet-pad">
                 <h3 style={{ marginBottom: "var(--sp-2)" }}>Contract</h3>
                 {(() => { const ag = agentFor(p.id, p.overall); return <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }} title={STYLE_TIP[ag.style]}>Agent: {ag.name}, {ag.agency} ({STYLE_LABEL[ag.style].toLowerCase()})</p>; })()}
@@ -226,6 +208,32 @@ export default function PlayerCard() {
                   </dl>
                 ) : <p className="muted">{isRetired ? "Retired." : "Not under contract."}</p>}
               </section>
+              {mood && !(hold && (hold.kind === "refuses" || hold.kind === "suspended")) && ( /* a standoff says it all: "content" beside it wouldn't */
+                <div className={`callout ${mood.score >= 70 ? "good" : mood.score < 32 ? "bad" : mood.score < 50 ? "warn" : ""}`}>
+                  <div>
+                    <strong>{mood.mood}</strong> <span className="muted">(morale {mood.score}){wantsTrade(mood.score) ? ", has asked to be traded" : ""}</span>
+                    <div className="small muted" style={{ marginTop: 2 }}>{mood.factors.length ? mood.factors.map((f) => `${signed(f.delta)} ${f.label}`).join("; ") : "No complaints."}</div>
+                  </div>
+                </div>
+              )}
+              {traitsOf(p).length > 0 && (
+                <section className="sheet sheet-pad">
+                  <h3 style={{ marginBottom: "var(--sp-2)" }}>Personality</h3>
+                  {traitsOf(p).map((t) => (
+                    <div key={t} className="small" style={{ marginBottom: 4 }}>
+                      <span className={`badge ${TRAIT_TONE[t]}`}>{TRAIT_LABEL[t]}</span> <span className="muted">{TRAIT_TIP[t]}</span>
+                    </div>
+                  ))}
+                </section>
+              )}
+              {trophies.length > 0 && (
+                <section className="sheet sheet-pad">
+                  <h3 style={{ marginBottom: "var(--sp-2)" }}>Trophies</h3>
+                  {trophies.map((t) => <div key={t}>{t}</div>)}
+                </section>
+              )}
+            </div>
+            <div className="stack">
               <section className="sheet sheet-pad">
                 <h3 style={{ marginBottom: "var(--sp-2)" }}>Outlook</h3>
                 <p>{full ? outlook : (p.age ?? 27) <= 23 ? "Young and still developing, but how far he’ll go is a guess until your scouts see him" : "Your scouts haven’t seen enough of him to say"}.</p>
@@ -241,16 +249,8 @@ export default function PlayerCard() {
               {mine && <ProspectReport id={id} />}
               <UnderlyingNumbers id={id} season={season} player={full || mine ? p : undefined} />
               {p.skater && !isRetired && <DisciplineCard id={id} pos={p.pos} skater={p.skater} season={season} salary={c?.capHit} />}
-              {trophies.length > 0 && (
-                <section className="sheet sheet-pad">
-                  <h3 style={{ marginBottom: "var(--sp-2)" }}>Trophies</h3>
-                  {trophies.map((t) => <div key={t}>{t}</div>)}
-                </section>
-              )}
             </div>
           </div>
-
-          <PlayerCareer id={id} isG={isG} league={rows} ahl={ahlCareerRows} />
         </div>
     </Modal>
   );
