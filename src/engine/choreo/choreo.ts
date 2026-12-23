@@ -209,6 +209,22 @@ export function highlightsBefore(events: readonly GameEvent[], i: number): Extra
   return [...goals, ...saves].slice(0, REPLAY.reelMax).sort((a, b) => a.clock - b.clock);
 }
 
+/** A timeout: how much longer it makes the stoppage, and how long before the drop they leave the benches for the faceoff. */
+export const TIMEOUT = { extra: 20, back: 8.5 } as const;
+/** The club whose timeout is taken before the faceoff at events[i]: called since the last one, at the first plain whistle or goal after it. */
+export function timeoutAt(events: readonly GameEvent[], i: number): TeamId | null {
+  const plain = (k: number) => stopCause(events, k) !== "period" && !brawlAt(events, k) && !penaltyShotAt(events, k);
+  if (!plain(i)) return null;
+  for (let j = i - 1; j >= 0; j--) {
+    const e = events[j];
+    if (e.type === "coach" && e.text === "calls a timeout") return e.team;
+    if (e.type === "faceoff" && plain(j)) return null;
+  }
+  return null;
+}
+/** When a timeout's under way in a stoppage of this length, from its start: they're at the benches, and the graphic's up. */
+export const timeoutFrom = (dead: number) => dead - TIMEOUT.extra - DEAD.whistle + 2;
+
 /** The dead time before the faceoff at events[i], by what stopped play. */
 export function deadBefore(events: readonly GameEvent[], i: number): number {
   const cause = stopCause(events, i);
@@ -216,7 +232,7 @@ export function deadBefore(events: readonly GameEvent[], i: number): number {
     const n = highlightsBefore(events, i).length;
     return DEAD.period + (n ? REPLAY.reelAt + n * (replayLength(REPLAY.reelSpeed) + REPLAY.gap) : 0);
   }
-  return DEAD[cause] + (penaltyShotAt(events, i) ? PS.release : 0); // (a penalty shot: the attempt first)
+  return DEAD[cause] + (penaltyShotAt(events, i) ? PS.release : 0) + (timeoutAt(events, i) ? TIMEOUT.extra : 0); // (a penalty shot: the attempt first)
 }
 
 /** Every faceoff's dead time added up: how far the show runs past the game clock by the end. */
@@ -376,6 +392,7 @@ interface Stop {
   toss?: [number, number, number, number]; // where he let go of it for the drop, and how long it takes to get there
   brawl?: Brawl;
   ps?: PsPlay;
+  timeout?: true; // both clubs go to their benches first
   cheer?: { spot: [number, number]; ring: Map<Ent, number> }; // a goal: where the scorer glides to, and the side of him each of the others gets to (an angle)
 }
 
@@ -806,7 +823,7 @@ export class Choreographer {
     // the linesman nearer the dot drops it
     const ls = [2, 3].sort((a, b) => Math.hypot(this.ents[a].x - fx, this.ents[a].y - fy) - Math.hypot(this.ents[b].x - fx, this.ents[b].y - fy))[0];
     const ps = psAt ? this.startPenaltyShot(psAt.shot, psAt.pen, start) : undefined;
-    this.stop = { start, drop, form, cause, reason, by, zone: f.zone, winner, taker: f.byPlayer, fx, fy, scorer, linesman: ls, fetched: false, ...(brawl ? { brawl } : {}), ...(ps ? { ps } : {}) };
+    this.stop = { start, drop, form, cause, reason, by, zone: f.zone, winner, taker: f.byPlayer, fx, fy, scorer, linesman: ls, fetched: false, ...(brawl ? { brawl } : {}), ...(ps ? { ps } : {}), ...(timeoutAt(raw, raw.indexOf(f)) ? { timeout: true as const } : {}) };
     this.signalStop(this.stop, raw.filter((e): e is PenaltyEvent => e.type === "penalty" && e.clock === f.clock && e.period <= f.period));
     this.plan = null;
     if (this.has) { this.loose = { vx: this.has.vx * 0.8, vy: this.has.vy * 0.8 }; this.has = null; }
@@ -1566,6 +1583,12 @@ export class Choreographer {
             }
           }
         }
+      } else if (st.timeout && now < st.drop - TIMEOUT.back) {
+        // a timeout: the skaters stand in a half ring at their bench, round the coach
+        for (const side of ["home", "away"] as const) {
+          const men = this.skaters(side).sort((u, v) => u.x - v.x);
+          men.forEach((p, k) => { const a = men.length > 1 ? (k / (men.length - 1) - 0.5) * 2 : 0; targets.set(p, [BENCH[side][0] + a * 8, 39 - (1 - a * a) * 4.5]); pace.set(p, 16); });
+        }
       } else {
         for (const [p, tg] of this.formation(st)) { targets.set(p, tg); easy.add(p); }
         // the centres crouch over the dot for the last couple of seconds
@@ -1606,7 +1629,8 @@ export class Choreographer {
       const act = this.oneTimer(id, now) ? Act.Slap : shotAct(ty); // (a one-timer: his stick's up as the pass comes)
       const wind = act === Act.Slap ? 0.95 : act === Act.Tip ? 0.6 : 0.5;
       const by = this.ent(id), his = !!by && (act === Act.Tip ? this.tipping(by, now) || Math.hypot(by.x - this.puck[0], by.y - this.puck[1]) < 9 : by === this.has || (act !== Act.Shoot && act !== Act.Backhand) || Math.hypot(by.x - this.puck[0], by.y - this.puck[1]) < 5); // (a wrist shot: once the puck's got to him)
-      if (his && next.at - now <= wind && this.acts.get(id)?.act !== act) this.acts.set(id, { act, until: next.at + 0.6 }); // (and holds the follow-through)
+      const up = this.acts.get(id);
+      if (his && next.at - now <= wind && !(up?.act === act && up.until >= next.at)) this.acts.set(id, { act, until: next.at + 0.6 }); // (and holds the follow-through)
       if (next.e.type === "shot" && next.e.result === "block" && next.at - now <= 1.2) {
         const b = this.blockerFor(next.e), sh = this.ent(id);
         if (b && sh) {
@@ -1744,11 +1768,12 @@ export class Choreographer {
       const sp = Math.hypot(p.vx, p.vy);
       if (sp > 3) p.h = (Math.atan2(p.vy, p.vx) * 180) / Math.PI;
       else p.h = (Math.atan2(this.puck[1] - p.y, this.puck[0] - p.x) * 180) / Math.PI;
+      if (sp <= 3 && st?.timeout && now >= st.form && now < st.drop - TIMEOUT.back && p.side !== "ref" && this.roles[p.role].kind !== "G") p.h = (Math.atan2(46 - p.y, BENCH[p.side][0] - p.x) * 180) / Math.PI; // listening to the coach
       if (sp <= 3 && brings) p.h = (Math.atan2(st.fy - p.y, st.fx - p.x) * 180) / Math.PI; // over the dot, facing it
       if (this.tipping(p, now)) p.h = this.tipAt!.h; // in front, turned to the shot that's coming
       const role = this.roles[p.role];
       const special = role.id >= 0 ? this.acts.get(role.id) : undefined;
-      p.act = this.fallen.has(p) ? Act.Down : p.leaving === "box" ? Act.Box : p.leaving === "bench" ? Act.Bench : special && special.until >= now ? special.act : sp > 6 ? Act.Skate : Act.Glide;
+      p.act = this.fallen.has(p) ? Act.Down : p.leaving === "box" ? Act.Box : p.leaving === "bench" && !(special && special.until >= now && (special.act === Act.Slap || special.act === Act.Shoot)) /* (he hits it, then goes) */ ? Act.Bench : special && special.until >= now ? special.act : sp > 6 ? Act.Skate : Act.Glide;
       if (p.side === "ref" && !brings) {
         const g = this.signals.find((x) => x.p === p && x.from <= now && x.until > now);
         if (g) { p.act = g.act; if (g.face && sp < 9) p.h = (Math.atan2(g.face[1] - p.y, g.face[0] - p.x) * 180) / Math.PI; }
@@ -1792,7 +1817,7 @@ export class Choreographer {
   private coming(now: number): { at: number; e: Extract<GameEvent, { type: "shot" | "goal" }> } | undefined {
     for (let i = this.ev; i < this.evs.length && this.showT[i] <= now + 1.3; i++) {
       const e = this.evs[i];
-      if (e.type === "whistle" || e.type === "faceoff" || e.type === "penalty" || e.type === "shootout") return undefined;
+      if (e.type === "faceoff" || e.type === "shootout") return undefined; // (a penalty called on the play: he shoots all the same)
       if (e.type === "shot" || e.type === "goal") return e.penaltyShot ? undefined : { at: Math.max(this.showT[i], this.flightEnd + 0.05), e };
     }
     return undefined;
@@ -1852,7 +1877,8 @@ export class Choreographer {
       if (pl.shot.kind === "tip" && inZone && left < 1.9 && to !== C && S && S.on) { pl.shot.kind = "shot"; return S !== C && !S.leaving && legal(S) && !this.acrossNet(this.puck[0], this.puck[1], S.x, S.y) ? (this.said = "finds him in front", S) : undefined; } // (too late to work it back to the point)
       if (pl.shot.one && S && to === S && S !== C && left <= 2.4 && inZone && this.canOne(S, C, d) && legal(S)) {
         const T = this.oneTime(S, d);
-        if (left > 0.2) { pl.shot.one0 = now; if (left > T + DT / 2) return undefined; this.said = "feeds him for the one-timer"; return S; } // (he waits, and it gets there as the stick comes down)
+        const ready = pl.shot.one0 != null && now - pl.shot.one0 < DT * 1.5; // (his stick's up already; with no time left to get it up, he takes the pass and shoots)
+        if (left > 0.2 && (ready || left >= 0.65)) { pl.shot.one0 = now; if (left > T + DT / 2) return undefined; this.said = "feeds him for the one-timer"; return S; } // (he waits, and it gets there as the stick comes down)
       }
       const [early, late] = pl.shot.kind === "tip" ? [2.6, 1.0] : pl.ps ? [4.8, 3] : [2.4, 1.1]; // (a breakaway: sprung early)
       if (to === C) { if (left <= Math.max(early + 0.4, C === S && !pl.ps ? this.shotLead(pl, C) + 0.5 : 0)) return undefined; } // he takes it there himself (or fires the point shot for the tip)

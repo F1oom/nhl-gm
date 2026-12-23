@@ -5,7 +5,7 @@
  */
 import type { GameEvent } from "../sim/events.ts";
 import type { TeamId } from "../types.ts";
-import { REPLAY, deadBefore, highlightsBefore, penaltyShotAt, replayLength, stopCause } from "./choreo.ts";
+import { REPLAY, deadBefore, highlightsBefore, penaltyShotAt, replayLength, stopCause, timeoutAt, timeoutFrom } from "./choreo.ts";
 
 export interface StopPlan { from: number; to: number; replay: number; replayEnd: number; cause: string; team: "home" | "away" | ""; who: number[] }
 
@@ -15,6 +15,7 @@ export function stopPlan(events: readonly GameEvent[], i: number, drop: number, 
   const plan: StopPlan = { from, to: drop, replay: 0, replayEnd: 0, cause, team: "", who: [] };
   const side = (t: TeamId): "home" | "away" => (t === home ? "home" : "away");
   if (penaltyShotAt(events, i)) return { ...plan, cause: "penaltyShot" };
+  const called = timeoutAt(events, i);
   const before: GameEvent[] = [];
   for (let j = i - 1; j >= 0 && events[j].clock === f.clock; j--) before.push(events[j]);
   if (cause === "goal") {
@@ -38,5 +39,6 @@ export function stopPlan(events: readonly GameEvent[], i: number, drop: number, 
       for (const id of ids) if (!plan.who.includes(id) && plan.who.length < 2) plan.who.push(id);
     }
   }
+  if (called && cause !== "goal") return { ...plan, from: from + timeoutFrom(drop - from), cause: "timeout", team: side(called) }; // (after a goal, the goal's own shots)
   return plan;
 }

@@ -10,7 +10,7 @@ import leagueData from "../src/data/generated/league.json" with { type: "json" }
 import { buildSimTeam, type LeaguePlayer, type LeagueTeam } from "../src/engine/roster.ts";
 import { simulateGame } from "../src/engine/sim/engine.ts";
 import type { GameEvent } from "../src/engine/sim/events.ts";
-import { PS, REPLAY, brawlAt, deadBefore, highlightsBefore, penaltyShotAt, replayLength, stopCause } from "../src/engine/choreo/choreo.ts";
+import { PS, REPLAY, SHOOTOUT, brawlAt, deadBefore, highlightsBefore, penaltyShotAt, replayLength, stopCause } from "../src/engine/choreo/choreo.ts";
 import type { Stoppage } from "../src/ui/useMatchPlayback.ts";
 import { byPeriod, goalTitle, graphicNow, manpower, reviewNow, penaltyRows, periodWords, tally, whistleNow, type GoalEvent, type Graphic, type Moment, type PenaltyEvent, type ScoreBug, type Sent } from "../src/ui/tvGraphics.ts";
 
@@ -117,6 +117,17 @@ const t = byPeriod(all, HOME, 3, null), so = byPeriod(all, HOME, 4, { phase: "ou
 check("goals by period add up", t.home.join() === "2,1,0" && t.away.join() === "1,0,0" && t.cols.join() === "1st,2nd,3rd", `${t.home} and ${t.away}`);
 check("a shootout has a column of its own", so.cols.join() === "1st,2nd,3rd,OT,SO" && so.away[4] === 1 && so.home[4] === 0);
 check("overtimes are named", periodWords(4) === "overtime" && periodWords(5) === "2nd overtime" && periodWords(7) === "4th overtime");
+{
+  // nothing over a shootout attempt or a penalty shot while he's on his way in, and the opening matchup is gone by the faceoff
+  const at = (x: Partial<Moment>): Graphic | null => graphicNow({ show: 0, speed: 1, period: 1, clock: 0, done: false, revealed: [], stoppage: null, stopAt: 0, goal: null, last: null, introAt: null, sent: [], so: null, home: HOME, away: AWAY, short: (t) => t, name: (id) => `#${id}`, ...x });
+  const so = (t: number, scored?: boolean) => at({ so: { phase: "attempt", home: [], away: [], current: { round: 1, team: HOME, shooter: 1, goalie: 2, at: t, ...(scored == null ? {} : { scored }) } } });
+  check("a shootout attempt: who it is before he goes, nothing while he's on his way, then how it went", so(1)?.kind === "shot" && so(SHOOTOUT.go + 1) === null && so(SHOOTOUT.release) === null && so(SHOOTOUT.release + 1, true)?.kind === "shot");
+  const ps = (t: number) => at({ show: 100 + t, stopAt: 100, stoppage: { cause: "penaltyShot", team: HOME, ps: { start: 100, shooter: 1, goalie: 2, fouler: 3, infraction: "Hooking", scored: false } } });
+  check("a penalty shot the same", ps(PS.go)?.kind === "shot" && ps(PS.go + 2) === null && ps(PS.release + 1)?.kind === "shot");
+  check("the matchup is up before the opening faceoff only, at any speed", [1, 3, 6].every((speed) => at({ speed, introAt: 0, show: 4, stoppage: { cause: "period" } })?.kind === "matchup" && at({ speed, introAt: 0, show: 10 }) === null));
+  const to = (t: number) => at({ show: 200 + t, clock: 900, stopAt: 200, stoppage: { cause: "frozen", team: HOME, timeout: { team: HOME, from: 202 } } });
+  check("a timeout: whose it is", to(1) === null && to(3)?.kind === "words" && to(12) === null);
+}
 const bug = (x: Partial<ScoreBug>): ScoreBug => ({ period: 2, remaining: 600, shots: { home: 1, away: 2 }, pp: null, skaters: { home: 5, away: 5 }, done: false, ...x });
 const mp = (x: Partial<ScoreBug>) => manpower(bug(x), HOME, AWAY);
 check("manpower: even, a power play, a two-man edge, an empty net", mp({}) === null && mp({ pp: { tri: AWAY, left: 60 }, skaters: { home: 4, away: 5 } })?.text === "Power play" && mp({ pp: { tri: HOME, left: 30 }, skaters: { home: 5, away: 3 } })?.text === "5 on 3"

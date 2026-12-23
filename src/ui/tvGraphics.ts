@@ -6,7 +6,8 @@
  *  - penalties: who, for what and how long (a fight's or a scrum's once it's been broken up);
  *  - a goal under review: whether it counts, and what a failed challenge costs;
  *  - a period break and the end: goals by period, and shots;
- *  - a penalty shot and a shootout: who's shooting on whom, then how it went.
+ *  - a penalty shot and a shootout: who's shooting on whom, then how it went (nothing while he's on his way in);
+ *  - a timeout: whose.
  *
  * Times are on the show's clock (useMatchPlayback), so a pause holds a graphic and 1× (real time) gives each one its seconds.
  * Faster than that, the stoppages go by quickly: a goal's graphic then stays as long as play is held on it, and
@@ -14,7 +15,7 @@
  */
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { ShootoutView, Stoppage } from "./useMatchPlayback.ts";
-import { PS } from "../engine/choreo/choreo.ts";
+import { DEAD, PS, SHOOTOUT } from "../engine/choreo/choreo.ts";
 import { REVIEW_LABEL } from "../engine/sim/review.ts";
 
 export type GoalEvent = Extract<GameEvent, { type: "goal" }>;
@@ -87,6 +88,8 @@ export function graphicNow(m: Moment): Graphic | null {
     const so = m.so, c = so.current;
     if (so.phase === "intro") return { kind: "words", key: "so-intro", title: "Shootout", text: `${m.short(m.away)} and ${m.short(m.home)}` };
     if (so.phase === "outro") return { kind: "words", key: "so-outro", title: "Shootout", team: so.winner, text: `${m.short(so.winner ?? m.home)} win it` };
+    if (c && c.scored == null && c.at > SHOOTOUT.go + 0.6) return null; // he's on his way: nothing over it
+    if (c && c.scored != null && c.at > SHOOTOUT.release + 5) return null;
     if (c) return { kind: "shot", key: `so-${c.round}-${c.team}-${c.scored ?? "n"}`, title: `Shootout, round ${c.round}`, team: c.team, shooter: c.shooter, line: c.scored == null ? `On ${m.name(c.goalie)}` : c.scored ? "Scores" : `Stopped by ${m.name(c.goalie)}` };
     return null;
   }
@@ -108,6 +111,7 @@ export function graphicNow(m: Moment): Graphic | null {
     // the foul, then who's going in on whom, then how it went
     const ps = s.ps, t = show - ps.start, by = { kind: "shot", title: "Penalty shot", team: s.team ?? m.home, shooter: ps.shooter } as const;
     if (t < PS.go - 1) return { ...by, key: "ps-foul", line: `Hauled down by ${m.name(ps.fouler)}, ${ps.infraction.toLowerCase()}` };
+    if (t >= PS.go + 0.8 && t < PS.release) return null; // (nothing over the attempt)
     if (t < PS.release) return { ...by, key: "ps-on", line: `On ${m.name(ps.goalie)}` };
     if (t < PS.release + (ps.scored ? 0.6 : 5)) return { ...by, key: "ps-done", line: ps.scored ? "Scores" : `Stopped by ${m.name(ps.goalie)}` };
     return null;
@@ -119,8 +123,8 @@ export function graphicNow(m: Moment): Graphic | null {
   }
   if (speed > 6) return null;
 
-  // the start of the game: as the clubs line up, and into the first seconds of play
-  if (m.introAt != null && m.period === 1 && (!s || s.cause === "period") && show >= m.introAt + 0.4 && show < m.introAt + 8.4 * Math.max(1, speed)) return { kind: "matchup", key: "matchup" };
+  // the start of the game: as the clubs line up, and gone by the opening faceoff
+  if (m.introAt != null && m.introAt < DEAD.period - 3 && show < DEAD.period - 0.3 && m.period === 1 && s?.cause === "period" && show >= m.introAt + 0.4 && show < m.introAt + 8.4 * Math.max(1, speed)) return { kind: "matchup", key: "matchup" };
 
   // a period break: once the highlights have run
   if (s?.cause === "period" && m.period > 1) {
@@ -139,6 +143,8 @@ export function graphicNow(m: Moment): Graphic | null {
     const pens = pensNow(m.revealed, m.clock), since = show - m.stopAt, from = s.cause === "fight" ? 34 : s.cause === "scrum" ? 11 : 0.7;
     if (pens.length && since >= from && (!live || since < from + 8)) return { kind: "penalties", key: `pen-${m.clock}`, pens };
   }
+  // a timeout, once anything else has had its turn
+  if (s.timeout && show >= s.timeout.from && (!live || show < s.timeout.from + 9)) return { kind: "words", key: `timeout-${m.clock}`, title: "Timeout", team: s.timeout.team, text: `${m.short(s.timeout.team)} take their timeout`, line: "Each club gets one a game" };
   return null;
 }
 
@@ -146,6 +152,7 @@ export function graphicNow(m: Moment): Graphic | null {
 export function whistleNow(m: Moment): string | null {
   const s = m.stoppage;
   if (!s || m.speed > 16 || replayNow(m.sent, m.show)) return null;
+  if (s.timeout && m.show >= s.timeout.from) return `Timeout, ${m.short(s.timeout.team)}`;
   const who = s.team ? `, ${m.short(s.team)}` : "";
   switch (s.cause) {
     case "fight": return "Fight";
