@@ -29,7 +29,7 @@ export default function Scoreboard({ home, away, homeColor, awayColor, state, ot
   const homeAdv = state.penalties.away.length > state.penalties.home.length;
   const awayAdv = state.penalties.home.length > state.penalties.away.length;
   const homeSk = state.skaters.home, awaySk = state.skaters.away;
-  const strength =
+  const strength = state.done ? "" : // (the final horn: nobody's short any more)
     homeSk > awaySk ? `${home.tri} ${homeAdv ? "power play" : "extra attacker"}, ${homeSk} on ${awaySk}` :
     awaySk > homeSk ? `${away.tri} ${awayAdv ? "power play" : "extra attacker"}, ${awaySk} on ${homeSk}` :
     homeSk === 5 ? "Even strength" : `${homeSk} on ${awaySk}`;
@@ -48,7 +48,7 @@ export default function Scoreboard({ home, away, homeColor, awayColor, state, ot
           {big}
         </div>
         <div className="muted small" style={{ marginTop: 4 }}>{sub}</div>
-        <div className={`small ${!so && homeSk !== awaySk ? "warn-t" : "faint"}`} style={{ marginTop: 4, fontWeight: 500 }}>{so ? `Shootout goals: ${soGoals}` : strength}</div>
+        <div className={`small ${!so && !state.done && homeSk !== awaySk ? "warn-t" : "faint"}`} style={{ marginTop: 4, fontWeight: 500 }}>{so ? `Shootout goals: ${soGoals}` : strength}</div>
       </div>
       <Side tri={home.tri} name={home.name} color={homeColor} goals={state.homeGoals} align="right" />
     </section>

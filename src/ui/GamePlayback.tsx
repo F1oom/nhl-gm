@@ -33,7 +33,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   onBreak?: () => void; // a live game reached an intermission
   aside?: ReactNode; // shown beside the rink (the coaching panel)
   notice?: ReactNode; // a card to answer (an intermission, a challenge): above the game, and over it in full screen
-  onControls?: (c: { play: () => void; pause: () => void; running: boolean; clock: number; period: number; periodElapsed: number }) => void;
+  onControls?: (c: { play: () => void; pause: () => void; running: boolean; clock: number; period: number; periodElapsed: number; over: boolean /* the final horn has gone, as you see it */ }) => void;
   homeTri: string;
   awayTri: string;
   nameOf: (id: number) => string;
@@ -48,7 +48,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   const clubs = !!teamByTri(homeTri) && !!teamByTri(awayTri); // (the break's tournaments are between nations)
   const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}), startAt: resumeAt } : undefined, dim === "3d" && clubs ? "3d" : "2d");
   useEffect(() => { if (autoplay && !resumeAt) controls.play(); }, [result, live]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { onControls?.({ play: controls.play, pause: controls.pause, running: state.running, clock: state.clock, period: state.period, periodElapsed: state.periodElapsed }); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onControls?.({ play: controls.play, pause: controls.pause, running: state.running, clock: state.clock, period: state.period, periodElapsed: state.periodElapsed, over: state.done && !state.running }); }); // eslint-disable-line react-hooks/exhaustive-deps
   const events = live ? live.liveEvents : result?.events ?? [];
   const final = live ? live.result : result ?? null;
   const otLength = live ? live.otLength : result?.otLength;
@@ -78,6 +78,9 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
     return { period: state.period, remaining: Math.max(0, len - state.periodElapsed), shots: { home, away }, pp, so: state.shootout, skaters: state.skaters, done: state.done && !state.flying /* (not before the winner's in the net) */ };
   })();
   const view = tab === "watch" || boxLocked ? "watch" : "box";
+  // a game you coached is over: on to the box score, once the 3D view's final graphic has been up a while
+  const opened = useRef(false);
+  const horn = !!live && state.done && !state.running && !boxLocked;
   // the building's sound (crowd, horn, whistle, shots), for the game as it's watched
   const [sound, setSound] = useSoundPref();
 
@@ -89,6 +92,11 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   const [panel, setPanel] = useState(!!aside); // the bench starts open; the play-by-play starts hidden
   const leftAt = useRef(0);
   const theatreOn = theatre && dim === "3d" && clubs && view === "watch";
+  useEffect(() => {
+    if (!horn || opened.current || theatreOn) return;
+    const t = setTimeout(() => { opened.current = true; setTab("box"); }, dim === "3d" && clubs ? 8000 : 800);
+    return () => clearTimeout(t);
+  }, [horn, theatreOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const enterTheatre = () => {
     setTheatre(true);
     root.current?.requestFullscreen?.().catch(() => { /* not allowed here: it fills the window */ });
