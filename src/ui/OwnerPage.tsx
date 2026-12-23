@@ -74,7 +74,7 @@ export default function OwnerPage() {
                       <td className="l strong" style={{ whiteSpace: "normal" }}>{g.text}</td>
                       <td className="l"><span className={`badge ${TONE[st.status]}`}>{cap(st.status)}</span></td>
                       <td className="l dim" style={{ whiteSpace: "normal" }}>{st.note}</td>
-                      <td className="dim small">{done ? <span className={done.delta >= 0 ? "good-t" : "bad-t"}>{fmtDelta(done.delta)}</span> : <>+{stakes.win} / {stakes.loss}</>}</td>
+                      <td className="dim small">{done ? <span className={done.delta >= 0 ? "good-t" : "bad-t"}>{fmtDelta(done.delta)}</span> : <>+{stakes.win} / {stakes.upTo && "up to "}{stakes.loss}</>}</td>
                     </tr>
                   );
                 })}

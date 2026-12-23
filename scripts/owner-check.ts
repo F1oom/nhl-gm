@@ -37,6 +37,9 @@ check(awful.delta <= -14 && good.delta > 0 && good.delta <= 3, "a collapse costs
 const cup = promiseVerdict("cup", { madePlayoffs: true, champion: false });
 check(cup.trust <= -10 && promiseVerdict("cup", { madePlayoffs: false, champion: false }).trust <= -15, `a broken Cup promise costs ${cup.trust} even with a playoff run`);
 const pay = goals.goals.find((g) => g.kind === "payroll")!;
+const pts = { kind: "points" as const, points: 70, text: "Earn at least 70 points" };
+const got = (points: number) => judge(pts, { points, gamesPlayed: 84, madePlayoffs: false, roundsWon: 0, champion: false, payroll: 80e6, youthWithGames: 0 }).delta;
+check(got(70) === 14 && got(69) === -2 && got(65) === -10 && got(60) === -20 && got(40) === -20, `a near miss of the points goal costs a little, a big one 20 (69: ${got(69)}, 65: ${got(65)}, 40: ${got(40)})`);
 const under = judge(pay, { points: 90, gamesPlayed: 84, madePlayoffs: true, roundsWon: 0, champion: false, payroll: 58.5e6, youthWithGames: 0 });
 check(!under.met && under.delta < 0 && /floor/.test(under.detail), `the payroll goal fails under the floor: "${pay.text}" → ${under.detail}`);
 
