@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useGm, usePlayerPool } from "../store.ts";
 import { useNav } from "../nav.ts";
 import { rosterOf, effectivePlayers, playerById, shortNames } from "../league.ts";
@@ -11,6 +11,9 @@ import { injuredSet, currentDay } from "../../engine/season/season.ts";
 import { suspendedIds } from "../../engine/season/safety.ts";
 import { cfPct, xgfPct } from "../../engine/advstats.ts";
 import type { OnIce } from "../../engine/sim/events.ts";
+import Modal, { ModalClose } from "../Modal.tsx";
+import { usePhone } from "../usePhone.ts";
+import { Seg } from "../kit.tsx";
 import { unitKey, lineChemistry, lineChemLabel, lineChemRating, type ChemPart } from "../../engine/lineChem.ts";
 
 export default function LineupEditor({ tri, part = "lines" }: { tri: string; part?: "lines" | "special" }) {
@@ -167,17 +170,26 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
     commit({ forwardLines: unflattenF(f), defensePairs: unflattenD(d), starter, backup });
   };
   const nameOf = (id: PlayerId | null) => { const p = id == null ? undefined : byId.get(id); return p ? (p.name.split(" ").slice(1).join(" ") || p.name) : "Empty"; };
-  const chip = (r: Ref, label: string) => {
-    const id = idAt(r);
+  /** What a spot shows: its position, his number, name and rating. */
+  const face = (id: PlayerId | null, spot?: string) => {
     const p = id == null ? undefined : byId.get(id);
+    return <>
+      {spot && <span className="slot-pos">{spot}</span>}
+      <span className="slot-no" aria-hidden>{p?.jersey ?? ""}</span>
+      <span className="slot-name">{p ? last(p.id) : "Empty"}{p && isOut(p.id) && <span className="slot-out">{banned.has(p.id) ? "suspended" : "out"}</span>}</span>
+      {p && <span className="slot-ovr">{p.overall}</span>}
+    </>;
+  };
+  const chip = (r: Ref, label: string, spot?: string) => {
+    const id = idAt(r);
     const on = picked != null && sameRef(picked, r);
     return (
       <button type="button" key={JSON.stringify(r)} data-qs={JSON.stringify(r)}
-        className={`qs-chip${on ? " picked" : ""}${r.k === "X" ? " scratch" : ""}${id != null && isOut(id) ? " out" : ""}${drag?.moved && drag.over === JSON.stringify(r) && !sameRef(drag.r, r) ? " drop" : ""}${drag?.moved && sameRef(drag.r, r) ? " lifted" : ""}`}
+        className={`slot qs-chip${on ? " picked" : ""}${r.k === "X" ? " scratch" : ""}${drag?.moved && drag.over === JSON.stringify(r) && !sameRef(drag.r, r) ? " drop" : ""}${drag?.moved && sameRef(drag.r, r) ? " lifted" : ""}`}
         aria-label={`${label}: ${nameOf(id)}${on ? ", picked: choose where he goes" : ""}`} aria-pressed={on}
         onPointerDown={(e: ReactPointerEvent) => { if (e.button !== 0 || id == null) return; setDrag({ r, name: nameOf(id), x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, over: null }); }}
         onClick={() => { if (Date.now() - dragEnded.current < 400) return; if (picked) swapRefs(picked, r); else setPicked(r); }}>
-        <span className="qs-name">{nameOf(id)}</span>{p && <span className="qs-meta">{p.overall} {p.pos}{isOut(p.id) ? (banned.has(p.id) ? ", suspended" : ", out") : ""}</span>}
+        {face(id, spot)}
       </button>
     );
   };
@@ -194,24 +206,59 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
   };
 
   const short = (p: (typeof skaters)[number]) => `${last(p.id)} (${p.overall} ${p.pos})`; // shared surnames get an initial (M. Tkachuk)
-  const Slot = ({ value, onChange, pool, label, grouped }: { value: PlayerId | null; onChange: (id: PlayerId) => void; pool: typeof skaters; label: string; grouped?: boolean }) => {
-    const opt = (p: (typeof skaters)[number], note: string) => <option key={p.id} value={p.id}>{short(p)}{note}</option>;
-    if (!grouped) return (
-      <select className="field compact" aria-label={label} value={value ?? ""} onChange={(e) => onChange(Number(e.target.value))}>
-        {value == null && <option value="">Empty</option>}
-        {pool.map((p) => opt(p, banned.has(p.id) ? ", suspended" : hurt.has(p.id) ? ", out" : ""))}
-      </select>
-    );
-    const free = pool.filter((p) => !spotOf.has(p.id) && !isOut(p.id));
-    const dressed = pool.filter((p) => spotOf.has(p.id));
-    const out = pool.filter((p) => !spotOf.has(p.id) && isOut(p.id));
+  type Choice = { label: string; pos: string | null; value: PlayerId | null; pool: typeof skaters; unit?: PlayerId[]; onPick: (id: PlayerId) => void };
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const phone = usePhone();
+  const [shown, setShown] = useState<string | null>(null); // on a phone, one line at a time
+  const slot = (c: Choice, spot?: string) => (
+    <button type="button" key={c.label} className={`slot${c.value == null ? " empty-slot" : ""}`} aria-haspopup="dialog" aria-label={`${c.label}: ${nameOf(c.value)}${c.value != null ? `, ${byId.get(c.value)?.overall} overall` : ""}. Change`} onClick={() => setChoice(c)}>
+      {face(c.value, spot)}
+    </button>
+  );
+  /** A line, pair or unit: its name, its spots, and a line of numbers about it. */
+  const unit = (key: string, title: string, slots: ReactNode, facts: ReactNode, wide = 3) => (
+    <div key={key} className="unit">
+      <h3>{title}</h3>
+      <div className="unit-slots" style={{ "--n": wide } as React.CSSProperties}>{slots}</div>
+      <p className="unit-facts">{facts}</p>
+    </div>
+  );
+  const chooser = () => {
+    if (!choice) return null;
+    const c = choice, close = () => setChoice(null);
+    const fits = (p: (typeof skaters)[number]) => (c.pos == null ? 0 : p.pos === c.pos ? 0 : (p.pos === "D") === (c.pos === "D") ? 1 : 2);
+    const list = [...c.pool].filter((p) => p.id !== c.value).sort((a, b) => fits(a) - fits(b) || b.overall - a.overall);
+    const inUnit = (id: PlayerId) => !!c.unit?.includes(id);
+    const groups: [string, string, typeof skaters][] = [
+      ["On this unit", "the two trade places", list.filter((p) => inUnit(p.id))],
+      ["Scratched", c.unit ? "" : "he goes in and the player here comes out", list.filter((p) => !inUnit(p.id) && !spotOf.has(p.id) && !isOut(p.id))],
+      ["In the lineup", c.unit ? "" : "the two trade places", list.filter((p) => !inUnit(p.id) && spotOf.has(p.id) && !isOut(p.id))],
+      ["Out", "", list.filter((p) => !inUnit(p.id) && isOut(p.id))],
+    ];
+    const now = c.value == null ? undefined : byId.get(c.value);
     return (
-      <select className="field compact" aria-label={label} value={value ?? ""} onChange={(e) => onChange(Number(e.target.value))}>
-        {value == null && <option value="">Empty</option>}
-        {free.length > 0 && <optgroup label="Scratched: puts him in, the player here comes out">{free.map((p) => opt(p, " +"))}</optgroup>}
-        <optgroup label="In the lineup: the two trade places">{dressed.map((p) => opt(p, p.id === value ? (isOut(p.id) ? ", out" : "") : `, now ${spotOf.get(p.id)}${isOut(p.id) ? ", out" : ""}`))}</optgroup>
-        {out.length > 0 && <optgroup label="Out">{out.map((p) => opt(p, banned.has(p.id) ? ", suspended" : ", injured"))}</optgroup>}
-      </select>
+      <Modal open onClose={close} title={`${c.label}: choose a player`} className="dialog chooser">
+        <div className="dialog-head">
+          <div className="dialog-title"><h2>{c.label}</h2><p className="muted small">{now ? `Now ${now.name}, ${now.pos}, ${now.overall} overall` : "Empty"}</p></div>
+          <ModalClose label="Close">Close</ModalClose>
+        </div>
+        <div className="chooser-list">
+          {groups.filter(([, , ps]) => ps.length > 0).map(([t, note, ps]) => (
+            <section key={t} aria-label={t}>
+              <h3>{t}{note && <span className="muted small">: {note}</span>}</h3>
+              {ps.map((p) => (
+                <button key={p.id} type="button" className="slot choose" onClick={() => { c.onPick(p.id); close(); }}>
+                  <span className="slot-no" aria-hidden>{p.jersey ?? ""}</span>
+                  <span className="slot-name">{p.name}{isOut(p.id) && <span className="slot-out">{banned.has(p.id) ? "suspended" : "injured"}</span>}</span>
+                  <span className="choose-spot">{spotOf.get(p.id) ?? ""}</span>
+                  <span className="choose-pos">{p.pos}</span>
+                  <span className="slot-ovr">{p.overall}</span>
+                </button>
+              ))}
+            </section>
+          ))}
+        </div>
+      </Modal>
     );
   };
 
@@ -224,48 +271,35 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
 
   const finishing = (ids: (PlayerId | null)[]) => avg(attrsOf(ids).map((a) => a.finishing));
   const twoWay = (ids: (PlayerId | null)[]) => avg(attrsOf(ids).map((a) => (skaterOffense(a) + skaterDefense(a)) / 2));
-  const unitRow = (key: UnitKey, size: number, label: string, kind: "O" | "D" | "B" | "S") => {
+  const special = (key: UnitKey, size: number, title: string, kind: "O" | "D" | "B" | "S") => {
     const ids = lineup[key] ?? [];
-    return (
-      <tr key={key}>
-        <td className="l dim">{label}</td>
-        {Array.from({ length: size }, (_, i) => <td key={i} className="l"><Slot label={`${label} slot ${i + 1}`} value={ids[i] ?? null} pool={skaters} onChange={(id) => setUnit(key, i, id)} /></td>)}
-        {Array.from({ length: 5 - size }, (_, i) => <td key={`e${i}`} />)}
-        <td className="dim" title={kind === "O" ? "Average offence" : kind === "D" ? "Average defence" : kind === "B" ? "Average of offence and defence" : "Average finishing"}>{kind === "O" ? lineOff(ids) : kind === "D" ? pairDef(ids) : kind === "B" ? twoWay(ids) : finishing(ids)}</td>
-      </tr>
-    );
+    const rating = kind === "O" ? `Offence ${lineOff(ids)}` : kind === "D" ? `Defence ${pairDef(ids)}` : kind === "B" ? `Offence and defence ${twoWay(ids)}` : `Finishing ${finishing(ids)}`;
+    return unit(key, title, Array.from({ length: size }, (_, i) => slot({ label: `${title}, spot ${i + 1}`, pos: null, value: ids[i] ?? null, pool: skaters, unit: ids.filter((x): x is PlayerId => x != null), onPick: (id) => setUnit(key, i, id) }, kind === "S" ? `${i + 1}` : undefined)), rating, 5);
   };
-  const group = (title: string, note: string) => <tr key={title} className="group"><td colSpan={7}>{title} <span className="faint" style={{ fontWeight: 400 }}>{note}</span></td></tr>;
 
   if (part === "special") {
+    const sets: [string, string, [UnitKey, number, string, "O" | "D" | "B" | "S"][]][] = [
+      ["Power play", "the first unit takes about 80 seconds, the second the rest", [["powerPlay1", 5, "Power play 1", "O"], ["powerPlay2", 5, "Power play 2", "O"], ["fourOnThree", 4, "4-on-3", "O"]]],
+      ["Penalty kill", "the first unit kills the first minute, the second the other; three men kill a 5-on-3", [["penaltyKill1", 4, "Penalty kill 1", "D"], ["penaltyKill2", 4, "Penalty kill 2", "D"], ["penaltyKill3", 3, "Three men", "D"]]],
+      ["4-on-4", "when both sides are a man down", [["fourOnFour", 4, "4-on-4", "B"]]],
+      ["Overtime, 3-on-3", "the two units alternate, about 45 seconds a shift", [["overtime1", 3, "Overtime 1", "O"], ["overtime2", 3, "Overtime 2", "O"]]],
+      ["Shootout", "your shooters in order; after five, the best finishers left", [["shootout", 5, "Shootout", "S"]]],
+    ];
+    const at = shown ?? "powerPlay1";
     return (
       <section className="sheet">
         <div className="sheet-head">
           <h2>Special teams</h2>
           <span className="note">every man-advantage, short-handed and overtime situation</span>
         </div>
-        <div className="tbl-wrap" style={{ paddingBottom: "var(--sp-2)" }}>
-          <table className="tbl compact">
-            <thead><tr><th className="l">Unit</th><th className="l" colSpan={5}>Players</th><th title="Offence (power play), defence (penalty kill), both (4-on-4), finishing (shootout)">Rating</th></tr></thead>
-            <tbody>
-              {group("Power play", "PP1 takes the first ~80 seconds, PP2 the rest")}
-              {unitRow("powerPlay1", 5, "PP1", "O")}
-              {unitRow("powerPlay2", 5, "PP2", "O")}
-              {unitRow("fourOnThree", 4, "4-on-3", "O")}
-              {group("Penalty kill", "PK1 kills the first minute, PK2 the second; three men kill a 5-on-3")}
-              {unitRow("penaltyKill1", 4, "PK1", "D")}
-              {unitRow("penaltyKill2", 4, "PK2", "D")}
-              {unitRow("penaltyKill3", 3, "PK 3-man", "D")}
-              {group("4-on-4", "when both sides are a man down")}
-              {unitRow("fourOnFour", 4, "4-on-4", "B")}
-              {group("Overtime, 3-on-3", "the two units alternate, about 45 seconds a shift")}
-              {unitRow("overtime1", 3, "OT1", "O")}
-              {unitRow("overtime2", 3, "OT2", "O")}
-              {group("Shootout", "your shooters in order; after five, the best finishers left")}
-              {unitRow("shootout", 5, "Order", "S")}
-            </tbody>
-          </table>
+        {phone && <div className="unit-pick"><select className="field" aria-label="Unit" value={at} onChange={(e) => setShown(e.target.value)}>{sets.flatMap(([, , us]) => us).map(([k, , t]) => <option key={k} value={k}>{t}</option>)}</select></div>}
+        <div className="line-chart">
+          {sets.map(([title, note, us]) => {
+            const see = us.filter(([k]) => !phone || k === at);
+            return see.length > 0 && <section key={title}><h3 className="chart-h">{title} <span className="muted small">{note}</span></h3>{see.map(([k, n, t, kind]) => special(k, n, t, kind))}</section>;
+          })}
         </div>
+        {chooser()}
       </section>
     );
   }
@@ -276,7 +310,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
         <h2>Lines</h2>
         <span className="note">{lineups[tri] ? "Your lineup" : "Coach’s lineup"}</span>
         <div className="tools">
-          <button type="button" className="btn btn-sm" aria-pressed={quick} onClick={() => { setQuick(!quick); setPicked(null); }} title="Drag a player onto another spot and the two trade places, or click one and then the other">{quick ? "Done swapping" : "Quick swap"}</button>
+          {!phone && <button type="button" className="btn btn-sm" aria-pressed={quick} onClick={() => { setQuick(!quick); setPicked(null); }} title="Drag a player onto another spot and the two trade places, or click one and then the other">{quick ? "Done swapping" : "Quick swap"}</button>}
           <button type="button" className="btn btn-sm" onClick={bestLines} title="Fills every line, pair, goalie and special-teams unit with your best healthy players. You can still change any of it">Best lines</button>
           <button className="btn btn-sm" onClick={() => clearLineup(tri)} disabled={!lineups[tri]} title="The coach keeps the lineup up to date as players get hurt or come back">Let the coach set it</button>
         </div>
@@ -294,55 +328,37 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
         </div>
       )}
       {quick && <p className="small muted qs-help">{picked ? `${nameOf(idAt(picked))} picked: click where he goes (Esc cancels).` : "Drag a player onto another spot, or onto a scratched player, and the two trade places. Or click one, then the other."}</p>}
-      <div className="tbl-wrap" style={{ paddingBottom: "var(--sp-2)" }}>
-        <table className="tbl compact">
-          <thead>
-            <tr><th className="l">Forwards</th><th className="l">Left wing</th><th className="l">Center</th><th className="l">Right wing</th><th className="l" title="These three (or these two) together at 5-on-5 this season: minutes, shot-attempt share (CF%) and expected-goal share (xGF%)">Together at 5-on-5</th><th title="Line chemistry: fit, time together and how they’ve played together. Hover a value for what’s behind it">Chem</th><th title="Average offense of the unit">Off</th></tr>
-          </thead>
-          <tbody>
-            {[0, 1, 2, 3].map((l) => {
-              const ids = [fwd[l * 3], fwd[l * 3 + 1], fwd[l * 3 + 2]];
-              return (
-                <tr key={l}>
-                  <td className="l dim">Line {l + 1}</td>
-                  {[0, 1, 2].map((k) => { const label = `Line ${l + 1} ${["left wing", "center", "right wing"][k]}`; return <td key={k} className="l">{quick ? chip({ k: "F", i: l * 3 + k }, label) : <Slot grouped label={label} value={ids[k]} pool={skaters} onChange={(id) => setF(l * 3 + k, id)} />}</td>; })}
-                  <td className="l"><Together o={together("F", ids)} /></td>
-                  <td><Chem c={chemFor("F", ids)} /></td>
-                  <td className="dim">{lineOff(ids)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <thead>
-            <tr><th className="l">Defense</th><th className="l">Left</th><th className="l">Right</th><th /><th /><th /><th title="Average defense of the pair">Def</th></tr>
-          </thead>
-          <tbody>
-            {[0, 1, 2].map((pr) => {
-              const ids = [def[pr * 2], def[pr * 2 + 1]];
-              return (
-                <tr key={pr}>
-                  <td className="l dim">Pair {pr + 1}</td>
-                  {[0, 1].map((k) => { const label = `Pair ${pr + 1} ${k ? "right" : "left"}`; return <td key={k} className="l">{quick ? chip({ k: "D", i: pr * 2 + k }, label) : <Slot grouped label={label} value={ids[k]} pool={skaters} onChange={(id) => setD(pr * 2 + k, id)} />}</td>; })}
-                  <td /><td className="l"><Together o={together("D", ids)} /></td>
-                  <td><Chem c={chemFor("D", ids)} /></td>
-                  <td className="dim">{pairDef(ids)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <thead>
-            <tr><th className="l">Goal</th><th className="l">Starter</th><th className="l">Backup</th><th /><th /><th /><th /></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td className="l dim">Net</td>
-              <td className="l">{quick ? chip({ k: "G", i: 0 }, "Starting goalie") : <Slot grouped label="Starting goalie" value={lineup.starter} pool={goalies} onChange={(id) => commit(id === lineup.backup ? { starter: id, backup: lineup.starter } : { starter: id })} />}</td>
-              <td className="l">{quick ? chip({ k: "G", i: 1 }, "Backup goalie") : <Slot grouped label="Backup goalie" value={lineup.backup} pool={goalies} onChange={(id) => commit(id === lineup.starter ? { backup: id, starter: lineup.backup } : { backup: id })} />}</td>
-              <td /><td /><td /><td />
-            </tr>
-          </tbody>
-        </table>
+      {phone && <div className="unit-pick"><Seg label="Line" value={shown ?? "F0"} onChange={setShown} options={[...[0, 1, 2, 3].map((l) => ({ v: `F${l}`, label: `L${l + 1}`, title: `Line ${l + 1}` })), ...[0, 1, 2].map((l) => ({ v: `D${l}`, label: `P${l + 1}`, title: `Pair ${l + 1}` })), { v: "G", label: "G", title: "Goalies" }]} /></div>}
+      <div className="line-chart">
+        <section>
+          {!phone && <div className="unit chart-cols" aria-hidden><span /><div className="unit-slots" style={{ "--n": 3 } as React.CSSProperties}><span>Left wing</span><span>Centre</span><span>Right wing</span></div></div>}
+          {[0, 1, 2, 3].filter((l) => !phone || (shown ?? "F0") === `F${l}`).map((l) => {
+            const ids = [fwd[l * 3], fwd[l * 3 + 1], fwd[l * 3 + 2]];
+            return unit(`F${l}`, `Line ${l + 1}`, [0, 1, 2].map((k) => {
+              const label = `Line ${l + 1}, ${["left wing", "centre", "right wing"][k]}`, i = l * 3 + k, spot = phone ? ["LW", "C", "RW"][k] : undefined;
+              return quick ? chip({ k: "F", i }, label, spot) : slot({ label, pos: ["LW", "C", "RW"][k], value: ids[k], pool: skaters, onPick: (id) => setF(i, id) }, spot);
+            }), <><span title="Average offence of the three">Offence <b>{lineOff(ids)}</b></span><span>Chemistry <Chem c={chemFor("F", ids)} /></span><Together o={together("F", ids)} /></>);
+          })}
+        </section>
+        <section>
+          {!phone && <div className="unit chart-cols" aria-hidden><span /><div className="unit-slots" style={{ "--n": 3 } as React.CSSProperties}><span>Left defence</span><span>Right defence</span></div></div>}
+          {[0, 1, 2].filter((l) => !phone || shown === `D${l}`).map((pr) => {
+            const ids = [def[pr * 2], def[pr * 2 + 1]];
+            return unit(`D${pr}`, `Pair ${pr + 1}`, [0, 1].map((k) => {
+              const label = `Pair ${pr + 1}, ${k ? "right" : "left"} defence`, i = pr * 2 + k, spot = phone ? ["LD", "RD"][k] : undefined;
+              return quick ? chip({ k: "D", i }, label, spot) : slot({ label, pos: "D", value: ids[k], pool: skaters, onPick: (id) => setD(i, id) }, spot);
+            }), <><span title="Average defence of the pair">Defence <b>{pairDef(ids)}</b></span><span>Chemistry <Chem c={chemFor("D", ids)} /></span><Together o={together("D", ids)} /></>);
+          })}
+        </section>
+        {(!phone || shown === "G") && <section>
+          {!phone && <div className="unit chart-cols" aria-hidden><span /><div className="unit-slots" style={{ "--n": 3 } as React.CSSProperties}><span>Starter</span><span>Backup</span></div></div>}
+          {unit("G", "Goal", quick ? [chip({ k: "G", i: 0 }, "Starting goalie"), chip({ k: "G", i: 1 }, "Backup goalie")] : [
+            slot({ label: "Starting goalie", pos: "G", value: lineup.starter, pool: goalies, onPick: (id) => commit(id === lineup.backup ? { starter: id, backup: lineup.starter } : { starter: id }) }, phone ? "G1" : undefined),
+            slot({ label: "Backup goalie", pos: "G", value: lineup.backup, pool: goalies, onPick: (id) => commit(id === lineup.starter ? { backup: id, starter: lineup.backup } : { backup: id }) }, phone ? "G2" : undefined),
+          ], null)}
+        </section>}
       </div>
+      {chooser()}
       <div className="scratch-box">
         <div className="scratch-row">
           <span className="scratch-k">Scratched</span>
@@ -356,7 +372,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
             <span className="small bad-t">{outOfLineup.map((p) => `${short(p)}, ${banned.has(p.id) ? "suspended" : "injured"}`).join("; ")}</span>
           </div>
         )}
-        {!quick && <p className="small faint">In each spot’s list, scratched players come first, marked +. Choosing one puts him in and sends the player there to the press box; choosing a dressed player swaps the two.</p>}
+        {!quick && <p className="small muted">{phone ? "Tap" : "Click"} a spot to choose who plays there. A scratched player goes in and the player there comes out; two dressed players trade places.</p>}
       </div>
       {suggestions.length > 0 && (
         <div className="chem-suggest">
@@ -393,7 +409,7 @@ function Together({ o }: { o?: OnIce }) {
   const t = (v: number) => (!Number.isFinite(v) || o.toi < 20 * 60 ? "" : v >= 53 ? "good-t" : v < 47 ? "bad-t" : "");
   return (
     <span className="small" title={`${Math.round(o.toi / 60)} minutes together at 5-on-5. Shot attempts ${o.cf}–${o.ca}, expected goals ${o.xgf.toFixed(1)}–${o.xga.toFixed(1)}, goals ${o.gf}–${o.ga}.`}>
-      <span className="dim">{Math.round(o.toi / 60)} min</span> CF <span className={t(cf)}>{Number.isFinite(cf) ? cf.toFixed(1) : "-"}%</span> xGF <span className={t(xg)}>{Number.isFinite(xg) ? xg.toFixed(1) : "-"}%</span> <span className="dim">GF {o.gf}-{o.ga}</span>
+      <span className="dim">{Math.round(o.toi / 60)} min together,</span> CF <span className={t(cf)}>{Number.isFinite(cf) ? cf.toFixed(1) : "-"}%</span>, xGF <span className={t(xg)}>{Number.isFinite(xg) ? xg.toFixed(1) : "-"}%</span>, <span className="dim">goals {o.gf}–{o.ga}</span>
     </span>
   );
 }
