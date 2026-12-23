@@ -396,14 +396,18 @@ namespace Nhl3D
         class Measure
         {
             Transform[] joints; Quaternion[] was; Transform footL, footR, handL, handR, knuckleA, knuckleB, head, pelvis, chest, thighL, thighR, stick, blade; Vector3 lastL, lastR, alongL, alongR, downL, downR; bool begun; float footY;
-            public float slide, slideN, stickMin = 99f, stickMax, grip, gripN, puckGap, puckN, snap, snapAt, through, throughN, wall, under, stickOn, own; public string snapOf = "-";
+            public float slide, slideN, stickMin = 99f, stickMax, grip, gripN, puckGap, puckN, snap, snapAt, through, throughN, wall, under, stickOn, own, armIn, armInN, armAt, wristL, wristR, wristAt, bentN; public string snapOf = "-", armOf = "";
+            readonly ModelSkater man; Transform foreL, foreR; Vector3 reachL, reachR;
             public Measure(ModelSkater s)
             {
+                man = s;
                 Transform F(string n) => s.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == n);
                 footL = F("foot_l"); footR = F("foot_r"); handL = F("hand_l"); handR = F("hand_r"); head = F("head"); pelvis = F("pelvis"); chest = F("spine_03"); thighL = F("thigh_l"); thighR = F("thigh_r");
                 knuckleA = F("index_01_r"); knuckleB = F("pinky_01_r"); stick = F("Stick"); blade = F("Blade");
-                joints = new[] { "pelvis", "spine_01", "spine_03", "head", "thigh_l", "thigh_r", "calf_l", "calf_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r" }.Select(F).Where(t => t).ToArray();
-                was = new Quaternion[joints.Length];
+                joints = new[] { "pelvis", "spine_01", "spine_03", "head", "thigh_l", "thigh_r", "calf_l", "calf_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r" }.Select(F).Where(t => t).ToArray();
+                was = new Quaternion[joints.Length]; foreL = F("lowerarm_l"); foreR = F("lowerarm_r");
+                Vector3 Fingers(Transform h, string side) => Quaternion.Inverse(h.rotation) * ((F("index_01" + side).position + F("pinky_01" + side).position) / 2f - h.position).normalized;
+                reachL = Fingers(handL, "_l"); reachR = Fingers(handR, "_r");
                 footY = Mathf.Min(footL.position.y, footR.position.y);
                 // each blade: which way it runs, and where it meets the ice (he's standing in his rest pose here)
                 Vector3 In(Transform foot, Vector3 v) => Quaternion.Inverse(foot.rotation) * v;
@@ -445,6 +449,16 @@ namespace Nhl3D
                 begun = true;
                 if (!count) return;
                 throughN++;
+                // his arms: the elbow, the forearm and the glove outside his own body (feet deep, the middle of each), and how far each wrist is bent
+                float deep = 0f; string which = ""; int nth = 0;
+                foreach (var left in new[] { true, false })
+                {
+                    Vector3 e = (left ? foreL : foreR).position, h = (left ? handL : handR).position, f = (left ? handL : handR).rotation * (left ? reachL : reachR);
+                    foreach (var p in new[] { Vector3.Lerp(e, h, 0.4f), Vector3.Lerp(e, h, 0.75f), h, h + f * 0.25f }) { float d = man.Inside(p, 0f, out _); if (d > deep) { deep = d; var o = Quaternion.Inverse(chest.rotation) * (h - (left ? foreL : foreR).parent.position); which = (left ? "L" : "R") + nth % 4 + " reach " + o.magnitude.ToString("0.00") + " root " + root.InverseTransformPoint(p).ToString("0.00") + " chest " + root.InverseTransformPoint(chest.position).ToString("0.00"); } nth++; }
+                    float bent = Vector3.Angle(h - e, f); if (bent > Mathf.Max(wristL, wristR)) wristAt = t; if (left) wristL = Mathf.Max(wristL, bent); else wristR = Mathf.Max(wristR, bent);
+                    if (bent > 65f) bentN += 0.5f;
+                }
+                if (deep > 0.05f) armInN++; if (deep > armIn) { armIn = deep; armAt = t; armOf = which; }
                 bool hit = false, out_ = Outside(head.position) || Outside(handL.position) || Outside(handR.position) || Outside(footL.position) || Outside(footR.position);
                 if (stick && stick.gameObject.activeSelf)
                 {
@@ -466,8 +480,8 @@ namespace Nhl3D
                 if (out_) wall++;
             }
             static string N(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
-            public string Row(string scene, string who) => string.Join(",", scene, who, N(slideN > 0 ? slide / slideN : 0), stickOn > 0 ? N(stickMin) : "", stickOn > 0 ? N(stickMax) : "", gripN > 0 ? N(grip / gripN) : "", puckN > 0 ? N(puckGap / puckN) : "", N(100f * through / Mathf.Max(1f, throughN)), N(100f * wall / Mathf.Max(1f, throughN)), N(snap), snapOf, N(snapAt));
-            public const string Head = "sheet,who,skate slide ft/s,stick min ft,stick max ft,right hand off stick ft,puck off blade ft,stick through a body %,through the boards %,fastest joint deg/s,joint,at s";
+            public string Row(string scene, string who) => string.Join(",", scene, who, N(slideN > 0 ? slide / slideN : 0), stickOn > 0 ? N(stickMin) : "", stickOn > 0 ? N(stickMax) : "", gripN > 0 ? N(grip / gripN) : "", puckN > 0 ? N(puckGap / puckN) : "", N(100f * through / Mathf.Max(1f, throughN)), N(100f * wall / Mathf.Max(1f, throughN)), N(snap), snapOf, N(snapAt), N(armIn * 12f), N(armAt), N(100f * armInN / Mathf.Max(1f, throughN)), N(wristL), N(wristR), N(wristAt), N(100f * bentN / Mathf.Max(1f, throughN)));
+            public const string Head = "sheet,who,skate slide ft/s,stick min ft,stick max ft,right hand off stick ft,puck off blade ft,stick through a body %,through the boards %,fastest joint deg/s,joint,at s,arm in body in,at s,arm in body %,left wrist deg,right wrist deg,at s,wrist bent %";
         }
 
         static string Arg(string name) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, name); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
@@ -570,6 +584,7 @@ namespace Nhl3D
                     foreach (var m in sc.men)
                     {
                         if (!m.view.gameObject.activeSelf) continue;
+                        if (m.m == null && sc == scenes[0]) Debug.Log("GIRTH " + m.view.Girths);
                         m.m ??= new Measure(m.view);
                         m.m.Step(m.view.transform, dt, t - sc.t0, t >= sc.t0 && !first, m.at(t).carry, puck.position, sc.men.Where(o => o != m && o.m != null && o.view.gameObject.activeSelf).Select(o => o.m));
                     }
@@ -604,6 +619,7 @@ namespace Nhl3D
                 }
                 if (!film) { sheet.Apply(); File.WriteAllBytes(Path.Combine(dir, sc.name + ".png"), sheet.EncodeToPNG()); }
                 Object.DestroyImmediate(sheet);
+                foreach (var m in sc.men) if (m.m != null && m.m.armIn > 0.25f) Debug.Log("ARM " + sc.name + " " + m.role.kind + " " + (m.m.armIn * 12f).ToString("0.0") + " in at " + m.m.armAt.ToString("0.00") + " " + m.at(sc.t0 + m.m.armAt).act + " " + m.m.armOf);
                 foreach (var m in sc.men) if (m.m != null && m.m.through > 0) Debug.Log("THROUGH " + sc.name + " " + m.role.kind + " " + m.role.team + ": " + (int)m.m.through + " of " + (int)m.m.throughN + ", himself " + (int)m.m.own);
                 foreach (var m in sc.men) { if (m.m != null) csv.AppendLine(m.m.Row(sc.name, m.role.kind + " " + m.role.team)); Object.DestroyImmediate(m.view.gameObject); }
                 Debug.Log("SHEET " + sc.name);

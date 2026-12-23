@@ -239,7 +239,7 @@ namespace Nhl3D
                 lod.localReferencePoint = new Vector3(0, 1f, 0); lod.size = 2f;
             }
             Contact.Add(this, footL, footR, pelvis);
-            foreach (var t in new[] { pelvis, spine1, spine2, spine3, neck, head, thighL, calfL, footL, thighR, calfR, footR, armL, foreL, handL, armR, foreR, handR })
+            foreach (var t in new[] { pelvis, spine1, spine2, spine3, neck, head, thighL, calfL, footL, thighR, calfR, footR, collarL = F("clavicle_l"), collarR = F("clavicle_r"), armL, foreL, handL, armR, foreR, handR })
                 if (t) rest.Add((t, t.localRotation, t.localPosition));
             footRestL = Quaternion.Inverse(transform.rotation) * footL.rotation;
             footRestR = Quaternion.Inverse(transform.rotation) * footR.rotation;
@@ -252,6 +252,7 @@ namespace Nhl3D
             thighLen = Vector3.Distance(thighL.position, calfL.position); shinLen = Vector3.Distance(calfL.position, footL.position);
             seed = Mathf.Repeat(role.id * 0.618f, 1f) * 50f;
             stickLen = goalie ? 4.7f * size : 4.8f * size;
+            Trunk(smr, prep.mesh);
             gripRestL = HandAxes(handL, F("index_01_l"), F("pinky_01_l"), out palm);
             gripRestR = HandAxes(handR, F("index_01_r"), F("pinky_01_r"), out palm);
             reachL = (foreL.position - armL.position).magnitude + (handL.position - foreL.position).magnitude;
@@ -564,7 +565,7 @@ namespace Nhl3D
         float DekeGo => Smooth(0.3f, 0.52f, DekeT) * (1f - Smooth(0.95f, 1.25f, DekeT));
         static float Smooth(float a, float b, float x) { float t = Mathf.Clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
 
-        public override void Snap() { first = true; locked = hold = blocked = bodyTurn = closing = 0f; lockedAt = -9f; downL = downR = going = 0f; wasDown = aimed = Holding = false; puckV = Vector3.zero; puckWas = puckAt; blendInit = feetInit = headInit = false; headYawV = headPitchV = 0; stopTimer = 0; accel = 0; turnRate = 0; bank = bankV = 0; }
+        public override void Snap() { first = true; held[0] = held[1] = false; locked = hold = blocked = bodyTurn = closing = 0f; lockedAt = -9f; downL = downR = going = 0f; wasDown = aimed = Holding = false; puckV = Vector3.zero; puckWas = puckAt; blendInit = feetInit = headInit = false; headYawV = headPitchV = 0; stopTimer = 0; accel = 0; turnRate = 0; bank = bankV = 0; }
 
         public override void Pose(Vector2 pos, float heading, int a, bool hasPuck, Vector3 puck, float dt)
         {
@@ -1258,11 +1259,11 @@ namespace Nhl3D
             (0.36f, new Vector3(0.7f, 3.4f, 0.5f), new Vector3(3.9f, 1.3f, -1.9f)),
             (0.56f, new Vector3(1.35f, 3.95f, -0.2f), new Vector3(2.1f, 6.7f, -3.1f)),
             (0.67f, new Vector3(1.35f, 3.95f, -0.25f), new Vector3(2.0f, 6.6f, -3.3f)),
-            (0.78f, new Vector3(1.0f, 3.6f, 0.35f), new Vector3(3.6f, 3.5f, -2.8f)),
-            (0.86f, new Vector3(0.5f, 3.25f, 0.95f), new Vector3(3.6f, 0.8f, -0.95f)),
-            (0.888f, new Vector3(0.25f, 3.1f, 1.25f), new Vector3(3.1f, 0.03f, 0.15f)),
-            (0.914f, new Vector3(0.0f, 3.1f, 1.45f), new Vector3(2.76f, 0.03f, 0.95f)),
-            (0.98f, new Vector3(-0.35f, 3.2f, 1.75f), new Vector3(1.3f, 0.8f, 4.4f)),
+            (0.78f, new Vector3(1.3f, 3.6f, 0.45f), new Vector3(3.6f, 3.5f, -2.8f)),
+            (0.86f, new Vector3(1.05f, 3.3f, 1.05f), new Vector3(3.6f, 0.8f, -0.95f)),
+            (0.888f, new Vector3(0.8f, 3.2f, 1.3f), new Vector3(3.1f, 0.03f, 0.15f)),
+            (0.914f, new Vector3(0.5f, 3.15f, 1.55f), new Vector3(2.76f, 0.03f, 0.95f)),
+            (0.98f, new Vector3(-0.1f, 3.2f, 1.8f), new Vector3(1.3f, 0.8f, 4.4f)),
             (1.08f, new Vector3(-0.6f, 3.75f, 1.75f), new Vector3(-0.3f, 2.9f, 5.9f)),
             (1.22f, new Vector3(-0.7f, 4.15f, 1.55f), new Vector3(-1.3f, 4.7f, 5.5f)),
             (1.36f, new Vector3(-0.65f, 4.05f, 1.5f), new Vector3(-1.1f, 4.2f, 5.4f)),
@@ -1277,11 +1278,11 @@ namespace Nhl3D
             (0.36f, new Vector3(0.45f, 3.3f, 0.75f), new Vector3(3.6f, 0.35f, -0.6f)),
             (0.56f, new Vector3(1.0f, 3.5f, 0.15f), new Vector3(3.4f, 3.0f, -3.1f)),
             (0.67f, new Vector3(1.05f, 3.5f, 0.1f), new Vector3(3.3f, 3.3f, -3.2f)),
-            (0.78f, new Vector3(0.85f, 3.35f, 0.45f), new Vector3(3.8f, 1.9f, -2.3f)),
-            (0.86f, new Vector3(0.45f, 3.15f, 1.0f), new Vector3(3.6f, 0.45f, -0.8f)),
-            (0.888f, new Vector3(0.22f, 3.05f, 1.25f), new Vector3(3.1f, 0.03f, 0.2f)),
-            (0.914f, new Vector3(0.0f, 3.05f, 1.45f), new Vector3(2.76f, 0.03f, 0.95f)),
-            (0.98f, new Vector3(-0.35f, 3.1f, 1.75f), new Vector3(1.3f, 0.5f, 4.5f)),
+            (0.78f, new Vector3(1.2f, 3.4f, 0.55f), new Vector3(3.8f, 1.9f, -2.3f)),
+            (0.86f, new Vector3(1.0f, 3.2f, 1.1f), new Vector3(3.6f, 0.45f, -0.8f)),
+            (0.888f, new Vector3(0.75f, 3.12f, 1.3f), new Vector3(3.1f, 0.03f, 0.2f)),
+            (0.914f, new Vector3(0.5f, 3.1f, 1.55f), new Vector3(2.76f, 0.03f, 0.95f)),
+            (0.98f, new Vector3(-0.1f, 3.1f, 1.8f), new Vector3(1.3f, 0.5f, 4.5f)),
             (1.08f, new Vector3(-0.55f, 3.25f, 1.8f), new Vector3(-0.1f, 1.5f, 5.9f)),
             (1.22f, new Vector3(-0.6f, 3.4f, 1.7f), new Vector3(-0.7f, 2.3f, 5.8f)),
             (1.36f, new Vector3(-0.55f, 3.35f, 1.6f), new Vector3(-0.5f, 1.9f, 5.6f)),
@@ -2224,6 +2225,8 @@ namespace Nhl3D
             bool has = stick && !Fought; // the gloves and stick come off for a fight
             Vector3 InReach(Vector3 p, Vector3 from, float r) => from + Vector3.ClampMagnitude(p - from, r);
             if (floorY < 0.1f && act != Act.Bench && act != Act.Box) { top = InBoards(top, 0.45f); low = InBoards(low, 0.45f); }
+            Round(); bool clear = !goalie && !official; const float room = 0.27f; // (half a glove)
+            if (clear) { Shrug(collarL, armL, top, -1f); Shrug(collarR, armR, low, 1f); top = Clear(top, room, -1f); }
             top = InReach(top, armT.position, reachT);
             var along = (end - top).normalized;
             if (has)
@@ -2235,7 +2238,7 @@ namespace Nhl3D
                 {
                     var d = top - end; float m = Mathf.Max(0.01f, d.magnitude), want = Mathf.Clamp(m, len - slack, len);
                     top = Vector3.Lerp(top, end + d / m * want, onIce);
-                    top = InReach(top, armT.position, reachT);
+                    for (int j = 0; j < (clear ? 6 : 1); j++) { if (clear) top = Clear(top, room, -1f); top = InReach(top, armT.position, reachT); }
                 }
                 float far = Mathf.Clamp((end - top).magnitude, len - slack, len);
                 along = (end - top).normalized;
@@ -2280,6 +2283,7 @@ namespace Nhl3D
             // (letting go of it: his hands go from where they had hold of it)
             float letGo = 0f;
             if (!goalie && !official) { if (has) { empty = 0f; heldL = transform.InverseTransformPoint(top); heldR = transform.InverseTransformPoint(low); } else { empty += frameDt; letGo = 1f - Smooth(0f, 0.3f, empty); top = Vector3.Lerp(top, transform.TransformPoint(heldL), letGo); low = Vector3.Lerp(low, transform.TransformPoint(heldR), letGo); } }
+            if (clear) { if (!has) top = Clear(top, room, -1f); if (grip < 1f) low = Vector3.Lerp(Clear(low, room, 1f), low, grip); } // (a hand that's on nothing stays outside of him too)
             // each glove closes on the shaft: the palm at it, the thumb side toward the blade
             if (goalie)
             {
@@ -2411,6 +2415,74 @@ namespace Nhl3D
             return Mathf.Abs(bodyTurn) < 0.05f ? tip : top + Quaternion.AngleAxis(bodyTurn, Vector3.up) * d;
         }
 
+        // How big round he is, hips to collar (off the jersey he's wearing): what his own arms have to stay outside of.
+        struct Girth { public Transform bone; public Quaternion turn; public float wide, front, back; }
+        Transform collarL, collarR;
+        /// A shoulder goes with a hand that reaches out in front of him or across him (a collarbone's worth: it's what keeps his arm off his chest).
+        void Shrug(Transform collar, Transform arm, Vector3 at, float side)
+        {
+            if (!collar) return; Vector3 to = Quaternion.Inverse(trunkTurn[trunk.Length - 1]) * (at - arm.position);
+            float across = Smooth(-0.2f, 0.9f, -side * to.x) * Smooth(0f, 0.6f, to.z), far = Smooth(1.1f, 1.7f, to.magnitude) * Smooth(0.2f, 1f, to.z), high = Smooth(0.1f, 1f, to.y);
+            var up = trunkTurn[trunk.Length - 1] * Vector3.up; var fwd = trunkTurn[trunk.Length - 1] * Vector3.forward;
+            collar.rotation = Quaternion.AngleAxis(-side * 30f * Mathf.Max(across, far * 0.6f), up) * Quaternion.AngleAxis(side * 18f * high, fwd) * collar.rotation;
+        }
+        Girth[] trunk; Vector3[] trunkAt; Quaternion[] trunkTurn;
+        /// Where his trunk is this moment (once a frame, before his arms are done).
+        void Round()
+        {
+            if (trunk == null || trunk.Length < 2) return; int n = trunk.Length; if (trunkAt == null) { trunkAt = new Vector3[n + 1]; trunkTurn = new Quaternion[n]; }
+            for (int i = 0; i < n; i++) { trunkAt[i] = trunk[i].bone.position; trunkTurn[i] = trunk[i].bone.rotation * trunk[i].turn; } trunkAt[n] = neck.position;
+        }
+        public float Inside(Vector3 p, float r, out Vector3 way) { Round(); return Deep(p, r, out way); }
+        void Trunk(SkinnedMeshRenderer smr, Mesh mesh)
+        {
+            var v = mesh.vertices; var bw = mesh.boneWeights; var names = smr.bones.Select(b => b ? b.name : "").ToArray(); var made = new List<Girth>();
+            var pts = new List<Vector3>();
+            for (int i = 0; i < v.Length; i++) { string b = names[bw[i].boneIndex0]; if (b == "pelvis" || b.StartsWith("spine")) pts.Add(transform.InverseTransformPoint(smr.transform.TransformPoint(v[i]))); }
+            foreach (var b in new[] { pelvis, spine1, spine2, spine3 })
+            {
+                if (!b) continue; var c = transform.InverseTransformPoint(b.position); var g = new Girth { bone = b, turn = Quaternion.Inverse(b.rotation) * transform.rotation };
+                foreach (var p in pts) if (Mathf.Abs(p.y - c.y) < 0.2f) { g.wide = Mathf.Max(g.wide, Mathf.Abs(p.x - c.x)); g.front = Mathf.Max(g.front, p.z - c.z); g.back = Mathf.Max(g.back, c.z - p.z); }
+                made.Add(g);
+            }
+            trunk = made.ToArray();
+        }
+        /// How far inside his own body a point is (feet; nothing outside it), and the way out, given `r` of room round it.
+        float Deep(Vector3 p, float r, out Vector3 way)
+        {
+            way = Vector3.zero; if (!Slice(p, r, out var q, out var turn, out float x, out float front, out float back)) return 0f;
+            float z = q.z > 0f ? front : back;
+            float rho = Mathf.Sqrt(q.x * q.x / (x * x) + q.z * q.z / (z * z)); if (rho >= 1f) return 0f;
+            way = turn * new Vector3(q.x / (x * x), 0f, q.z / (z * z) + 0.02f).normalized;
+            return (1f - rho) * Mathf.Min(x, z);
+        }
+        /// Him cut across at the height of a point: where the point is from the middle of him, and how far out he goes each way.
+        bool Slice(Vector3 p, float r, out Vector3 q, out Quaternion turn, out float x, out float front, out float back)
+        {
+            q = Vector3.zero; turn = Quaternion.identity; x = front = back = 1f; if (trunkAt == null) return false;
+            int at = 0; float u = 0f, best = float.MaxValue; int last = trunk.Length; // (the last stretch: the top of his spine to his neck)
+            for (int i = 0; i < last; i++)
+            {
+                Vector3 a = trunkAt[i], d = trunkAt[i + 1] - a; float w = Vector3.Dot(p - a, d) / d.sqrMagnitude;
+                if (i == 0 && w < -0.3f || i == last - 1 && w > 1f) continue;
+                w = Mathf.Clamp01(w); float far = (p - a - d * w).sqrMagnitude; if (far < best) { best = far; at = i; u = w; }
+            }
+            if (best == float.MaxValue) return false;
+            Girth lo = trunk[at], hi = trunk[Mathf.Min(at + 1, last - 1)]; var mid = Vector3.Lerp(trunkAt[at], trunkAt[at + 1], u);
+            turn = Quaternion.Slerp(trunkTurn[at], trunkTurn[Mathf.Min(at + 1, last - 1)], u); q = Quaternion.Inverse(turn) * (p - mid); q.y = 0f;
+            x = Mathf.Lerp(lo.wide, hi.wide, u) + r; front = Mathf.Lerp(lo.front, hi.front, u) + r; back = Mathf.Lerp(lo.back, hi.back, u) + r; return true;
+        }
+        /// A hand's place, outside of him: brought out in front, never round the side or the back.
+        Vector3 Clear(Vector3 p, float r, float side)
+        {
+            if (!Slice(p, r, out var q, out var turn, out float x, out float front, out float back)) return p;
+            // (and not past the middle of him to the other side, but as far as it's out ahead of him)
+            float over = -side * q.x - (0.45f + 1.6f * Mathf.Max(0f, q.z - 0.8f * front)); if (over > 0f && q.z > -back) { p += turn * new Vector3(side * over, 0f, 0f); q.x += side * over; }
+            if (Mathf.Abs(q.x) >= x || q.z < -back) return p;
+            float z = front * Mathf.Sqrt(1f - q.x * q.x / (x * x)); return q.z >= z ? p : p + turn * new Vector3(0f, 0f, z - q.z);
+        }
+        public string Girths => string.Join(" ", trunk.Select(g => g.bone.name + " w" + g.wide.ToString("0.00") + " f" + g.front.ToString("0.00") + " b" + g.back.ToString("0.00") + " y" + transform.InverseTransformPoint(g.bone.position).y.ToString("0.00"))) + " | palm " + palm.ToString("0.00") + " reach " + reachL.ToString("0.00") + " shoulder x " + transform.InverseTransformPoint(armR.position).x.ToString("0.00");
+
         /// An arm to a palm's place, the hand turned round the shaft (as much as `grip`); the elbow out, down and back.
         void Arm(Transform upper, Transform fore, Transform hand, Quaternion axes, Vector3 at, Vector3 shaft, float grip, float side)
         {
@@ -2431,6 +2503,7 @@ namespace Nhl3D
                 }
                 elbows[a] = transform.InverseTransformDirection(want);
             }
+            if (!goalie && !official && trunkAt != null) { Hold(upper, fore, hand, axes, at, shaft, grip, side, pole); return; }
             ArmIK(upper, fore, hand, at, pole);
             for (int i = 0; i < 2; i++)
             {
@@ -2445,6 +2518,61 @@ namespace Nhl3D
                 ArmIK(upper, fore, hand, wrist, pole);
                 hand.rotation = rot;
             }
+        }
+
+        readonly bool[] held = new bool[2]; readonly float[] wrung = new float[2]; readonly Vector3[] crook = new Vector3[2]; readonly Quaternion[] wristWas = new Quaternion[2], foreWas = new Quaternion[2], upperWas = new Quaternion[2];
+        /// A hand on the stick. The hand has to be where it is; the elbow is free to go round the line from his shoulder to it, and
+        /// goes where a man's does: clear of his body, with his wrist as near straight as the shaft lets it be, his forearm not wrung.
+        void Hold(Transform upper, Transform fore, Transform hand, Quaternion axes, Vector3 at, Vector3 shaft, float grip, float side, Vector3 pole)
+        {
+            Vector3 sh = upper.position; float l1 = (fore.position - sh).magnitude, l2 = (hand.position - fore.position).magnitude; int a = upper == armL ? 0 : 1;
+            var line = (at - sh).normalized; var usual = Vector3.ProjectOnPlane(pole - sh, line); if (usual.sqrMagnitude < 1e-4f) usual = Vector3.ProjectOnPlane(Vector3.down, line); usual.Normalize();
+            var inward = transform.right * -side * 0.3f + transform.forward * 0.15f;
+            // which way his fingers go: on past his wrist, as near as a hand closed on the shaft can (it can sit a little skew on it)
+            Vector3 Fingers(Vector3 d) { var f = d + inward; f -= shaft * Vector3.Dot(f, shaft); f = f.sqrMagnitude > 1e-5f ? f.normalized : transform.forward; return (f + shaft * Mathf.Clamp(Vector3.Dot(d, shaft), -0.45f, 0.45f)).normalized; }
+            void Bent(float deg, out Vector3 elbow, out Vector3 wrist, out Vector3 d, out Vector3 f)
+            {
+                var out_ = Quaternion.AngleAxis(deg, line) * usual; d = (at - (sh + line * (l1 * 0.6f) + out_ * (l1 * 0.6f))).normalized; f = Fingers(d); elbow = wrist = sh;
+                for (int i = 0; i < 2; i++)
+                {
+                    wrist = at - f * palm; var to = wrist - sh; float m = Mathf.Clamp(to.magnitude, Mathf.Abs(l1 - l2) + 0.15f, (l1 + l2) * 0.995f); to.Normalize();
+                    float cos = Mathf.Clamp((l1 * l1 + m * m - l2 * l2) / (2f * l1 * m), -1f, 1f); var o = Vector3.ProjectOnPlane(out_, to).normalized;
+                    elbow = sh + to * (l1 * cos) + o * (l1 * Mathf.Sqrt(1f - cos * cos)); d = (wrist - elbow).normalized; f = Fingers(d);
+                }
+            }
+            Vector3 hung = fore.position - sh, bends = Vector3.Cross(hung, hand.position - fore.position).normalized; // (his arm as it hangs: which way it bends)
+            float Cost(float deg)
+            {
+                Bent(deg, out var e, out var w, out var d, out var f);
+                float bend = Mathf.Max(0f, Vector3.Angle(d, f) - 15f) / 40f, c = bend * bend * grip;
+                float i1 = Deep(e, 0.24f, out _), i2 = Deep(Vector3.Lerp(e, w, 0.5f), 0.22f, out _); c += (i1 * i1 + i2 * i2) * 80f;
+                var thumb = Vector3.ProjectOnPlane(shaft, d); var easy = Vector3.ProjectOnPlane(sh - e, d);
+                if (thumb.sqrMagnitude > 0.05f && easy.sqrMagnitude > 0.01f) { float over = Mathf.Max(0f, Vector3.Angle(thumb, easy) - 75f) / 45f; c += over * over * 1.6f * grip; }
+                // (nor his upper arm turned in its shoulder more than it goes)
+                float rolled = Mathf.Max(0f, Vector3.Angle(Quaternion.FromToRotation(hung, e - sh) * bends, Vector3.Cross(e - sh, w - e)) - 45f) / 45f; c += rolled * rolled * 0.7f;
+                float high = Mathf.Max(0f, e.y - Mathf.Max(sh.y, w.y) + 0.1f); c += high * high * 3f;
+                return c + deg * deg * 0.00004f;
+            }
+            // (where his elbow was a moment ago, as a turn from the usual place for it)
+            var last = Vector3.ProjectOnPlane(transform.TransformDirection(crook[a]), line); bool known = held[a] && frameDt > 0f && last.sqrMagnitude > 0.04f; float was = known ? Vector3.SignedAngle(usual, last, line) : 0f;
+            float best = 0f, least = float.MaxValue; const float step = 20f;
+            for (int i = -6; i <= 6; i++) { float c = Cost(i * step) + (known ? Mathf.Abs(Mathf.DeltaAngle(i * step, was)) * 0.0014f : 0f); if (c < least) { least = c; best = i * step; } }
+            { float c0 = Cost(best - step), c1 = Cost(best), c2 = Cost(best + step), den = c0 - 2f * c1 + c2; if (den > 1e-5f) best += Mathf.Clamp(0.5f * (c0 - c2) / den, -0.5f, 0.5f) * step; }
+            if (known) best = was + Mathf.Clamp(Mathf.DeltaAngle(was, best) * (1f - Mathf.Exp(-frameDt / 0.045f)), -900f * frameDt, 900f * frameDt);
+            crook[a] = transform.InverseTransformDirection(Quaternion.AngleAxis(best, line) * usual);
+            Bent(best, out var elbow, out var wrist, out var dir, out var fingers);
+            ArmIK(upper, fore, hand, wrist, elbow);
+            var straight = hand.rotation; var up = Vector3.ProjectOnPlane(shaft, fingers).normalized;
+            var rot = Quaternion.Slerp(straight, Quaternion.LookRotation(fingers, up) * Quaternion.Inverse(axes), grip);
+            // his forearm turns with his hand (half of it: the rest is at the wrist), or the cuff wrings
+            var q = rot * Quaternion.Inverse(straight); float twist = 2f * Mathf.Atan2(Vector3.Dot(new Vector3(q.x, q.y, q.z), dir), q.w) * Mathf.Rad2Deg; twist = 50f * Mathf.Sin(twist * Mathf.Deg2Rad); if (held[a] && frameDt > 0f) twist = Mathf.MoveTowards(wrung[a], twist, 600f * frameDt); wrung[a] = twist; // (as far as a forearm goes, and no jump from all the way one way to all the way the other)
+            fore.rotation = Quaternion.AngleAxis(twist, dir) * fore.rotation; hand.rotation = rot;
+            if (held[a] && frameDt > 0f)
+            {
+                upper.localRotation = Quaternion.RotateTowards(upperWas[a], upper.localRotation, 2400f * frameDt); fore.localRotation = Quaternion.RotateTowards(foreWas[a], fore.localRotation, 2400f * frameDt); hand.rotation = rot;
+            }
+            if (held[a] && frameDt > 0f) hand.localRotation = Quaternion.RotateTowards(wristWas[a], hand.localRotation, 1600f * frameDt); // (a wrist turns only so fast)
+            wristWas[a] = hand.localRotation; held[a] = true; foreWas[a] = fore.localRotation; upperWas[a] = upper.localRotation;
         }
 
         void Officials(float k, float dt)

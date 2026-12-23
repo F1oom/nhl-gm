@@ -314,3 +314,7 @@ Unity.exe -batchmode -quit -projectPath unity -executeMethod Nhl3D.PoseRender.Sh
 ```
 
 The first counts what's on screen and cuts the clips from real games. The second draws the sheets; add `-sheets backward,crossover` for only some of them.
+
+## Arms
+
+- [x] **Arms stay outside the body and don’t twist** (every skater, in everything he does). A hand on the stick is where the stick needs it; the elbow then goes where a man’s would: clear of his chest, wrist nearly straight, forearm not wrung. A shoulder comes forward with a hand that reaches across him, and a hand is only ever moved out in front of him, never round the side. `PoseRender` now measures how deep an arm goes into the body and how far each wrist bends: over all the sheets the deepest point averages 0.2 in (was 1.4), and wrists are bent past 65° 7% of the time (was 34%). In the slap shots and one-timers no arm goes in at all (was up to 8 in). Goalies’ and officials’ arms are as they were.
