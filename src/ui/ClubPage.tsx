@@ -4,6 +4,7 @@
  * recent and upcoming games, and injuries. Read-only, with a shortcut to
  * propose a trade.
  */
+import { signed } from "./format.ts";
 import { estimateFromToday } from "./medicalOffice.ts";
 import { ClubShotProfile } from "./ShotMap.tsx";
 import { useMemo, useState } from "react";
@@ -154,7 +155,7 @@ function Club({ tri }: { tri: string }) {
       <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           {played && <div className="stat"><div className="v">{rec.pts}</div><div className="k">points in {rec.gp} games</div></div>}
-          {played && <div className="stat"><div className={`v ${rec.gf - rec.ga > 0 ? "good-t" : rec.gf - rec.ga < 0 ? "bad-t" : ""}`}>{rec.gf - rec.ga > 0 ? "+" : ""}{rec.gf - rec.ga}</div><div className="k">goal differential ({rec.gf} for, {rec.ga} against)</div></div>}
+          {played && <div className="stat"><div className={`v ${rec.gf - rec.ga > 0 ? "good-t" : rec.gf - rec.ga < 0 ? "bad-t" : ""}`}>{signed(rec.gf - rec.ga)}</div><div className="k">goal differential ({rec.gf} for, {rec.ga} against)</div></div>}
           <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of {formatCap(cap)} cap</div></div>
           <div className="stat"><div className={`v ${cap - capUsed < 0 ? "bad-t" : ""}`}>{formatCap(Math.abs(cap - capUsed))}</div><div className="k">{cap - capUsed >= 0 ? "cap space" : "over the cap"}</div></div>
           <div className="stat"><div className="v">{activeCount(nhl)}<span className="faint" style={{ fontSize: "var(--fs-md)" }}> + {minors.length}</span></div><div className="k">NHL roster + minors</div></div>

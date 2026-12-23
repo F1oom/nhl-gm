@@ -3,6 +3,7 @@
  * see what it did), fan mood, any media-day promise, the beat writers'
  * headlines and past press conferences.
  */
+import { signed } from "./format.ts";
 import { useState } from "react";
 import { useGm, type AnsweredPresser, type PressApplied } from "./store.ts";
 import { fanLabel, promiseText, PRESS_TRUST_CAP, PRESS_EXPIRES } from "../engine/press.ts";
@@ -10,7 +11,6 @@ import { ownerLossScale } from "../engine/difficulty.ts";
 import { PageHead, Seg, Meter, seasonLabel } from "./kit.tsx";
 import { whenLabel } from "../engine/season/calendar.ts";
 
-const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 export default function PressRoom() {
   const tri = useGm((s) => s.teamTri);
@@ -36,7 +36,7 @@ export default function PressRoom() {
       <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           <div className="stat"><div className={`v ${fv >= 65 ? "good-t" : fv < 35 ? "bad-t" : ""}`}>{fv}</div><div className="k">fan mood: {fanLabel(fv).toLowerCase()}</div></div>
-          <div className="stat"><div className={`v ${trust > 0 ? "good-t" : trust < 0 ? "bad-t" : ""}`}>{sign(trust)}</div><div className="k">owner’s trust from the press this season (limit {PRESS_TRUST_CAP} either way)</div></div>
+          <div className="stat"><div className={`v ${trust > 0 ? "good-t" : trust < 0 ? "bad-t" : ""}`}>{signed(trust)}</div><div className="k">owner’s trust from the press this season (limit {PRESS_TRUST_CAP} either way)</div></div>
           <div className="stat"><div className="v">{promise ? (promise.kind === "cup" ? "Cup or bust" : "Playoffs") : "None"}</div><div className="k">media-day promise</div></div>
         </div>
         <Meter pct={fv} over={fv < 35} />
@@ -91,7 +91,7 @@ export default function PressRoom() {
 
 function Effects({ a }: { a: PressApplied | null }) {
   if (!a) return null;
-  const bits = [a.fans ? `fans ${sign(a.fans)}` : "", a.owner ? `owner ${sign(a.owner)}` : "", a.mood].filter(Boolean);
+  const bits = [a.fans ? `fans ${signed(a.fans)}` : "", a.owner ? `owner ${signed(a.owner)}` : "", a.mood].filter(Boolean);
   return bits.length ? <span className="faint">({bits.join(", ")})</span> : null;
 }
 

@@ -1,3 +1,4 @@
+import { signed } from "../format.ts";
 import { useEffect, useRef, useState } from "react";
 import { useGm, usePlayerPool, capUsedFor, withPrice, talkFor, askMultFor } from "../store.ts";
 import Negotiation from "./Negotiation.tsx";
@@ -163,7 +164,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                           <span className={`badge ${r ? "accent" : ""}`} style={{ marginLeft: 6 }} title={r ? `Restricted: qualifying offer ${formatCap(r.qo)}${r.arb ? ", arbitration eligible" : ""}` : "Unrestricted"}>{r ? "RFA" : "UFA"}</span>
                           {r?.filed && !r.done && <span className="badge warn" style={{ marginLeft: 4 }}>Arbitration</span>}
                           {r?.sheet && !r.done && <span className="badge warn" style={{ marginLeft: 4 }}>Offer sheet</span>}
-                          {mo && MOOD_TONE[mo.mood] && <span className={`badge ${MOOD_TONE[mo.mood]}`} style={{ marginLeft: 6 }} title={mo.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta}  ${f.label}`).join("\n") || "No complaints"}>{mo.mood}</span>}
+                          {mo && MOOD_TONE[mo.mood] && <span className={`badge ${MOOD_TONE[mo.mood]}`} style={{ marginLeft: 6 }} title={mo.factors.map((f) => `${signed(f.delta)}  ${f.label}`).join("\n") || "No complaints"}>{mo.mood}</span>}
                         </td>
                         {playerCells(p)}
                         <td>{ask ? <>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></> : <span className="bad-t small">won’t negotiate</span>}</td>

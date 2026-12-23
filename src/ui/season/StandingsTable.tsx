@@ -1,3 +1,4 @@
+import { signed } from "../format.ts";
 import type { TeamRecord } from "../../engine/season/types.ts";
 import TeamLink from "../TeamLink.tsx";
 
@@ -36,7 +37,7 @@ export default function StandingsTable({ title, rows, nameOf, clinch, wildcard, 
                 </td>
                 <td>{r.gp}</td><td>{r.w}</td><td>{r.l}</td><td>{r.otl}</td>
                 <td className="strong">{r.pts}</td>
-                <td className={diff > 0 ? "good-t" : diff < 0 ? "bad-t" : "dim"}>{diff > 0 ? "+" : ""}{diff}</td>
+                <td className={diff > 0 ? "good-t" : diff < 0 ? "bad-t" : "dim"}>{signed(diff)}</td>
                 <td className="dim">{r.streak > 0 ? `W${r.streak}` : r.streak < 0 ? `L${-r.streak}` : "-"}</td>
               </tr>
             );

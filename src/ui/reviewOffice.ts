@@ -3,6 +3,7 @@
  * a review of your club's year told from what actually happened, and the
  * steps from here through the offseason.
  */
+import { signed } from "./format.ts";
 import { useGm, type TeamSeasonLine } from "./store.ts";
 type Gm = ReturnType<typeof useGm.getState>;
 import { LEAGUE, allPlayers, teamByTri } from "./league.ts";
@@ -217,7 +218,7 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
     record: { w: r.w, l: r.l, otl: r.otl, pts: r.pts, gf: r.gf, ga: r.ga },
     leagueRank: all.indexOf(tri) + 1, divRank: divOrder.indexOf(tri) + 1,
     projected, cupOdds: mag?.teams[tri]?.cup ?? null, story,
-    leaders: { points, goalie, rookie: rk ? { id: rk.id, name: rk.name, line: `${rk.g}-${rk.a}-${rk.p} in ${rk.gp}` } : null, plusMinus: pm ? { id: pm.id, name: pm.name, line: `${pm.pm > 0 ? "+" : ""}${pm.pm}` } : null },
+    leaders: { points, goalie, rookie: rk ? { id: rk.id, name: rk.name, line: `${rk.g}-${rk.a}-${rk.p} in ${rk.gp}` } : null, plusMinus: pm ? { id: pm.id, name: pm.name, line: `${signed(pm.pm)}` } : null },
     honours,
   };
 }

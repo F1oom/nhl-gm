@@ -3,6 +3,7 @@
  * (src/data/generated/players/{TRI}.json, loaded on demand) plus the seasons
  * played in this league, as all-time leaders or a searchable all-time roster.
  */
+import { signed } from "./format.ts";
 import { useEffect, useMemo, useState } from "react";
 import { useGm, usePlayerPool } from "./store.ts";
 import { allPlayers } from "./league.ts";
@@ -159,7 +160,7 @@ function Roster({ m }: { m: Merged }) {
               {sk.slice(0, limit).map((r) => (
                 <tr key={r[0]} className={m.onRoster.has(r[0]) ? "mine" : undefined}>
                   <td className="l"><Name id={r[0]} name={r[1]} m={m} /></td><td className="l dim">{POS[r[2]] ?? r[2]}</td><td className="l dim">{years(r[3], r[4])}</td>
-                  <td className="dim">{r[5]}</td><td>{r[6]}</td><td>{r[7]}</td><td>{r[8]}</td><td className="strong">{r[9]}</td><td className="dim">{r[10]}</td><td className="dim">{r[11] > 0 ? `+${r[11]}` : r[11]}</td>
+                  <td className="dim">{r[5]}</td><td>{r[6]}</td><td>{r[7]}</td><td>{r[8]}</td><td className="strong">{r[9]}</td><td className="dim">{r[10]}</td><td className="dim">{signed(r[11])}</td>
                   <td className="dim">{r[12] || ""}</td><td className="dim">{r[12] ? r[15] : ""}</td>
                 </tr>
               ))}

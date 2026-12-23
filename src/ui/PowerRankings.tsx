@@ -3,6 +3,7 @@
  * preseason preview (projected points and finish by division, and the pundits'
  * view of your club against its projection).
  */
+import { signed } from "./format.ts";
 import { useState } from "react";
 import leagueData from "../data/generated/league.json";
 import type { LeagueTeam } from "../engine/roster.ts";
@@ -64,7 +65,7 @@ export default function PowerRankings() {
                     <td className="dim">{l.w}-{l.l}-{l.otl}</td>
                     <td className="strong">{l.pts}</td>
                     <td className="dim">{l.last10}</td>
-                    <td className={l.gf - l.ga > 0 ? "good-t" : l.gf - l.ga < 0 ? "bad-t" : "dim"}>{l.gf - l.ga > 0 ? "+" : ""}{l.gf - l.ga}</td>
+                    <td className={l.gf - l.ga > 0 ? "good-t" : l.gf - l.ga < 0 ? "bad-t" : "dim"}>{signed(l.gf - l.ga)}</td>
                     <td className="dim">{Math.round(l.proj)}</td>
                     <td className="l small" style={{ whiteSpace: "normal", minWidth: 180 }}>{l.blurb}</td>
                   </tr>

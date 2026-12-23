@@ -3,6 +3,7 @@
  * expected, the story of it from what actually happened, your leaders and
  * honours, awards night, the league's year, and the way through the offseason.
  */
+import { signed } from "./format.ts";
 import { useGm } from "./store.ts";
 import { teamByTri } from "./league.ts";
 import { getSeason, useSeasonTick } from "./season/seasonSession.ts";
@@ -45,8 +46,8 @@ export default function SeasonReview() {
           <p className="muted">{rv.record.w}-{rv.record.l}-{rv.record.otl}, {rv.record.pts} points: {ord(rv.divRank)} in the {teamByTri(you)?.division}, {ord(rv.leagueRank)} in the league.</p>
         </div>
         <div className="review-figs">
-          <div><span className="k">Points</span><span className="v">{rv.record.pts}</span>{diff != null && <span className={`s ${diff >= 0 ? "good-t" : "bad-t"}`}>{diff >= 0 ? "+" : ""}{Math.round(diff)} on the projection</span>}</div>
-          <div><span className="k">Goals</span><span className="v">{rv.record.gf}-{rv.record.ga}</span><span className="s dim">{rv.record.gf - rv.record.ga >= 0 ? "+" : ""}{rv.record.gf - rv.record.ga}</span></div>
+          <div><span className="k">Points</span><span className="v">{rv.record.pts}</span>{diff != null && <span className={`s ${diff >= 0 ? "good-t" : "bad-t"}`}>{signed(diff)} on the projection</span>}</div>
+          <div><span className="k">Goals</span><span className="v">{rv.record.gf}-{rv.record.ga}</span><span className="s dim">{signed(rv.record.gf - rv.record.ga)}</span></div>
           {rv.cupOdds != null && <div><span className="k">Preseason odds</span><span className="v">{oddsText(rv.cupOdds)}</span><span className="s dim">to win the Cup</span></div>}
         </div>
       </section>

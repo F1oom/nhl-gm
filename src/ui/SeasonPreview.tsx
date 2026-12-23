@@ -6,6 +6,7 @@
  * projection and who isn't, and once the season's over, whether the
  * favourites won.
  */
+import { signed } from "./format.ts";
 import { ord } from "../engine/rankings.ts";
 import { useEffect, useState } from "react";
 import { useGm } from "./store.ts";
@@ -136,7 +137,7 @@ function Review({ mag, you }: { mag: Magazine; you: string | null }) {
   const champ = season.playoffs?.champion ?? null;
   const cupRank = (tri: string) => Object.values(mag.teams).sort((a, b) => b.cup - a.cup).findIndex((t) => t.tri === tri) + 1;
   const line = (x: (typeof rows)[number]) => (
-    <tr key={x.tri} className={x.tri === you ? "mine" : undefined}><td className="l"><TeamLink tri={x.tri} label={teamByTri(x.tri)?.short} /></td><td className="dim">{Math.round(x.proj)}</td><td>{done ? x.pts : Math.round(x.pace)}</td><td className={x.diff >= 0 ? "good-t strong" : "bad-t strong"}>{x.diff >= 0 ? "+" : ""}{Math.round(x.diff)}</td></tr>
+    <tr key={x.tri} className={x.tri === you ? "mine" : undefined}><td className="l"><TeamLink tri={x.tri} label={teamByTri(x.tri)?.short} /></td><td className="dim">{Math.round(x.proj)}</td><td>{done ? x.pts : Math.round(x.pace)}</td><td className={x.diff >= 0 ? "good-t strong" : "bad-t strong"}>{signed(x.diff)}</td></tr>
   );
   return (
     <div className="stack">
@@ -157,7 +158,7 @@ function Review({ mag, you }: { mag: Magazine; you: string | null }) {
         </section>
       </div>
       {you && rows.find((x) => x.tri === you) && (() => { const x = rows.find((r) => r.tri === you)!; return (
-        <p className="small muted">Your club: projected for {Math.round(x.proj)} points, {done ? `finished with ${x.pts}` : `on pace for ${Math.round(x.pace)} after ${x.gp} games`} ({x.diff >= 0 ? "+" : ""}{Math.round(x.diff)}).</p>
+        <p className="small muted">Your club: projected for {Math.round(x.proj)} points, {done ? `finished with ${x.pts}` : `on pace for ${Math.round(x.pace)} after ${x.gp} games`} ({signed(x.diff)}).</p>
       ); })()}
       {done && awards && (
         <section className="sheet">

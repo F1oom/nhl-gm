@@ -5,6 +5,7 @@
  * hour at a time, with the calls on your line. Afterwards, the recap: every
  * deal, winners and losers.
  */
+import { signed } from "./format.ts";
 import { useMemo, useState } from "react";
 import { useGm, usePlayerPool } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
@@ -126,7 +127,7 @@ export default function DeadlinePage() {
                   <thead><tr><th className="l">Club</th><th title="Points back of the last playoff spot (negative: clear of it)">Back</th><th>Space</th><th className="l">Need</th></tr></thead>
                   <tbody>
                     {stances.filter((s) => s.stance === k).sort((a, b) => a.back - b.back).map((s) => (
-                      <tr key={s.tri} className={s.tri === you ? "mine" : undefined}><td className="l"><TeamLink tri={s.tri} /></td><td>{s.back > 0 ? `+${s.back}` : s.back}</td><td className="dim">{s.room > 0 ? formatCap(s.room) : "none"}</td><td className="l small">{GROUP_WORDS[s.need].replace(/^an? /, "")}</td></tr>
+                      <tr key={s.tri} className={s.tri === you ? "mine" : undefined}><td className="l"><TeamLink tri={s.tri} /></td><td>{signed(s.back)}</td><td className="dim">{s.room > 0 ? formatCap(s.room) : "none"}</td><td className="l small">{GROUP_WORDS[s.need].replace(/^an? /, "")}</td></tr>
                     ))}
                   </tbody>
                 </table>

@@ -5,6 +5,7 @@
  * advanced tab has each skater's 5-on-5 shot and expected-goal shares; the
  * clubs tab, every club's (both for the season in progress).
  */
+import { signed } from "../format.ts";
 import { useMemo, useState } from "react";
 import { useGm, usePlayerPool } from "../store.ts";
 import { allPlayers, playerById, TEAMS } from "../league.ts";
@@ -51,7 +52,7 @@ const SKATER_COLS: Col[] = [
   { key: "g", label: "G", get: (s) => s.g },
   { key: "a", label: "A", get: (s) => s.a },
   { key: "p", label: "P", get: (s) => s.p },
-  { key: "pm", label: "+/-", get: (s) => s.pm, fmt: (v) => (v > 0 ? `+${v}` : String(v)) },
+  { key: "pm", label: "+/-", get: (s) => s.pm, fmt: (v) => signed(v) },
   { key: "pim", label: "PIM", get: (s) => s.pim },
   { key: "hits", label: "HIT", get: (s) => s.hits ?? NaN, fmt: (v) => (Number.isFinite(v) ? String(v) : "-"), title: "Hits (counted this season)" },
   { key: "blocks", label: "BLK", get: (s) => s.blocks ?? NaN, fmt: (v) => (Number.isFinite(v) ? String(v) : "-"), title: "Blocked shots (counted this season)" },

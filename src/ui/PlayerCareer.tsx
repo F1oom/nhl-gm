@@ -3,6 +3,7 @@
  * every league he's played in, from careers.json, loaded on demand) followed
  * by his seasons in this league, plus his draft details and NHL awards.
  */
+import { signed } from "./format.ts";
 import { useEffect, useState } from "react";
 import type { CareerRow } from "./store.ts";
 import { teamByTri } from "./league.ts";
@@ -79,7 +80,7 @@ export default function PlayerCareer({ id, isG, league, ahl = [] }: { id: number
   // goalie rate stats over the whole span: weight by games
   const wavg = (i: number) => { let n = 0, w = 0; for (const x of rows) if (x.r[i] != null && x.r[4]) { n += (x.r[i] as number) * x.r[4]; w += x.r[4]; } return w ? n / w : null; };
   const sv = (v: number | null) => (v == null ? "-" : v.toFixed(3).replace(/^0/, ""));
-  const pm = (v: number | null) => (v == null ? "" : v > 0 ? `+${v}` : `${v}`);
+  const pm = (v: number | null) => (v == null ? "" : signed(v));
 
   return (
     <section className="sheet">

@@ -2,6 +2,7 @@
  * The owner's office: how much the owner trusts you, this season's goals and
  * how you're tracking against them, and every season-end review so far.
  */
+import { signed } from "./format.ts";
 import { useEffect } from "react";
 import { useGm, usePlayerPool } from "./store.ts";
 import { teamByTri } from "./league.ts";
@@ -74,7 +75,7 @@ export default function OwnerPage() {
                       <td className="l strong" style={{ whiteSpace: "normal" }}>{g.text}</td>
                       <td className="l"><span className={`badge ${TONE[st.status]}`}>{cap(st.status)}</span></td>
                       <td className="l dim" style={{ whiteSpace: "normal" }}>{st.note}</td>
-                      <td className="dim small">{done ? <span className={done.delta >= 0 ? "good-t" : "bad-t"}>{fmtDelta(done.delta)}</span> : <>+{stakes.win} / {stakes.upTo && "up to "}{stakes.loss}</>}</td>
+                      <td className="dim small">{done ? <span className={done.delta >= 0 ? "good-t" : "bad-t"}>{fmtDelta(done.delta)}</span> : <>+{stakes.win} / {stakes.upTo && "up to "}{signed(stakes.loss)}</>}</td>
                     </tr>
                   );
                 })}
@@ -88,7 +89,7 @@ export default function OwnerPage() {
                         <td className="l strong" style={{ whiteSpace: "normal" }}>{text}</td>
                         <td className="l"><span className={`badge ${TONE[st.status]}`}>{cap(st.status)}</span></td>
                         <td className="l dim" style={{ whiteSpace: "normal" }}>{st.note}</td>
-                        <td className="dim small">{done ? <span className={done.delta >= 0 ? "good-t" : "bad-t"}>{fmtDelta(done.delta)}</span> : stakes}</td>
+                        <td className="dim small">{done ? <span className={done.delta >= 0 ? "good-t" : "bad-t"}>{fmtDelta(done.delta)}</span> : stakes.replace(/-(?=\d)/g, "−")}</td>
                       </tr>
                     );
                   };
@@ -96,7 +97,7 @@ export default function OwnerPage() {
                   const pr = promise && promise.year === goals.year ? promise : null;
                   const ps = pr && promiseStakes(pr.kind, lossScale);
                   return <>
-                    {fv != null && extra("Keep the fans on side", { status: fv >= 50 ? "on track" : "at risk", note: `Fan mood ${fv} (${fanLabel(fv).toLowerCase()})` }, "up to +6 / -6")}
+                    {fv != null && extra("Keep the fans on side", { status: fv >= 50 ? "on track" : "at risk", note: `Fan mood ${fv} (${fanLabel(fv).toLowerCase()})` }, "up to +6 / −6")}
                     {pr && extra(pr.kind === "cup" ? "Deliver the Cup you promised" : "Make the playoffs, as you guaranteed", { status: live?.madePlayoffs || live?.inPlayoffSpot ? "on track" : "at risk", note: "You promised it on media day" }, `+${ps!.win} / ${ps!.worst !== ps!.loss ? "up to " : ""}${ps!.worst}`)}
                   </>;
                 })()}

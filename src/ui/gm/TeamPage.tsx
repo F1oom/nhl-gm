@@ -1,3 +1,4 @@
+import { signed } from "../format.ts";
 import { useEffect, useState } from "react";
 
 type RosterKey = "name" | "pos" | "age" | "ovr" | "pot" | "morale" | "cap" | "years";
@@ -225,7 +226,7 @@ export default function TeamPage() {
     const inMinors = minorIds.has(p.id);
     const dev = devNoteFor(p, inMinors);
     const mo = morale?.get(p.id);
-    const moodTip = mo ? `${mo.mood} (${mo.score})\n` + (mo.factors.length ? mo.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta}  ${f.label}`).join("\n") : "No complaints") : "";
+    const moodTip = mo ? `${mo.mood} (${mo.score})\n` + (mo.factors.length ? mo.factors.map((f) => `${signed(f.delta)}  ${f.label}`).join("\n") : "No complaints") : "";
     return (
       <tr key={p.id}>
         <td className="l role-cell">{(() => { const r = roles.get(p.id); if (hurtIds.has(p.id)) return <span className="bad-t" title={onReserve(p) ? "On injured reserve: he doesn’t take one of the 23 roster spots" : undefined}>{p.ltirRelief != null || onLtir(p) ? "On LTIR" : p.injury ? "On IR" : "Injured"}</span>; if (banned.has(p.id)) { const left = seasonNow?.suspensions?.find((x) => x.playerId === p.id && x.left > 0)?.left ?? 0; return <span className="bad-t" title={`Suspended by the Department of Player Safety: ${left} more game${left === 1 ? "" : "s"}`}>Suspended ({left})</span>; } if (inMinors) return <span className="faint">Minors</span>; if (!r) return <span className="warn-t" title="Healthy scratch: not in your lineup">Scratch</span>; return <>{r.label}{r.special.length > 0 && <span className="faint"> {r.special.join(" ")}</span>}</>; })()}</td>

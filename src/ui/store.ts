@@ -3,6 +3,7 @@
  * the offseason (player development + the draft). Everything composes into the
  * live player pool via league.ts `allPlayers`.
  */
+import { signed } from "./format.ts";
 import type { Suspension } from "../engine/season/safety.ts";
 import type { Scout, RegionId } from "../engine/scoutTrips.ts";
 import { create } from "zustand";
@@ -2336,9 +2337,9 @@ export const useGm = create<GmState>()(
           const myTurns = turns.filter((e) => e.team === s.teamTri);
           const up = [...mineDev].filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 4);
           const down = [...mineDev].filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 4);
-          const fmt = (x: { name: string; d: number; ovr: number }) => `${x.name} (${x.d > 0 ? "+" : ""}${x.d}, now ${x.ovr})`;
+          const fmt = (x: { name: string; d: number; ovr: number }) => `${x.name} (${signed(x.d)}, now ${x.ovr})`;
           const lines = [
-            myTurns.length ? myTurns.map((e) => `${KIND_LABEL[e.kind]}: ${e.name} (${e.d > 0 ? "+" : ""}${e.d}, now ${e.ovr}${e.age <= 27 && e.pot > 0 ? ", ceiling raised" : e.pot < 0 ? ", ceiling lowered" : ""}).`).join(" ") : "No surprises this summer: everyone followed the expected curve.",
+            myTurns.length ? myTurns.map((e) => `${KIND_LABEL[e.kind]}: ${e.name} (${signed(e.d)}, now ${e.ovr}${e.age <= 27 && e.pot > 0 ? ", ceiling raised" : e.pot < 0 ? ", ceiling lowered" : ""}).`).join(" ") : "No surprises this summer: everyone followed the expected curve.",
             up.length ? `Biggest gains: ${up.map(fmt).join(", ")}.` : "",
             down.length ? `Biggest drops: ${down.map(fmt).join(", ")}.` : "",
           ].filter(Boolean);

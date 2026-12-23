@@ -3,6 +3,7 @@
  * plan against them: a different system, line matching, and what each costs.
  * Also how well your players know each system, and how your plans have gone.
  */
+import { signed } from "./format.ts";
 import { useMemo, useState } from "react";
 import { useGm } from "./store.ts";
 import { TEAMS, teamByTri } from "./league.ts";
@@ -247,7 +248,7 @@ function Results({ log }: { log: PlanGame[] }) {
     if (!gs.length) return null;
     const w = gs.filter((g) => g.res === "W").length, otl = gs.filter((g) => g.res === "OTL").length;
     const gf = gs.reduce((s, g) => s + g.gf, 0), ga = gs.reduce((s, g) => s + g.ga, 0);
-    return <tr key={label}><td className="l">{label}</td><td>{gs.length}</td><td>{w}-{gs.length - w - otl}-{otl}</td><td className={gf - ga >= 0 ? "good-t" : "bad-t"}>{gf - ga >= 0 ? "+" : ""}{gf - ga}</td></tr>;
+    return <tr key={label}><td className="l">{label}</td><td>{gs.length}</td><td>{w}-{gs.length - w - otl}-{otl}</td><td className={gf - ga >= 0 ? "good-t" : "bad-t"}>{signed(gf - ga)}</td></tr>;
   };
   const systems = [...new Set(log.map((g) => g.sys))];
   return (

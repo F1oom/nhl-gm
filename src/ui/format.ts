@@ -18,3 +18,9 @@ export function toi(seconds: number): string {
   const s = Math.floor(seconds % 60);
   return `${m}:${String(s).padStart(2, "0")}`;
 }
+
+/** A difference with its sign: +7, −13, 0. Uses a true minus, which is as wide as the plus, so columns line up. */
+export function signed(n: number, digits = 0): string {
+  const v = Number(n.toFixed(digits));
+  return v > 0 ? `+${v.toFixed(digits)}` : v < 0 ? `−${Math.abs(v).toFixed(digits)}` : (0).toFixed(digits);
+}

@@ -3,6 +3,7 @@
  * Ratings, contract, status (NHL / minors, injury, mood for your own players),
  * development outlook, trophies, and season-by-season career stats.
  */
+import { signed } from "./format.ts";
 import { usePlayerModal } from "./playerModal.ts";
 import TeamLink from "./TeamLink.tsx";
 import { useNav } from "./nav.ts";
@@ -106,7 +107,7 @@ export default function PlayerCard() {
   const arc = arcOf(id);
   const d = curveDelta(p.overall, age, pot, p.pos, arc);
   const outlook = d > 0 ? `Still improving: about +${d} next summer (ceiling ${pot})`
-    : d === 0 ? (age <= 27 && pot <= p.overall ? "At his ceiling" : "In his prime: holding steady") : `Past his peak: about ${d} a year from here`;
+    : d === 0 ? (age <= 27 && pot <= p.overall ? "At his ceiling" : "In his prime: holding steady") : `Past his peak: about ${signed(d)} a year from here`;
   const arcState = arcsRaw ?? FRESH_ARCS;
   const seasonYear = gmAll.seasonYear;
   const ratingHistory = (arcState.history[id] ?? []).map((v, i) => ({ year: ARC_BASE + i, v })).filter((x) => x.v != null && x.year < seasonYear);
@@ -204,7 +205,7 @@ export default function PlayerCard() {
                 <div className={`callout ${mood.score >= 70 ? "good" : mood.score < 32 ? "bad" : mood.score < 50 ? "warn" : ""}`}>
                   <div>
                     <strong>{mood.mood}</strong> <span className="muted">(morale {mood.score}){wantsTrade(mood.score) ? ", has asked to be traded" : ""}</span>
-                    <div className="small muted" style={{ marginTop: 2 }}>{mood.factors.length ? mood.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta} ${f.label}`).join("; ") : "No complaints."}</div>
+                    <div className="small muted" style={{ marginTop: 2 }}>{mood.factors.length ? mood.factors.map((f) => `${signed(f.delta)} ${f.label}`).join("; ") : "No complaints."}</div>
                   </div>
                 </div>
               )}
@@ -232,7 +233,7 @@ export default function PlayerCard() {
                 {ratingHistory.length > 1 && <RatingHistory points={ratingHistory} />}
                 {turns.length > 0 && (
                   <ul className="dev-turns">{turns.map((e, i) => (
-                    <li key={i}><span className={GOOD_KINDS.includes(e.kind) ? "good-t" : "warn-t"}>{KIND_LABEL[e.kind]}</span> <span className="faint small">{e.when === "Offseason" ? `summer ${e.year}` : `${e.year}–${String((e.year + 1) % 100).padStart(2, "0")}`}</span> <span className="small">{e.d > 0 ? "+" : ""}{e.d}{e.pot ? `, ceiling ${e.pot > 0 ? "+" : ""}${e.pot}` : ""}</span></li>
+                    <li key={i}><span className={GOOD_KINDS.includes(e.kind) ? "good-t" : "warn-t"}>{KIND_LABEL[e.kind]}</span> <span className="faint small">{e.when === "Offseason" ? `summer ${e.year}` : `${e.year}–${String((e.year + 1) % 100).padStart(2, "0")}`}</span> <span className="small">{signed(e.d)}{e.pot ? `, ceiling ${signed(e.pot)}` : ""}</span></li>
                   ))}</ul>
                 )}
                 {mine && inMinors && age <= 21 && pot > p.overall && <p className="small good-t" style={{ marginTop: 4 }}>Big minutes in the minors add +1 this year.</p>}
