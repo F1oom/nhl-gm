@@ -139,9 +139,10 @@ All of these are size S except 4.17, 4.18 and 4.20, which are M.
 
 ## Found while fixing
 
-Not in either report, and not fixed. Say if you want it added to a group.
+Not in either report. Both are fixed.
 
-- **A player whose contract has run out can still be traded.** In the summer, one of your own expiring players can go in a trade at a $0.00M cap hit. He stays on your list of players to re-sign, then leaves his new club for free agency when the season starts.
+- ✅ **A player whose contract has run out could still be traded.** In the summer, one of your own expiring players could go in a trade at a $0.00M cap hit. He stayed on your list of players to re-sign, then left his new club for free agency when the season started. Now the trade is refused until you re-sign him.
+- ✅ **Calling up a backup goalie could send your only goalie down.** The call-up window no longer offers him.
 
 ## Couldn't confirm
 

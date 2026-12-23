@@ -1914,6 +1914,7 @@ export const useGm = create<GmState>()(
         set((s) => {
           if (!s.teamTri) return {};
           const you = s.teamTri;
+          if (o.youSend.some((id) => s.fa?.yourExpiring.includes(id))) return {}; // his contract has run out: nothing to send
           const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
           const teamOf = new Map(players.map((p) => [p.id, p.team]));
           if (terms) { // a no-move or no-trade clause he won't waive stops the deal, wherever it was made
@@ -2018,6 +2019,7 @@ export const useGm = create<GmState>()(
       }),
 
       executeTrade: (t) => set((s) => {
+        if (t.sendPlayers.some((id) => s.fa?.yourExpiring.includes(id))) return {}; // his contract has run out: nothing to send
         let contracts = s.contracts, deadCap = s.deadCap;
         if (t.retain) {
           const p = allPlayers(poolOf(s)).find((x) => x.id === t.retain!.id);

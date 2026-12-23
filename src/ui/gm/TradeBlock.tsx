@@ -44,6 +44,7 @@ export default function TradeBlock() {
     return shopPlayer(ctx, shopping, s.seasonYear * 31 + shopping).slice(0, 6);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shopping, pool]);
+  const fa = useGm((s) => s.fa); // a contract that ran out can't be traded
   const shoppingPlayer = shopping != null ? byId.get(shopping) : undefined;
 
   const picked = confirming ? market.find((o) => o.id === confirming) : undefined;
@@ -93,7 +94,7 @@ export default function TradeBlock() {
       {shoppingPlayer && (
         <div style={{ borderTop: "1px solid var(--rule)", padding: "0 var(--edge) var(--sp-2)" }}>
           <h3 style={{ paddingTop: "var(--sp-3)" }}>Best offers for {shoppingPlayer.name}</h3>
-          {market.length === 0 ? <div className="empty" style={{ paddingLeft: 0 }}>No team can put together a fair, cap-legal package for him right now.</div> : (
+          {market.length === 0 ? <div className="empty" style={{ paddingLeft: 0 }}>{fa?.yourExpiring.includes(shoppingPlayer.id) ? "His contract has run out, so you can’t trade him. Re-sign him first." : "No team can put together a fair, cap-legal package for him right now."}</div> : (
             <div className="list">
               {market.map((o) => (
                 <Deal key={o.id} offer={o} byId={byId} worth={terms.worth}

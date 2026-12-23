@@ -300,7 +300,7 @@ export default function TradeCenter() {
           {market.daysLeft != null && market.demand > 0 ? ` The deadline is ${market.daysLeft === 0 ? "today" : `${market.daysLeft} day${market.daysLeft === 1 ? "" : "s"} away`}, and the market’s ${market.demand >= 0.7 ? "red hot" : market.demand >= 0.35 ? "heating up" : "warming"}: contenders pay a premium for help now.` : ""}
           {" "}In their eyes you give {theyGet.toFixed(0)} and they give {theyGive.toFixed(0)}.
         </p>
-        {clauseIssue && <p className="small warn-t" style={{ marginBottom: "var(--sp-3)" }}>{clauseIssue} Players with a clause go only to the clubs on their list, mostly contenders.</p>}
+        {clauseIssue && <p className="small warn-t" style={{ marginBottom: "var(--sp-3)" }}>{clauseIssue}{/clause/.test(clauseIssue) ? " Players with a clause go only to the clubs on their list, mostly contenders." : ""}</p>}
         <div className="row-wrap">
           {nothingSelected && <button className="btn btn-primary" disabled>Propose trade</button>}
           {response && <span className={response.ok ? "good-t" : "warn-t"} style={{ fontWeight: 500 }}>{response.text}</span>}

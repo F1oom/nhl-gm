@@ -54,7 +54,8 @@ export interface FullTerms extends TradeTerms {
 /**
  * The terms every trade screen prices players by (the Trade Centre, AI offers, the trade block,
  * asking prices, pitches): value plus contract cost (engine/tradeMarket.contractBurden), with the
- * time he'll miss hurt as dead money, and no-move and no-trade clauses (clauseBlock).
+ * time he'll miss hurt as dead money, no-move and no-trade clauses (clauseBlock),
+ * and none of your players whose contract has run out.
  * `offseasonWire`: a trade made on the offseason side of the calendar, with no games left this season.
  */
 export function tradeTerms(gm: Gm, season: Season | null, market?: Market, offseasonWire = false): FullTerms {
@@ -81,6 +82,8 @@ export function tradeTerms(gm: Gm, season: Season | null, market?: Market, offse
       return v;
     },
     block: (p, to) => {
+      // his deal ran out this summer and you haven't settled it: there's no contract to send
+      if (to !== gm.teamTri && gm.fa?.yourExpiring.includes(p.id)) return `${p.name}’s contract has run out, so you can’t trade him. Re-sign him first.`;
       if ((p.contract?.clause ?? "none") === "none") return null;
       contenders ??= [...(market ?? marketNow(gm, season)).plans].filter(([, pl]) => pl === "contender").map(([t]) => t);
       return clauseBlock(p, to, contenders, all, gm.holdouts?.[p.id]?.approved, gm.teamTri);
