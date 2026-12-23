@@ -45,7 +45,7 @@ After you say yes, I fix one item at a time, run `npm run check` and `npm run ty
 
 | Done | # | Problem | Checked | Planned fix | Size | From |
 |---|---|---|---|---|---|---|
-| ☐ | 2.1 | **"Trade talks" and "Shop him" don't reach the trade.** The builder is below the screen and the player isn't picked. | Happened for Trade talks. In the code for Shop him. | Go to the builder with the player already picked. If you'd get nothing back, ask before proposing. | S | Polish H1 |
+| ✅ | 2.1 | **"Trade talks" and "Shop him" don't reach the trade.** The builder is below the screen and the player isn't picked. | Happened for Trade talks. In the code for Shop him. | Go to the builder with the player already picked. If you'd get nothing back, ask before proposing. | S | Polish H1 |
 | ☐ | 2.2 | **"Extend" looks like it does nothing.** The talks open far above where you are. | Happened. The panel opened about 1,500 px above the screen. In free agency it depends how far down the list you are. | Scroll to the talks when they open. | S | Polish H2, UI E2 |
 | ☐ | 2.3 | **Starting the season silently drops unsigned players.** | Happened. Zacha (85), DiPietro (79) and Mittelstadt (77) left with no question asked. | If anyone rated 70 or more is unsigned, name them and ask: "Go back" or "Start the season". | S | UI E1 |
 | ☐ | 2.4 | **A holdout doesn't stop the game or show on the player's card.** | Happened. Larkin was suspended, there was no task, the assistant didn't mention him, and his mood read "Content". | Make it a task that stops the sim, add it to the assistant's list, and show the holdout on his card in place of his mood. | M | Polish H3 |

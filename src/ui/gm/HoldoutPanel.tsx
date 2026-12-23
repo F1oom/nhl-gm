@@ -20,7 +20,7 @@ import Negotiation from "./Negotiation.tsx";
 export default function HoldoutPanel() {
   const gm = useGm();
   const pool = usePlayerPool();
-  const go = useNav((s) => s.go);
+  const shop = useNav((s) => s.shop);
   const [note, setNote] = useState<{ id: number; text: string; ok: boolean } | null>(null);
   const [talking, setTalking] = useState<number | null>(null);
   const you = gm.teamTri;
@@ -56,7 +56,7 @@ export default function HoldoutPanel() {
                 {(h.kind === "refuses" || h.kind === "suspended") && <>
                   {h.kind === "refuses" && <button className="btn btn-sm" onClick={() => suspend(h.id, day)}>Suspend without pay</button>}
                   <button className="btn btn-sm" disabled={!season || season.phase !== "regular"} onClick={() => { const r = meet(h.id, season!); setNote({ id: h.id, ...r }); }}>Meet with him and his agent</button>
-                  <button className="btn btn-sm btn-primary" onClick={() => go("trades")}>Shop him</button>
+                  <button className="btn btn-sm btn-primary" onClick={() => shop(h.id)}>Shop him</button>
                 </>}
                 {note?.id === h.id && <span className={`small ${note.ok ? "good-t" : "warn-t"}`}>{note.text}</span>}
               </div>
@@ -74,7 +74,7 @@ export default function HoldoutPanel() {
                 {agent && <span className="small muted" title={STYLE_TIP[agent.style]}>Agent: {agent.name}, {agent.agency} ({STYLE_LABEL[agent.style].toLowerCase()})</span>}
               </div>
               <p className="small" style={{ margin: "4px 0" }}>He’s told you he’ll test free agency in the summer. Trade him before the deadline, or lose him for nothing.</p>
-              <button className="btn btn-sm btn-primary" onClick={() => go("trades")}>Shop him</button>
+              <button className="btn btn-sm btn-primary" onClick={() => shop(d.id)}>Shop him</button>
             </div>
           );
         })}

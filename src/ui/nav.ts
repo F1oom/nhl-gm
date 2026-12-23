@@ -25,16 +25,20 @@ function menuAtStart(): boolean {
 /** The parts of Roster & Lines. */
 export type TeamTab = "roster" | "lines" | "history";
 
+/** A trade to begin with: the other club, someone of theirs to ask for, or someone of yours to shop. */
+export interface TradeStart { partner?: string; get?: number; send?: number }
+
 interface NavState {
   view: View;
   club: string | null; // the team shown on the club page
-  tradePartner: string | null; // preselected partner when the Trade Center opens
+  tradeStart: TradeStart | null; // what the Trades page starts with
   teamTab: TeamTab | null; // the part of Roster & Lines it opens on
   menu: boolean; // the main menu is showing
   go: (view: View) => void;
   openTeam: (tab: TeamTab) => void;
   openClub: (tri: string) => void;
-  tradeWith: (tri: string) => void;
+  tradeWith: (tri: string, get?: number) => void;
+  shop: (id: number) => void;
   openMenu: () => void;
   closeMenu: () => void;
 }
@@ -42,13 +46,14 @@ interface NavState {
 export const useNav = create<NavState>((set) => ({
   view: "home",
   club: null,
-  tradePartner: null,
+  tradeStart: null,
   teamTab: null,
   menu: menuAtStart(),
   go: (view) => { set({ view, teamTab: null }); window.scrollTo(0, 0); },
   openTeam: (tab) => { set({ view: "team", teamTab: tab }); window.scrollTo(0, 0); },
   openClub: (tri) => { set({ view: "club", club: tri }); window.scrollTo(0, 0); },
-  tradeWith: (tri) => { set({ view: "trades", tradePartner: tri }); window.scrollTo(0, 0); },
+  tradeWith: (tri, get) => { set({ view: "trades", tradeStart: { partner: tri, get } }); window.scrollTo(0, 0); },
+  shop: (id) => { set({ view: "trades", tradeStart: { send: id } }); window.scrollTo(0, 0); },
   openMenu: () => { set({ menu: true }); window.scrollTo(0, 0); },
   closeMenu: () => { set({ menu: false }); window.scrollTo(0, 0); },
 }));

@@ -5,6 +5,7 @@
  */
 import { usePlayerModal } from "./playerModal.ts";
 import TeamLink from "./TeamLink.tsx";
+import { useNav } from "./nav.ts";
 import Modal from "./Modal.tsx";
 import { useGm, usePlayerPool, FRESH_ARCS, ARC_BASE, type CareerRow, type AhlRow } from "./store.ts";
 import { peekAhl } from "./ahlSession.ts";
@@ -59,6 +60,7 @@ function Bar({ label, value }: { label: string; value: number }) {
 export default function PlayerCard() {
   const id = usePlayerModal((s) => s.id);
   const close = usePlayerModal((s) => s.close);
+  const tradeWith = useNav((s) => s.tradeWith);
   const pool = usePlayerPool();
   const myTeam = useGm((s) => s.teamTri);
   const assignments = useGm((s) => s.assignments);
@@ -155,6 +157,7 @@ export default function PlayerCard() {
               : <div className="stat"><div className="v range">{rangeText(seen.report.potLo, seen.report.potHi)}</div><div className="k">ceiling, scouts' range</div></div>}
           </div>
           {!mine && !isRetired && <div style={{ display: "grid", gap: 4, alignSelf: "center" }}>
+            {myTeam && team && everyone.some((x) => x.id === id) && <button className="btn btn-sm btn-primary" disabled={gmAll.tradeDeadline.passed} title={gmAll.tradeDeadline.passed ? "The trade deadline has passed" : undefined} onClick={() => { close(); tradeWith(team, id); }}>Trade for him</button>}
             <button className="btn btn-sm" aria-pressed={listed} onClick={() => gmAll.toggleShortlist(p.id)}>{listed ? "★ Shortlisted" : "☆ Shortlist"}</button>
             {!full && <button className="btn btn-sm" aria-pressed={watched} onClick={() => gmAll.toggleWatch(p.id)} title="Your pro scouts watch the players on your scouting list first whenever they’re in his region">{watched ? "✓ On scouting list" : "+ Scouting list"}</button>}
           </div>}

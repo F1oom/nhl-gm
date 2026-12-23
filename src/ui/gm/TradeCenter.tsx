@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { publicRequests } from "../roomOffice.ts";
 import { PUBLIC_DISCOUNT } from "../../engine/locker.ts";
 import { useGm, usePlayerPool, capUsedFor, capAfterTrade, tradablePickYear, currentCap, retainedCount } from "../store.ts";
@@ -11,6 +11,8 @@ import TradeBlock from "./TradeBlock.tsx";
 import WaiverWire from "./WaiverWire.tsx";
 import { PageHead, TeamTag } from "../kit.tsx";
 import { useNav } from "../nav.ts";
+import { showOnPage } from "../showOnPage.ts";
+import Confirm from "../Confirm.tsx";
 import TeamLink from "../TeamLink.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import { knower, rangeText } from "../scoutingOffice.ts";
@@ -34,10 +36,10 @@ export default function TradeCenter() {
   const pickYear = useGm((s) => tradablePickYear(s));
   const ALL_PICKS = useMemo(() => generatePicks(TEAMS.map((t) => t.tri), pickYear), [pickYear]);
 
-  const tradePartner = useNav((s) => s.tradePartner);
-  const [partnerSel, setPartnerSel] = useState(tradePartner ?? "");
-  // arriving from a club page's "Propose a trade": start with that team
-  useEffect(() => { if (tradePartner) { setPartnerSel(tradePartner); useNav.setState({ tradePartner: null }); } }, [tradePartner]);
+  const start = useNav((s) => s.tradeStart);
+  const [partnerSel, setPartnerSel] = useState(start?.partner ?? "");
+  const builder = useRef<HTMLDivElement>(null);
+  const [giveaway, setGiveaway] = useState(false); // asking first: you'd get nothing back
   const [sendP, setSendP] = useState<Set<number>>(new Set());
   const [recvP, setRecvP] = useState<Set<number>>(new Set());
   const [sendPk, setSendPk] = useState<Set<string>>(new Set());
@@ -47,6 +49,24 @@ export default function TradeCenter() {
   const [theirRetain, setTheirRetain] = useState<{ id: number; pct: number } | null>(null); // salary they keep on a player you get
   const [brokerOn, setBrokerOn] = useState<number | null>(null); // a third club takes a quarter of this player's salary
   const market = useMemo(() => marketNow(useGm.getState(), peekSeason()), [pool, deadCap, pickOwners]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // arriving from "Propose a trade", "Trade talks" or "Shop him": that club and player picked, with the builder in view
+  useEffect(() => {
+    if (!start || !teamTri) return;
+    useNav.setState({ tradeStart: null });
+    const gm = useGm.getState();
+    const him = start.send != null ? rosterOf(teamTri, pool).find((p) => p.id === start.send) : undefined;
+    const club = start.partner ?? (him ? bestClubFor(him, teamTri, gm) : undefined);
+    if (club) setPartnerSel(club);
+    resetSel();
+    if (him) setSendP(new Set([him.id]));
+    if (start.get != null && rosterOf(start.partner ?? "", pool).some((p) => p.id === start.get)) setRecvP(new Set([start.get]));
+    requestAnimationFrame(() => {
+      showOnPage(builder.current);
+      // each list scrolls on its own: his row too
+      builder.current?.querySelectorAll<HTMLElement>("tr.mine").forEach((tr) => { const box = tr.closest<HTMLElement>(".tbl-wrap"); if (box) box.scrollTop = tr.offsetTop - box.clientHeight / 2; });
+    });
+  }, [start]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!teamTri) {
     return <><PageHead title="Trades" /><section className="sheet"><div className="empty">Pick your franchise under Roster & Lines to start making trades.</div></section></>;
@@ -66,7 +86,7 @@ export default function TradeCenter() {
   const sel = <T,>(set: Set<T>, v: T, setter: (s: Set<T>) => void) => {
     const n = new Set(set); n.has(v) ? n.delete(v) : n.add(v); setter(n); setResponse(null);
   };
-  const resetSel = () => { setSendP(new Set()); setRecvP(new Set()); setSendPk(new Set()); setRecvPk(new Set()); setResponse(null); setRetain(null); setTheirRetain(null); setBrokerOn(null); };
+  function resetSel() { setSendP(new Set()); setRecvP(new Set()); setSendPk(new Set()); setRecvPk(new Set()); setResponse(null); setRetain(null); setTheirRetain(null); setBrokerOn(null); }
   const retainSlots = 3 - retainedCount(deadCap[you]);
 
   const sentPlayers = yourPlayers.filter((p) => sendP.has(p.id));
@@ -125,10 +145,12 @@ export default function TradeCenter() {
 
   const nothingSelected = sentPlayers.length + recvdPlayers.length + sentPicks.length + recvdPicks.length === 0;
 
-  const propose = () => {
+  const propose = (sure = false) => {
+    setGiveaway(false);
     if (tradingLocked) { setResponse({ ok: false, text: "The trade deadline has passed. The window reopens in the offseason." }); return; }
     if (!verdict.yourCapLegal) { setResponse({ ok: false, text: "This would put your team over the salary cap." }); return; }
     if (clauseIssue) { setResponse({ ok: false, text: clauseIssue }); return; }
+    if (verdict.accept && !sure && !recvdPlayers.length && !recvdPicks.length) { setGiveaway(true); return; }
     if (verdict.accept) {
       const names = (ps: LeaguePlayer[], pks: typeof sentPicks) => [...ps.map((p) => p.name), ...pks.map((p) => `a ${p.year} round-${p.round} pick`)].join(", ") || "nothing";
       const summary = `Trade done. The ${teamByTri(partner)!.short} accepted: you get ${names(recvdPlayers, recvdPicks)} for ${names(sentPlayers, sentPicks)}. You now carry ${formatCap(verdict.yourCapAfter)} of a ${formatCap(SALARY_CAP)} cap`;
@@ -194,7 +216,7 @@ export default function TradeCenter() {
       {!tradingLocked && <TradeBlock />}
       {!offseasonWire && <WaiverWire />}
 
-      <div className="cols cols-2" style={{ marginBottom: "var(--sp-4)" }}>
+      <div ref={builder} className="cols cols-2" style={{ marginBottom: "var(--sp-4)" }}>
         {col(<TeamTag tri={you} label={`${teamByTri(you)!.short} give`} />, null, yourPlayers, yourPicks, sendP, sendPk, (id) => sel(sendP, id, setSendP), (id) => sel(sendPk, id, setSendPk))}
         {col(<span className="row" style={{ gap: 6 }}><TeamLink tri={partner} label={teamByTri(partner)!.short} /> give</span>,
           <select className="field" aria-label="Trade partner" value={partner} onChange={(e) => { setPartnerSel(e.target.value); resetSel(); }}>
@@ -263,11 +285,23 @@ export default function TradeCenter() {
         </p>
         {clauseIssue && <p className="small warn-t" style={{ marginBottom: "var(--sp-3)" }}>{clauseIssue} Players with a clause go only to the clubs on their list, mostly contenders.</p>}
         <div className="row-wrap">
-          <button className="btn btn-primary" disabled={nothingSelected || tradingLocked} onClick={propose}>Propose trade</button>
+          <button className="btn btn-primary" disabled={nothingSelected || tradingLocked} onClick={() => propose()}>Propose trade</button>
           {!nothingSelected && <button className="btn btn-quiet" onClick={resetSel}>Clear</button>}
           {response && <span className={response.ok ? "good-t" : "warn-t"} style={{ fontWeight: 500 }}>{response.text}</span>}
         </div>
       </section>
+      {giveaway && (
+        <Confirm title="Give them away for nothing?" yes="Trade for nothing" danger onYes={() => propose(true)} onNo={() => setGiveaway(false)}>
+          <p>You’d send the {teamByTri(partner)!.short} {[...sentPlayers.map((p) => p.name), ...sentPicks.map((p) => `your ${p.year} round-${p.round} pick`)].join(", ")} and get no players or picks back. A trade can’t be undone.</p>
+        </Confirm>
+      )}
     </>
   );
+}
+
+/** The club to start with when you shop a player: the one that values him most, of those he'd go to. */
+function bestClubFor(p: LeaguePlayer, you: string, gm: ReturnType<typeof useGm.getState>): string | undefined {
+  const season = peekSeason(), market = marketNow(gm, season), terms = tradeTerms(gm, season, market), wants = gm.holdouts?.[p.id]?.approved ?? [];
+  const worth = (tri: string) => marketValue(market.plans.get(tri) ?? "bubble", p, market.demand, "in") + (wants.includes(tri) ? 1000 : 0);
+  return TEAMS.map((t) => t.tri).filter((t) => t !== you && !terms.block(p, t)).sort((a, b) => worth(b) - worth(a))[0];
 }
