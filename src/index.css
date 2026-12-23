@@ -412,6 +412,10 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .tbl.inset { --side: 12px; width: calc(100% + 24px); margin-left: -12px; margin-right: -12px; }
 .tbl-wrap.inset { margin-left: -12px; margin-right: -12px; }
 .tbl-wrap.inset > .tbl { --side: 12px; }
+/* on a phone, a row's comment on a row of its own, as wide as the screen even when the table scrolls */
+.tbl tr.has-note td { border-bottom: 0; padding-bottom: 0; }
+.tbl tr.note-row td { padding-top: 0; padding-bottom: 8px; text-align: left; white-space: normal; }
+.note-row div { position: sticky; left: var(--side); width: calc(100vw - 64px); font-size: var(--fs-sm); color: var(--ink-2); font-weight: 400; }
 .tbl tr.cut td { border-bottom: 1px solid var(--rule-strong); }
 
 /* key/value list */

@@ -13,11 +13,13 @@ import { currentDay } from "../../engine/season/season.ts";
 import { peekSeason } from "../season/seasonSession.ts";
 import PlayerLink from "../PlayerLink.tsx";
 import TeamLink from "../TeamLink.tsx";
+import { usePhone } from "../usePhone.ts";
 
 const groupOf = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : "F");
 const GROUP_NAME = { F: "forward", D: "defenseman", G: "goalie" } as const;
 
 export default function WaiverWire() {
+  const phone = usePhone(); // one cell with everything about him, and the button
   const you = useGm((s) => s.teamTri)!;
   const waivers = useGm((s) => s.waivers);
   const log = useGm((s) => s.waiverLog);
@@ -46,7 +48,7 @@ export default function WaiverWire() {
       {err && <div className="callout bad" style={{ margin: "var(--sp-3) var(--edge) 0" }}><span>{err}</span><span className="actions"><button className="btn btn-sm" onClick={() => setErr(null)}>OK</button></span></div>}
       {live.length === 0 ? <div className="empty">Nobody on waivers right now. Clubs put veterans on the wire as the season goes on.</div> : (
         <table className="tbl">
-          <thead><tr><th className="l">Player</th><th className="l">Placed by</th><th>Cap hit</th><th>Years</th><th className="l">Claims close</th><th /></tr></thead>
+          <thead><tr><th className="l">Player</th>{!phone && <><th className="l">Placed by</th><th>Cap hit</th><th>Years</th><th className="l">Claims close</th></>}<th /></tr></thead>
           <tbody>
             {live.map((w) => {
               const p = byId.get(w.playerId)!;
@@ -58,19 +60,20 @@ export default function WaiverWire() {
                 <tr key={w.playerId} className={mine || w.userClaim ? "mine" : undefined}>
                   <td className="l" style={{ whiteSpace: "normal" }}>
                     <PlayerLink id={p.id} name={p.name} bold /> <span className="faint small">{p.pos}, {p.overall} overall, age {p.age}</span>
+                    {phone && <div className="small muted">{mine ? "Your player" : `From the ${teamByTri(w.from)?.short ?? w.from}`}, {p.contract ? `${formatCap(p.contract.capHit)} for ${p.contract.yearsRemaining} year${p.contract.yearsRemaining === 1 ? "" : "s"}` : "no contract"}. Claims close {left === 0 ? "after the next game day" : `in ${left} day${left === 1 ? "" : "s"}`}.</div>}
                     {mine && w.replacement != null && byId.get(w.replacement) && <div className="small muted">{byId.get(w.replacement)!.name} comes up once he’s gone, cleared or claimed</div>}
                     {!mine && worst && <div className={`small ${upgrade > 0 ? "good-t" : "muted"}`}>{upgrade > 0 ? `${upgrade} better than your worst ${GROUP_NAME[groupOf(p.pos)]} (${worst.name}, ${worst.overall})` : `No better than your worst ${GROUP_NAME[groupOf(p.pos)]}`}</div>}
                   </td>
-                  <td className="l">{mine ? <span className="muted">You</span> : <TeamLink tri={w.from} />}</td>
+                  {!phone && <><td className="l">{mine ? <span className="muted">You</span> : <TeamLink tri={w.from} />}</td>
                   <td className="dim">{p.contract ? formatCap(p.contract.capHit) : "-"}</td>
                   <td className="dim">{p.contract?.yearsRemaining ?? "-"}</td>
-                  <td className="l dim">{left === 0 ? "After the next game day" : `In ${left} day${left === 1 ? "" : "s"}`}</td>
+                  <td className="l dim">{left === 0 ? "After the next game day" : `In ${left} day${left === 1 ? "" : "s"}`}</td></>}
                   <td>
                     {mine ? <span className="badge warn">Your player</span> : (
                       <button className={`btn btn-sm ${w.userClaim ? "" : "btn-primary"}`} aria-pressed={w.userClaim}
                         title={w.userClaim ? "Withdraw your claim" : userClaimProblem(useGm.getState(), p.id) ?? "Put in a claim"}
                         onClick={() => setErr(claimWaiver(p.id))}>
-                        {w.userClaim ? "Claim in, withdraw" : "Put in a claim"}
+                        {w.userClaim ? (phone ? "Withdraw" : "Claim in, withdraw") : phone ? "Claim" : "Put in a claim"}
                       </button>
                     )}
                   </td>
