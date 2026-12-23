@@ -35,7 +35,7 @@ export default function HoldoutPanel() {
   return (
     <section className="sheet" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--bad)" }}>
       <div className="sheet-head"><h2>Standoffs</h2><span className="note">players who won’t play, or won’t re-sign</span></div>
-      <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+      <div className="list" style={{ padding: "0 var(--edge)" }}>
         {holds.map((h) => {
           const p = byId.get(h.id);
           const agent = p ? agentFor(p.id, p.overall) : null;

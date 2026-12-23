@@ -100,11 +100,11 @@ export default function WjcPage() {
       <div className="cols cols-wide" style={{ marginBottom: "var(--sp-4)" }}>
         <section className="sheet">
           <div className="sheet-head"><h2>Schedule and results</h2><span className="note">watch any game played</span></div>
-          <div className="cols" style={{ padding: "var(--sp-3)" }}>
+          <div className="cols sheet-body">
             {(["A", "B"] as const).map((g) => (
               <div key={g}>
                 <div className="small strong" style={{ marginBottom: 4 }}>Group {g} <span className="faint" style={{ fontWeight: 400 }}>({rec.venues[g === "A" ? 0 : 1]})</span></div>
-                <table className="tbl compact">
+                <table className="tbl compact inset">
                   <thead><tr><th className="l">Nation</th><th>GP</th><th title="Regulation wins">W</th><th title="Overtime or shootout wins">OTW</th><th title="Overtime or shootout losses">OTL</th><th>L</th><th>PTS</th></tr></thead>
                   <tbody>{groupTable(rec.groups[g], rec.games.filter((x) => x.group === g && x.played), rec.seeds).map((r, i) => (
                     <tr key={r.code} className={mineCount(r.code) ? "mine" : undefined}><td className="l">{i + 1}. {wjcNation(r.code)}</td><td>{r.gp}</td><td>{r.w}</td><td>{r.otw}</td><td>{r.otl}</td><td>{r.l}</td><td className="strong">{r.pts}</td></tr>

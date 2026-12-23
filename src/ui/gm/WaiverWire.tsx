@@ -43,7 +43,7 @@ export default function WaiverWire() {
         <h2>Waiver wire</h2>
         <span className="note">Claim a player for nothing but his contract. If several teams claim him, the lowest in the standings gets him.</span>
       </div>
-      {err && <div className="callout bad" style={{ margin: "var(--sp-3) var(--sp-4) 0" }}><span>{err}</span><span className="actions"><button className="btn btn-sm" onClick={() => setErr(null)}>OK</button></span></div>}
+      {err && <div className="callout bad" style={{ margin: "var(--sp-3) var(--edge) 0" }}><span>{err}</span><span className="actions"><button className="btn btn-sm" onClick={() => setErr(null)}>OK</button></span></div>}
       {live.length === 0 ? <div className="empty">Nobody on waivers right now. Clubs put veterans on the wire as the season goes on.</div> : (
         <table className="tbl">
           <thead><tr><th className="l">Player</th><th className="l">Placed by</th><th>Cap hit</th><th>Years</th><th className="l">Claims close</th><th /></tr></thead>
@@ -81,7 +81,7 @@ export default function WaiverWire() {
         </table>
       )}
       {recent.length > 0 && (
-        <div style={{ borderTop: "1px solid var(--rule)", padding: "var(--sp-2) var(--sp-4) var(--sp-3)" }}>
+        <div style={{ borderTop: "1px solid var(--rule)", padding: "var(--sp-2) var(--edge) var(--sp-3)" }}>
           <h3 style={{ marginBottom: 4 }}>Recent results</h3>
           {recent.map((r) => (
             <div key={`${r.playerId}-${r.day}`} className="small">

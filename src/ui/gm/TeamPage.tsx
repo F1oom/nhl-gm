@@ -88,7 +88,7 @@ function TeamPicker() {
         {byConf.map(({ c, teams }) => (
           <section key={c} className="sheet">
             <div className="sheet-head"><h2>{c} Conference</h2></div>
-            <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+            <div className="list" style={{ padding: "0 var(--edge)" }}>
               {teams.map((t) => (
                 <button key={t.tri} disabled={busy} onClick={() => { setTeam(t.tri); freshLeague(); }} className="row" style={{ border: 0, background: "none", cursor: "pointer", textAlign: "left", width: "100%" }}>
                   <TeamLogo tri={t.tri} size={26} />

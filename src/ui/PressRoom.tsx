@@ -62,7 +62,7 @@ export default function PressRoom() {
           {shown.length === 0 ? <div className="empty">The beat writers file a story after every game.</div> : (
             <div className="list" style={{ maxHeight: 560, overflowY: "auto" }}>
               {shown.map((h) => (
-                <div key={h.id} className="row" style={{ gap: "var(--sp-3)", alignItems: "baseline", padding: "6px var(--sp-4)" }}>
+                <div key={h.id} className="row" style={{ gap: "var(--sp-3)", alignItems: "baseline", padding: "6px var(--edge)" }}>
                   <span className="xs faint" style={{ minWidth: 70 }}>{h.year !== seasonYear ? `${seasonLabel(h.year)} ` : ""}{whenLabel(h.when, h.year)}</span>
                   <span className={`small ${h.source === "press" ? "strong" : ""} ${h.tone === "bad" && h.source === "press" ? "bad-t" : ""}`}>{h.text}</span>
                 </div>
@@ -75,7 +75,7 @@ export default function PressRoom() {
           {done.length === 0 ? <div className="empty">Nothing on the record yet.</div> : (
             <div className="list" style={{ maxHeight: 560, overflowY: "auto" }}>
               {done.map((p) => (
-                <div key={p.id} className="small" style={{ padding: "6px var(--sp-4)" }}>
+                <div key={p.id} className="small" style={{ padding: "6px var(--edge)" }}>
                   <div><span className="strong">{p.title}</span> <span className="faint">{seasonLabel(p.year)}, {whenLabel(p.when, p.year)}</span></div>
                   {p.answers.every((a) => a == null) ? <div className="bad-t">You didn’t show up.</div>
                     : p.questions.map((q, i) => p.answers[i] != null && <div key={i} className="muted">"{q.options[p.answers[i]!].label}" <Effects a={p.applied[i]} /></div>)}

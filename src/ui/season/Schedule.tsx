@@ -307,7 +307,7 @@ export default function Schedule() {
             </div>
             {poRows.map((s) => (
               <div key={s.title}>
-                <div className="small" style={{ fontWeight: 600, padding: "var(--sp-3) var(--sp-4) 0" }}>{s.title}</div>
+                <div className="small" style={{ fontWeight: 600, padding: "var(--sp-3) var(--edge) 0" }}>{s.title}</div>
                 <table className="tbl compact"><tbody>{s.games.map(gameRow)}</tbody></table>
               </div>
             ))}

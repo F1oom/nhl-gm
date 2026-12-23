@@ -175,7 +175,7 @@ function Club({ tri }: { tri: string }) {
             <h2>What it would take to get {askPlayer.name}</h2>
             <div className="tools"><button className="btn btn-sm btn-quiet" onClick={() => setAskId(null)}>Close</button></div>
           </div>
-          <div style={{ padding: "0 var(--sp-4) var(--sp-2)" }}>
+          <div style={{ padding: "0 var(--edge) var(--sp-2)" }}>
             {ask.offer ? (
               <Deal offer={ask.offer} byId={byId} worth={terms.worth}
                 header={<span className="muted small">{ask.reason}</span>}

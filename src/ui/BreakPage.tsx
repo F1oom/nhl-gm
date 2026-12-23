@@ -129,10 +129,10 @@ export default function BreakPage() {
           <section className="sheet">
             <div className="sheet-head"><h2>Results</h2>{canWatch && <span className="note">watch any game</span>}</div>
             {rec.groups ? (
-              <div className={`cols ${Object.keys(rec.groups).length === 2 ? "cols-2" : "cols-3"}`} style={{ padding: "var(--sp-3)" }}>
+              <div className={`cols ${Object.keys(rec.groups).length === 2 ? "cols-2" : "cols-3"}`} style={{ padding: "var(--sp-3) var(--edge)" }}>
                 {Object.entries(rec.groups).map(([g, cs]) => <Standings key={g} title={rec.kind === "worldcup" && rec.place.startsWith("Calgary") ? `Group ${g} (${WORLD_CUP_GROUP_CITY[g]})` : `Group ${g}`} rows={table(cs, rec.games.filter((x) => x.group === g))} />)}
               </div>
-            ) : <div style={{ padding: "var(--sp-3)" }}><Standings title="Round robin" allStar={rec.kind === "allstar"} rows={table(rec.teams.map((t) => t.code), rec.games.filter((x) => x.stage === "rr"), rec.kind === "allstar")} /></div>}
+            ) : <div style={{ padding: "var(--sp-3) var(--edge)" }}><Standings title="Round robin" allStar={rec.kind === "allstar"} rows={table(rec.teams.map((t) => t.code), rec.games.filter((x) => x.stage === "rr"), rec.kind === "allstar")} /></div>}
             <table className="tbl compact">
               <tbody>
                 {stages.flatMap((st) => {
@@ -200,7 +200,7 @@ function Standings({ title, rows, allStar }: { title: string; rows: ReturnType<t
   return (
     <div>
       <div className="small strong" style={{ marginBottom: 4 }}>{title}</div>
-      <table className="tbl compact">
+      <table className="tbl compact inset">
         <thead><tr><th className="l">Nation</th><th>GP</th>{allStar ? <><th>W</th><th>T</th><th>L</th></> : <><th title="Regulation wins">W</th><th title="Overtime or shootout wins">OTW</th><th title="Overtime or shootout losses">OTL</th><th>L</th></>}<th>PTS</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.code}><td className="l">{nationName(r.code)}</td><td>{r.gp}</td>{allStar ? <><td>{r.w}</td><td>{r.t}</td><td>{r.l}</td></> : <><td>{r.w}</td><td>{r.otw}</td><td>{r.otl}</td><td>{r.l}</td></>}<td className="strong">{r.pts}</td></tr>)}</tbody>
       </table>

@@ -204,7 +204,7 @@ function PlanEditor({ season, me, them, home }: { season: Season; me: SimTeam; t
             <Seg label="Defence pair to shadow their top line" value={shadow.def == null ? "off" : String(shadow.def)} onChange={(v) => setShadow({ def: toNum(v) })}
               options={[{ v: "off", label: "Off" }, ...[0, 1, 2].map((i) => ({ v: String(i), label: `Pair ${i + 1}`, title: `Defence ${Math.round(lineDef(me.lineup.defensePairs[i]))}` }))]} />
           </div>
-          <table className="tbl compact" style={{ marginTop: "var(--sp-2)" }}>
+          <table className="tbl compact inset" style={{ marginTop: "var(--sp-2)" }}>
             <thead><tr><th className="l">Your unit</th><th>Defence</th><th>Offence</th></tr></thead>
             <tbody>
               {me.lineup.forwardLines.map((ln, i) => <tr key={`f${i}`} className={shadow.fwd === i ? "mine" : undefined}><td className="l">Line {i + 1}</td><td>{Math.round(lineDef(ln))}</td><td className="dim">{Math.round(avg(ln.map((id) => (id != null ? me.players.get(id)?.offense ?? 0 : 0))))}</td></tr>)}

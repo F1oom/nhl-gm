@@ -107,7 +107,7 @@ export default function OwnerPage() {
 
         <Sheet title="Career reviews" note={myReviews.length ? `${myReviews.length} season${myReviews.length === 1 ? "" : "s"}` : undefined} pad={false}>
           {myReviews.length === 0 ? <div className="empty">Your first review comes at the end of the season.</div> : (
-            <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+            <div className="list" style={{ padding: "0 var(--edge)" }}>
               {myReviews.map((r) => <ReviewRow key={`${r.team}-${r.year}`} r={r} />)}
             </div>
           )}

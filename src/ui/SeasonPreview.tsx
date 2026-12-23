@@ -100,7 +100,7 @@ function Teams({ mag, you }: { mag: Magazine; you: string | null }) {
       {DIVISIONS.map((d) => (
         <section key={d} className="sheet">
           <div className="sheet-head"><h2>{d} Division</h2><span className="note">in predicted order</span></div>
-          <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+          <div className="list" style={{ padding: "0 var(--edge)" }}>
             {LEAGUE.teams.filter((t) => t.division === d).map((t) => mag.teams[t.tri]).sort((a, b) => a.divRank - b.divRank).map((t) => (
               <article key={t.tri} className={`preview-team ${t.tri === you ? "mine" : ""}`}>
                 <div className="row" style={{ gap: "var(--sp-2)" }}>

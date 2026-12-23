@@ -61,7 +61,7 @@ export default function HallOfFame() {
           {classes.map(([year, members]) => (
             <section key={year} className="sheet">
               <div className="sheet-head"><h2>Class of {year}</h2><span className="note">{members.length} inducted</span></div>
-              <div className="cols cols-2" style={{ padding: "var(--sp-3)" }}>
+              <div className="cols cols-2" style={{ padding: "var(--sp-3) var(--edge)" }}>
                 {members.map((m) => (
                   <div key={m.id} className="sheet sheet-pad" style={m.clubs.includes(you ?? "") ? { borderColor: "var(--accent-line)" } : undefined}>
                     <div className="strong" style={{ fontSize: "var(--fs-md)" }}><Who id={m.id} name={m.name} /> <span className="muted small">{m.pos}</span>

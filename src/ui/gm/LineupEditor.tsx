@@ -244,7 +244,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
           <h2>Special teams</h2>
           <span className="note">every man-advantage, short-handed and overtime situation</span>
         </div>
-        <div className="tbl-wrap" style={{ padding: "0 var(--sp-2) var(--sp-2)" }}>
+        <div className="tbl-wrap" style={{ paddingBottom: "var(--sp-2)" }}>
           <table className="tbl compact">
             <thead><tr><th className="l">Unit</th><th className="l" colSpan={5}>Players</th><th title="Offence (power play), defence (penalty kill), both (4-on-4), finishing (shootout)">Rating</th></tr></thead>
             <tbody>
@@ -282,19 +282,19 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
         </div>
       </div>
       {hurtInLineup.length > 0 && (
-        <div className="callout warn" style={{ margin: "var(--sp-3) var(--sp-4) 0" }}>
+        <div className="callout warn" style={{ margin: "var(--sp-3) var(--edge) 0" }}>
           <span>{hurtInLineup.map((p) => `${p.name}${banned.has(p.id) ? " (suspended)" : ""}`).join(", ")} {hurtInLineup.length === 1 ? "is" : "are"} out. Depth players dress in {hurtInLineup.length === 1 ? "that spot" : "those spots"} until you change it.</span>
         </div>
       )}
       {drag?.moved && <div className="qs-ghost" aria-hidden style={{ transform: `translate(${drag.x + 10}px, ${drag.y + 8}px)` }}>{drag.name}</div>}
       {empties > 0 && (
-        <div className="callout" style={{ margin: "var(--sp-3) var(--sp-4) 0" }}>
+        <div className="callout" style={{ margin: "var(--sp-3) var(--edge) 0" }}>
           <span>{empties === 1 ? "One spot is" : `${empties} spots are`} empty: you haven’t enough healthy players on your NHL roster. The coach dresses someone from depth on game night, or call a player up from your AHL affiliate, or sign a free agent.</span>
           <span className="actions"><button className="btn btn-sm" onClick={() => go("affiliate")}>AHL affiliate</button><button className="btn btn-sm" onClick={() => go("freeagency")}>Free agency</button></span>
         </div>
       )}
       {quick && <p className="small muted qs-help">{picked ? `${nameOf(idAt(picked))} picked: click where he goes (Esc cancels).` : "Drag a player onto another spot, or onto a scratched player, and the two trade places. Or click one, then the other."}</p>}
-      <div className="tbl-wrap" style={{ padding: "0 var(--sp-2) var(--sp-2)" }}>
+      <div className="tbl-wrap" style={{ paddingBottom: "var(--sp-2)" }}>
         <table className="tbl compact">
           <thead>
             <tr><th className="l">Forwards</th><th className="l">Left wing</th><th className="l">Center</th><th className="l">Right wing</th><th className="l" title="These three (or these two) together at 5-on-5 this season: minutes, shot-attempt share (CF%) and expected-goal share (xGF%)">Together at 5-on-5</th><th title="Line chemistry: fit, time together and how they’ve played together. Hover a value for what’s behind it">Chem</th><th title="Average offense of the unit">Off</th></tr>

@@ -164,7 +164,7 @@ export default function HomePage() {
 
         <Tile title="Coming up" to="schedule" open="Calendar">
           {coming.length === 0 ? <p className="muted small" style={{ paddingTop: "var(--sp-3)" }}>{season.phase === "regular" ? "No games left." : season.phase === "playoffs" ? "The playoffs are on: see the standings for the bracket." : "The season is over."}</p> : (
-            <table className="tbl compact">
+            <table className="tbl compact inset">
               <tbody>{coming.map((g) => {
                 const home = g.homeTri === you, opp = home ? g.awayTri : g.homeTri;
                 return <tr key={g.id}><td className="l dim">{fmtDay(season.year, g.day, true)}</td><td className="l"><span className="row" style={{ gap: 6 }}><span className="dim">{home ? "vs" : "at"}</span><TeamLink tri={opp} label={teamByTri(opp)?.short} /></span></td><td className="dim">{rec(opp) ? `${rec(opp).w}-${rec(opp).l}-${rec(opp).otl}` : ""}</td></tr>;

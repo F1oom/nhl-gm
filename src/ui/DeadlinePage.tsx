@@ -103,7 +103,7 @@ export default function DeadlinePage() {
           <section className="sheet">
             <div className="sheet-head"><h2>The rumour mill</h2><span className="note">league insiders</span></div>
             {desk.rumours.length === 0 ? <div className="empty">{day != null && dl - day > DESK_WINDOW ? "Quiet for now. The rumours start three weeks before the deadline." : "Nothing yet."}</div> : (
-              <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+              <div className="list" style={{ padding: "0 var(--edge)" }}>
                 {[...desk.rumours].reverse().slice(0, 30).map((r) => {
                   const done = r.playerId != null && desk.deals.some((d) => d.player.id === r.playerId);
                   return (

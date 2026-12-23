@@ -63,7 +63,7 @@ export default function OffersPanel() {
         <h2>Offers from other teams</h2>
         <span className="note">{offers.length} waiting. {offers.some((o) => o.expires != null) ? "Deadline-day calls come off the table at the hour shown." : "Each expires after about 10 days, or when a player in it moves."}</span>
       </div>
-      <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+      <div className="list" style={{ padding: "0 var(--edge)" }}>
         {offers.map((o) => {
           const send = o.youSend.map((id) => byId.get(id));
           const recv = o.youReceive.map((id) => byId.get(id));

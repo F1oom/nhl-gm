@@ -70,7 +70,7 @@ You already chose the serif numbers, the club stripe and the hockey card (D1 to 
 
 | Done | # | Change | Checked | Planned fix | Size | From |
 |---|---|---|---|---|---|---|
-| ☐ | 3.1 | **Tables don't line up with their headings.** | Happened, 18 px off. | One 24 px edge for all tables, 16 px on phones. | S | UI T1 |
+| ✅ | 3.1 | **Tables don't line up with their headings.** | Happened, 18 px off. | One 24 px edge for all tables, 16 px on phones. | S | UI T1 |
 | ☐ | 3.2 | **Serif numbers** (your choice). | Not a bug | As specified in D1, with true minus signs. | M | UI D1, F1, F2 |
 | ☐ | 3.3 | **Club-color stripe** (your choice). | Not a bug | As specified in D2, with "selected" and "current" rows given their own look. | M | UI D2, C1 |
 | ☐ | 3.4 | **Hockey-card player card** (your choice). | Not a bug | As specified in D3, except commas in the facts line. See [Where the reports disagree](#where-the-reports-disagree). | M | UI D3, S2, part of C3 |

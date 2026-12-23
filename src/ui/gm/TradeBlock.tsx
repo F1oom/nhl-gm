@@ -91,7 +91,7 @@ export default function TradeBlock() {
         if (ok) setShopping(null);
       }} />}
       {shoppingPlayer && (
-        <div style={{ borderTop: "1px solid var(--rule)", padding: "0 var(--sp-4) var(--sp-2)" }}>
+        <div style={{ borderTop: "1px solid var(--rule)", padding: "0 var(--edge) var(--sp-2)" }}>
           <h3 style={{ paddingTop: "var(--sp-3)" }}>Best offers for {shoppingPlayer.name}</h3>
           {market.length === 0 ? <div className="empty" style={{ paddingLeft: 0 }}>No team can put together a fair, cap-legal package for him right now.</div> : (
             <div className="list">
