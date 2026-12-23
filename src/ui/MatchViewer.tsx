@@ -55,7 +55,7 @@ export default function MatchViewer() {
           <button className="btn" onClick={() => setSeed(Math.floor(Math.random() * 1e6))}>Play a new game</button>
         </>}
       />
-      <GamePlayback result={result} homeTri={homeTri} awayTri={awayTri} nameOf={nameOf} />
+      <GamePlayback result={result} homeTri={homeTri} awayTri={awayTri} nameOf={nameOf} hideBoxUntilDone />
     </>
   );
 }
