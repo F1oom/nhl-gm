@@ -45,16 +45,17 @@ const A = window.A = {
     await wait(3500); // the logos, then the reflection
     return true;
   },
+  async picture(name) { const img = new Image(); img.src = "/" + KIT.pictureFile(name); await img.decode(); return img; },
   /** A uniform as the app hands it over (scripts/visual/kits.mjs puts the app's code here). */
   async kit(tri, id) {
-    const k = (i) => KIT.kitOf(tri, i, KIT.TEAM_COLORS[tri]), img = new Image(); img.src = `/logos/hd/${tri}.png`; await img.decode();
-    return KIT.dressed(k(id), k("home"), Promise.resolve(img));
+    const k = (i) => KIT.kitOf(tri, i, KIT.TEAM_COLORS[tri]);
+    return KIT.dressed(k(id), k("home"), A.picture);
   },
   /** What the fans wear, as the app hands it over. */
   crowd(home, away) {
     const of = (tri) => KIT.kitsOf(tri).map((id) => KIT.kitOf(tri, id, KIT.TEAM_COLORS[tri])), h = of(home), a = of(away);
     const logo = async (tri) => { const img = new Image(); img.src = `/logos/hd/${tri}.png`; await img.decode(); return img; };
-    return { wear: KIT.wearJson(h, a, A.wear ?? { home: "home", away: "road" }), url: () => KIT.wornUrl([...h, ...a], logo) };
+    return { wear: KIT.wearJson(h, a, A.wear ?? { home: "home", away: "road" }), url: () => KIT.wornUrl([...h, ...a], A.picture) };
   },
   /** Everybody at centre ice in two uniforms, one facing the camera and the next with his back to it. */
   async lineup(home, away) {

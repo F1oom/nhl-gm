@@ -25,6 +25,6 @@ export async function page(html, w = 800, h = 600) {
   return {
     run,
     async shot() { return Buffer.from((await cdp("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: w, height: h, scale: 1 } })).data, "base64"); },
-    async close() { await cdp("Browser.close").catch(() => {}); ws.close(); await new Promise((r) => setTimeout(r, 800)); proc.kill(); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder */ } },
+    async close() { await Promise.race([cdp("Browser.close").catch(() => {}), new Promise((r) => setTimeout(r, 1000))]); /* (it may be gone before it answers) */ ws.close(); await new Promise((r) => setTimeout(r, 800)); proc.kill(); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder */ } },
   };
 }

@@ -1,5 +1,5 @@
 /** The clubs' uniforms, ready to wear: their logos loaded, the cloth drawn (kitArt.ts), and what was picked for a live game. */
-import { kitOf, kitsOf, type Kit, type KitId } from "./kits.ts";
+import { kitOf, kitsOf, pictureFile, pictureOf, type Kit, type KitId } from "./kits.ts";
 import { drawCrest, drawJersey, drawSheet, dressed, wearJson, wornUrl, type Drawable, type KitJson } from "./kitArt.ts";
 import { teamColor } from "./teamColors.ts";
 import { saveStorage } from "./saveStore.ts";
@@ -10,32 +10,32 @@ export const USUAL: Jerseys = { home: "home", away: "road" };
 
 export const kitFor = (tri: string, id: KitId): Kit => kitOf(tri, id, teamColor(tri));
 
-const logos = new Map<string, Promise<Drawable | null>>();
-/** A club's big logo (public/logos/hd), or nothing if it won't load. */
-function logo(tri: string): Promise<Drawable | null> {
-  let p = logos.get(tri);
-  if (!p) logos.set(tri, (p = new Promise((res) => {
+const shown = new Map<string, Promise<Drawable | null>>();
+/** A picture a uniform needs (a club's big logo, or another crest), or nothing if it won't load. */
+function picture(name: string): Promise<Drawable | null> {
+  let p = shown.get(name);
+  if (!p) shown.set(name, (p = new Promise((res) => {
     const img = new Image();
     img.onload = () => res(img);
-    img.onerror = () => { logos.delete(tri); res(null); }; // (looked for again next time)
-    img.src = `${import.meta.env.BASE_URL}logos/hd/${tri}.png`;
+    img.onerror = () => { shown.delete(name); res(null); }; // (looked for again next time)
+    img.src = `${import.meta.env.BASE_URL}${pictureFile(name)}`;
   })));
   return p;
 }
 
 /** A uniform for the 3D view. */
-export const kitFor3D = (tri: string, id: KitId): Promise<KitJson> => dressed(kitFor(tri, id), kitFor(tri, "home"), logo(tri));
+export const kitFor3D = (tri: string, id: KitId): Promise<KitJson> => dressed(kitFor(tri, id), kitFor(tri, "home"), picture);
 
 /** What the fans in the building wear: every jersey both clubs have, more of them in tonight's; and the picture of them all, when it's drawn. */
 export function standsFor(home: string, away: string, now: Jerseys) {
   const of = (tri: string) => kitsOf(tri).map((id) => kitFor(tri, id)), h = of(home), a = of(away);
-  return { wear: wearJson(h, a, now), url: () => wornUrl([...h, ...a], logo) };
+  return { wear: wearJson(h, a, now), url: () => wornUrl([...h, ...a], picture) };
 }
 
 /** Draws a jersey's picture. */
 export async function paintJersey(el: HTMLCanvasElement, tri: string, id: KitId) {
-  const k = kitFor(tri, id), l = await logo(tri);
-  drawJersey(el, k, drawSheet(k), drawCrest(k, l));
+  const k = kitFor(tri, id), pic = await picture(pictureOf(k));
+  drawJersey(el, k, drawSheet(k), drawCrest(k, pic));
 }
 
 const KEY = "nhl-gm-jerseys";

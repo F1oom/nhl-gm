@@ -1,19 +1,22 @@
 /**
  * The uniforms (src/ui/kits.ts): every NHL club has a home and a road one and its Hometown Remix, every colour a kit
  * uses is one of its club's, every stripe fits on the cloth it's drawn on, the numbers can be read against the sweater,
- * each crest is one that can be drawn, and what the 3D view is told, for the players and for the fans, has no blanks. Also plain uniforms for a national
+ * each crest has its picture, and what the 3D view is told, for the players and for the fans, has no blanks. Also plain uniforms for a national
  * team, what counts as two jerseys too alike, and the pair picked for a live game: kept for that game, and only that one.
  *
  * Run:  node --import tsx scripts/kits-check.ts
  */
+import fs from "node:fs";
+import path from "node:path";
+
 const mem = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
   getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
   clear: () => mem.clear(), key: () => null, length: 0,
 };
 const { LEAGUE } = await import("../src/ui/league.ts");
-const { kitsOf, inkOf, lookAlike, KIT_NAMES } = await import("../src/ui/kits.ts");
-const { kitJson, DRAWN } = await import("../src/ui/kitArt.ts");
+const { kitsOf, inkOf, lookAlike, pictureFile, pictureOf, KIT_NAMES } = await import("../src/ui/kits.ts");
+const { kitJson } = await import("../src/ui/kitArt.ts");
 const { kitFor, pickedJerseys, keepJerseys, standsFor, USUAL } = await import("../src/ui/kitRoom.ts");
 
 let fails = 0;
@@ -49,7 +52,10 @@ all(kits.filter((k) => (k.spec.chest ?? 0) >= (k.spec.hem ?? "").split(" ").leng
 
 console.log("Numbers and crests");
 all(kits.filter((k) => { const n = k.spec.num, cloth = inkOf(k, k.spec.body); return Math.max(contrast(inkOf(k, n[0]), cloth), contrast(inkOf(k, n[1]), cloth)) < 2; }).map(name), "the numbers, or their outlines, stand out from the sweater");
-all(kits.filter((k) => { const d = k.spec.crest?.draw; return d !== undefined && !DRAWN[d.split(":")[0]]; }).map(name), "each crest drawn by hand has a drawing");
+const PUBLIC = path.resolve(import.meta.dirname, "../public");
+all(kits.filter((k) => !fs.existsSync(path.join(PUBLIC, pictureFile(pictureOf(k))))).map(name), "the picture of each crest is there");
+const used = new Set(kits.map((k) => path.basename(pictureFile(pictureOf(k)))));
+all(fs.readdirSync(path.join(PUBLIC, "logos/kits")).filter((f) => !used.has(f)), "and there's none that nobody wears");
 all(kits.filter((k) => { const m = k.spec.crest?.map; return m !== undefined && !m.split(" ").every((p) => /^[0-9a-f]{6}>[a-z-]$/i.test(p) && ("w-".includes(p[7]) || k.colors[p[7]])); }).map(name), "each logo that changes colour changes to the club's");
 
 console.log("What the 3D view is told");
