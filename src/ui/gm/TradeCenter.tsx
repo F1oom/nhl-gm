@@ -48,6 +48,7 @@ export default function TradeCenter() {
   const [sendPk, setSendPk] = useState<Set<string>>(new Set());
   const [recvPk, setRecvPk] = useState<Set<string>>(new Set());
   const [response, setResponse] = useState<{ ok: boolean; text: string } | null>(null);
+  const [openDeal, setOpenDeal] = useState(false); // the trade bar's details
   const [retain, setRetain] = useState<{ id: number; pct: number } | null>(null); // salary you keep on a player you send
   const [theirRetain, setTheirRetain] = useState<{ id: number; pct: number } | null>(null); // salary they keep on a player you get
   const [brokerOn, setBrokerOn] = useState<number | null>(null); // a third club takes a quarter of this player's salary
@@ -228,13 +229,27 @@ export default function TradeCenter() {
           partnerPlayers, partnerPicks, recvP, recvPk, (id) => sel(recvP, id, setRecvP), (id) => sel(recvPk, id, setRecvPk))}
       </div>
 
-      <section className={`sheet sheet-pad ${nothingSelected ? "" : "dock"}`}>
+      <section className={`sheet trade-bar ${nothingSelected ? "" : "dock"}`} aria-label="The deal">
+        {!nothingSelected && (
+          <div className="trade-row">
+            <button type="button" className="trade-sum" aria-expanded={openDeal} onClick={() => setOpenDeal(!openDeal)}>
+              <span>Give {sendValue.toFixed(0)}, get {estimated ? "about " : ""}{recvShown.toFixed(0)}, <b className={Math.abs(balance) < 4 || balance < 0 ? "good-t" : "warn-t"}>{Math.abs(balance) < 4 ? "a fair deal" : balance > 0 ? `you overpay ${balance.toFixed(0)}` : `${(-balance).toFixed(0)} in your favour`}</b></span>
+              <span className="trade-more">{openDeal ? "Hide details" : "Details"}</span>
+            </button>
+            <button className="btn btn-quiet" onClick={resetSel}>Clear</button>
+            <button className="btn btn-primary" disabled={tradingLocked} onClick={() => propose()}>Propose trade</button>
+          </div>
+        )}
+        {!nothingSelected && !openDeal && (response || !verdict.yourCapLegal || clauseIssue) && (
+          <p className={`trade-say small ${response?.ok ? "good-t" : response || clauseIssue ? "warn-t" : "bad-t"}`} role="status">{response ? response.text : !verdict.yourCapLegal ? `You’d be over the cap, at ${formatCap(verdict.yourCapAfter)} of ${formatCap(SALARY_CAP)}.` : clauseIssue}</p>
+        )}
+        {(nothingSelected || openDeal) && <div className="sheet-pad trade-details">
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           <div className="stat"><div className="v">{sendValue.toFixed(0)}</div><div className="k">value you give, {formatCap(sendCap)} in salary{sentPlayers.length > Math.max(1, recvdPlayers.length) && <span title="Quantity doesn’t buy quality: past as many players as they send back, each extra one is a roster spot they have to clear, so it counts for less with them.">. Extra players count for less with them</span>}</div></div>
           <div className="stat"><div className="v">{estimated ? "~" : ""}{recvShown.toFixed(0)}</div><div className="k">value you get{estimated ? " (your scouts' estimate)" : ""}, {formatCap(recvCap)} in salary</div></div>
           <div className="stat">
             <div className={`v ${Math.abs(balance) < 4 ? "good-t" : balance > 0 ? "warn-t" : "good-t"}`}>{Math.abs(balance) < 4 ? "Even" : balance > 0 ? `−${balance.toFixed(0)}` : `+${(-balance).toFixed(0)}`}</div>
-            <div className="k">{Math.abs(balance) < 4 ? "a fair deal" : balance > 0 ? "you overpay" : "in your favor"}</div>
+            <div className="k">{Math.abs(balance) < 4 ? "a fair deal" : balance > 0 ? "you overpay" : "in your favour"}</div>
           </div>
         </div>
         <p className={`small ${verdict.yourCapLegal ? "muted" : "bad-t"}`} style={{ marginBottom: "var(--sp-3)" }}>
@@ -288,10 +303,10 @@ export default function TradeCenter() {
         </p>
         {clauseIssue && <p className="small warn-t" style={{ marginBottom: "var(--sp-3)" }}>{clauseIssue} Players with a clause go only to the clubs on their list, mostly contenders.</p>}
         <div className="row-wrap">
-          <button className="btn btn-primary" disabled={nothingSelected || tradingLocked} onClick={() => propose()}>Propose trade</button>
-          {!nothingSelected && <button className="btn btn-quiet" onClick={resetSel}>Clear</button>}
+          {nothingSelected && <button className="btn btn-primary" disabled>Propose trade</button>}
           {response && <span className={response.ok ? "good-t" : "warn-t"} style={{ fontWeight: 500 }}>{response.text}</span>}
         </div>
+        </div>}
       </section>
       {giveaway && (
         <Confirm title="Give them away for nothing?" yes="Trade for nothing" danger onYes={() => propose(true)} onNo={() => setGiveaway(false)}>

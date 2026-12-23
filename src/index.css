@@ -294,6 +294,15 @@ select option { background: var(--sheet); color: var(--ink); }
 /* a bar that stays at the bottom of the screen while you work above it */
 .dock { position: sticky; bottom: 0; z-index: 5; border-top: 2px solid var(--ink); }
 
+/* the trade you're building: one row while you pick, the rest a tap away */
+.trade-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 62px; padding: 6px var(--edge); }
+.trade-sum { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--sp-3); cursor: pointer; font-size: 17px; line-height: 1.25; }
+.trade-sum:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.trade-more { font-size: var(--fs-sm); color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.trade-say { padding: 0 var(--edge) var(--sp-3); }
+.trade-row + .trade-details { max-height: min(56vh, 460px); overflow-y: auto; border-top: 1px solid var(--rule); }
+@media (max-width: 560px) { .trade-sum { font-size: 15px; } .trade-row .btn-quiet { padding-left: 6px; padding-right: 6px; } }
+
 /* callouts: a ruled note on a tint, for blocking states and confirmations */
 .callout { border: 1px solid var(--rule-desk); background: var(--sheet); padding: var(--sp-3) var(--sp-4); display: flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap; }
 .callout.bad { border-color: color-mix(in oklab, var(--bad) 45%, var(--sheet)); background: var(--bad-wash); }
