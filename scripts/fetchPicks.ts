@@ -20,7 +20,6 @@ const json = (file: string) => JSON.parse(readFileSync(file, "utf8"));
 const AS_OF = String(json(resolve(DIR, "contracts.raw.json")).fetchedAt).slice(0, 10);
 /** Holders the pages can't tell us: `why` says how we know. */
 const CORRECTIONS: Record<string, { holder: string; why: string }> = {
-  "DET-2027-R2": { holder: "ANA", why: "Anaheim held it from June 28, 2025 (John Gibson) until it went to Montréal on November 22, 2026" },
   "COL-2028-R3": { holder: "COL", why: "owed to the Islanders only if Colorado won the 2025 Stanley Cup; Florida did" },
 };
 

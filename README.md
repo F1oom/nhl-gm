@@ -175,7 +175,12 @@ node --import tsx scripts/fetchHistory.ts     # franchise histories            �
 node --import tsx scripts/fetchPlayerHistory.ts # every franchise's players     → players/*.json
 node --import tsx scripts/fetchCareers.ts      # every player's career          → careers.json, nhlgp.json
 node --import tsx scripts/buildLegacy.ts       # careers in brief + retired numbers → legacy.json
+node --import tsx scripts/buildRatings.ts     # again, now that new players have careers
+node --import tsx scripts/fetchProspects.ts    # every club's prospects (20 minutes) → prospects.raw.json
+for s in Prospects Nations ProSince Discipline; do node --import tsx scripts/build$s.ts; done
 ```
+
+The data in the repository is from December 23, 2026.
 
 The NHL's "current roster" endpoint leaves out injured players and lags call-ups, so the league is today's NHL rosters, plus every NHL-level player CapWages lists (IR, LTIR, recent call-ups), plus players from the previous pull who've gone to their club's minors. Teams, contracts and captaincy letters come from CapWages (captains cross-checked against Wikipedia by `scripts/verify-captains.ts`; `scripts/captains-check.ts` shows each club's letters as the game sees them); players who opened the season on IR or LTIR start the first season injured (LTIR players' cap hits are relieved), and players CapWages lists in the minors start there.
 
