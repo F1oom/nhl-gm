@@ -386,6 +386,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 :is(.sheet-pad, .sheet-body, .dialog-body, .tile.printed > .tile-body) > .tbl-wrap { margin-left: calc(-1 * var(--edge)); margin-right: calc(-1 * var(--edge)); }
 /* one of several side by side: its text lines up with its own label, and the row's marks hang in the gap */
 .tbl.inset { --side: 12px; width: calc(100% + 24px); margin-left: -12px; margin-right: -12px; }
+.tbl-wrap.inset { margin-left: -12px; margin-right: -12px; }
+.tbl-wrap.inset > .tbl { --side: 12px; }
 .tbl tr.cut td { border-bottom: 1px solid var(--rule-strong); }
 
 /* key/value list */
@@ -442,6 +444,16 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .dialog:focus { outline: none; }
 .dialog-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--edge); border-bottom: 1px solid var(--rule); }
 .dialog-body { padding: var(--sp-4) var(--edge) var(--sp-5); }
+.dialog-title { flex: 1; min-width: 0; }
+.dialog-x { margin-left: auto; }
+.dialog-body > *, .dialog-body .cols > *, .dialog-body section { min-width: 0; }
+/* a phone: the title across the top, Close pinned to its corner, the figures and buttons on rows of their own */
+@media (max-width: 560px) {
+  .scrim { padding: 16px 8px; }
+  .dialog-head { position: relative; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+  .dialog-head > .dialog-title { flex: 1 1 100%; padding-right: 60px; flex-wrap: wrap; }
+  .dialog-head > .dialog-x { position: absolute; top: 6px; right: 4px; min-width: 44px; height: 44px; }
+}
 .confirm { width: min(560px, 100%); user-select: none; } /* a double click on what opened it would pick out a word here */
 .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-5); }
 .fullscreen { position: fixed; inset: 0; z-index: 45; background: var(--desk); overflow-y: auto; }
@@ -469,7 +481,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .hcard-ratings > p { column-span: all; }
 .dialog-body > .sheet { margin-left: calc(-1 * var(--edge)); margin-right: calc(-1 * var(--edge)); }
 .hcard-rest { margin-top: var(--sp-5); }
-.hcard-rest .sheet { --edge: 0px; padding-bottom: 0; } /* the dialog is the sheet: these are parts of it, under their own rule */
+.hcard-rest .sheet, .dialog-body > .cols > .stack > .sheet { --edge: 0px; padding-bottom: 0; } /* the dialog is the sheet: these are parts of it, under their own rule */
 @media (max-width: 560px) {
   .hcard-no { top: -10px; right: 10px; font-size: 96px; }
   .hcard h2.beside { max-width: calc(100% - 104px); }

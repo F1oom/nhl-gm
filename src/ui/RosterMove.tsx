@@ -110,7 +110,7 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
   return (
     <Modal open onClose={close} title={mode === "up" ? `Call up ${subject.name}` : `Send down ${subject.name}`}>
       <div className="dialog-head">
-        <div>
+        <div className="dialog-title">
           <h2 style={{ fontSize: "var(--fs-xl)" }}>{mode === "up" ? `Call up ${subject.name}` : `Send down ${subject.name}`}</h2>
           <div className="dim small">{subject.pos}, age {subject.age}, {subject.overall} overall{subject.contract ? `, ${formatCap(subject.contract.capHit)}` : ""}. NHL roster: {active} of {NHL_ROSTER_MAX}.</div>
         </div>
@@ -132,7 +132,7 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
           </span></div>
         )}
         <h3 className="small">{mode === "up" ? "Who goes down to make room?" : "Who comes up?"}</h3>
-        <table className="tbl compact pick-table">
+        <div className="tbl-wrap"><table className="tbl compact pick-table">
           <thead><tr><th /><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>Cap hit</th><th className="l">Waivers</th></tr></thead>
           <tbody>
             {nobodyOk && (
@@ -157,10 +157,10 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
               );
             })}
           </tbody>
-        </table>
+        </table></div>
         {candidates.length === 0 && !nobodyOk && <div className="empty">Nobody can go the other way right now.</div>}
         {err && <div className="callout bad"><span>{err}</span></div>}
-        <div className="row" style={{ justifyContent: "flex-end", gap: "var(--sp-2)" }}>
+        <div className="row-wrap" style={{ justifyContent: "flex-end", gap: "var(--sp-2)" }}>
           <button className="btn btn-quiet" onClick={close}>Cancel</button>
           <button className="btn btn-primary" onClick={confirm} disabled={pick === undefined || hurtUp}>{pick === undefined ? (mode === "up" ? "Pick who goes down" : "Pick who comes up") : action}</button>
         </div>

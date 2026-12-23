@@ -42,5 +42,5 @@ export default function Modal({ open, onClose, title, description, className = "
 
 /** The dialog's close button (any element works; this keeps the app's button look). */
 export const ModalClose = ({ children, label }: { children: ReactNode; label?: string }) => (
-  <Dialog.Close className="btn btn-quiet" aria-label={label} style={{ marginLeft: "auto" }}>{children}</Dialog.Close>
+  <Dialog.Close className="btn btn-quiet dialog-x" aria-label={label}>{children}</Dialog.Close>
 );

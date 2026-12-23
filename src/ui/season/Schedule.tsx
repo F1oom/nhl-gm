@@ -56,14 +56,14 @@ function BoxModal({ box, info, onClose, scene }: { box: CompactBox; info: (id: n
   return (
     <Modal open onClose={onClose} title={`Box score: ${away?.name ?? box.a.t} at ${home?.name ?? box.h.t}`}>
         <div className="dialog-head">
-          <h2 className="row" style={{ gap: "var(--sp-3)" }}>
+          <h2 className="dialog-title row" style={{ gap: "var(--sp-3)" }}>
             <TeamTag tri={box.a.t} label={away?.short ?? box.a.t} /> <span className="num">{box.a.g}</span>
             <span className="faint" style={{ fontWeight: 400 }}>at</span>
             <span className="num">{box.h.g}</span> <TeamTag tri={box.h.t} label={home?.short ?? box.h.t} />
             {box.end !== "REG" && <span className="badge">{box.end}</span>}
           </h2>
           <span className="small muted">By period: {box.periods.map(([h, a]) => `${a}–${h}`).join(", ")}{scene ? <><br />{scene}</> : null}</span>
-          <button className="btn btn-quiet" style={{ marginLeft: "auto" }} onClick={onClose} aria-label="Close box score">Close</button>
+          <button className="btn btn-quiet dialog-x" onClick={onClose} aria-label="Close box score">Close</button>
         </div>
         <div className="dialog-body stack">
           <section className="sheet">

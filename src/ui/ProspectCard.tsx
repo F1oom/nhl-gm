@@ -92,8 +92,8 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
 
   return (
     <Modal open onClose={close} title={`${p.name}, prospect profile`}>
-      <div className="dialog-head" style={{ alignItems: "stretch" }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="dialog-head">
+        <div className="dialog-title">
           <h2 style={{ fontSize: "var(--fs-xl)" }}>{p.name}</h2>
           <div className="muted" style={{ marginTop: 2 }}>
             {POS_NAME[p.pos] ? POS_NAME[p.pos][0].toUpperCase() + POS_NAME[p.pos].slice(1) : p.pos}, {p.pos === "G" ? `catches ${shot}` : `shoots ${shot}`}. {home.club}, {leagueName(home.league)}.
@@ -111,7 +111,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
           {canDraft && <button className="btn btn-sm btn-primary" onClick={() => { gm.draftSelect(p.id); close(); }}>Draft him</button>}
           {!r.exact && !pick && <button className="btn btn-sm" aria-pressed={watched} onClick={() => gm.toggleWatch(p.id)} title="Your amateur scouts watch the players on your scouting list first whenever they’re in his region">{watched ? "On scouting list" : "Add to scouting list"}</button>}
         </div>
-        <button className="btn btn-quiet" onClick={close} aria-label="Close profile" style={{ alignSelf: "center" }}>Close</button>
+        <button className="btn btn-quiet dialog-x" onClick={close} aria-label="Close profile">Close</button>
       </div>
 
       <div className="dialog-body">
@@ -125,7 +125,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
           <div className="stack" style={{ gap: "var(--sp-4)" }}>
             <section>
               <h3 className="gp-h">Stats</h3>
-              <table className="tbl compact prospect-stats">
+              <div className="tbl-wrap inset"><table className="tbl compact">
                 <thead><tr><th className="l">Season</th><th className="l">Club</th><th className="l">League</th><th>GP</th>{isG ? <><th>SV%</th><th>GAA</th></> : <><th>G</th><th>A</th><th>P</th><th>P/GP</th></>}</tr></thead>
                 <tbody>
                   {lines.map(({ s: x, l, live }) => (
@@ -139,7 +139,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
               {lines.some((x) => x.s.draftYear && x.l.gp === 0) && <p className="small faint" style={{ marginTop: 4 }}>His {leagueName(home.league)} season hasn’t started yet.</p>}
             </section>
 
