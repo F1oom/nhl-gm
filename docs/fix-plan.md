@@ -2,7 +2,7 @@
 
 Written December 22, 2026, on the branch `polish-fixes`. It combines the [polish report](polish-report.md) and the [UI critique](ui-critique.md).
 
-**Status: approved December 22, 2026, with the bold picks for choices A to L. Group 1 is under way.**
+**Status: approved December 22, 2026, with the bold picks for choices A to L. Group 1 is done and waiting for you to try it.**
 
 ## How to read this
 
@@ -33,7 +33,7 @@ After you say yes, I fix one item at a time, run `npm run check` and `npm run ty
 | ✅ | 1.2 | **The Draft button is cut off** when you're on the clock. | Happened. 33 of its 50 pixels were hidden at 1440 wide. | Pin the Draft column to the right edge so it shows at every width. Put trait badges under the name and drop the word "Scouted". | S | Polish B2, UI L1 |
 | ✅ | 1.3 | **Accept takes one click, and a double-click makes two trades.** | Happened. Two clicks on the same spot made two trades. | Show a confirmation with who goes each way, then a message with the result. The next offer can't be hit by the same click. | S | Polish B3 |
 | ✅ | 1.4 | **An extension replaces this season's salary.** | Happened. Copp went from $5.63M to $2.52M and Faulk from $6.50M to $11.38M, at once. | Store the new deal as an extension that starts next season. The cap check uses next season's cap. Applies to every way of extending. | M | Polish B4 |
-| ☐ | 1.5 | **3D takes about 1.8 GB each time it opens and never gives it back.** | Happened twice in the packaged desktop app. Memory went 87 MB, 1.9 GB, 3.7 GB, 5.4 GB over three openings, and it was still held 13 seconds after each closing. | Keep one 3D engine and reuse it, instead of starting a new one each time. If that can't be made safe, release everything the old one holds. I'll also look at why one opening needs so much. | L | Polish, old bug 6 |
+| ✅ | 1.5 | **3D takes about 1.8 GB each time it opens and never gives it back.** | Happened twice in the packaged desktop app. Memory went 87 MB, 1.9 GB, 3.7 GB, 5.4 GB over three openings, and it was still held 13 seconds after each closing. | Keep one 3D engine and reuse it, instead of starting a new one each time. If that can't be made safe, release everything the old one holds. I'll also look at why one opening needs so much. | L | Polish, old bug 6 |
 
 **1.5 is my addition to this group.** The polish report measured about 50 MB per opening and listed it with the old bugs. I measured the whole program's memory, which is what fills up a computer. Watching several games in 3D in one sitting could use all of it.
 
@@ -137,7 +137,7 @@ I won't fix these unless they turn up again.
 
 | Report | Problem | What I saw |
 |---|---|---|
-| Polish, old bug 7 | Close-up shows empty ice | The camera kept players in view in all eight of my pictures. The tester saw empty ice in about 5 of 24, so it's probably occasional. I'll take a longer look when I work on 1.5. |
+| Polish, old bug 7 | Close-up shows empty ice | The camera kept players in view in all eight of my pictures. The tester saw empty ice in about 5 of 24, so it's probably occasional. **Later, with 1.5:** it does happen, when play turns back under the camera or goes into the corner nearest it. It now happens about half as often (1.8% of the time, down from 4%). |
 | UI Details | React warning on the Scouting page | It didn't appear when I opened the page. |
 | Polish, old bugs 11, 12 and part of 13 | Passing from in front, graphics over the play, timeouts, and one-timers | The tester didn't retest these, and neither did I. |
 | Polish | The 3D timing check fails its speed limit (1.75 s against 1.5 s) | It may only be a slow moment on this computer. I'll see it each time I run the checks, and tell you if it fails. |
@@ -188,7 +188,7 @@ These are matters of taste or how you want the game to play. My pick is in bold,
 - **2.6, clubs over the cap.** Ending LTIR relief will put some clubs over the cap when a star returns. For your club, I'd warn you a week ahead and make it a task that stops the sim until you're under. Computer clubs would send players down or trade to fit. If a saved career is already over because of this bug, you'd get the same task and not a penalty.
 - **2.5 and 2.6 go together**, since both depend on knowing exactly when a player is on LTIR.
 - **3.7, lines on a phone,** and **3.13, the bracket,** are the largest UI jobs. Either could wait until after release.
-- **1.5, 3D memory,** may need a new Unity build. I'd try it without one first.
+- **1.5, 3D memory,** needed a new Unity build. Ten different games in a row now level off at about 0.9 GB.
 
 ## Things I need from you
 

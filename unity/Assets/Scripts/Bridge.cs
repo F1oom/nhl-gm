@@ -60,6 +60,9 @@ namespace Nhl3D
         void Start()
         {
             Application.targetFrameRate = 60;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            WebGLInput.captureAllKeyboardInput = false; // the keys are the app's: this scene reads none, and by default Unity takes every one from the whole page
+#endif
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             rig = new GameObject("Camera").AddComponent<CameraRig>();
             // no app yet (a standalone build): a demo arena so there's something to look at
@@ -70,7 +73,7 @@ namespace Nhl3D
         public void LoadMatch(string json)
         {
             setup = JsonUtility.FromJson<MatchSetup>(json);
-            if (world) Destroy(world.gameObject);
+            if (world) { Destroy(world.gameObject); StartCoroutine(Tidy()); }
             world = new GameObject("World").transform;
             timeline.Clear(); roles.Clear(); players = new PlayerView[0]; poses = new Pose[0];
             replays.Clear(); wasReplay = false; rig.director.Clear(); rig.fade.Clear(); rig.men.Clear();
@@ -103,6 +106,14 @@ namespace Nhl3D
             StartCoroutine(RenderReflection());
             foreach (var (what, at, face, size) in Landmarks.Where) NhlLog($"3D has {what}|{at.x:F1}|{at.y:F1}|{at.z:F1}|{face.x:F2}|{face.z:F2}|{size:F0}");
             NhlLog($"3D: {setup.arena.name}, {arena.seats.Count} seats, {crowd.Count} fans");
+        }
+
+        /// One engine serves every game, so what the last one made (its arena's meshes, both clubs' kits and logos) has to go:
+        /// Unity keeps whatever was made in code until it's told to look for what nothing uses any more.
+        System.Collections.IEnumerator Tidy()
+        {
+            yield return null; // (Destroy waits for the end of the frame)
+            yield return Resources.UnloadUnusedAssets();
         }
 
         /// Both clubs' logos, for the crests on the jerseys.
