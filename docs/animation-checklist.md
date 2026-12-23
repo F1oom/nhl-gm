@@ -165,6 +165,24 @@ Still to be seen: when a deke goes across his body, or two men are right up agai
 
 Still to be seen: an arm sometimes moves too fast for a frame or two as he lets go or shoves, and where the sticks cross between two men they can touch a leg.
 
+**Round 12 (Dec 22, 2026): slap shots and one-timers, worked over again.** Asked for after the merge. A one-timer had only ever been the slap shot over again, and hardly any were hit straight off a pass.
+
+| | Before | After |
+|---|---|---|
+| One-timers (hit as the pass gets there, never stopped), a game | under 1 | 5 |
+| How far his hips open from the net on a slap shot | 0 degrees | about 65 |
+| How far the blade is from a one-timer's puck when he hits it | about 1.5 ft | on it |
+| How far the shaft bends | never | up to 5 inches, for a twentieth of a second |
+| Fastest joint, slap shot | 2,911 degrees a second | 1,944 |
+
+- **Slap shot.** The puck's set out beside his front foot and he turns side on to the net. His chest winds round over his back leg and the blade goes up over his head (lower from in close, or in stride). He steps at the net and it unwinds from the middle out: shoulders, hips, arms, stick. The blade digs into the ice just behind the puck, the shaft bends and lets go, a little snow flies, and he finishes up on his front leg with the back skate off the ice.
+- **One-timer.** His own now. He opens up to the man passing it with his blade on the ice, takes it back only to his waist or shoulder as the pass comes, and meets the puck beside his front foot. He finishes low, pointing at the net. Sometimes he goes right down on his back knee. From the slot it's a short, quick one.
+- **The pass for it.** The man with the puck waits, then feeds him so it gets there as the stick comes down. Only when he's at a sensible angle and distance: not from behind the shooter's back, nor through the net. `choreo.ts` does the timing (the picture only: results are the same).
+- **Wrist and snap shots** bend the shaft a little too.
+- **The Close-up camera** used to stay on the passer, so a one-timer happened out of the picture. It now starts across to the shooter before the pass is made and stays with him till he has followed through.
+
+How the real ones work, and where that comes from: [Woo and others, 2004](https://ojs.ub.uni-konstanz.de/cpa/article/download/1368/1387) (good players unwind trunk first, then hips, shoulders and elbows), [The Sport Journal's review](https://thesportjournal.org/article/biomechanics-of-ice-hockey-slap-shots-which-stick-is-best/) (the blade hits the ice about a foot behind the puck; it's on the puck for about 38 thousandths of a second; the bottom hand is low on the shaft), [The Physics of Hockey](https://www.thephysicsofhockey.com/slap-shot) (stance and loading), and for one-timers [Ice Hockey Playbook](https://icehockeyplaybook.com/hockey-one-timer-technique/), [Sniper's Edge](https://www.snipersedgehockey.com/blogs/the-inside-post/breaking-down-the-one-timer) and [Learn Ice Hockey](https://learn-ice-hockey.com/technique/shooting/) (open to the passer, a shorter swing, the puck just ahead of the front foot, a low finish, the knee). None of them gives joint angles or how long each part takes, so those were set by eye.
+
 ## What's wrong everywhere
 
 These show in almost every sheet, so they come first.
@@ -233,8 +251,8 @@ These show in almost every sheet, so they come first.
 - [x] Receiving: have (10)
 - [x] Wrist shot: have (12)
 - [x] Snap shot: have (12)
-- [x] Slap shot: have (18)
-- [x] One-timer: have, as a slap shot that meets the pass (18)
+- [ ] Slap shot: redone, to be watched (18, round 12)
+- [ ] One-timer: its own now, to be watched (round 12)
 - [x] Backhand: have (26)
 - [x] Tip: have (28)
 - [x] Dekes: have (29)

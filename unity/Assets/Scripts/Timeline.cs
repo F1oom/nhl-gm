@@ -16,6 +16,7 @@ namespace Nhl3D
     {
         public bool passing, coming, shooting;
         public float shotIn; // seconds till his shot goes (nothing: it's gone)
+        public float shotAim; public bool oneTimer; public Vector3 feedFrom; // which way the net is (a heading); // it's hit straight off a pass, and which way the man passing it is (from him, the rink's axes)
         public float passIn, comeIn; // seconds till it leaves his stick, and till one gets to him
         public bool tipping; public float tipIn; public Vector3 tipAt, tipTo; // a tip: when the puck gets to him (gone by: less than nothing), where (from him, the rink's axes, and how high), and which way it goes from there
         public bool squared; // going for a man to grab hold of him, or being kept off him: he faces the way the game says, whichever way he's moving
@@ -194,12 +195,16 @@ namespace Nhl3D
             {
                 int role = (int)next.p[i], what = (int)next.p[i + 4];
                 if (what != Act.Shoot && what != Act.Slap && what != Act.Backhand || role < 0 || role >= into.Length) continue;
-                for (int j = Mathf.Max(0, i0 - 1); j + 1 < frames.Count && j < i0 + 9 && !frames[j + 1].cut; j++)
+                for (int j = Mathf.Max(0, i0 - 1); j + 1 < frames.Count && j < i0 + 11 && !frames[j + 1].cut; j++)
                 {
-                    if (!Find(frames[j], role, out var p0, out _, out _) || !Find(frames[j + 1], role, out var p1, out _, out _)) break;
+                    if (!Find(frames[j], role, out var p0, out _, out _) || !Find(frames[j + 1], role, out var p1, out float aim, out _)) break;
                     var a = new Vector2(frames[j].puck[0], frames[j].puck[1]); var b = new Vector2(frames[j + 1].puck[0], frames[j + 1].puck[1]);
                     if ((b - a).magnitude < 50f * (frames[j + 1].t - frames[j].t) || (b - p1).magnitude < (a - p0).magnitude + 1.5f || (a - p0).magnitude > 6f) continue;
-                    into[role].shooting = true; into[role].shotIn = Mathf.Max(0f, frames[j].t - t);
+                    into[role].shooting = true; into[role].shotIn = Mathf.Max(0f, frames[j].t - t); into[role].shotAim = aim;
+                    // (who had it last: a mate a way off, and it's come straight to him, and he never stopped it)
+                    int m = j; while (m > 0 && m > j - 10 && frames[m].c < 0 && !frames[m].cut) m--;
+                    var fed = new Vector2(frames[m].puck[0], frames[m].puck[1]) - p0;
+                    if (what == Act.Slap && frames[m].c >= 0 && frames[m].c != role && fed.magnitude > 9f) { into[role].oneTimer = true; into[role].feedFrom = new Vector3(fed.x, 0f, fed.y).normalized; }
                     break;
                 }
             }

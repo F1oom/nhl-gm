@@ -27,8 +27,8 @@ const count: Record<string, number> = {};
 const bump = (k: string) => { count[k] = (count[k] ?? 0) + 1; };
 
 /** The clips wanted, a name and how many: each is the first ones found, spread over the games. */
-const WANT: Record<string, number> = { knocked: 3, Beaten: 2, hit: 2, stop: 2, pivot: 1, crossover: 2, "pass-receive": 2, Slap: 1, Shoot: 2, Backhand: 3, Tip: 4, Deke: 2, DekeR: 2, Poke: 1, Save: 6, Faceoff: 1, Celebrate: 3, battle: 1, block: 3, bench: 1, box: 1, "box-out": 1, Fight: 1, Down: 3, carry: 2, "linesman-drop": 1, "ref-skate": 2, "ref-back": 2, "lines-skate": 1, "ref-stand": 1, SigGoal: 1, SigArm: 1, SigIcing: 1, SigOffside: 1, SigTrip: 1, SigHook: 1, SigSlash: 1, SigHigh: 1, SigInterfere: 1, SigWashout: 1, scrum: 1 };
-const LEN: Record<string, [number, number]> = { Deke: [0.3, 1.2], DekeR: [0.3, 1.2], knocked: [0.8, 1.2], hit: [0.8, 1.2], stop: [0.6, 1.2], pivot: [0.5, 1.2], crossover: [0.5, 1.2], "pass-receive": [0.5, 1.5], Slap: [0.2, 1.3], Shoot: [0.2, 1.3], Backhand: [0.4, 1.3], Save: [0.5, 1.6], Beaten: [0.5, 1.8], Faceoff: [0.8, 3], Celebrate: [0.5, 6], Fight: [1, 3], Down: [0.6, 3.2], bench: [-2, 6.5], box: [2, 5], "box-out": [3.5, 2.5], "linesman-drop": [2.5, 0.8], scrum: [0.5, 2.5], carry: [0, 2], "ref-skate": [0.5, 3.5], "ref-back": [1, 3], "lines-skate": [0.5, 3.5], "ref-stand": [1.5, 3.5], SigGoal: [1, 3.5], SigArm: [1, 4.5], SigIcing: [2.8, 2.8], SigOffside: [1.5, 2.5], SigTrip: [3, 3.5], SigHook: [3, 3.5], SigSlash: [3, 3.5], SigHigh: [3, 3.5], SigInterfere: [3, 3.5], SigWashout: [1, 3.5] };
+const WANT: Record<string, number> = { knocked: 3, Beaten: 2, hit: 2, stop: 2, pivot: 1, crossover: 2, "pass-receive": 2, Slap: 3, "one-timer": 6, Shoot: 2, Backhand: 3, Tip: 4, Deke: 2, DekeR: 2, Poke: 1, Save: 6, Faceoff: 1, Celebrate: 3, battle: 1, block: 3, bench: 1, box: 1, "box-out": 1, Fight: 1, Down: 3, carry: 2, "linesman-drop": 1, "ref-skate": 2, "ref-back": 2, "lines-skate": 1, "ref-stand": 1, SigGoal: 1, SigArm: 1, SigIcing: 1, SigOffside: 1, SigTrip: 1, SigHook: 1, SigSlash: 1, SigHigh: 1, SigInterfere: 1, SigWashout: 1, scrum: 1 };
+const LEN: Record<string, [number, number]> = { Deke: [0.3, 1.2], DekeR: [0.3, 1.2], knocked: [0.8, 1.2], hit: [0.8, 1.2], stop: [0.6, 1.2], pivot: [0.5, 1.2], crossover: [0.5, 1.2], "pass-receive": [0.5, 1.5], Slap: [0.1, 1.8], "one-timer": [1.2, 0.9], Shoot: [0.2, 1.3], Backhand: [0.4, 1.3], Save: [0.5, 1.6], Beaten: [0.5, 1.8], Faceoff: [0.8, 3], Celebrate: [0.5, 6], Fight: [1, 3], Down: [0.6, 3.2], bench: [-2, 6.5], box: [2, 5], "box-out": [3.5, 2.5], "linesman-drop": [2.5, 0.8], scrum: [0.5, 2.5], carry: [0, 2], "ref-skate": [0.5, 3.5], "ref-back": [1, 3], "lines-skate": [0.5, 3.5], "ref-stand": [1.5, 3.5], SigGoal: [1, 3.5], SigArm: [1, 4.5], SigIcing: [2.8, 2.8], SigOffside: [1.5, 2.5], SigTrip: [3, 3.5], SigHook: [3, 3.5], SigSlash: [3, 3.5], SigHigh: [3, 3.5], SigInterfere: [3, 3.5], SigWashout: [1, 3.5] };
 const got: Record<string, number> = {};
 const outDir = process.argv[2] ?? "unity/Logs/clips";
 fs.rmSync(outDir, { recursive: true, force: true }); fs.mkdirSync(outDir, { recursive: true });
@@ -107,6 +107,12 @@ for (const [h, a, seed] of GAMES) {
   const roleOf = (id: number) => roles.findIndex((r) => r.id === id);
   for (const e of res.events) {
     if (e.type === "shot" || e.type === "goal") {
+      // straight off a pass: a mate had it last, a way off, and the shooter never stopped it
+      const r = roleOf(e.type === "goal" ? e.scorer : e.shooter), i = at(ch.showTime(e)! - 0.05);
+      let m = i; while (m > 0 && i - m < 10 && frames[m].c < 0) m--;
+      const him = places[i]?.get(r), pass = i - m > 1 && frames[m].c >= 0 && frames[m].c !== r && roles[frames[m].c].team === roles[r]?.team && !!him && Math.hypot(frames[m].puck[0] - him[0], frames[m].puck[1] - him[1]) > 9;
+      const tag = frames[Math.min(i + 1, frames.length - 1)].p; let hit = false; for (let q = 0; q < tag.length; q += 5) if (tag[q] === r && tag[q + 4] === Act.Slap) hit = true;
+      if (pass && hit) { bump("one-timer"); clip("one-timer", i, r); }
       bump(`shot: ${e.shotType ?? "other"}`);
       if (e.type === "shot") bump(`result: ${e.result}`); else { bump("goal"); if (!e.penaltyShot && e.period <= 3) clip("Celebrate", at(ch.showTime(e)! + 0.3), roleOf(e.scorer)); }
       if (e.type === "shot" && e.result === "block" && e.blocker != null) clip("block", at(ch.showTime(e)!), roleOf(e.blocker));

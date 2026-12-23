@@ -101,7 +101,7 @@ namespace Nhl3D
         {
             public string name, title;
             public float t0, t1, lead = 1.2f, height = 7.4f, facing;
-            public Man[] men; public Func<float, Vector3> puck; public int focus, cheer = -1, fall = -1;
+            public Man[] men; public Func<float, Vector3> puck; public int focus, cheer = -1, fall = -1, kneel = -1;
             public Action<float> sample; // a real clip: read the timeline once for everybody
         }
 
@@ -129,6 +129,14 @@ namespace Nhl3D
             {
                 Vector3 From(float at) { var him = m.at(at).pos; return puck(at) - new Vector3(him.x, 0f, him.y); }
                 if (s.Tip(From(t + u), From(t + u + 0.1f), m.at(t + u).heading, ref best, out float k)) s.tipIn = u + 0.1f * k;
+            }
+            for (float u = -0.1f; now.act == Act.Slap && u < 1.1f; u += 0.02f)
+            {
+                var p = m.at(t + u).pos; var a = puck(t + u); var b = puck(t + u + 0.05f); var him = new Vector3(p.x, 0f, p.y);
+                if ((b - a).magnitude < 2.5f || (b - him).magnitude < (a - him).magnitude + 0.8f || (a - him).magnitude > 6f) continue;
+                s.shooting = true; s.shotIn = Mathf.Max(0f, u); s.shotAim = m.at(t + u).heading; var from = puck(t + u - 0.45f) - him; from.y = 0f;
+                if (from.magnitude > 9f) { s.oneTimer = true; s.feedFrom = from.normalized; }
+                break;
             }
             for (float u = 0.02f; u < (now.carry ? 0.5f : 1.2f); u += 0.02f)
             {
@@ -207,7 +215,7 @@ namespace Nhl3D
             Func<float, Vector3> puck0 = t => new Vector3(1.6f, 0.08f, 0f);
             Scene One(string name, string title, float t0, float t1, Func<float, Vector2> pos, Func<float, Vector3> pk, Func<float, int> act = null, Func<float, bool> has = null, string kind = "F", Func<float, float> heading = null) =>
                 new Scene { name = name, title = title, t0 = t0, t1 = t1, puck = pk,
-                    height = new[] { "wrist", "wrist-moving", "backhand", "backhand-moving", "slap", "one-timer", "celebrate", "poke" }.Contains(name) ? 9.5f : 7.4f, men = new[] { Mk(kind, pos, act, has, heading, puck: pk) } };
+                    height = new[] { "wrist", "wrist-moving", "backhand", "backhand-moving", "slap", "slap-close", "slap-moving", "celebrate", "poke" }.Contains(name) ? 9.5f : 7.4f, men = new[] { Mk(kind, pos, act, has, heading, puck: pk) } };
 
             // skating
             yield return One("stand", "Standing, waiting", 0f, 2.2f, still, ahead);
@@ -247,8 +255,18 @@ namespace Nhl3D
             yield return One("wrist-moving", "Wrist shot in stride", -0.2f, 1.2f, Go(16f), Then(Carried(Go(16f)), 0.5f, Line(new Vector3(9.6f, 0.08f, 0f), new Vector3(49.6f, 3f, 0f), 0.5f, 0.8f)), Do(Act.Shoot, 0f, 1.1f, Act.Skate), t => t < 0.5f, heading: net);
             yield return One("backhand", "Backhand", 0f, 1.25f, still, Then(puck0, 0.5f, Line(new Vector3(3.6f, 0.08f, 1.2f), new Vector3(41.6f, 3f, 0f), 0.5f, 0.8f)), Do(Act.Backhand, 0f, 1.1f), t => t < 0.5f, heading: net);
             yield return One("backhand-moving", "Backhand in stride", -0.2f, 1.2f, Go(16f), Then(Carried(Go(16f)), 0.5f, Line(new Vector3(11.6f, 0.08f, 1.2f), new Vector3(49.6f, 3f, 0f), 0.5f, 0.8f)), Do(Act.Backhand, 0f, 1.1f, Act.Skate), t => t < 0.5f, heading: net);
-            yield return One("slap", "Slap shot", 0f, 1.5f, still, Shot(0.75f, 3f), Do(Act.Slap, 0f, 1.35f), t => t < 0.75f, heading: net);
-            yield return One("one-timer", "One-timer (a pass, then a slap shot)", 0f, 1.4f, still, Then(Line(new Vector3(10f, 0.08f, 45f), new Vector3(1.6f, 0.08f, 0f), 0.15f, 0.75f), 0.75f, Line(new Vector3(1.6f, 0.08f, 0f), new Vector3(41.6f, 3f, 0f), 0.75f, 1.05f)), Do(Act.Slap, 0f, 1.35f), t => false, heading: net);
+            yield return One("slap", "Slap shot", 0f, 1.65f, still, Shot(0.9f, 3f), Do(Act.Slap, 0f, 1.5f), t => t < 0.9f, heading: net);
+            yield return One("slap-close", "Slap shot, the moment of it", 0.6f, 1.15f, still, Shot(0.9f, 3f), Do(Act.Slap, 0f, 1.5f), t => t < 0.9f, heading: net);
+            yield return One("slap-moving", "Slap shot in stride", 0f, 1.65f, Go(16f), Then(Carried(Go(16f)), 0.9f, Line(new Vector3(16f, 0.08f, -3.3f), new Vector3(56f, 3f, 0f), 0.9f, 1.2f)), Do(Act.Slap, 0f, 1.5f, Act.Skate), t => t < 0.9f, heading: net);
+            // (off a pass from his stick side, out where he is; hit where the position layer has it hit)
+            {
+                Func<float, float, Func<float, Vector3>> fed = (x, gone) => Then(Line(new Vector3(x + 12f, 0.08f, -42f), new Vector3(x + 1.1f, 0.08f, -3.3f), gone, 0.9f), 0.9f, Line(new Vector3(x + 1.1f, 0.08f, -3.3f), new Vector3(x + 41f, 3f, 0f), 0.9f, 1.2f));
+                for (int i = 0; i < 3; i++)
+                {
+                    float x = i == 2 ? 68f : 35f; int k = i == 1 ? 1 : 0; Func<float, Vector2> spot = t => new Vector2(x, 0f);
+                    yield return new Scene { name = new[] { "one-timer", "one-timer-knee", "one-timer-slot" }[i], title = new[] { "One-timer", "One-timer, down on his back knee", "One-timer from in close" }[i], t0 = 0f, t1 = 1.65f, height = 9.5f, kneel = k, puck = fed(x, 0.42f), men = new[] { Mk("F", spot, Do(Act.Slap, 0f, 1.5f), t => false, net, puck: fed(x, 0.42f)) } };
+                }
+            }
             // (out in front of the net, half turned to the point; he looks round after it)
             Func<float, float> inFront = t => 180f * Ease(0.95f, 1.4f, t);
             Func<float, float, Func<float, Vector3>> tipped = (y, side) => { var on = new Vector3(1.9f, y, side); return Then(Line(new Vector3(48f, 0.08f, -17f), on, 0.15f, 0.6f), 0.6f, Line(on, new Vector3(-9f, 1.8f, 1.5f), 0.6f, 0.7f, 1f)); };
@@ -498,7 +516,7 @@ namespace Nhl3D
                 foreach (var m in sc.men)
                 {
                     m.view = ModelSkater.TryMake(null, m.role, m.home, m.home ? new Color(0.05f, 0.15f, 0.45f) : new Color(0.6f, 0.08f, 0.1f), Color.white, font, m.home ? "TOR" : "MTL");
-                    if (m.view != null) { m.view.cheerAs = sc.cheer; m.view.fallAs = sc.fall; }
+                    if (m.view != null) { m.view.cheerAs = sc.cheer; m.view.fallAs = sc.fall; m.view.kneelAs = sc.kneel; }
                     if (m.view == null) throw new Exception("no player models in Resources/Players (scripts/blender/make_players.py makes them)");
                 }
                 var sheet = new Texture2D(S * Cols, S * 4, TextureFormat.RGB24, false);

@@ -105,6 +105,8 @@ export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, F
   // the officials' signals: a goal, an arm up (a delayed call, icing, offside), icing, offside, no goal; and what the penalty's for (SigBox: the rest)
   SigGoal: 18, SigArm: 19, SigIcing: 20, SigOffside: 21, SigWashout: 22, SigTrip: 23, SigHook: 24, SigSlash: 25, SigHigh: 26, SigHold: 27, SigInterfere: 28, SigRough: 29, SigCross: 30, SigBoard: 31, SigElbow: 32, SigBox: 33, Backhand: 34, Deke: 35, DekeR: 36, Scrum: 37, Shove: 38, Part: 39 } as const; // (Scrum: a hold of a man after the whistle; Shove: giving him one; Part: a linesman getting in between. Deke: he sells it one way and pulls the puck across the other, to his left; DekeR: to his right. Lineup: closing on a man to hit him; Hit: the man who takes it; Beaten: a goalie going for one that gets by him)
 export type Act = (typeof Act)[keyof typeof Act];
+/** Where a slap shot meets the puck, from him: feet toward the net, and out to his stick side (ModelSkater.cs has the same). */
+const STRIKE = [1.1, 3.3];
 /** How a shot's taken: a slap shot, a tip, off the backhand, or a wrist or snap shot. */
 const shotAct = (ty: string | undefined): Act => ty === "slap" ? Act.Slap : ty === "tip" || ty === "deflected" ? Act.Tip : ty === "backhand" ? Act.Backhand : Act.Shoot;
 export interface Role { id: number; team: TeamId | "REF"; kind: "F" | "D" | "G" | "ref" | "lines"; pos?: Position; name: string; number?: number | null }
@@ -272,7 +274,7 @@ interface Plan {
   ti: number; // the next touch to play
   rebs: { t: number; id: number; x: number; y: number }[]; // the second chances off that shot: who gets each, and where
   pin?: boolean; // they don't get it out of their own end: it's turned over there, and a shot comes straight back
-  shot?: { t: number; id: number; x: number; y: number; result: "goal" | "save" | "miss" | "block"; danger: "low" | "med" | "high"; kind: "shot" | "slap" | "tip" };
+  shot?: { t: number; id: number; x: number; y: number; result: "goal" | "save" | "miss" | "block"; danger: "low" | "med" | "high"; kind: "shot" | "slap" | "tip"; one?: boolean /* a one-timer, if the pass is there for it */; one0?: number /* when the man with it was last waiting to feed him for it */ };
   held: number; // when the man with it got it
   maxHold: number; // how long he'll keep it with nothing on before he resets it
   entry: "rush" | "carry" | "dump" | "zone"; // how the puck gets into the zone (zone: it's there already)
@@ -439,7 +441,7 @@ export class Choreographer {
   private onIce: Record<"home" | "away", number[]> = { home: [], away: [] };
   private goalie: Record<"home" | "away", number | null> = { home: null, away: null };
   private plan: Plan | null = null;
-  private flight: { from: [number, number]; to: [number, number, number]; t0: number; t1: number; hold?: number; z?: number /* how high it starts */; shot?: true; then?: { vx: number; vy: number }; next?: [number, number]; due?: number /* when it's shot from there */; goal?: "home" | "away"; who?: Ent /* a pass: the man it's for */ } | null = null;
+  private flight: { from: [number, number]; to: [number, number, number]; t0: number; t1: number; hold?: number; z?: number /* how high it starts */; shot?: true; then?: { vx: number; vy: number }; next?: [number, number]; due?: number /* when it's shot from there */; goal?: "home" | "away"; who?: Ent /* a pass: the man it's for */; one?: true /* for a one-timer: it's hit as it gets to him */ } | null = null;
   private puck: [number, number, number] = [0, 0, 0];
   private carry = -1; // the role with the puck on his stick
   private has: Ent | null = null; // who has it
@@ -1028,6 +1030,8 @@ export class Choreographer {
         const sx = e.x != null && e.x > RINK.blueLine - 1 ? Math.max(e.x, RINK.blueLine + 3.5) : e.x ?? 60, sy = e.y ?? 0; // (a point shot: a stride inside the line, where the puck can come to him)
         const ty = e.shotType;
         shot = { t: this.showT[i], id, x: sx * d, y: sy * d, result: e.type === "goal" ? "goal" : e.result, danger: (e as { danger?: "low" | "med" | "high" }).danger ?? "med", kind: ty === "slap" ? "slap" : ty === "tip" || ty === "deflected" ? "tip" : "shot" };
+        // most big slap shots are hit straight off the pass, and now and then a quick one from closer in
+        shot.one = shot.kind !== "tip" && sx > RINK.blueLine && ty !== "backhand" && ty !== "wrap" && hash(id * 7 + Math.round(this.showT[i] * 10)) < (shot.kind === "slap" ? 0.85 : 0.14);
       }
     }
     end = Math.max(end, start + 0.5);
@@ -1599,8 +1603,8 @@ export class Choreographer {
       const id = next.e.type === "goal" ? next.e.scorer : next.e.shooter;
       // the wind-up: a slap shot's big backswing, a wrist or snap shot loaded on the back foot, a tip the blade out for it
       const ty = next.e.shotType;
-      const act = shotAct(ty);
-      const wind = act === Act.Slap ? 0.75 : act === Act.Tip ? 0.6 : 0.5;
+      const act = this.oneTimer(id, now) ? Act.Slap : shotAct(ty); // (a one-timer: his stick's up as the pass comes)
+      const wind = act === Act.Slap ? 0.95 : act === Act.Tip ? 0.6 : 0.5;
       const by = this.ent(id), his = !!by && (act === Act.Tip ? this.tipping(by, now) || Math.hypot(by.x - this.puck[0], by.y - this.puck[1]) < 9 : by === this.has || (act !== Act.Shoot && act !== Act.Backhand) || Math.hypot(by.x - this.puck[0], by.y - this.puck[1]) < 5); // (a wrist shot: once the puck's got to him)
       if (his && next.at - now <= wind && this.acts.get(id)?.act !== act) this.acts.set(id, { act, until: next.at + 0.6 }); // (and holds the follow-through)
       if (next.e.type === "shot" && next.e.result === "block" && next.at - now <= 1.2) {
@@ -1846,6 +1850,10 @@ export class Choreographer {
         : S;
       const left = pl.shot.t - now;
       if (pl.shot.kind === "tip" && inZone && left < 1.9 && to !== C && S && S.on) { pl.shot.kind = "shot"; return S !== C && !S.leaving && legal(S) && !this.acrossNet(this.puck[0], this.puck[1], S.x, S.y) ? (this.said = "finds him in front", S) : undefined; } // (too late to work it back to the point)
+      if (pl.shot.one && S && to === S && S !== C && left <= 2.4 && inZone && this.canOne(S, C, d) && legal(S)) {
+        const T = this.oneTime(S, d);
+        if (left > 0.2) { pl.shot.one0 = now; if (left > T + DT / 2) return undefined; this.said = "feeds him for the one-timer"; return S; } // (he waits, and it gets there as the stick comes down)
+      }
       const [early, late] = pl.shot.kind === "tip" ? [2.6, 1.0] : pl.ps ? [4.8, 3] : [2.4, 1.1]; // (a breakaway: sprung early)
       if (to === C) { if (left <= Math.max(early + 0.4, C === S && !pl.ps ? this.shotLead(pl, C) + 0.5 : 0)) return undefined; } // he takes it there himself (or fires the point shot for the tip)
       else if (to && to.on && !to.leaving && left <= early && left > 0.25 && legal(to)) {
@@ -1867,7 +1875,7 @@ export class Choreographer {
     const spare = Math.min(pl.shot ? pl.shot.t - now : Infinity, pl.ps ? pl.ps.t - 4 - now : Infinity);
     const roll = hash(Math.round(pl.held * 10) * 7 + C.role);
     const opts = mates
-      .filter((m) => legal(m) && (!pl.shot || this.roles[m.role].id !== pl.shot.id || pl.shot.t - now < 4 || inZone) && !this.acrossNet(this.puck[0], this.puck[1], m.x, m.y))
+      .filter((m) => legal(m) && (!pl.shot || this.roles[m.role].id !== pl.shot.id || pl.shot.t - now < 4 || inZone) && !(pl.shot?.one && this.roles[m.role].id === pl.shot.id && pl.shot.t - now < 8) && !this.acrossNet(this.puck[0], this.puck[1], m.x, m.y))
       .map((m) => { const q = Math.hypot(m.x - C.x, m.y - C.y); return { m, o: open(m), v: Math.min(open(m), 12) * 0.6 + (inZone ? 0 : (m.x - C.x) * d * 0.09) - Math.abs(q - 28) * 0.05 + (Math.abs(m.y) < 36 ? 0.5 : 0) + hash(Math.round(pl.held * 10) + m.role * 5) * 2 }; })
       .sort((u, v) => v.v - u.v);
     const free = opts.find((o) => o.o > (pressed ? 3.4 : 5));
@@ -1961,6 +1969,26 @@ export class Choreographer {
 
   private letGo(vx: number, vy: number) { this.has = null; this.loose = { vx, vy }; }
 
+  /** Where a slap shot's hit: beside his front foot, on his stick side (they all shoot right), as he stands side on to the net. */
+  private strike(p: Ent, d: number): [number, number] {
+    const h = Math.atan2(-p.y, RINK.goalLine * d - p.x);
+    return [p.x + Math.cos(h) * STRIKE[0] + Math.sin(h) * STRIKE[1], p.y + Math.sin(h) * STRIKE[0] - Math.cos(h) * STRIKE[1]];
+  }
+  /** Whether he can hit one straight off a pass from this man: it comes from in front of him as he opens up to it, not from behind his back. */
+  private canOne(S: Ent, C: Ent, d: number): boolean {
+    const [x, y] = this.strike(S, d), q = Math.hypot(C.x - S.x, C.y - S.y), h = Math.atan2(-S.y, RINK.goalLine * d - S.x);
+    const from = (((Math.atan2(C.y - S.y, C.x - S.x) - h) * 180) / Math.PI + 540) % 360 - 180; // (to his left is more than nothing)
+    const [kx, ky] = inRink(x, y, 0.8);
+    return q > 11 && q < 60 && from < 35 && from > -150 && kx === x && ky === y && x * d < RINK.goalLine - 3 && !this.acrossNet(this.puck[0], this.puck[1], x, y);
+  }
+  /** How long the pass for a one-timer takes. */
+  private oneTime(S: Ent, d: number): number { const [x, y] = this.strike(S, d); return clamp(Math.hypot(x - this.puck[0], y - this.puck[1]) / 80, 0.25, 0.7); }
+  /** Whether the shot that's coming is a one-timer: the man with it is waiting to feed him, or it's on its way. */
+  private oneTimer(id: number, now: number): boolean {
+    const s = this.plan?.shot;
+    return (!!this.flight?.one && !!this.flight.who && this.roles[this.flight.who.role].id === id) || (!!s?.one && s.id === id && s.one0 != null && now - s.one0 < DT * 1.5);
+  }
+
   /** How long a point shot takes to get to the man who'll tip it. */
   private tipTime(id: number): number { const p = this.ent(id); return p ? clamp(Math.hypot(p.x - this.puck[0], p.y - this.puck[1]) / 105, 0.25, 0.9) : 0.4; }
 
@@ -1971,11 +1999,12 @@ export class Choreographer {
     const id = e.type === "goal" ? e.scorer : e.shooter;
     const result = e.type === "goal" ? ("goal" as const) : e.result;
     const shooter = this.ent(id);
-    const ty = e.shotType;
-    if (shooter && (shotAct(ty) !== Act.Tip || Math.hypot(shooter.x - this.puck[0], shooter.y - this.puck[1]) < 9)) this.acts.set(id, { act: shotAct(ty), until: now + 0.6 }); // (a tip: if it got to him)
+    const ty = e.shotType, one = !!this.flight?.one && this.flight.who === shooter;
+    if (one) this.acts.set(id, { act: Act.Slap, until: now + 0.6 });
+    else if (shooter && (shotAct(ty) !== Act.Tip || Math.hypot(shooter.x - this.puck[0], shooter.y - this.puck[1]) < 9)) this.acts.set(id, { act: shotAct(ty), until: now + 0.6 }); // (a tip: if it got to him)
     // off his stick if he has it, else from wherever the puck is (a one-timer, a loose puck whacked at)
     const nearStick = shooter && Math.hypot(shooter.x - this.puck[0], shooter.y - this.puck[1]) < 6;
-    const from: [number, number] = nearStick && shooter && shotAct(ty) !== Act.Tip ? [shooter.x + Math.cos((shooter.h * Math.PI) / 180) * 1.5, shooter.y + Math.sin((shooter.h * Math.PI) / 180) * 1.5] : [this.puck[0], this.puck[1]];
+    const from: [number, number] = one ? [this.puck[0], this.puck[1]] : nearStick && shooter && shotAct(ty) !== Act.Tip ? [shooter.x + Math.cos((shooter.h * Math.PI) / 180) * 1.5, shooter.y + Math.sin((shooter.h * Math.PI) / 180) * 1.5] : [this.puck[0], this.puck[1]];
     this.has = null; this.loose = null;
     const g = this.goalie[side === "home" ? "away" : "home"];
     const ge = g != null ? this.ent(g) : undefined;
@@ -2073,7 +2102,9 @@ export class Choreographer {
     if (this.flight) {
       const f = this.flight;
       // a pass is on his stick: if he's quicker or slower than the passer thought, he reaches for it (a few feet)
-      if (f.who && f.who.on && now < f.t1 + DT) {
+      if (f.one && this.launches.length && now >= this.launches[0].at - 1e-9) { this.puck = [f.to[0], f.to[1], 0]; this.shoot(now, this.launches.shift()!); return; } // (hit as it gets there)
+      if (f.one && f.who && f.who.on && pl) [f.to[0], f.to[1]] = this.strike(f.who, this.dir(pl.team, this.period));
+      else if (f.who && f.who.on && now < f.t1 + DT) {
         const left = Math.max(0, f.t1 - now), dx = f.who.x + f.who.vx * left - f.to[0], dy = f.who.y + f.who.vy * left - f.to[1], q = Math.hypot(dx, dy) || 1, by = Math.min(q, 14 * DT);
         const kept = pl && f.to[0] * this.dir(pl.team, this.period) > RINK.blueLine + 2;
         [f.to[0], f.to[1]] = inRink(f.to[0] + (dx / q) * by, f.to[1] + (dy / q) * by, 1);
@@ -2157,13 +2188,15 @@ export class Choreographer {
           if (this.puck[0] * d > RINK.blueLine && !this.fromOut(now, pl, d)) to[0] = d * Math.max(to[0] * d, RINK.blueLine + 3); // (kept in at the line)
           // the shooter pulls up at his spot: it's put on his stick there, not past him
           const S = pl.shot && this.roles[tgt.role].id === pl.shot.id && !pl.ps ? pl.shot : undefined;
-          if (S) { const l = Math.hypot(S.x - tgt.x, S.y - tgt.y), f = l < 1 ? 1 : Math.min(1, (Math.hypot(tgt.vx, tgt.vy) * T) / l); to = [tgt.x + (S.x - tgt.x) * f, tgt.y + (S.y - tgt.y) * f]; }
+          const one = !!S && S.one0 === now;
+          if (one) { to = this.strike(tgt, d); T = Math.max(0.15, S!.t - now); }
+          else if (S) { const l = Math.hypot(S.x - tgt.x, S.y - tgt.y), f = l < 1 ? 1 : Math.min(1, (Math.hypot(tgt.vx, tgt.vy) * T) / l); to = [tgt.x + (S.x - tgt.x) * f, tgt.y + (S.y - tgt.y) * f]; }
           if (short && !pl.ps) to[0] = d * Math.min(to[0] * d, RINK.blueLine - 0.5);
           this.acts.set(this.roles[this.has.role].id, { act: Act.Pass, until: now + 0.3 });
           this.has = null;
           const dx = to[0] - this.puck[0], dy = to[1] - this.puck[1], dist = Math.hypot(dx, dy) || 1;
           const on = Math.max(S ? 4 : 12, (tgt.vx * dx + tgt.vy * dy) / dist + 6); // still sliding on ahead of a man in full stride
-          this.flight = { from: [this.puck[0], this.puck[1]], to: [to[0], to[1], 0], t0: now, t1: now + T, then: { vx: (to[0] * d > RINK.blueLine && this.puck[0] * d > RINK.blueLine ? Math.max(0, (dx / dist) * on * d) * d : (dx / dist) * on), vy: (dy / dist) * on }, who: tgt }; // (one inside the line doesn't slide out over it)
+          this.flight = { from: [this.puck[0], this.puck[1]], to: [to[0], to[1], 0], t0: now, t1: now + T, then: { vx: (to[0] * d > RINK.blueLine && this.puck[0] * d > RINK.blueLine ? Math.max(0, (dx / dist) * on * d) * d : (dx / dist) * on), vy: (dy / dist) * on }, who: tgt, ...(one ? { one: true as const } : {}) }; // (one inside the line doesn't slide out over it)
           this.offIron();
           pl.chaser = this.roles[tgt.role].id;
           this.tally.passes++;
