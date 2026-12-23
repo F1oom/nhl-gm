@@ -13,10 +13,12 @@ import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { View } from "../../App.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import InSeasonMarket from "./InSeasonMarket.tsx";
+import Confirm from "../Confirm.tsx";
 import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "../kit.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
 const POS_FILTERS = ["All", "C", "LW", "RW", "D", "G"] as const;
+const REGULAR = 70; // rated this or better, you'd miss him: ask before the season starts without him
 const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good", Happy: "good", Content: "", Unhappy: "warn", Furious: "bad" };
 
 export default function FreeAgency({ go }: { go?: (v: View) => void }) {
@@ -32,6 +34,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   const assignments = useGm((s) => s.assignments);
   const SALARY_CAP = capForYear(fa?.year ?? 2026); // next season's cap applies to this market
   const [posFilter, setPosFilter] = useState<(typeof POS_FILTERS)[number]>("All");
+  const [leaving, setLeaving] = useState(false); // asking about your unsigned players before the season starts
   const [marketTab, setMarketTab] = useState<"ufa" | "rfa">("ufa");
   const [mSort, toggleMSort] = useSort<"name" | "pos" | "age" | "ovr" | "pot" | "ask">({ key: "ovr", desc: true });
 
@@ -67,7 +70,8 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     : rfaOpen.some((r) => r.sheet) ? "Answer the offer sheet for your player"
     : rfaOpen.some((r) => r.filed) ? "Settle or hold your arbitration hearings"
     : over ? "Get under next season’s cap" : null;
-  const unsigned = expiring.filter((p) => !rfa[p.id] || rfa[p.id].done || !rfa[p.id].qualified).length;
+  const walking = expiring.filter((p) => !rfa[p.id] || rfa[p.id].done || !rfa[p.id].qualified).sort((a, b) => b.overall - a.overall);
+  const unsigned = walking.length, missed = walking.filter((p) => p.overall >= REGULAR);
   const onQo = expiring.filter((p) => rfa[p.id]?.qualified && !rfa[p.id].done).length;
 
   // Your own players' asks depend on their mood: discount if happy, premium if not, no deal if furious.
@@ -91,8 +95,18 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
       <PageHead
         title={`${fa.year} free agency`}
         sub="Teams are cut down to 30 contracts (23 NHL plus the minors). Re-sign your own players, then shop the open market."
-        actions={<button className="btn btn-primary" disabled={!!blocker} onClick={finish} title={blocker ? `${blocker} before the season can start` : undefined}>Start the {seasonLabel(fa.year)} season</button>}
+        actions={<button className="btn btn-primary" disabled={!!blocker} onClick={() => (missed.length ? setLeaving(true) : finish())} title={blocker ? `${blocker} before the season can start` : undefined}>Start the {seasonLabel(fa.year)} season</button>}
       />
+      {leaving && (
+        <Confirm title={missed.length === 1 ? `Start the season without ${missed[0].name}?` : `Start the season without these ${missed.length} players?`} yes="Start the season" no="Go back" onYes={finish} onNo={() => setLeaving(false)}>
+          <p>{missed.length === 1 ? "He hasn’t signed a new deal, so he" : "They haven’t signed new deals, so they"}’ll leave for free agency and you get nothing for {missed.length === 1 ? "him" : "them"}.</p>
+          <table className="tbl compact" style={{ marginTop: "var(--sp-3)" }}>
+            <thead><tr><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th></tr></thead>
+            <tbody>{missed.map((p) => <tr key={p.id}><td className="l">{p.name}</td><td className="l dim">{p.pos}</td><td>{p.age}</td><td className="strong">{p.overall}</td></tr>)}</tbody>
+          </table>
+          {unsigned > missed.length && <p className="small muted" style={{ marginTop: "var(--sp-3)" }}>{unsigned - missed.length} other{unsigned - missed.length === 1 ? "" : "s"} rated under {REGULAR} will leave too.</p>}
+        </Confirm>
+      )}
       {blocker && !over && <p className="small warn-t" style={{ marginTop: "calc(-1 * var(--sp-2))", marginBottom: "var(--sp-3)" }}>{blocker} before the season can start.</p>}
       {(unsigned > 0 || onQo > 0) && !blocker && (
         <p className="small muted" style={{ marginTop: "calc(-1 * var(--sp-2))", marginBottom: "var(--sp-3)" }}>
