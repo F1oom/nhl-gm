@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { TradeOffer } from "../../engine/season/offers.ts";
 import { valueOfPlayer } from "../../engine/trades.ts";
-import { useGm } from "../store.ts";
+import { useGm, tradablePickYear } from "../store.ts";
 import { peekSeason } from "../season/seasonSession.ts";
 import { pickWorthNow } from "../pickOutlook.ts";
 import { formatCap, termText } from "../../engine/contracts.ts";
@@ -22,7 +22,7 @@ export default function Deal({ offer, byId, header, actions, worth = valueOfPlay
 }) {
   const send = offer.youSend.map((id) => byId.get(id)).filter((p): p is LeaguePlayer => !!p);
   const recv = offer.youReceive.map((id) => byId.get(id)).filter((p): p is LeaguePlayer => !!p);
-  const pv = pickWorthNow(useGm.getState(), peekSeason());
+  const pv = pickWorthNow(useGm.getState(), peekSeason(), tradablePickYear(useGm.getState()));
   const sendV = send.reduce((s, p) => s + worth(p), 0) + offer.sendPicks.reduce((s, id) => s + pv(id), 0);
   const recvV = recv.reduce((s, p) => s + worth(p), 0) + offer.recvPicks.reduce((s, id) => s + pv(id), 0);
   const capDelta = recv.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0) - send.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);

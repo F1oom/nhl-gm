@@ -53,8 +53,8 @@ import { arcOf, curveDelta, summerTurn, performance, ahlPerformance, arcStory, K
 import { autoLineupFor } from "../engine/roster.ts";
 import { faAsk, inSeasonAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, extensionContract, maxExtensionYears, clauseFor, expiryFor, FA_TEAM, MAX_TERM_NEW, type MarketTeam } from "../engine/offseason/freeagency.ts";
 import { qualifyingOffer, arbEligible, aiSheetFor, compensation, describeComp, pickId, playerSignsSheet, aiMatches, comparables, arbValue, playerFiling, arbAward, walkAwayThreshold, SHEET_MAX_YEARS, type CompPick } from "../engine/rfa.ts";
-import { valueOfPlayer, generatePicks } from "../engine/trades.ts";
-import { pickSlots } from "./pickOutlook.ts";
+import { valueOfPlayer, generatePicks, picksAhead, type DraftPickAsset } from "../engine/trades.ts";
+import { pickSlots, usedPicks, boardAfter } from "./pickOutlook.ts";
 import { makeOffers, offerStillValid, type TradeOffer, type OfferContext, type TradeTerms } from "../engine/season/offers.ts";
 import type { LeagueTransaction } from "../engine/season/aiTrades.ts";
 import { LEAGUE } from "./league.ts";
@@ -167,7 +167,7 @@ export function offerContext(
     terms, you, players, year: s.seasonYear, phase, day, records,
     aiTeams: LEAGUE.teams.map((t) => t.tri).filter((t) => t !== you),
     teamNames: Object.fromEntries(LEAGUE.teams.map((t) => [t.tri, t.short])),
-    picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s), pickSlots(s, records)),
+    picks: tradablePicks(s, records),
     pickOwner: (id: string, orig: string) => s.pickOwners[id] ?? orig,
     capUsed: (tri: string) => capUsedFor(tri, players, s.assignments, you, s.deadCap),
     capAfter: (partner, youSend, youReceive) => capAfterTrade(players, you, partner, youSend, youReceive, s.assignments, s.deadCap),
@@ -175,7 +175,13 @@ export function offerContext(
   };
 }
 
-/** The draft whose picks are on the trade market: this summer's until it has been held, then next year's. */
+/** Every pick on the trade market: the next draft's (the ones not used yet) and the three after it. */
+export function tradablePicks(s: GmState, records?: Record<string, TeamRecord>): DraftPickAsset[] {
+  const used = usedPicks(s.draft);
+  return picksAhead(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s), pickSlots(s, records)).filter((p) => !used.has(p.id));
+}
+
+/** The next draft whose picks are on the trade market: this summer's until it has been held, then next year's. */
 export function tradablePickYear(s: Pick<GmState, "draft" | "seasonYear">): number {
   if (s.draft) return s.draft.onClock >= s.draft.order.length ? s.draft.year + 1 : s.draft.year;
   return s.seasonYear + 1;
@@ -972,7 +978,7 @@ export const useGm = create<GmState>()(
         set((s) => {
           const players = allPlayers(poolOf(s));
           const byId = new Map(players.map((p) => [p.id, p]));
-          const owner = (id: string) => s.pickOwners[id] ?? id.split("-")[0];
+          const used = usedPicks(s.draft), owner = (id: string) => (used.has(id) ? "" : s.pickOwners[id] ?? id.split("-")[0]); // (a pick already used is nobody's)
           const p = byId.get(d.player.id);
           if (!p || p.team !== d.seller) return {};
           if (d.back.some((b) => (b.kind === "player" ? byId.get(b.id)?.team !== d.buyer : s.pipeline?.players[b.id]?.team !== d.buyer))) return {};
@@ -1862,7 +1868,7 @@ export const useGm = create<GmState>()(
         const locked = s.tradeDeadline.passed && phase === "season";
         const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
         const teamOf = new Map(players.map((p) => [p.id, p.team]));
-        const owner = (id: string) => s.pickOwners[id] ?? id.split("-")[0];
+        const used = usedPicks(s.draft), owner = (id: string) => (used.has(id) ? "" : s.pickOwners[id] ?? id.split("-")[0]); // (a pick already used is nobody's)
 
         // drop stale offers: wrong phase/year, too old (10 days), or no longer possible
         let offers = s.tradeOffers.filter((o) => !locked && o.year === year && o.phase === phase
@@ -1922,7 +1928,7 @@ export const useGm = create<GmState>()(
             const moves: [number, string][] = [...o.youSend.map((id) => [id, o.from] as [number, string]), ...o.youReceive.map((id) => [id, you] as [number, string])];
             if (moves.some(([id, to]) => { const p = byId.get(id); return !!p && !!terms.block(p, to); })) return {};
           }
-          const owner = (pid: string) => s.pickOwners[pid] ?? pid.split("-")[0];
+          const used = usedPicks(s.draft), owner = (pid: string) => (used.has(pid) ? "" : s.pickOwners[pid] ?? pid.split("-")[0]); // (a pick already used is nobody's)
           const remaining = s.tradeOffers.filter((x) => x.id !== o.id);
           if (!offerStillValid(o, (pid) => teamOf.get(pid), owner, you)) return { tradeOffers: remaining };
           const rosters = { ...s.rosters };
@@ -1944,7 +1950,7 @@ export const useGm = create<GmState>()(
           const log: YourTrade = { team: s.teamTri ?? undefined, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: o.from,
             sent: o.youSend.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), received: o.youReceive.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), picksSent: o.sendPicks.length, picksReceived: o.recvPicks.length };
           return {
-            rosters, pickOwners, lineups, assignments, contracts, deadCap,
+            rosters, pickOwners, draft: boardAfter(s.draft, pickOwners), lineups, assignments, contracts, deadCap,
             tradeBlock: s.tradeBlock.filter((pid) => !moved.has(pid)),
             yourTrades: [...(s.yourTrades ?? []), log].slice(-60),
             transactions: [...s.transactions, yourTradeLine(s.seasonYear, log, o.youSend, o.youReceive)].slice(-40),
@@ -1982,7 +1988,7 @@ export const useGm = create<GmState>()(
           players, teams, cap, year, phase, day, records,
           names: Object.fromEntries(LEAGUE.teams.map((t) => [t.tri, t.short])),
           capUsed: (tri) => capUsedFor(tri, players, {}, null, s.deadCap),
-          picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s), pickSlots(s, records)),
+          picks: tradablePicks(s, records),
           pickOwner: (id, orig) => s.pickOwners[id] ?? orig,
           minors: minorsSet(players, {}, null),
         }, rng, Math.min(count, 4));
@@ -1992,7 +1998,7 @@ export const useGm = create<GmState>()(
         for (const d of deals) { for (const m of d.moves) rosters[m.id] = m.to; for (const m of d.pickMoves) pickOwners[m.id] = m.to; }
         const lineups = { ...s.lineups };
         for (const d of deals) for (const t of d.teams) delete lineups[t];
-        return { rosters, pickOwners, lineups, aiTradeClock: nextClock, transactions: [...s.transactions, ...deals].slice(-40) };
+        return { rosters, pickOwners, draft: boardAfter(s.draft, pickOwners), lineups, aiTradeClock: nextClock, transactions: [...s.transactions, ...deals].slice(-40) };
       }),
 
       recordCareers: (year, stats) => set((s) => {
@@ -2054,7 +2060,7 @@ export const useGm = create<GmState>()(
         const pool = allPlayers(poolOf(s));
         const names = (ids: number[]) => ids.map((id) => pool.find((x) => x.id === id)?.name ?? `#${id}`);
         const log: YourTrade = { team: t.you, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: t.partner, sent: names(t.sendPlayers), received: names(t.recvPlayers), picksSent: t.sendPicks.length, picksReceived: t.recvPicks.length };
-        return { rosters, pickOwners, lineups, contracts, deadCap, yourTrades: [...(s.yourTrades ?? []), log].slice(-60), transactions: [...s.transactions, yourTradeLine(s.seasonYear, log, t.sendPlayers, t.recvPlayers)].slice(-40) };
+        return { rosters, pickOwners, draft: boardAfter(s.draft, pickOwners), lineups, contracts, deadCap, yourTrades: [...(s.yourTrades ?? []), log].slice(-60), transactions: [...s.transactions, yourTradeLine(s.seasonYear, log, t.sendPlayers, t.recvPlayers)].slice(-40) };
       }),
 
       runTradeDeadline: (records) => set((s) => {

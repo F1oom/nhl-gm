@@ -11,7 +11,7 @@
  * Every pitch is one the AI would agree to and that fits both caps.
  */
 import type { LeaguePlayer } from "../roster.ts";
-import { valueOfPlayer, pickValue, evaluateTrade, type DraftPickAsset } from "../trades.ts";
+import { valueOfPlayer, worthOfPick, picksInPlay, evaluateTrade, type DraftPickAsset } from "../trades.ts";
 import { groupOf, groupStrength, makeOffer, worthOf, blockOf, type Group, type OfferContext, type TradeOffer } from "./offers.ts";
 import { clubs, WEAK_STARTER, type Club } from "./aiGm.ts";
 import { Rng } from "../sim/rng.ts";
@@ -32,7 +32,7 @@ function planCtx(ctx: OfferContext) {
 function yourAssets(ctx: OfferContext, you: Club, to: string): ({ kind: "player"; p: LeaguePlayer; v: number } | { kind: "pick"; pick: DraftPickAsset; v: number })[] {
   const keep = new Set([...you.roster].sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a)).slice(0, 6).map((p) => p.id));
   const out: ({ kind: "player"; p: LeaguePlayer; v: number } | { kind: "pick"; pick: DraftPickAsset; v: number })[] = [];
-  for (const pk of ctx.picks) if (pk.round <= 4 && ctx.pickOwner(pk.id, pk.originalTeam) === ctx.you) out.push({ kind: "pick", pick: pk, v: pickValue(pk.round, pk.slot) });
+  for (const pk of picksInPlay(ctx.picks, ctx.pickOwner, ctx.you, 4)) out.push({ kind: "pick", pick: pk, v: worthOfPick(pk) });
   for (const p of you.roster) if (!keep.has(p.id) && p.pos !== "G" && age(p) <= 23 && worthOf(ctx, p) >= 2 && !blockOf(ctx, p, to)) out.push({ kind: "player", p, v: worthOf(ctx, p) });
   return out;
 }
@@ -81,8 +81,8 @@ export function capPitch(ctx: OfferContext, rng: Rng, cs = planCtx(ctx)): TradeO
   if (!dump) return null;
   // a pick worth the cost of carrying him
   const burden = Math.max(0, (hit(dump) / 1_000_000) * 1.5 - valueOfPlayer(dump) * 0.6, ctx.terms ? -worthOf(ctx, dump) : 0);
-  const picks = ctx.picks.filter((pk) => pk.round <= 4 && ctx.pickOwner(pk.id, pk.originalTeam) === from.tri).sort((a, b) => b.round - a.round);
-  const sweetener = picks.find((pk) => pickValue(pk.round, pk.slot) >= burden);
+  const picks = picksInPlay(ctx.picks, ctx.pickOwner, from.tri, 4).sort((a, b) => worthOfPick(a) - worthOfPick(b));
+  const sweetener = picks.find((pk) => worthOfPick(pk) >= burden);
   if (!sweetener && burden > 0.5) return null;
   const name = ctx.teamNames[from.tri] ?? from.tri;
   return {

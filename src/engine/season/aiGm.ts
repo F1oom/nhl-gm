@@ -18,7 +18,7 @@
  *    deal, and nobody is left with fewer than two goalies.
  */
 import type { LeaguePlayer } from "../roster.ts";
-import { valueOfPlayer, pickValue, type DraftPickAsset } from "../trades.ts";
+import { valueOfPlayer, worthOfPick, planPickFactor, picksInPlay, type DraftPickAsset } from "../trades.ts";
 import { groupOf, groupStrength, type Group } from "./offers.ts";
 import type { TeamRecord } from "./types.ts";
 import { Rng } from "../sim/rng.ts";
@@ -79,14 +79,14 @@ export function perceived(c: Club, p: LeaguePlayer): number {
   if (c.plan === "contender") return v * (age(p) >= 30 ? 1.1 : age(p) <= 21 ? 0.85 : 1);
   return v;
 }
-const pickWorth = (c: Club, pk: DraftPickAsset) => pickValue(pk.round, pk.slot) * (c.plan === "rebuilding" ? 1.3 : c.plan === "contender" ? 0.8 : 1);
+const pickWorth = (c: Club, pk: DraftPickAsset) => worthOfPick(pk) * planPickFactor(c.plan, pk.away);
 
 type Asset = { kind: "player"; p: LeaguePlayer } | { kind: "pick"; pick: DraftPickAsset };
 
 /** What a club can offer: its picks (rounds 1-4), its young players outside the lineup, and spare players at a position. */
 function assetsOf(ctx: GmContext, c: Club, spare?: Group): Asset[] {
   const out: Asset[] = [];
-  for (const pk of ctx.picks) if (pk.round <= 4 && ctx.pickOwner(pk.id, pk.originalTeam) === c.tri) out.push({ kind: "pick", pick: pk });
+  for (const pk of picksInPlay(ctx.picks, ctx.pickOwner, c.tri, 4)) out.push({ kind: "pick", pick: pk });
   const keep = new Set([...c.roster].sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a)).slice(0, 4).map((p) => p.id));
   for (const p of c.roster) {
     if (keep.has(p.id) || p.pos === "G") continue;
@@ -181,7 +181,7 @@ export function capDeal(ctx: GmContext, cs: Map<string, Club>, rng: Rng): GmDeal
   const to = takers[rng.int(0, Math.min(2, takers.length - 1))];
   // the taker wants the burden covered: a pick worth the cost of the space
   const burden = Math.max(0, hit(dump) / 1_000_000 * 1.5 - perceived(to, dump) * 0.6);
-  const picks = assetsOf(ctx, from).filter((a): a is { kind: "pick"; pick: DraftPickAsset } => a.kind === "pick").sort((a, b) => b.pick.round - a.pick.round);
+  const picks = assetsOf(ctx, from).filter((a): a is { kind: "pick"; pick: DraftPickAsset } => a.kind === "pick").sort((a, b) => pickWorth(to, a.pick) - pickWorth(to, b.pick));
   const sweetener = picks.find((a) => pickWorth(to, a.pick) >= burden) ?? (burden <= 0.5 ? null : undefined);
   if (sweetener === undefined) return null;
   const give: Asset[] = [{ kind: "player", p: dump }, ...(sweetener ? [sweetener] : [])];

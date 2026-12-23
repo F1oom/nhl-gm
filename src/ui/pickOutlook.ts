@@ -46,10 +46,26 @@ export function pickSlots(s: Gm, records?: Record<string, TeamRecord>): Map<stri
 /** The records that say where a club will finish: this season's, until it's over with. */
 export const recordsNow = (gm: Pick<GmState, "seasonYear" | "draft" | "fa">, season: Season | null) => (season && season.year === gm.seasonYear && !gm.draft && !gm.fa ? season.records : undefined);
 
-/** What a pick is worth right now, by its id ("EDM-2027-R1"). */
-export function pickWorthNow(gm: GmState, season: Season | null): (id: string) => number {
+/** What a pick is worth right now, by its id ("EDM-2027-R1"); `next` is the next draft's year (store.tradablePickYear). */
+export function pickWorthNow(gm: GmState, season: Season | null, next: number): (id: string) => number {
   const slots = pickSlots(gm, recordsNow(gm, season));
-  return (id) => pickValue(Number(id.split("-R")[1]), slots.get(id.split("-")[0]));
+  return (id) => { const [tri, year, r] = id.split("-"); return pickValue(Number(r.slice(1)), slots.get(tri), Number(year) - next); };
+}
+
+type Draft = NonNullable<GmState["draft"]>;
+/** The pick behind each spot on the draft board ("EDM-2027-R1"), traded or not. */
+const boardPicks = (d: Draft): string[] => {
+  const base = d.base ?? [], first = d.lottery ? [...d.lottery.order, ...base.slice(d.lottery.order.length)] : base;
+  return d.order.map((_, i) => `${(i < base.length ? first : base)[i % base.length]}-${d.year}-R${Math.floor(i / base.length) + 1}`);
+};
+/** The picks already used at this summer's draft: there's nothing left to trade. */
+export const usedPicks = (d: Draft | null | undefined): Set<string> => new Set(d?.base?.length ? boardPicks(d).slice(0, d.onClock) : []);
+/** The draft board after a trade: each pick still to come belongs to whoever owns it now. */
+export function boardAfter(d: Draft | null, owners: Record<string, string>): Draft | null {
+  if (!d?.base?.length || d.onClock >= d.order.length) return d;
+  const ids = boardPicks(d);
+  const order = d.order.map((tri, i) => (i < d.onClock ? tri : owners[ids[i]] ?? ids[i].split("-")[0]));
+  return order.every((tri, i) => tri === d.order[i]) ? d : { ...d, order };
 }
 
 /** Where a first-rounder is likely to fall: "about 27th", or "6th" once the order's set. */

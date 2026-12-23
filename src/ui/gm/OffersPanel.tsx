@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useGm, usePlayerPool } from "../store.ts";
+import { useGm, usePlayerPool, tradablePickYear } from "../store.ts";
 import { allPlayers, teamByTri } from "../league.ts";
 import { formatCap, termText } from "../../engine/contracts.ts";
 import { pickWorthNow } from "../pickOutlook.ts";
@@ -38,7 +38,7 @@ export default function OffersPanel() {
   const gm = useGm.getState();
   const you = gm.teamTri ?? "";
   const terms = tradeTerms(gm, gm.draft || gm.fa ? null : peekSeason());
-  const pv = pickWorthNow(gm, peekSeason());
+  const pv = pickWorthNow(gm, peekSeason(), tradablePickYear(gm));
   const worth = (p: LeaguePlayer | undefined) => (p ? terms.worth(p) : 0);
   const line = (p: LeaguePlayer | undefined) => p && (
     <div key={p.id} style={{ padding: "2px 0" }}>

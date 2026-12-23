@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { publicRequests } from "../roomOffice.ts";
 import { PUBLIC_DISCOUNT } from "../../engine/locker.ts";
-import { useGm, usePlayerPool, capUsedFor, capAfterTrade, tradablePickYear, currentCap, retainedCount } from "../store.ts";
+import { useGm, usePlayerPool, capUsedFor, capAfterTrade, tradablePicks, currentCap, retainedCount } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { formatCap } from "../../engine/contracts.ts";
-import { generatePicks, pickValue, valueOfPlayer, evaluateTrade, playerTradeValue } from "../../engine/trades.ts";
+import { worthOfPick, valueOfPlayer, evaluateTrade, playerTradeValue } from "../../engine/trades.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import OffersPanel from "./OffersPanel.tsx";
 import { pickSlots, recordsNow, slotText } from "../pickOutlook.ts";
@@ -34,10 +34,11 @@ export default function TradeCenter() {
   const tradeLevel = useGm((s) => s.difficulty?.trades ?? "normal");
   const tradingLocked = useGm((s) => s.tradeDeadline.passed);
   const SALARY_CAP = useGm((s) => currentCap(s));
-  const pickYear = useGm((s) => tradablePickYear(s));
-  const slots = pickSlots(useGm.getState(), recordsNow(useGm.getState(), peekSeason())); // (the same map until something changes)
-  const pickWorth = (p: { round: number; slot?: number }) => pickValue(p.round, p.slot);
-  const ALL_PICKS = useMemo(() => generatePicks(TEAMS.map((t) => t.tri), pickYear, slots), [pickYear, slots]);
+  const draft = useGm((s) => s.draft), seasonYear = useGm((s) => s.seasonYear);
+  const records = recordsNow(useGm.getState(), peekSeason());
+  const slots = pickSlots(useGm.getState(), records); // (the same map until something changes)
+  const pickWorth = worthOfPick;
+  const ALL_PICKS = useMemo(() => tradablePicks(useGm.getState(), records), [slots, draft, seasonYear]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = useNav((s) => s.tradeStart);
   const [partnerSel, setPartnerSel] = useState(start?.partner ?? "");
@@ -80,7 +81,7 @@ export default function TradeCenter() {
   const partner = partnerSel && partnerSel !== you ? partnerSel : (TEAMS.find((t) => t.tri !== you)!.tri);
 
   const pickOwner = (id: string, orig: string) => pickOwners[id] ?? orig;
-  const picksOf = (tri: string) => ALL_PICKS.filter((p) => pickOwner(p.id, p.originalTeam) === tri);
+  const picksOf = (tri: string) => ALL_PICKS.filter((p) => pickOwner(p.id, p.originalTeam) === tri).sort((a, b) => a.year - b.year || a.round - b.round);
 
   const yourPlayers = rosterOf(you, pool).sort((a, b) => b.overall - a.overall);
   const partnerPlayers = rosterOf(partner, pool).sort((a, b) => b.overall - a.overall);
@@ -129,8 +130,8 @@ export default function TradeCenter() {
   const plan = market.plans.get(partner) ?? "bubble";
   const yearsSent = (id: number) => sentPlayers.find((p) => p.id === id)?.contract?.yearsRemaining ?? 1;
   // several players for fewer: the extra ones are worth less to them (packageWorth)
-  const theyGet = packageWorth(sentPlayers.map((p) => marketValue(plan, p, market.demand, "in") * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p))), recvdPlayers.length) + sentPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand, p.slot), 0) + (retained ? retentionCost(retainedHit, yearsSent(retained.id)) : 0);
-  const theyGive = recvdPlayers.reduce((s, p) => s + marketValue(plan, p, market.demand, "out", terms(p)), 0) + recvdPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand, p.slot), 0) + (theirs ? retentionCost(theirKept, yearsOf(theirs.id)) : 0);
+  const theyGet = packageWorth(sentPlayers.map((p) => marketValue(plan, p, market.demand, "in") * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p))), recvdPlayers.length) + sentPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand, p.slot, p.away), 0) + (retained ? retentionCost(retainedHit, yearsSent(retained.id)) : 0);
+  const theyGive = recvdPlayers.reduce((s, p) => s + marketValue(plan, p, market.demand, "out", terms(p)), 0) + recvdPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand, p.slot, p.away), 0) + (theirs ? retentionCost(theirKept, yearsOf(theirs.id)) : 0);
   const see = knower(useGm.getState(), [...yourPlayers, ...partnerPlayers]);
   const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p) * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p)), 0) + sentPicks.reduce((s, p) => s + pickWorth(p), 0) + (retainedHit / 1_000_000) * 1.5;
   // what you think you're getting: your scouts' estimate for players you haven't fully scouted (the other GM decides on the true values)
@@ -143,7 +144,7 @@ export default function TradeCenter() {
     yourCapBefore: capUsedFor(you, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
     partnerCapBefore: capUsedFor(partner, [...yourPlayers, ...partnerPlayers], assignments, you, deadCap),
     cap: SALARY_CAP,
-    tolerance: tradeTolerance(tradeLevel, theyGive),
+    tolerance: tradeTolerance(tradeLevel, theyGive, { forNothing: !sentPlayers.length && !sentPicks.length, onlyPicks: !recvdPlayers.length && !!recvdPicks.length }),
     capAfter: capAfterTrade([...yourPlayers, ...partnerPlayers], you, partner, sentForCap, recvForCap, assignments, deadCap, { you: retainedHit, partner: theirKept }),
   });
 
@@ -192,16 +193,16 @@ export default function TradeCenter() {
                 </tr>
               );
             })}
-            <tr className="group"><td colSpan={7}>{pickYear} draft picks</td></tr>
-            {picks.map((p) => {
+            {picks.map((p, i) => {
               const on = pkset.has(p.id);
-              return (
-                <tr key={p.id} className={on ? "picked" : undefined} onClick={() => togPk(p.id)} style={{ cursor: "pointer" }}>
-                  <td className="c"><input type="checkbox" readOnly checked={on} aria-label={`Include round ${p.round} pick`} /></td>
-                  <td className="l" colSpan={5}>Round {p.round}{p.round === 1 && <span className="faint">, {slotText(useGm.getState(), peekSeason(), p.originalTeam)}</span>}{p.originalTeam !== (pset === sendP ? you : partner) ? <span className="faint"> (from {p.originalTeam})</span> : null}</td>
-                  <td>{pickWorth(p).toFixed(0)}</td>
+              return (<Fragment key={p.id}>
+                {p.year !== picks[i - 1]?.year && <tr className="group"><td colSpan={7}>{p.year} draft picks</td></tr>}
+                <tr className={on ? "picked" : undefined} onClick={() => togPk(p.id)} style={{ cursor: "pointer" }}>
+                  <td className="c"><input type="checkbox" readOnly checked={on} aria-label={`Include ${p.year} round ${p.round} pick`} /></td>
+                  <td className="l" colSpan={5}>Round {p.round}{p.round === 1 && !p.away && <span className="faint">, {slotText(useGm.getState(), peekSeason(), p.originalTeam)}</span>}{p.originalTeam !== (pset === sendP ? you : partner) ? <span className="faint"> (from {p.originalTeam})</span> : null}</td>
+                  <td title={p.away ? "A later pick is worth a little less for the wait, and nobody knows where it will fall" : undefined}>{pickWorth(p).toFixed(0)}</td>
                 </tr>
-              );
+              </Fragment>);
             })}
           </tbody>
         </table>

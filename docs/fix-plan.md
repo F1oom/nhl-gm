@@ -139,10 +139,12 @@ All of these are size S except 4.17, 4.18 and 4.20, which are M.
 
 ## Found while fixing
 
-Not in either report. Both are fixed.
+Not in either report. All are fixed.
 
 - ✅ **A player whose contract has run out could still be traded.** In the summer, one of your own expiring players could go in a trade at a $0.00M cap hit. He stayed on your list of players to re-sign, then left his new club for free agency when the season started. Now the trade is refused until you re-sign him.
 - ✅ **Calling up a backup goalie could send your only goalie down.** The call-up window no longer offers him.
+- ✅ **A pick traded once the summer's draft board was set still went to its old club.** The new owner now makes the selection, and picks already used are off the market.
+- ✅ **Clubs gave late-round picks away for nothing.** Now you have to give something close to their worth.
 
 ## Couldn't confirm
 
@@ -191,7 +193,7 @@ These are matters of taste or how you want the game to play. My pick is in bold,
 | H | Mood and trait colors (UI C3) | **1. Color only for moods below 60, and plain outlines for traits.** 2. Keep the colors. |
 | I | Media-day promises (Polish M6) | **1. Keep the costs, but show them before you answer.** 2. Halve the costs too. |
 | J | A club that fired you (Polish low) | **1. Won't hire you again for five years.** 2. Never. 3. As now, any time. |
-| K | Trading later years' draft picks (Polish M9) | 1. Add next year's and the year after's, a larger job that changes trade balance. **2. Not in this release.** |
+| K | Trading later years' draft picks (Polish M9) | 1. Add next year's and the year after's, a larger job that changes trade balance. **2. Not in this release.** Changed December 23: ✅ added, for the next draft and the three after it. |
 | L | "Trade for him" on other clubs' player cards (UI, clicks) | **1. Add it, with 2.1.** 2. Leave it out. |
 
 ---
