@@ -222,7 +222,7 @@ function BenchPanel({ game, redraw, clock }: { game: Live; redraw: () => void; c
         <div className="row" style={{ justifyContent: "space-between" }}>
           <div>
             <h3 className="gp-h">Timeout</h3>
-            <p className="small faint">One a game: a couple of minutes of fresher legs.</p>
+            <p className="small faint">One a game: a couple of minutes of fresher legs. Most coaches save it for the last five minutes when they’re behind, or to stop a run of goals.</p>
           </div>
           <button className="btn" disabled={done || b.timeoutUsed} onClick={() => act(() => sim.callTimeout(you))}>{b.timeoutUsed ? "Used" : "Call timeout"}</button>
         </div>

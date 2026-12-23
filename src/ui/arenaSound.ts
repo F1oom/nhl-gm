@@ -1,14 +1,15 @@
 /**
- * The sound of the building, for a game being watched (2D or 3D): the crowd, louder as
- * play gets dangerous and on its feet for a goal or a fight; the home club's goal horn;
- * the referee's whistle; shots, saves and big hits into the boards; the horn at the end of
- * a period. Every sound is made here, in the browser (Web Audio): no recordings.
+ * The sound of a game being watched (2D or 3D): the referee's whistle; shots, saves, goals, blocks and
+ * pucks around the boards; hits into the glass; the home club's goal horn; the horn at the end
+ * of a period; and in 3D, which knows where everyone is, passes, the boards and hard stops
+ * (engine/choreo/iceSounds.ts). No crowd. Every sound is made here, in the browser (Web Audio): no recordings.
  *
  * The game's events drive it as the playback reveals them. At the faster speeds only the
- * crowd and the goals are heard, so it never turns into a rattle.
+ * horns are heard, so it never turns into a rattle.
  */
 import { useEffect, useRef, useState } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
+import type { IceSound } from "../engine/choreo/iceSounds.ts";
 import { saveStorage } from "./saveStore.ts";
 
 export const SOUND_KEY = "nhl-gm-sound";
@@ -31,87 +32,49 @@ export class ArenaSound {
   readonly ctx: Ctx;
   private master: GainNode;
   private noise: AudioBuffer;
-  private bed: GainNode; // the crowd's murmur, always there
-  private bedFilter: BiquadFilterNode;
   private hornUntil = 0;
-  private bedLevel = 0;
 
   constructor() {
     const C = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new C();
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = 0.55;
-    // a gentle squeeze so a horn over a roar doesn't clip
+    // a gentle squeeze so a horn over a hit doesn't clip
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp).connect(c.destination);
-    // two seconds of noise, the stuff a crowd (and a lot else here) is made of
+    // two seconds of noise: what a puck, a pad and the boards are made of
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
     let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = 0.97 * b + 0.03 * w; d[i] = w * 0.6 + b * 3; } // a little weight in the lows
-    // the murmur: noise through a voice-band filter, its level wandering a little
-    const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
-    this.bedFilter = c.createBiquadFilter(); this.bedFilter.type = "bandpass"; this.bedFilter.frequency.value = 650; this.bedFilter.Q.value = 0.5;
-    const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2200;
-    this.bed = c.createGain(); this.bed.gain.value = 0;
-    src.connect(this.bedFilter).connect(lp).connect(this.bed).connect(this.master);
-    src.start();
   }
 
   resume() { if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => {}); }
   close() { void this.ctx.close().catch(() => {}); }
 
   /** A burst of filtered noise. */
-  private burst(type: BiquadFilterType, freq: number, q: number, peak: number, attack: number, hold: number, release: number, at = now(this.ctx), rate = 1) {
+  private burst(type: BiquadFilterType, freq: number, q: number, peak: number, attack: number, hold: number, release: number, at = now(this.ctx), rate = 1, to: AudioNode = this.master) {
     const c = this.ctx;
     const s = c.createBufferSource(); s.buffer = this.noise; s.playbackRate.value = rate;
     s.loopStart = 0; s.loop = true;
     const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = c.createGain();
     env(g, at, peak, attack, hold, release);
-    s.connect(f).connect(g).connect(this.master);
+    s.connect(f).connect(g).connect(to);
     s.start(at, Math.random() * 1.5);
     s.stop(at + attack + hold + release + 0.05);
     return f;
   }
   /** A tone that dies away. */
-  private tone(type: OscillatorType, freq: number, peak: number, attack: number, hold: number, release: number, at = now(this.ctx), to?: GainNode) {
+  private tone(type: OscillatorType, freq: number, peak: number, attack: number, hold: number, release: number, at = now(this.ctx), to: AudioNode = this.master) {
     const c = this.ctx;
     const o = c.createOscillator(); o.type = type; o.frequency.value = freq;
     const g = c.createGain();
     env(g, at, peak, attack, hold, release);
-    o.connect(g).connect(to ?? this.master);
+    o.connect(g).connect(to);
     o.start(at); o.stop(at + attack + hold + release + 0.05);
     return o;
   }
-
-  /** How loud the crowd is between the big moments (0 quiet to 1 tense), eased toward. */
-  crowd(level: number) {
-    const t = now(this.ctx);
-    const v = Math.max(0, Math.min(1, level));
-    // a little wander, so it breathes
-    const target = (0.035 + v * 0.11) * (0.85 + Math.random() * 0.3);
-    if (Math.abs(target - this.bedLevel) < 0.004) return;
-    this.bedLevel = target;
-    this.bed.gain.setTargetAtTime(target, t, 0.6);
-    this.bedFilter.frequency.setTargetAtTime(560 + v * 260, t, 0.8);
-  }
-  /** Silence the murmur (paused, or the game's over). */
-  hush(slow = false) { this.bedLevel = 0; this.bed.gain.setTargetAtTime(0, now(this.ctx), slow ? 2.5 : 0.25); }
-
-  /** The building on its feet: a home goal's roar, smaller for the visitors' (their fans are a section), `late` seconds from now. */
-  roar(home: boolean, late = 0) {
-    const t = now(this.ctx) + late;
-    if (home) {
-      this.burst("bandpass", 900, 0.4, 0.55, 0.25, 1.6, 4.5, t);
-      this.burst("bandpass", 2200, 0.7, 0.18, 0.3, 1.2, 3, t + 0.1); // the shrieks on top
-    } else {
-      this.burst("bandpass", 1100, 0.6, 0.16, 0.2, 0.8, 1.8, t);
-      this.burst("lowpass", 320, 0.7, 0.2, 0.3, 0.4, 1.4, t + 0.15); // and a groan from everyone else
-    }
-  }
-  /** "Ooh": a big hit, a great chance, a fight. */
-  ooh(size = 1) { this.burst("bandpass", 700, 0.8, 0.14 * size, 0.18, 0.4 * size, 1.4, now(this.ctx)); }
 
   /** The home club's goal horn: a long low chord, a little flat as it starts, `late` seconds from now. */
   horn(late = 0) {
@@ -135,9 +98,9 @@ export class ArenaSound {
     lp.connect(g).connect(this.master);
     for (const f of [233, 349]) { const o = c.createOscillator(); o.type = "square"; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 1.7); }
   }
-  /** The referee's whistle: a pea whistle's trill. */
-  whistle() {
-    const c = this.ctx, t = now(c);
+  /** The referee's whistle: a pea whistle's trill, `late` seconds from now. */
+  whistle(late = 0) {
+    const c = this.ctx, t = now(c) + late;
     const g = c.createGain(); env(g, t, 0.07, 0.02, 0.32, 0.12);
     const trill = c.createOscillator(); trill.frequency.value = 27;
     const depth = c.createGain(); depth.gain.value = 0.5;
@@ -158,14 +121,28 @@ export class ArenaSound {
     this.burst("lowpass", blocked ? 380 : 520, 0.8, blocked ? 0.12 : 0.18, 0.003, 0.02, 0.12, at);
     this.tone("sine", blocked ? 85 : 110, 0.12, 0.003, 0.01, 0.12, at);
   }
+  /** The play between the shots: a pass off the blade, one taken, the puck off the boards, a hard stop (`late` seconds from now). */
+  ice(e: IceSound, late = 0) {
+    const t = now(this.ctx) + Math.max(0, late), h = e.hard, to = this.at(e.side * 0.6), r = 0.94 + Math.random() * 0.12;
+    if (e.kind === "pass") { this.burst("bandpass", 1500 * r, 1.4, 0.12 + 0.18 * h, 0.001, 0.004, 0.035, t, 1, to); this.tone("triangle", 420 * r, 0.05 + 0.08 * h, 0.001, 0.003, 0.03, t, to); }
+    else if (e.kind === "catch") { this.burst("bandpass", 900 * r, 1.2, 0.07 + 0.12 * h, 0.001, 0.005, 0.04, t, 1, to); this.tone("triangle", 300 * r, 0.035 + 0.06 * h, 0.001, 0.003, 0.035, t, to); }
+    else if (e.kind === "boards") { this.burst("lowpass", 750 * r, 0.9, 0.14 + 0.2 * h, 0.002, 0.012, 0.11, t, 1, to); this.tone("sine", 135 * r, 0.07 + 0.13 * h, 0.002, 0.008, 0.1, t, to); }
+    else this.burst("bandpass", 4200 * r, 0.8, 0.025 + 0.05 * h, 0.03, 0.05 + 0.06 * h, 0.16, t, 1, to);
+  }
+  /** Somewhere across the rink (-1 left to 1 right). */
+  private at(side: number): AudioNode {
+    const p = this.ctx.createStereoPanner(); p.pan.value = side; p.connect(this.master); return p;
+  }
+  /** In: the puck into the back of the net. */
+  net(late = 0) { const t = now(this.ctx) + late; this.burst("bandpass", 700, 0.8, 0.14, 0.004, 0.02, 0.16, t); this.tone("sine", 95, 0.12, 0.003, 0.01, 0.12, t); }
   /** Wide: the puck rings around the end boards. */
   wide(at = now(this.ctx)) { this.burst("bandpass", 260, 1.2, 0.1, 0.005, 0.05, 0.3, at); }
-  /** A body into the boards; a big one rattles the glass and draws an "ooh". */
+  /** A body into the boards; a big one rattles the glass. */
   hit(big: boolean) {
     const t = now(this.ctx);
     this.burst("bandpass", 150, 1, big ? 0.4 : 0.16, 0.004, 0.06, big ? 0.45 : 0.22, t);
     this.tone("sine", 60, big ? 0.22 : 0.08, 0.004, 0.03, 0.25, t);
-    if (big) { this.burst("highpass", 3200, 0.5, 0.06, 0.01, 0.05, 0.35, t + 0.02); this.ooh(0.8); }
+    if (big) { this.burst("highpass", 3200, 0.5, 0.06, 0.01, 0.05, 0.35, t + 0.02); }
   }
 }
 
@@ -181,20 +158,12 @@ export interface SoundState {
   running: boolean;
   done: boolean;
   speed: number;
-  period: number;
-  periodElapsed: number;
-  homeGoals: number;
-  awayGoals: number;
-  pp: boolean; // a power play on
 }
 
-/** The building's sound for a game as it plays back. */
+/** The sound for a game as it plays back. (Handed back so the 3D view can add the play between the shots.) */
 export function useArenaSound(s: SoundState, homeTri: string, on: boolean) {
   const snd = useRef<ArenaSound | null>(null);
   const seen = useRef(0);
-  const lastShot = useRef(-99);
-  const lastFight = useRef(-99);
-  const lastLevel = useRef(0); // when the crowd's level was last set (real time)
 
   // made when first wanted (browsers allow sound once the page has been clicked), closed when done with
   useEffect(() => {
@@ -214,9 +183,9 @@ export function useArenaSound(s: SoundState, homeTri: string, on: boolean) {
     seen.current = evs.length;
     if (!a) return;
     a.resume();
-    if (!s.running) { if (s.done && fresh.some((e) => e.type === "gameEnd")) a.periodHorn(); a.hush(s.done); return; }
+    if (!s.running) { if (s.done && fresh.some((e) => e.type === "gameEnd")) a.periodHorn(); return; }
     // a jump (skipping ahead): no burst of everything at once
-    if (fresh.length > 40) { a.crowd(0.3); return; }
+    if (fresh.length > 40) return;
     const detail = s.speed <= 6; // shots, saves, whistles and hits only when you can follow them
     const goals = s.speed <= 16;
     for (const e of fresh) {
@@ -224,14 +193,14 @@ export function useArenaSound(s: SoundState, homeTri: string, on: boolean) {
         case "goal":
           if (!goals) break;
           {
-            // the event is the shot leaving the stick: the building goes off when it's in (the 3D view's red light too)
+            // the event is the shot leaving the stick: the horn goes when it's in (the 3D view's red light too)
             const flight = 0.5 / Math.max(1, s.speed);
-            a.roar(e.team === homeTri, flight);
+            if (detail) { a.shot(e.shotType === "slap"); a.net(flight); a.whistle(flight + 0.25); }
             if (e.team === homeTri) a.horn(flight);
           }
           break;
         case "shootout":
-          if (goals) { if (e.scored) a.roar(e.team === homeTri); else a.ooh(0.6); }
+          if (goals && e.scored && e.team === homeTri) a.horn();
           break;
         case "shot":
           if (!detail) break;
@@ -242,8 +211,6 @@ export function useArenaSound(s: SoundState, homeTri: string, on: boolean) {
             else if (e.result === "block") a.save(true, at - 0.07);
             else if (e.result === "miss") a.wide(at + 0.1);
           }
-          if (e.danger === "high" && e.result !== "goal") a.ooh(0.7);
-          lastShot.current = e.clock;
           break;
         case "hit":
           if (detail && (e.big || Math.random() < 0.5)) a.hit(!!e.big);
@@ -251,22 +218,12 @@ export function useArenaSound(s: SoundState, homeTri: string, on: boolean) {
         case "whistle":
           if (detail) a.whistle();
           break;
-        case "penalty":
-          if (e.kind === "fight") { lastFight.current = e.clock; if (goals) a.ooh(1.6); }
-          break;
         case "periodEnd":
         case "gameEnd":
           a.periodHorn();
-          if (e.type === "gameEnd" && e.winner === homeTri && goals) a.roar(true);
           break;
       }
     }
-    // between the big moments: louder with the puck near a net, a power play, a fight, a close game late
-    const clock = evs.length ? evs[evs.length - 1].clock : 0;
-    const close = Math.abs(s.homeGoals - s.awayGoals) <= 1;
-    const late = s.period >= 3 && s.periodElapsed > 900 && close;
-    const level = 0.25 + (clock - lastShot.current < 6 ? 0.25 : 0) + (s.pp ? 0.12 : 0) + (clock - lastFight.current < 30 ? 0.35 : 0) + (late ? 0.25 : 0) + (s.period >= 4 ? 0.2 : 0);
-    const t = performance.now();
-    if (t - lastLevel.current > 700) { lastLevel.current = t; a.crowd(level); }
   });
+  return snd;
 }

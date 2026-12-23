@@ -87,17 +87,6 @@ const collect: Parameters<typeof simWith>[0] = (s) => {
 simWith(collect);
 check(previewMiss === 0, `the goalie shown before a game is the one who starts it (${rows.length - previewMiss} of ${rows.length})`);
 
-// tired clubs against rested ones
-let w = 0, n = 0, xf = 0, xa = 0;
-for (const r of rows) for (const side of [0, 1] as const) {
-  const other = side ? 0 : 1;
-  if (!r.b2b[side] || r.b2b[other] || !r.rested[other]) continue;
-  const me = side ? r.res.away : r.res.home, them = side ? r.res.home : r.res.away;
-  n++; if (r.res.winner === me.teamId) w++;
-  xf += me.adv?.xgf ?? 0; xa += them.adv?.xgf ?? 0;
-}
-console.log(`  on the second night of a back-to-back against a rested club: ${n} games, won ${f1(pct(w, n))}%, ${f1(pct(xf, xf + xa))}% of the expected goals at 5-on-5`);
-check(n > 200 && pct(w, n) >= 39 && pct(w, n) <= 48 && pct(xf, xf + xa) < 49.5, "tired clubs lose more than they win, as in the NHL (about 45%), and get fewer of the chances");
 
 
 // starts by workload
@@ -154,5 +143,24 @@ const svPctB = svB / saB, svPctR = svR / saR;
 console.log(`  save percentage: ${svPctB.toFixed(3)} for goalies starting both nights (${saB} shots), ${svPctR.toFixed(3)} for the same goalies otherwise (${saR})`);
 check(svPctR - svPctB >= 0.005, "a goalie who started last night stops fewer pucks");
 check(b2bNights > 600 && pct(backupGot, b2bNights) >= 55, `most second nights go to a fresh goalie (${f1(pct(backupGot, b2bNights))}% of ${b2bNights})`);
+
+// tired clubs against rested ones, over five seasons (one has about 270 such games, where luck alone moves the wins three points either way)
+{
+  let w = 0, n = 0, xf = 0, xa = 0;
+  const tally = () => {
+    for (const r of rows) for (const side of [0, 1] as const) {
+      const other = side ? 0 : 1;
+      if (!r.b2b[side] || r.b2b[other] || !r.rested[other]) continue;
+      const me = side ? r.res.away : r.res.home, them = side ? r.res.home : r.res.away;
+      n++; if (r.res.winner === me.teamId) w++;
+      xf += me.adv?.xgf ?? 0; xa += them.adv?.xgf ?? 0;
+    }
+  };
+  tally();
+  const random = Math.random;
+  for (let k = 1; k <= 4; k++) { Math.random = () => (k * 7919) / 1e6; const s = newSeason(9000 + k, G().seasonYear); Math.random = random; rows.length = 0; collect(s); tally(); }
+  console.log(`  on the second night of a back-to-back against a rested club: ${n} games, won ${f1(pct(w, n))}%, ${f1(pct(xf, xf + xa))}% of the expected goals at 5-on-5`);
+  check(n > 1000 && pct(w, n) >= 39 && pct(w, n) <= 48 && pct(xf, xf + xa) < 49.5, "tired clubs lose more than they win, as in the NHL (about 45%), and get fewer of the chances");
+}
 
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

@@ -614,4 +614,14 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
   P.shoot = was;
   check(n >= 8 && up === n, `every one-timer has its wind-up (${up} of ${n})`);
 }
+// the sound of the play between the shots: about as many passes as a real game, in order, the same however the timeline comes
+{
+  const { IceSounds } = await import("../src/engine/choreo/iceSounds.ts");
+  const res = simulateGame(team("TOR"), team("EDM"), 1), { roles, frames } = choreograph({ home: "TOR", away: "EDM", events: res.events, info });
+  const all = new IceSounds().read(frames, roles), bits = new IceSounds(), some: typeof all = []; for (let i = 0; i < frames.length; i += 300) some.push(...bits.read(frames.slice(i, i + 300), roles));
+  const n = (k: string) => all.filter((x) => x.kind === k).length;
+  check(n("pass") > 700 && n("pass") < 1500 && n("catch") > 300 && n("boards") > 30 && n("stop") < 700, `the ice sounds like hockey: ${n("pass")} passes, ${n("catch")} taken cleanly, ${n("boards")} off the boards, ${n("stop")} hard stops`);
+  check(all.every((x, i) => (!i || x.t >= all[i - 1].t) && x.hard > 0 && x.hard <= 1 && Math.abs(x.side) <= 1) && Math.abs(some.length - all.length) <= 3, "in order, and the same when it comes in pieces");
+}
+
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
