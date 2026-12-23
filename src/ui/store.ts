@@ -54,6 +54,7 @@ import { autoLineupFor } from "../engine/roster.ts";
 import { faAsk, inSeasonAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, extensionContract, maxExtensionYears, clauseFor, expiryFor, FA_TEAM, MAX_TERM_NEW, type MarketTeam } from "../engine/offseason/freeagency.ts";
 import { qualifyingOffer, arbEligible, aiSheetFor, compensation, describeComp, pickId, playerSignsSheet, aiMatches, comparables, arbValue, playerFiling, arbAward, walkAwayThreshold, SHEET_MAX_YEARS, type CompPick } from "../engine/rfa.ts";
 import { valueOfPlayer, generatePicks, picksAhead, type DraftPickAsset } from "../engine/trades.ts";
+import { REAL_PICKS } from "./realPicks.ts";
 import { pickSlots, usedPicks, boardAfter } from "./pickOutlook.ts";
 import { makeOffers, offerStillValid, type TradeOffer, type OfferContext, type TradeTerms } from "../engine/season/offers.ts";
 import type { LeagueTransaction } from "../engine/season/aiTrades.ts";
@@ -812,7 +813,7 @@ export const useGm = create<GmState>()(
       assignments: {},
       scouting: { year: 0, levels: {} },
       rosters: {},
-      pickOwners: {},
+      pickOwners: { ...REAL_PICKS },
       playerMods: {},
       prospects: [],
       contracts: {},
@@ -2726,7 +2727,7 @@ export const useGm = create<GmState>()(
 
       resetFranchise: () => set(() => {
         saveStorage.removeItem(SEASON_SAVE_KEY);
-        return { advice: {}, rosters: {}, pickOwners: {}, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, rosterLock: null, recalls: { year: 0, used: 0 }, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
+        return { advice: {}, rosters: {}, pickOwners: { ...REAL_PICKS }, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, rosterLock: null, recalls: { year: 0, used: 0 }, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
       }),
     }),
     {
