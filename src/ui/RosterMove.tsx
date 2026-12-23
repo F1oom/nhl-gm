@@ -80,7 +80,7 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
     if (mode === "up") {
       if (hurt.has(p.id)) return "Injured players can’t be sent down";
       if (p.contract?.clause === "NMC") return "No-move clause: he can’t be sent down";
-      if (p.pos === "G" && subject.pos !== "G" && goalies <= 2) return "You need two goalies";
+      if (p.pos === "G" && goalies <= (subject.pos === "G" ? 1 : 2)) return "You need two goalies";
     } else {
       if (hurt.has(p.id)) return "Injured: he can come up once he’s healthy";
       if (subject.pos === "G" && goalies <= 2 && p.pos !== "G") return "A goalie has to come up";
