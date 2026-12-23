@@ -4,6 +4,7 @@ import { useGm, usePlayerPool, capUsedFor, withPrice, talkFor, askMultFor } from
 import Negotiation from "./Negotiation.tsx";
 import { QualifyingOffers, RfaDecisions, OfferSheetMarket } from "./Restricted.tsx";
 import Traits from "../Traits.tsx";
+import { usePhone } from "../usePhone.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { moralePriceMult, type Mood } from "../../engine/morale.ts";
 import { allPlayers, rosterOf } from "../league.ts";
@@ -24,6 +25,7 @@ const POS_FILTERS = ["All", "C", "LW", "RW", "D", "G"] as const;
 const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good", Happy: "good", Content: "", Unhappy: "warn", Furious: "bad" };
 
 export default function FreeAgency({ go }: { go?: (v: View) => void }) {
+  const phone = usePhone(); // the name, the rating, the price and the button there: position and age go under the name
   const fa = useGm((s) => s.fa);
   const you = useGm((s) => s.teamTri);
   const pool = usePlayerPool();
@@ -90,7 +92,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     return { mo, mult, ask: mult == null ? null : withPrice(faAsk(p, fa.year), mult * awardPremium(gmState.history, p.id, fa.year).mult * (askMultFor(gmState, p, "resign") ?? 1)) }; // (the price talks open at)
   };
 
-  const playerCells = (p: LeaguePlayer) => <>
+  const playerCells = (p: LeaguePlayer) => phone ? <td className="strong">{p.overall}</td> : <>
     <td className="l dim">{p.pos}</td>
     <td>{p.age ?? "-"}</td>
     <td className="strong">{p.overall}</td>
@@ -148,7 +150,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
           {expiring.length === 0 ? <div className="empty">No expiring contracts. Your core is locked up.</div> : (
             <div className="tbl-wrap">
               <table className="tbl compact">
-                <thead><tr><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th><th>Asking</th><th /></tr></thead>
+                <thead><tr><th className="l">Player</th>{!phone && <><th className="l">Pos</th><th>Age</th></>}<th>OVR</th>{!phone && <th>POT</th>}<th>Asking</th><th /></tr></thead>
                 <tbody>
                   {expiring.map((p) => {
                     const { mo, mult, ask: rawAsk } = resignAsk(p);
@@ -160,7 +162,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                     return (
                       <tr key={p.id}>
                         <td className="l">
-                          <PlayerLink id={p.id} name={p.name} /> <Traits p={p} />
+                          <PlayerLink id={p.id} name={p.name} />{phone && <span className="faint small"> {p.pos}, {p.age}</span>} <Traits p={p} />
                           <span className={`badge ${r ? "accent" : ""}`} style={{ marginLeft: 6 }} title={r ? `Restricted: qualifying offer ${formatCap(r.qo)}${r.arb ? ", arbitration eligible" : ""}` : "Unrestricted"}>{r ? "RFA" : "UFA"}</span>
                           {r?.filed && !r.done && <span className="badge warn" style={{ marginLeft: 4 }}>Arbitration</span>}
                           {r?.sheet && !r.done && <span className="badge warn" style={{ marginLeft: 4 }}>Offer sheet</span>}
@@ -195,7 +197,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
           {marketTab === "rfa" ? <OfferSheetMarket players={everyone} posFilter={posFilter} /> : market.length === 0 ? <div className="empty">No free agents left at this position.</div> : (
             <div className="tbl-wrap" style={{ maxHeight: 620, overflowY: "auto" }}>
               <table className="tbl compact">
-                <thead><tr>{([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true], ["ask", "Asking", "", true]] as ["name" | "pos" | "age" | "ovr" | "pot" | "ask", string, string, boolean][]).map(([k, label, cls, firstDesc]) => <SortTh key={k} label={label} className={cls} active={mSort.key === k} desc={mSort.desc} onSort={() => toggleMSort(k, firstDesc)} />)}<th /></tr></thead>
+                <thead><tr>{([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true], ["ask", "Asking", "", true]] as ["name" | "pos" | "age" | "ovr" | "pot" | "ask", string, string, boolean][]).filter(([k]) => !phone || !["pos", "age", "pot"].includes(k)).map(([k, label, cls, firstDesc]) => <SortTh key={k} label={label} className={cls} active={mSort.key === k} desc={mSort.desc} onSort={() => toggleMSort(k, firstDesc)} />)}<th /></tr></thead>
                 <tbody>
                   {market.map((p) => {
                     // the term a new club can offer (talks cap it the same way); once you're talking, his agent's live ask
@@ -207,7 +209,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                     const closed = !!t && t.status !== "open";
                     return (
                       <tr key={p.id}>
-                        <td className="l"><PlayerLink id={p.id} name={p.name} /> <Traits p={p} /></td>
+                        <td className="l"><PlayerLink id={p.id} name={p.name} />{phone && <span className="faint small"> {p.pos}, {p.age}</span>} <Traits p={p} /></td>
                         {playerCells(p)}
                         <td>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></td>
                         <td>{closed ? <span className="small faint">Not talking</span>

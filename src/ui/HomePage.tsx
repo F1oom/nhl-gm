@@ -22,6 +22,7 @@ import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
 import type { ReactNode } from "react";
 import TeamLogo from "./TeamLogo.tsx";
+import { usePhone } from "./usePhone.ts";
 import { draftOn, summerLine } from "./offseason.ts";
 
 function Tile({ title, to, open = "Open", note, printed, className = "", children }: { title: string; to?: View; open?: string; note?: string; printed?: boolean; className?: string; children: ReactNode }) {
@@ -37,6 +38,7 @@ function Tile({ title, to, open = "Open", note, printed, className = "", childre
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
 export default function HomePage() {
+  const phone = usePhone(); // points right after games in the standings there
   useSeasonTick((t) => t.n);
   const gm = useGm();
   const pool = usePlayerPool();
@@ -104,11 +106,11 @@ export default function HomePage() {
       <div className="home-main">
         <Tile printed title={`${team.division} Division`} note={season.phase === "regular" && today > 0 ? `Standings to ${fmtDay(season.year, today)}` : undefined} to="season" open="Standings">
           <table className="tbl">
-            <thead><tr><th className="l">Club</th><th>GP</th><th>W</th><th>L</th><th>OTL</th><th>Pts</th></tr></thead>
+            <thead><tr><th className="l">Club</th><th>GP</th>{phone && <th>Pts</th>}<th>W</th><th>L</th><th>OTL</th>{!phone && <th>Pts</th>}</tr></thead>
             <tbody>{division.map(({ t, r }, i) => (
               <tr key={t.tri} className={[t.tri === you ? "mine" : "", i === 2 ? "cut" : ""].join(" ").trim() || undefined}>
-                <td className="l"><span className="dim" style={{ display: "inline-block", width: "2.5ch" }}>{i + 1}</span><TeamLink tri={t.tri} label={t.name} /></td>
-                <td>{r?.gp ?? 0}</td><td>{r?.w ?? 0}</td><td>{r?.l ?? 0}</td><td>{r?.otl ?? 0}</td><td className="strong">{r?.pts ?? 0}</td>
+                <td className="l"><span className="dim" style={{ display: "inline-block", width: "2.5ch" }}>{i + 1}</span><TeamLink tri={t.tri} label={phone ? t.short : t.name} /></td>
+                <td>{r?.gp ?? 0}</td>{phone && <td className="strong">{r?.pts ?? 0}</td>}<td>{r?.w ?? 0}</td><td>{r?.l ?? 0}</td><td>{r?.otl ?? 0}</td>{!phone && <td className="strong">{r?.pts ?? 0}</td>}
               </tr>
             ))}</tbody>
           </table>

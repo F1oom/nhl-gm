@@ -15,6 +15,7 @@ import { getSeason } from "./seasonSession.ts";
 import PlayerLink from "../PlayerLink.tsx";
 import { PageHead, SortTh, seasonLabel } from "../kit.tsx";
 import TeamLink from "../TeamLink.tsx";
+import { usePhone } from "../usePhone.ts";
 import { cfPct, xgfPct, gfPct, sfPct, pdo, per60, rel, goalsAboveExpected, gsax, toiPerGame } from "../../engine/advstats.ts";
 import type { TeamAdv } from "../../engine/season/types.ts";
 
@@ -124,6 +125,9 @@ export default function Stats() {
 
   const teamAdv = part === "regular" ? season.teamAdv : undefined; // relative shares: regular season only
   const cols = kind === "advanced" ? advCols(teamAdv) : kind === "goalies" ? GOALIE_COLS : SKATER_COLS;
+  const phone = usePhone();
+  const lead = phone ? (kind === "skaters" ? ["p", "g", "a", "gp"] : kind === "goalies" ? ["sv", "gaa", "w", "gp"] : kind === "advanced" ? ["cf", "xgf", "gp"] : []) : [];
+  const shown = lead.length ? [...lead.map((k) => cols.find((c) => c.key === k)!), ...cols.filter((c) => !lead.includes(c.key))] : cols; // the ones that matter first, on a phone
   const sortCol = cols.find((c) => c.key === sort.key) ?? cols[kind === "goalies" ? 4 : kind === "advanced" ? 4 : 3];
   const q = query.trim().toLowerCase();
   const rows = lines
@@ -205,9 +209,9 @@ export default function Stats() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th className="l">#</th><th className="l">Player</th><th className="l">Team</th>
-                  {kind !== "goalies" && <th className="l">Pos</th>}
-                  {cols.map((c) => (
+                  <th className="l">#</th><th className="l">Player</th>{!phone && <th className="l">Team</th>}
+                  {kind !== "goalies" && !phone && <th className="l">Pos</th>}
+                  {shown.map((c) => (
                     <SortTh key={c.key} label={c.label} title={c.title} active={sortCol.key === c.key} desc={sort.dir === -1} onSort={() => clickSort(c.key)} />
                   ))}
                 </tr>
@@ -216,10 +220,10 @@ export default function Stats() {
                 {rows.slice(0, limit).map(({ s }, i) => (
                   <tr key={s.id} className={s.team === you ? "mine" : undefined}>
                     <td className="l dim">{i + 1}</td>
-                    <td className="l"><PlayerLink id={s.id} name={s.name} /></td>
-                    <td className="l"><TeamLink tri={s.team} /></td>
-                    {kind !== "goalies" && <td className="l dim">{s.pos}</td>}
-                    {cols.map((c) => {
+                    <td className="l"><PlayerLink id={s.id} name={s.name} />{phone && <div className="faint small">{s.team}{kind !== "goalies" && `, ${s.pos}`}</div>}</td>
+                    {!phone && <td className="l"><TeamLink tri={s.team} /></td>}
+                    {kind !== "goalies" && !phone && <td className="l dim">{s.pos}</td>}
+                    {shown.map((c) => {
                       const v = c.get(s);
                       return <td key={c.key} className={sortCol.key === c.key ? "strong" : undefined}>{c.fmt ? c.fmt(v) : v}</td>;
                     })}

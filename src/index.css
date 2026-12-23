@@ -374,6 +374,21 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .th-arrow { min-width: 0.6em; }
 .tbl th[aria-sort] { color: var(--ink); }
 .tbl-wrap { overflow-x: auto; }
+/* too wide for its box (TableFit.tsx): the names stay put, and the edge fades while there's more to see */
+:where(.tbl[data-keep="1"]) :where(th, td):nth-child(1), :where(.tbl[data-keep="2"]) :where(th, td):nth-child(2), :where(.tbl[data-keep="3"]) :where(th, td):nth-child(3) { position: sticky; left: 0; z-index: 2; background: var(--sheet); }
+.tbl[data-scroll] { display: block; overflow-x: auto; }
+:is(.tbl-wrap, .tbl)[data-more]:not(:has(.act)) { mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+.traits { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .tbl td:has(> .traits, > .plink + .small) { white-space: normal; min-width: 136px; }
+  .seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; }
+  .seg button { flex: 1 0 auto; margin-bottom: -1px; border-bottom: 1px solid var(--rule-desk); }
+  .tonight-rest { flex-wrap: wrap; }
+  .tbl td > div:is(.small, .xs) { white-space: normal; }
+  .tbl td:has(> .row > .traits) { white-space: normal; min-width: 176px; }
+  .tbl td > .traits, .tbl td > .row > .traits { display: flex; flex-basis: 100%; margin-top: 2px; }
+  .tbl td > .row:has(> .traits) { flex-wrap: wrap; row-gap: 0; }
+}
 /* a table's buttons stay in view at every width: the rest of the row slides under them */
 .tbl th.act, .tbl td.act { position: sticky; right: 0; z-index: 1; background: var(--sheet); box-shadow: -1px 0 0 var(--rule), inset 0 -1px 0 var(--rule); }
 .tbl.compact td, .tbl.compact th { padding: 5px 6px; }

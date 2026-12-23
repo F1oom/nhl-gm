@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import SearchPalette, { useSearchHotkey } from "./ui/SearchPalette.tsx";
 import TooltipLayer from "./ui/TooltipLayer.tsx";
+import TableFit from "./ui/TableFit.tsx";
 import MatchViewer from "./ui/MatchViewer.tsx";
 import SeasonDashboard from "./ui/season/SeasonDashboard.tsx";
 import Schedule from "./ui/season/Schedule.tsx";
@@ -117,6 +118,7 @@ export default function App() {
       <RosterMove />
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <TooltipLayer />
+      <TableFit />
     </div>
   );
 }

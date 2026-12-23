@@ -35,6 +35,7 @@ import { activeInjuries } from "../../engine/season/season.ts";
 import { suspendedIds } from "../../engine/season/safety.ts";
 import type { Lineup } from "../../engine/types.ts";
 import type { SeasonPlayerStat } from "../../engine/season/types.ts";
+import { usePhone } from "../usePhone.ts";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
 const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good-t", Happy: "good-t", Content: "faint", Unhappy: "warn-t", Furious: "bad-t" };
@@ -125,6 +126,7 @@ const NONE_HOLD: Record<number, import("../store.ts").Holdout> = {};
 const NONE_DEM: Record<number, import("../store.ts").Demand> = {};
 
 export default function TeamPage() {
+  const phone = usePhone();
   const teamTri = useGm((s) => s.teamTri);
   const [leaving, setLeaving] = useState(false);
   const buyoutPlayer = useGm((s) => s.buyoutPlayer);
@@ -220,6 +222,10 @@ export default function TeamPage() {
   const rosterValue = (p: typeof roster[number], k: RosterKey): number | string | null => k === "name" ? p.name.split(" ").slice(1).join(" ") || p.name
     : k === "pos" ? POS_ORDER[p.pos] : k === "age" ? p.age ?? null : k === "ovr" ? p.overall : k === "pot" ? p.potential ?? p.overall
     : k === "morale" ? morale?.get(p.id)?.score ?? null : k === "cap" ? p.contract?.capHit ?? null : p.contract?.yearsRemaining ?? null;
+  // on a phone the name and the rating come first
+  const roleHead = <th className="l" title="His place in your lineup (set it under Lines & Tactics)">Role</th>;
+  const nameHead = <SortTh label="Player" className="l" active={sort.key === "name"} desc={sort.desc} onSort={() => toggleSort("name", false)} />;
+  const ovrHead = <SortTh label="OVR" active={sort.key === "ovr"} desc={sort.desc} onSort={() => toggleSort("ovr", true)} />;
   const rowFor = (p: typeof roster[number]) => {
     const canBuyout = !!p.contract && p.contract.yearsRemaining >= 1 && !hurtIds.has(p.id); // the CBA doesn't allow buying out an injured player
     const terms = canBuyout ? buyoutTerms(p.contract!.capHit, p.contract!.yearsRemaining, p.age ?? 27) : null;
@@ -227,9 +233,11 @@ export default function TeamPage() {
     const dev = devNoteFor(p, inMinors);
     const mo = morale?.get(p.id);
     const moodTip = mo ? `${mo.mood} (${mo.score})\n` + (mo.factors.length ? mo.factors.map((f) => `${signed(f.delta)}  ${f.label}`).join("\n") : "No complaints") : "";
+    const role = <td className="l role-cell">{(() => { const r = roles.get(p.id); if (hurtIds.has(p.id)) return <span className="bad-t" title={onReserve(p) ? "On injured reserve: he doesn’t take one of the 23 roster spots" : undefined}>{p.ltirRelief != null || onLtir(p) ? "On LTIR" : p.injury ? "On IR" : "Injured"}</span>; if (banned.has(p.id)) { const left = seasonNow?.suspensions?.find((x) => x.playerId === p.id && x.left > 0)?.left ?? 0; return <span className="bad-t" title={`Suspended by the Department of Player Safety: ${left} more game${left === 1 ? "" : "s"}`}>Suspended ({left})</span>; } if (inMinors) return <span className="faint">Minors</span>; if (!r) return <span className="warn-t" title="Healthy scratch: not in your lineup">Scratch</span>; return <>{r.label}{r.special.length > 0 && <span className="faint"> {r.special.join(" ")}</span>}</>; })()}</td>;
+    const ovr = <td><span className={`ovr ${ovrTier(p.overall)}`}>{p.overall}</span></td>;
     return (
       <tr key={p.id}>
-        <td className="l role-cell">{(() => { const r = roles.get(p.id); if (hurtIds.has(p.id)) return <span className="bad-t" title={onReserve(p) ? "On injured reserve: he doesn’t take one of the 23 roster spots" : undefined}>{p.ltirRelief != null || onLtir(p) ? "On LTIR" : p.injury ? "On IR" : "Injured"}</span>; if (banned.has(p.id)) { const left = seasonNow?.suspensions?.find((x) => x.playerId === p.id && x.left > 0)?.left ?? 0; return <span className="bad-t" title={`Suspended by the Department of Player Safety: ${left} more game${left === 1 ? "" : "s"}`}>Suspended ({left})</span>; } if (inMinors) return <span className="faint">Minors</span>; if (!r) return <span className="warn-t" title="Healthy scratch: not in your lineup">Scratch</span>; return <>{r.label}{r.special.length > 0 && <span className="faint"> {r.special.join(" ")}</span>}</>; })()}</td>
+        {!phone && role}
         <td className="l">
           <span className="row" style={{ gap: 6 }}>
             <PlayerLink id={p.id} name={p.name} />
@@ -244,9 +252,10 @@ export default function TeamPage() {
             {onWire.has(p.id) && <span className="badge warn" title="Other teams can claim him until the next day is played">On waivers</span>}
           </span>
         </td>
+        {phone && <>{ovr}{role}</>}
         <td className="l dim">{p.pos}</td>
         <td>{p.age ?? "-"}</td>
-        <td><span className={`ovr ${ovrTier(p.overall)}`}>{p.overall}</span></td>
+        {!phone && ovr}
         <td className={(p.potential ?? 0) > p.overall ? "good-t" : "dim"}>{p.potential ?? "-"}</td>
         {(() => { const st = statOf(p.id); if (!st || !st.gp) {
             // a minor-leaguer: his AHL line instead, with his last ten games
@@ -343,8 +352,9 @@ export default function TeamPage() {
               <table className="tbl">
                 <thead>
                   <tr>
-                    <th className="l" title="His place in your lineup (set it under Lines & Tactics)">Role</th>
-                    {([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true]] as [RosterKey, string, string, boolean][]).map(([k, label, cls, firstDesc]) => (
+                    {!phone && roleHead}
+                    {phone && <>{nameHead}{ovrHead}{roleHead}</>}
+                    {([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true]] as [RosterKey, string, string, boolean][]).filter(([k]) => !phone || (k !== "ovr" && k !== "name")).map(([k, label, cls, firstDesc]) => (
                       <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} title={sort.key === k ? "Click again to flip; a third click returns to lineup order" : undefined} />
                     ))}
                     <th title="Games played this season">GP</th><th title="Goals-assists, or a goalie’s record">G-A</th><th title="Points, or save percentage">P</th>
