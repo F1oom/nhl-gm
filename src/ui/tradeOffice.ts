@@ -12,6 +12,7 @@ import { valueOfPlayer } from "../engine/trades.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import type { TradeTerms } from "../engine/season/offers.ts";
 import { generatePicks } from "../engine/trades.ts";
+import { pickSlots } from "./pickOutlook.ts";
 import { minorsSet } from "../engine/minors.ts";
 import { useGm, capUsedFor, currentCap, retainedCount, tradablePickYear, capYear } from "./store.ts";
 import { allPlayers, LEAGUE } from "./league.ts";
@@ -30,7 +31,7 @@ export function marketNow(gm: Gm, season: Season | null): Market {
     players, teams, cap, year: gm.seasonYear, phase: inSeason ? "season" : "offseason", day, records: inSeason ? season!.records : undefined,
     names: Object.fromEntries(LEAGUE.teams.map((t) => [t.tri, t.short])),
     capUsed: (tri) => capUsedFor(tri, players, gm.assignments, gm.teamTri, gm.deadCap),
-    picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(gm)),
+    picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(gm), pickSlots(gm, inSeason ? season!.records : undefined)),
     pickOwner: (id, orig) => gm.pickOwners[id] ?? orig,
     minors: minorsSet(players, {}, null),
   });

@@ -2,7 +2,7 @@
 
 Written December 22, 2026, on the branch `polish-fixes`. It combines the [polish report](polish-report.md) and the [UI critique](ui-critique.md).
 
-**Status: approved December 22, 2026, with the bold picks for choices A to L. Group 1 is done and waiting for you to try it.**
+**Status: approved December 22, 2026, with the bold picks for choices A to L. Groups 1 and 2 are done, and Group 2 is waiting for you to try it.**
 
 ## How to read this
 
@@ -58,7 +58,7 @@ After you say yes, I fix one item at a time, run `npm run check` and `npm run ty
 | ✅ | 2.11 | **The owner's points goal is all or nothing.** | Happened. 69 of 70 points and 40 of 78 both cost 20 trust. | Scale the penalty by how far you missed. A miss by a point or two costs a little, and a big miss still costs 20. | S | Polish M5 |
 | ✅ | 2.12 | **Media-day promises cost more than the Owner page says.** | Happened. It says −6 for a missed playoff promise, but it costs 12. The Cup promise says −8 and costs up to 16. | Show the real figures on the Owner page, and show the promise and its cost on the answer before you pick it. | S | Polish M6 |
 | ✅ | 2.13 | **A new club's season review credits your old club's players.** | Happened. Pittsburgh's review listed DeBrincat, Raymond, Larkin and Arvidsson. | Count only milestones from your time at that club. | S | Polish M7 |
-| ☐ | 2.14 | **A draft pick is worth the same whoever owns it.** | In the code. Only the round counts. | Value it by where the club is likely to finish. Trading later years' picks is a new feature, so it's in [Your choices](#your-choices). | M | Polish M9 |
+| ✅ | 2.14 | **A draft pick is worth the same whoever owns it.** | In the code. Only the round counts. | Value it by where the club is likely to finish. Trading later years' picks is a new feature, so it's in [Your choices](#your-choices). | M | Polish M9 |
 | ✅ | 2.15 | **The exhibition box score gives away the result.** | Happened. It showed the final 33 to 22 shots in the first minute. | Lock it until the game ends, as live games already do. | S | Polish, old bug 8 |
 | ✅ | 2.16 | **Home and the main menu say "The draft is under way" during free agency.** | Happened. | Add a free agency stage: "Free agency is open. 3 of your regulars are unsigned." | S | UI E3 |
 
@@ -130,6 +130,12 @@ All of these are size S except 4.17, 4.18 and 4.20, which are M.
 | ☐ | 4.25 | The README has the wrong deadline rule and old design notes. | Mostly out of date. The table already gives Monday, March 1 for 2026–27. | Check the wording, and describe the club stripe. | Polish low, UI "After the three" |
 
 ---
+
+## Found while fixing
+
+Not in either report, and not fixed. Say if you want it added to a group.
+
+- **A player whose contract has run out can still be traded.** In the summer, one of your own expiring players can go in a trade at a $0.00M cap hit. He stays on your list of players to re-sign, then leaves his new club for free agency when the season starts.
 
 ## Couldn't confirm
 

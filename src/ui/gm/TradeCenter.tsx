@@ -7,6 +7,7 @@ import { formatCap } from "../../engine/contracts.ts";
 import { generatePicks, pickValue, valueOfPlayer, evaluateTrade, playerTradeValue } from "../../engine/trades.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import OffersPanel from "./OffersPanel.tsx";
+import { pickSlots, recordsNow, slotText } from "../pickOutlook.ts";
 import TradeBlock from "./TradeBlock.tsx";
 import WaiverWire from "./WaiverWire.tsx";
 import { PageHead, TeamTag } from "../kit.tsx";
@@ -34,7 +35,9 @@ export default function TradeCenter() {
   const tradingLocked = useGm((s) => s.tradeDeadline.passed);
   const SALARY_CAP = useGm((s) => currentCap(s));
   const pickYear = useGm((s) => tradablePickYear(s));
-  const ALL_PICKS = useMemo(() => generatePicks(TEAMS.map((t) => t.tri), pickYear), [pickYear]);
+  const slots = pickSlots(useGm.getState(), recordsNow(useGm.getState(), peekSeason())); // (the same map until something changes)
+  const pickWorth = (p: { round: number; slot?: number }) => pickValue(p.round, p.slot);
+  const ALL_PICKS = useMemo(() => generatePicks(TEAMS.map((t) => t.tri), pickYear, slots), [pickYear, slots]);
 
   const start = useNav((s) => s.tradeStart);
   const [partnerSel, setPartnerSel] = useState(start?.partner ?? "");
@@ -107,7 +110,7 @@ export default function TradeCenter() {
   const theirKept = theirs ? Math.round((hitOf(theirs.id) * theirs.pct) / 2_500) * 2_500 : 0;
   const brokerId = brokerOn != null && recvP.has(brokerOn) ? brokerOn : null;
   const broker = brokerId != null ? findBroker(market.brokers, hitOf(brokerId), yearsOf(brokerId), [you, partner]) : null;
-  const brokerPick = broker ? [...yourPicks].filter((pk) => !sendPk.has(pk.id) && pickValue(pk.round) >= broker.price).sort((a, b) => pickValue(a.round) - pickValue(b.round))[0] ?? null : null;
+  const brokerPick = broker ? [...yourPicks].filter((pk) => !sendPk.has(pk.id) && pickWorth(pk) >= broker.price).sort((a, b) => pickWorth(a) - pickWorth(b))[0] ?? null : null;
   const brokerKept = broker && brokerPick ? broker.kept : 0;
   const recvForCap = recvdPlayers.map((p) => {
     const off = (theirs && p.id === theirs.id ? theirKept : 0) + (brokerId === p.id ? brokerKept : 0);
@@ -125,12 +128,12 @@ export default function TradeCenter() {
   const plan = market.plans.get(partner) ?? "bubble";
   const yearsSent = (id: number) => sentPlayers.find((p) => p.id === id)?.contract?.yearsRemaining ?? 1;
   // several players for fewer: the extra ones are worth less to them (packageWorth)
-  const theyGet = packageWorth(sentPlayers.map((p) => marketValue(plan, p, market.demand, "in") * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p))), recvdPlayers.length) + sentPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand), 0) + (retained ? retentionCost(retainedHit, yearsSent(retained.id)) : 0);
-  const theyGive = recvdPlayers.reduce((s, p) => s + marketValue(plan, p, market.demand, "out", terms(p)), 0) + recvdPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand), 0) + (theirs ? retentionCost(theirKept, yearsOf(theirs.id)) : 0);
+  const theyGet = packageWorth(sentPlayers.map((p) => marketValue(plan, p, market.demand, "in") * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p))), recvdPlayers.length) + sentPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand, p.slot), 0) + (retained ? retentionCost(retainedHit, yearsSent(retained.id)) : 0);
+  const theyGive = recvdPlayers.reduce((s, p) => s + marketValue(plan, p, market.demand, "out", terms(p)), 0) + recvdPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand, p.slot), 0) + (theirs ? retentionCost(theirKept, yearsOf(theirs.id)) : 0);
   const see = knower(useGm.getState(), [...yourPlayers, ...partnerPlayers]);
-  const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p) * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p)), 0) + sentPicks.reduce((s, p) => s + pickValue(p.round), 0) + (retainedHit / 1_000_000) * 1.5;
+  const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p) * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p)), 0) + sentPicks.reduce((s, p) => s + pickWorth(p), 0) + (retainedHit / 1_000_000) * 1.5;
   // what you think you're getting: your scouts' estimate for players you haven't fully scouted (the other GM decides on the true values)
-  const recvShown = recvdPlayers.reduce((s, p) => { const k = see(p); return s + (k.known.level >= 3 ? valueOfPlayer(p) : playerTradeValue(k.report.ovr, p.age ?? 27, k.report.pot)) + contractBurden(p, termYear, missOf(p)); }, 0) + recvdPicks.reduce((s, p) => s + pickValue(p.round), 0);
+  const recvShown = recvdPlayers.reduce((s, p) => { const k = see(p); return s + (k.known.level >= 3 ? valueOfPlayer(p) : playerTradeValue(k.report.ovr, p.age ?? 27, k.report.pot)) + contractBurden(p, termYear, missOf(p)); }, 0) + recvdPicks.reduce((s, p) => s + pickWorth(p), 0);
   const estimated = recvdPlayers.some((p) => see(p).known.level < 3);
 
   const verdict = evaluateTrade({
@@ -193,8 +196,8 @@ export default function TradeCenter() {
               return (
                 <tr key={p.id} className={on ? "mine" : undefined} onClick={() => togPk(p.id)} style={{ cursor: "pointer" }}>
                   <td className="c"><input type="checkbox" readOnly checked={on} aria-label={`Include round ${p.round} pick`} /></td>
-                  <td className="l" colSpan={4}>Round {p.round}{p.originalTeam !== (pset === sendP ? you : partner) ? <span className="faint"> (from {p.originalTeam})</span> : null}</td>
-                  <td>{pickValue(p.round).toFixed(0)}</td>
+                  <td className="l" colSpan={4}>Round {p.round}{p.round === 1 && <span className="faint">, {slotText(useGm.getState(), peekSeason(), p.originalTeam)}</span>}{p.originalTeam !== (pset === sendP ? you : partner) ? <span className="faint"> (from {p.originalTeam})</span> : null}</td>
+                  <td>{pickWorth(p).toFixed(0)}</td>
                 </tr>
               );
             })}

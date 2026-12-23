@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useGm, usePlayerPool } from "../store.ts";
 import { allPlayers, teamByTri } from "../league.ts";
 import { formatCap, termText } from "../../engine/contracts.ts";
-import { pickValue } from "../../engine/trades.ts";
+import { pickWorthNow } from "../pickOutlook.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import PlayerLink from "../PlayerLink.tsx";
 import TeamLink from "../TeamLink.tsx";
@@ -16,7 +16,6 @@ const pickLabel = (id: string) => {
   const [team, year, r] = id.split("-");
   return `${year} ${r.replace("R", "")}${["", "st", "nd", "rd"][Number(r.slice(1))] ?? "th"}-round pick (${team})`;
 };
-const pickRound = (id: string) => Number(id.split("-R")[1]);
 
 /** Incoming trade proposals from AI GMs: accept or decline. */
 export default function OffersPanel() {
@@ -39,6 +38,7 @@ export default function OffersPanel() {
   const gm = useGm.getState();
   const you = gm.teamTri ?? "";
   const terms = tradeTerms(gm, gm.draft || gm.fa ? null : peekSeason());
+  const pv = pickWorthNow(gm, peekSeason());
   const worth = (p: LeaguePlayer | undefined) => (p ? terms.worth(p) : 0);
   const line = (p: LeaguePlayer | undefined) => p && (
     <div key={p.id} style={{ padding: "2px 0" }}>
@@ -67,8 +67,8 @@ export default function OffersPanel() {
         {offers.map((o) => {
           const send = o.youSend.map((id) => byId.get(id));
           const recv = o.youReceive.map((id) => byId.get(id));
-          const sendV = send.reduce((s, p) => s + worth(p), 0) + o.sendPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
-          const recvV = recv.reduce((s, p) => s + worth(p), 0) + o.recvPicks.reduce((s, id) => s + pickValue(pickRound(id)), 0);
+          const sendV = send.reduce((s, p) => s + worth(p), 0) + o.sendPicks.reduce((s, id) => s + pv(id), 0);
+          const recvV = recv.reduce((s, p) => s + worth(p), 0) + o.recvPicks.reduce((s, id) => s + pv(id), 0);
           // salary retained on a player in the deal: whoever keeps it carries that share
           const kept = (p: LeaguePlayer | undefined) => (p && o.retained?.id === p.id ? (p.contract?.capHit ?? 0) * o.retained.pct : 0);
           // a player with a clause has to agree to where he goes

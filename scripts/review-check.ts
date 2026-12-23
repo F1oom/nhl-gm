@@ -77,6 +77,14 @@ check(st.find((s) => s.key === "draft")!.state === "now", "the draft is next");
 startOffseason(season);
 st = offseasonSteps(season, G());
 check(one(st) && st.find((s) => s.key === "draft")!.state === "now" && !!G().draft, "starting the offseason puts you in the draft");
+{ // draft picks are priced by the real order now, and nothing's given away before lottery night
+  const { pickSlots } = await import("../src/ui/pickOutlook.ts");
+  const d = G().draft!, before = pickSlots(G());
+  check(!d.lotteryRevealed && d.base!.every((t, i) => before.get(t) === i + 1), "before the lottery a pick is priced by the standings");
+  G().revealLottery();
+  const after = pickSlots(G());
+  check(d.lottery!.order.every((t, i) => after.get(t) === i + 1) && after.get(season.playoffs!.champion!) === 32, "after it, by the order it drew; the champions pick last");
+}
 G().draftSimRest();
 G().openFreeAgency();
 st = offseasonSteps(season, G());

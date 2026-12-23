@@ -52,6 +52,7 @@ import { autoLineupFor } from "../engine/roster.ts";
 import { faAsk, inSeasonAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, extensionContract, maxExtensionYears, clauseFor, expiryFor, FA_TEAM, MAX_TERM_NEW, type MarketTeam } from "../engine/offseason/freeagency.ts";
 import { qualifyingOffer, arbEligible, aiSheetFor, compensation, describeComp, pickId, playerSignsSheet, aiMatches, comparables, arbValue, playerFiling, arbAward, walkAwayThreshold, SHEET_MAX_YEARS, type CompPick } from "../engine/rfa.ts";
 import { valueOfPlayer, generatePicks } from "../engine/trades.ts";
+import { pickSlots } from "./pickOutlook.ts";
 import { makeOffers, offerStillValid, type TradeOffer, type OfferContext, type TradeTerms } from "../engine/season/offers.ts";
 import type { LeagueTransaction } from "../engine/season/aiTrades.ts";
 import { LEAGUE } from "./league.ts";
@@ -164,7 +165,7 @@ export function offerContext(
     terms, you, players, year: s.seasonYear, phase, day, records,
     aiTeams: LEAGUE.teams.map((t) => t.tri).filter((t) => t !== you),
     teamNames: Object.fromEntries(LEAGUE.teams.map((t) => [t.tri, t.short])),
-    picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s)),
+    picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s), pickSlots(s, records)),
     pickOwner: (id: string, orig: string) => s.pickOwners[id] ?? orig,
     capUsed: (tri: string) => capUsedFor(tri, players, s.assignments, you, s.deadCap),
     capAfter: (partner, youSend, youReceive) => capAfterTrade(players, you, partner, youSend, youReceive, s.assignments, s.deadCap),
@@ -419,6 +420,7 @@ export const FRESH_ARCS: ArcState = { log: [], history: {}, mid: { year: 0, done
 export interface DraftState {
   year: number;
   order: string[]; // team per overall pick (length 224)
+  base?: string[]; // the clubs in draft order before the lottery (older saves lack it)
   lottery?: Lottery; // how the top of the first round was drawn
   lotteryRevealed?: boolean; // you've watched (or skipped) lottery night
   pool: LeaguePlayer[]; // undrafted prospects remaining
@@ -1977,7 +1979,7 @@ export const useGm = create<GmState>()(
           players, teams, cap, year, phase, day, records,
           names: Object.fromEntries(LEAGUE.teams.map((t) => [t.tri, t.short])),
           capUsed: (tri) => capUsedFor(tri, players, {}, null, s.deadCap),
-          picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s)),
+          picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s), pickSlots(s, records)),
           pickOwner: (id, orig) => s.pickOwners[id] ?? orig,
           minors: minorsSet(players, {}, null),
         }, rng, Math.min(count, 4));
@@ -2056,7 +2058,7 @@ export const useGm = create<GmState>()(
         const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir };
         const players = allPlayers(pool);
         const aiTeams = [...new Set(players.map((p) => p.team))].filter((t) => t && t !== FA_TEAM && t !== s.teamTri);
-        const picks = generatePicks([...aiTeams, s.teamTri ?? ""].filter(Boolean), s.seasonYear + 1);
+        const picks = generatePicks([...aiTeams, s.teamTri ?? ""].filter(Boolean), s.seasonYear + 1, pickSlots(s, records));
         const pickOwner = (id: string, orig: string) => s.pickOwners[id] ?? orig;
         const deals = generateDeadlineTrades(players, records, aiTeams, picks, pickOwner, s.seasonYear, new Rng(s.seasonYear * 5501 + 41));
 
@@ -2357,7 +2359,7 @@ export const useGm = create<GmState>()(
           playerMods, contracts, rosters, retired, deadCap,
           tradeDeadline: { ...s.tradeDeadline, passed: false }, // trade window reopens for the offseason
           tradeOffers: [], // in-season offers lapse
-          draft: { year, order, pool, picks: [], onClock: 0, lottery, lotteryRevealed: false },
+          draft: { year, order, base: baseOrder, pool, picks: [], onClock: 0, lottery, lotteryRevealed: false },
           fa: { year, yourExpiring, signed: [], rfa: yourRfa, rfaPool, qoDone: Object.keys(yourRfa).length === 0 },
         };
       }),

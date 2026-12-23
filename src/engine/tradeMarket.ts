@@ -97,8 +97,8 @@ export function packageWorth(values: number[], fullCount: number): number {
   return good.reduce((s, v, i) => s + v * (i < keep ? 1 : DEPTH_WEIGHTS[Math.min(i - keep, DEPTH_WEIGHTS.length - 1)]), 0) + bad.reduce((s, v) => s + v, 0);
 }
 
-export function pickMarket(plan: Plan, round: number, demand: number): number {
-  return pickValue(round) * (plan === "rebuilding" ? 1.3 : plan === "contender" ? 0.8 * (1 - 0.15 * demand) : 1);
+export function pickMarket(plan: Plan, round: number, demand: number, slot?: number): number {
+  return pickValue(round, slot) * (plan === "rebuilding" ? 1.3 : plan === "contender" ? 0.8 * (1 - 0.15 * demand) : 1);
 }
 
 /** What retaining salary costs the club that keeps it, in trade value: a dollar a season kept, for the seasons it's kept. */

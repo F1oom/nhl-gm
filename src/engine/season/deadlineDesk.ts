@@ -216,7 +216,7 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
         const mid = ctx.stances.filter((s) => s.tri !== seller && s.tri !== b.tri && s.tri !== ctx.you && s.stance !== "buyer" && s.room >= kept && ctx.retainedCount(s.tri) < RETAIN_SLOTS
           && !ctx.done.some((d) => d.broker?.tri === s.tri)).sort((x, y) => y.room - x.room)[0];
         const cost = retentionCost(kept, p.contract!.yearsRemaining);
-        const fee = mid ? ctx.picks.filter((pk) => pk.round >= 2 && pk.round <= 6 && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri && pickValue(pk.round) >= cost).sort((x, y) => pickValue(x.round) - pickValue(y.round))[0] : undefined;
+        const fee = mid ? ctx.picks.filter((pk) => pk.round >= 2 && pk.round <= 6 && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri && pickValue(pk.round, pk.slot) >= cost).sort((x, y) => pickValue(x.round, x.slot) - pickValue(y.round, y.slot))[0] : undefined;
         if (mid && fee && kept >= need) {
           broker = { tri: mid.tri, share: BROKER_SHARE, pick: { id: fee.id, label: `${fee.year} ${ROUND[fee.round - 1]}${fee.originalTeam !== b.tri ? ` (from ${fee.originalTeam})` : ""}` } };
           need -= kept;
@@ -235,7 +235,7 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
       const premium = deadlinePremium(b.stance, hour);
       const price = (forced ? valueOfPlayer(p) * 0.8 : deadlinePrice(chip) * premium) * (opts?.discount ?? 1) * (1 + retained * 0.4) - back.reduce((s, a) => s + a.v, 0); // retained salary costs extra
       const pool: Asset[] = [];
-      for (const pk of ctx.picks) if (pk.round <= 5 && pk.id !== broker?.pick?.id && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri) pool.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
+      for (const pk of ctx.picks) if (pk.round <= 5 && pk.id !== broker?.pick?.id && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri) pool.push({ kind: "pick", pick: pk, v: pickValue(pk.round, pk.slot) });
       const theirPros = ctx.prospects.filter((q) => q.team === b.tri && !ctx.moved.has(q.id)).sort( // rights picked up earlier today aren't flipped
         (x, y) => y.pot - x.pot);
       for (const q of theirPros.slice(1, 8)) pool.push({ kind: "prospect", q, v: prospectPrice(q.ovr, q.age, q.pot) }); // never their best prospect
