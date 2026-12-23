@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
 import { shotLife } from "./useMatchPlayback.ts";
+import { Markings } from "./ShotMap.tsx";
 
 interface RinkProps {
   recentShots: GameEvent[];
@@ -10,6 +11,7 @@ interface RinkProps {
   homeTri: string;
   homeColor: string;
   awayColor: string;
+  nameOf: (id: number) => string;
 }
 
 // pseudo-random but stable per event, so markers don't jump each frame
@@ -91,45 +93,53 @@ function puckAt(path: Anchor[], clock: number): [number, number] | null {
   return [a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s];
 }
 
+interface Held { t: number; id: number | null; home: boolean }
+
+/**
+ * Who has the puck through the game, from the plays the engine records: the man who won the faceoff or took it away,
+ * then whoever takes the next shot (a goal's first assist has it before the scorer). Nobody once it's shot or play stops.
+ */
+function holders(events: readonly GameEvent[], homeTri: string): Held[] {
+  const out: Held[] = [];
+  let from = 0;
+  for (const e of events) {
+    if (e.type === "faceoff") { out.push({ t: e.clock, id: e.byPlayer, home: e.winner === homeTri }); from = e.clock; }
+    else if (e.type === "takeaway") { out.push({ t: e.clock, id: e.byPlayer, home: e.team === homeTri }); from = e.clock; }
+    else if (e.type === "shot" || e.type === "goal") {
+      const home = e.team === homeTri, gap = e.clock - from;
+      const at = e.clock - Math.min(8, gap / 2);
+      if (e.type === "goal" && e.assists.length && gap > 2) out.push({ t: at, id: e.assists[0], home }, { t: Math.max(at, e.clock - 2), id: e.scorer, home });
+      else out.push({ t: at, id: e.type === "goal" ? e.scorer : e.shooter, home });
+      out.push({ t: e.clock, id: null, home });
+      from = e.clock;
+    } else if (e.type === "whistle" || e.type === "periodEnd") { out.push({ t: e.clock, id: null, home: false }); from = e.clock; }
+  }
+  return out;
+}
+
+function holderAt(held: Held[], clock: number): Held | null {
+  let lo = 0, hi = held.length - 1;
+  if (hi < 0 || clock < held[0].t) return null;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (held[mid].t <= clock) lo = mid; else hi = mid - 1; }
+  return held[lo].id == null ? null : held[lo];
+}
+
 /**
  * A top-down 2D rink in feet (200 by 85). The puck moves between the plays,
  * and each shot is drawn where it was taken with a streak toward the net;
- * home attacks right, away attacks left. Goals flash; other shots fade out
+ * home attacks right, away attacks left. The man with the puck is named beside it. Goals flash; other shots fade out
  * after a couple of real seconds whatever the playback speed.
  */
-export default function Rink({ recentShots, events, clock, speed = 45, homeTri, homeColor, awayColor }: RinkProps) {
+export default function Rink({ recentShots, events, clock, speed = 45, homeTri, homeColor, awayColor, nameOf }: RinkProps) {
   const len = events?.length ?? 0;
   const path = useMemo(() => (events ? puckPath(events, homeTri) : []), [events, len, homeTri]); // eslint-disable-line react-hooks/exhaustive-deps
+  const held = useMemo(() => (events ? holders(events, homeTri) : []), [events, len, homeTri]); // eslint-disable-line react-hooks/exhaustive-deps
   const puck = puckAt(path, clock);
+  const who = puck && holderAt(held, clock);
   return (
-    <svg viewBox="0 0 200 85" style={{ width: "100%", display: "block", borderRadius: 10 }} role="img" aria-label="Rink">
-      {/* ice */}
-      <rect x="0" y="0" width="200" height="85" rx="14" fill="#f4f8fc" />
-      <rect x="0" y="0" width="200" height="85" rx="14" fill="none" stroke="#c9d6e2" strokeWidth="1.5" />
-      {/* center red line + circle */}
-      <line x1="100" y1="0" x2="100" y2="85" stroke="#d64550" strokeWidth="1.4" />
-      <circle cx="100" cy="42.5" r="9" fill="none" stroke="#2f6bd6" strokeWidth="0.8" />
-      <circle cx="100" cy="42.5" r="1.1" fill="#2f6bd6" />
-      {/* blue lines */}
-      <line x1="75" y1="0" x2="75" y2="85" stroke="#2f6bd6" strokeWidth="1.3" />
-      <line x1="125" y1="0" x2="125" y2="85" stroke="#2f6bd6" strokeWidth="1.3" />
-      {/* goal lines */}
-      <line x1="11" y1="6" x2="11" y2="79" stroke="#d64550" strokeWidth="0.7" />
-      <line x1="189" y1="6" x2="189" y2="79" stroke="#d64550" strokeWidth="0.7" />
-      {/* zone faceoff circles */}
-      {[
-        [31, 20.5], [31, 64.5], [169, 20.5], [169, 64.5],
-      ].map(([cx, cy], i) => (
-        <g key={i}>
-          <circle cx={cx} cy={cy} r="7.5" fill="none" stroke="#d64550" strokeWidth="0.6" />
-          <circle cx={cx} cy={cy} r="0.9" fill="#d64550" />
-        </g>
-      ))}
-      {/* creases + nets */}
-      <path d="M11 38 A 6 6 0 0 1 11 47" fill="#cfe4ff" stroke="#2f6bd6" strokeWidth="0.5" />
-      <path d="M189 38 A 6 6 0 0 0 189 47" fill="#cfe4ff" stroke="#2f6bd6" strokeWidth="0.5" />
-      <rect x="7.5" y="40" width="3.5" height="5" fill="none" stroke="#777" strokeWidth="0.5" />
-      <rect x="189" y="40" width="3.5" height="5" fill="none" stroke="#777" strokeWidth="0.5" />
+    <div className="rink2d">
+    <svg viewBox="-1 -1 202 87" className="rink-svg" role="img" aria-label="Rink">
+      <Markings id="live-rink" />
 
       {/* shot / goal markers, each with a streak toward the net */}
       {recentShots.map((e, i) => {
@@ -166,7 +176,11 @@ export default function Rink({ recentShots, events, clock, speed = 45, homeTri, 
       })}
 
       {/* the puck */}
-      {puck && <circle cx={puck[0]} cy={puck[1]} r="1.1" fill="#111" stroke="#fff" strokeWidth="0.35" />}
+      {puck && <circle className="rk-puck" cx={puck[0]} cy={puck[1]} r="1.4" />}
     </svg>
+    {puck && who?.id != null && (
+      <span className={`rk-who${puck[0] > 150 ? " left" : ""}`} aria-hidden style={{ left: `${((puck[0] + 1) / 202) * 100}%`, top: `${((puck[1] + 1) / 87) * 100}%`, borderColor: who.home ? homeColor : awayColor }}>{nameOf(who.id)}</span>
+    )}
+    </div>
   );
 }

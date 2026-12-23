@@ -999,6 +999,11 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .rk-key-goal { fill: var(--ink-2); stroke: var(--ink); stroke-width: 1.2; }
 .rk-key { fill: var(--ink-2); }
 .rk-key-o { stroke: var(--ink-2); fill: none; }
+.rk-puck { fill: var(--ink); stroke: var(--sheet); stroke-width: 0.4; }
+/* the live 2D rink: the man with the puck, beside it and over a line in his club's colour */
+.rink2d { position: relative; width: 100%; }
+.rk-who { position: absolute; transform: translate(12px, -50%); padding: 0 6px; background: var(--sheet); border-bottom: 3px solid; font-size: var(--fs-sm); font-weight: 600; line-height: 20px; color: var(--ink); white-space: nowrap; pointer-events: none; }
+.rk-who.left { transform: translate(calc(-100% - 12px), -50%); }
 .shotmap-legend { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); align-items: center; margin-top: var(--sp-2); }
 .shotmap-legend > span { display: inline-flex; align-items: center; gap: 4px; }
 .zone-cell { stroke: var(--sheet); stroke-width: 0.5; }

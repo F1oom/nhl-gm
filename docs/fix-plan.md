@@ -96,7 +96,7 @@ You already chose the serif numbers, the club stripe and the hockey card (D1 to 
 | ✅ | 3.24 | **Choosing a club gives you nothing to go on.** | In the code | Add roster rank, cap space and what the owner expects. | S | UI E6 |
 | ✅ | 3.25 | **Selected filters look like main buttons** (choice F). | Report's pictures | Bold text over a line in your club's color. | S | UI C4 |
 | ✅ | 3.26 | **Mood and trait colors** (choice H). | Report's pictures | Color only for moods below 60, and plain outlines for traits. | S | UI C3 |
-| ☐ | 3.27 | **2D rink** (choice G). | Report's picture | The shot map's rink, and the puck carrier's name. | M | UI S5, Polish "Feel" |
+| ✅ | 3.27 | **2D rink** (choice G). | Report's picture | The shot map's rink, and the puck carrier's name. | M | UI S5, Polish "Feel" |
 | ☐ | 3.28 | **Main menu** (choice A). | Report's picture | Dark, as a cover, with a large crest. | S | UI S6 |
 
 ---

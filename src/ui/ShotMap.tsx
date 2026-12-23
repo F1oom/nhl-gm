@@ -19,7 +19,7 @@ import { periodLabel } from "./format.ts";
 const toRink = (x: number, y: number, right: boolean) => (right ? [100 + x, 42.5 - y] : [100 - x, 42.5 + y]);
 
 /** The rink's markings in feet: boards, lines, circles, creases and nets. */
-function Markings({ id }: { id: string }) {
+export function Markings({ id }: { id: string }) {
   const circles: [number, number][] = [[31, 20.5], [31, 64.5], [169, 20.5], [169, 64.5]];
   const dots: [number, number][] = [[80, 20.5], [80, 64.5], [120, 20.5], [120, 64.5]];
   return (
