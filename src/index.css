@@ -410,6 +410,9 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .tbl td.wrap { white-space: normal; min-width: 16ch; }
 .tbl .c { text-align: center; }
 .tbl .dim { color: var(--ink-3); }
+.tbl td.good-t { color: var(--good); }
+.tbl td.warn-t { color: var(--warn); }
+.tbl td.bad-t { color: var(--bad); }
 .tbl .strong { font-weight: 600; }
 /* your club's row: a stripe of its colour, with a darker edge so a pale one still shows; the words stay ink */
 .tbl tr.mine > td { font-weight: 600; }
