@@ -3,7 +3,8 @@
  * and alternates (with how the room would take each choice), and see where
  * team chemistry stands and what's moving it.
  */
-import { useState } from "react";
+import { count } from "../../engine/words.ts";
+import { useEffect, useState } from "react";
 import { useGm, usePlayerPool, captaincyFor } from "../store.ts";
 import { allPlayers } from "../league.ts";
 import { minorsSet } from "../../engine/minors.ts";
@@ -11,6 +12,8 @@ import { captainRespect, respectLabel, chemistryTarget, chemistryLabel, chemistr
 import { traitsOf, has } from "../../engine/personality.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
 import { Sheet, Meter } from "../kit.tsx";
+import Confirm from "../Confirm.tsx";
+import { holdPage } from "../nav.ts";
 
 export function CaptaincyPanel({ tri }: { tri: string }) {
   const pool = usePlayerPool();
@@ -23,6 +26,9 @@ export function CaptaincyPanel({ tri }: { tri: string }) {
   const [draft, setDraft] = useState<{ c: number | null; a1: number | null; a2: number | null } | null>(null);
   const d = draft ?? { c: current.captain, a1: current.alternates[0] ?? null, a2: current.alternates[1] ?? null };
   const dirty = draft != null && (d.c !== current.captain || d.a1 !== (current.alternates[0] ?? null) || d.a2 !== (current.alternates[1] ?? null));
+  // letters you've picked but not saved: ask before leaving them behind
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  useEffect(() => (dirty ? holdPage((go) => setLeaving(() => go)) : undefined), [dirty]);
   const season = peekSeason();
   const gp = season && season.year === gm.seasonYear ? season.records[tri]?.gp ?? 0 : 0;
   const midSeason = !!season && season.year === gm.seasonYear && season.phase === "regular" && gp > 0;
@@ -54,6 +60,11 @@ export function CaptaincyPanel({ tri }: { tri: string }) {
 
   return (
     <Sheet title="Captaincy" note={gm.captaincy ? "Your choices" : "The club’s current letters"}>
+      {leaving && (
+        <Confirm title="Leave without saving your letters?" yes="Leave them unsaved" no="Stay here" onNo={() => setLeaving(null)} onYes={() => { setDraft(null); setLeaving(null); leaving(); }}>
+          <p>You’ve picked new letters but haven’t saved them. If you leave now, the club keeps the ones it has.</p>
+        </Confirm>
+      )}
       <div style={{ display: "grid", gap: "var(--sp-2)", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
         {pick("c", "Captain")}
         {pick("a1", "Alternate")}
@@ -73,7 +84,7 @@ export function CaptaincyPanel({ tri }: { tri: string }) {
         ? <p className="small muted" style={{ marginTop: "var(--sp-3)" }}>The club is going without a captain this season.</p>
         : <p className="small bad-t" style={{ marginTop: "var(--sp-3)" }}>No captain: −2 morale for everyone.</p>)}
       {!capIsLeader && leadersOut.length > 0 && <p className="small warn-t">{leadersOut.map((p) => p.name).join(", ")} {leadersOut.length === 1 ? "is a leader" : "are leaders"} without a letter: −3 morale each.</p>}
-      {ch && shakeLeft > 0 && <p className="small warn-t">The room is still settling after the captaincy change ({shakeLeft} more games).</p>}
+      {ch && shakeLeft > 0 && <p className="small warn-t">The room is still settling after the captaincy change ({count(shakeLeft, "more game")}).</p>}
       {dirty && (
         <div className="row-wrap" style={{ marginTop: "var(--sp-3)" }}>
           {midSeason && d.c !== current.captain && <span className="small warn-t">Changing captains now unsettles the room for {SHAKE_UP_GAMES} games{current.captain != null ? `, and ${byId.get(current.captain)?.name ?? "the old captain"} will take it hard` : ""}.</span>}
@@ -106,7 +117,7 @@ export function ChemistryPanel({ tri }: { tri: string }) {
   return (
     <Sheet title="Team chemistry" note={chemistryLabel(value)}>
       <div className="stats" style={{ marginBottom: "var(--sp-2)" }}>
-        <div className="stat"><div className={`v ${value >= 60 ? "good-t" : value < 42 ? "bad-t" : ""}`}>{Math.round(value)}</div><div className="k">out of 100</div></div>
+        <div className="stat"><div className={`v ${value >= 60 ? "good-t" : value < 42 ? "bad-t" : ""}`}>{Math.round(value)}</div><div className="k">chemistry, out of 100</div></div>
         <div className="stat"><div className="v">{Math.round(t.target)}</div><div className="k">heading toward</div></div>
         <div className="stat"><div className={`v ${adj > 0.05 ? "good-t" : adj < -0.05 ? "bad-t" : ""}`}>{adj >= 0 ? "+" : "−"}{Math.abs(adj).toFixed(1)}</div><div className="k">rating on the ice</div></div>
       </div>

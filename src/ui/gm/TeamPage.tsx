@@ -9,9 +9,9 @@ import { currentDay, injuredSet } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale, freshLeague, leagueUnderway } from "../season/seasonSession.ts";
 import { clubOutlooks } from "../ownerOffice.ts";
 import { moralePriceMult, wantsTrade, moodTone } from "../../engine/morale.ts";
-import { useNav, type TeamTab } from "../nav.ts";
+import { useNav, leavePage, type TeamTab } from "../nav.ts";
 import { showOnPage } from "../showOnPage.ts";
-import { splitRoster, activeCount, onReserve, dressedSet, capCharge, teamCapCharge, onLtir, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
+import { splitRoster, activeCount, onReserve, dressedIn, capCharge, teamCapCharge, onLtir, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
 import { ahlLine, ahlForm } from "../ahlSession.ts";
 import { TEAMS, LEAGUE, rosterOf, teamByTri, allPlayers } from "../league.ts";
 import { formatCap, buyoutTerms } from "../../engine/contracts.ts";
@@ -169,7 +169,6 @@ export default function TeamPage() {
   const dead = deadCapTotal(charges);
   const split = splitRoster(roster, assignments);
   const minorIds = new Set(split.minors.map((p) => p.id));
-  const dressed = dressedSet(split.nhl);
   const nhlRoster = roster.filter((p) => !minorIds.has(p.id));
   const minorsRoster = roster.filter((p) => minorIds.has(p.id));
   const waiting = new Set(waivers.filter((w) => w.from === teamTri && w.replacement != null).map((w) => w.replacement!));
@@ -186,7 +185,7 @@ export default function TeamPage() {
     const age = p.age ?? 27;
     if ((p.potential ?? 0) <= p.overall) return null;
     if (inMinors && age <= 21) return { text: "Developing", tone: "good", tip: "Big minutes in the minors: +1 development this year" };
-    if (!inMinors && !dressed.has(p.id) && age <= 23) return { text: "Scratch", tone: "warn", tip: "Healthy scratch: development slowed by 1 this year" };
+    if (!inMinors && !dressed.has(p.id) && !outTonight.has(p.id) && age <= 23) return { text: "Scratch", tone: "warn", tip: "Healthy scratch: development slowed by 1 this year" };
     return null;
   };
   const space = SALARY_CAP - capUsed;
@@ -196,6 +195,7 @@ export default function TeamPage() {
   const outTonight = seasonNow && seasonNow.year === seasonYear && seasonNow.phase !== "complete" ? new Set([...injuredSet(seasonNow, currentDay(seasonNow)), ...suspendedIds(seasonNow.suspensions)]) : new Set<number>();
   const lineup = useGm.getState().lineups[teamTri] ?? autoLineupFor(players, teamTri, new Set([...minorIds, ...outTonight]));
   const roles = rolesOf(lineup);
+  const dressed = dressedIn(lineup); // (as your lines have it, not the coach's idea of the best 20)
   const statOf = (id: number): SeasonPlayerStat | undefined => (seasonNow && seasonNow.year === seasonYear ? seasonNow.playerStats[id] : undefined);
   const rec = seasonNow?.year === seasonYear ? seasonNow.records[teamTri] : undefined;
   const divTeams = LEAGUE.teams.filter((t) => t.division === team.division).map((t) => seasonNow?.records[t.tri]).filter(Boolean).sort((a, b) => b!.pts - a!.pts || a!.gp - b!.gp);
@@ -284,7 +284,7 @@ export default function TeamPage() {
           {p.contract && charge(p) !== p.contract.capHit && <div className="xs accent-t" title={p.ltirRelief != null || onLtir(p) ? "On long-term injured reserve: the relief comes off his cap hit" : "Buried in the minors: only the part above the allowance counts against the cap"}>counts {formatCap(charge(p))}</div>}
         </td>
         <td title={p.contract?.extension ? `Signed an extension: ${p.contract.extension.years} years at ${formatCap(p.contract.extension.capHit)} from next season` : undefined}>{p.contract?.yearsRemaining ?? "-"}{p.contract?.extension && <span className="dim xs"> +{p.contract.extension.years}</span>}</td>
-        <td className="dim">{p.contract?.extension ? "ext" : p.contract?.expiryStatus ?? ""}</td>
+        <td className="dim">{p.contract?.extension ? "Extended" : p.contract?.expiryStatus ?? ""}</td>
         <td>
           <span className={`row row-actions ${extendId === p.id || confirmBuyout === p.id ? "on" : ""}`} style={{ justifyContent: "flex-end", gap: 2 }}>
             {inMinors
@@ -318,13 +318,13 @@ export default function TeamPage() {
         <dl className="club-facts">
           {rec && rec.gp > 0 && <div><dt>Record</dt><dd>{rec.w}-{rec.l}-{rec.otl} <span className="faint">({rec.pts} pts)</span></dd></div>}
           {rec && rec.gp > 0 && divRank > 0 && <div><dt>Standing</dt><dd>{ord(divRank)} in the {team.division}</dd></div>}
-          {form.length > 0 && <div><dt>Last {form.length}</dt><dd className="form">{form.map((f, i) => <span key={i} className={f}>{f === "w" ? "W" : f === "l" ? "L" : "OT"}</span>)}</dd></div>}
+          {form.length > 0 && <div><dt>Last {form.length}</dt><dd className="form">{form.map((f, i) => <span key={i} className={f}>{f === "w" ? "W" : f === "l" ? "L" : "OTL"}</span>)}</dd></div>}
           {letters.captain != null && <div><dt>Captain</dt><dd><PlayerLink id={letters.captain} name={roster.find((x) => x.id === letters.captain)?.name ?? ""} /></dd></div>}
           {coach && <div><dt>Head coach</dt><dd>{coach.name}</dd></div>}
         </dl>
         <div className="club-tools">
-          <Seg label="View" value={tab} onChange={setTab} options={[{ v: "roster", label: "Roster" }, { v: "lines", label: "Lines & Tactics" }, { v: "history", label: "History" }]} />
-          <button className="btn btn-quiet" onClick={() => setLeaving(true)}>Change team</button>
+          <Seg label="View" value={tab} onChange={(t) => leavePage(() => setTab(t))} options={[{ v: "roster", label: "Roster" }, { v: "lines", label: "Lines & Tactics" }, { v: "history", label: "History" }]} />
+          <button className="btn btn-quiet" onClick={() => leavePage(() => setLeaving(true))}>Change team</button>
         </div>
       </section>
 
@@ -370,7 +370,7 @@ export default function TeamPage() {
                     {([["morale", "Morale", "", true], ["cap", "Cap hit", "", true], ["years", "Years", "", true]] as [RosterKey, string, string, boolean][]).map(([k, label, cls, firstDesc]) => (
                       <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} title={k === "morale" ? "Morale: hover a number for the reasons" : undefined} />
                     ))}
-                    <th>Then</th><th />
+                    <th title="What he becomes when his deal runs out: an unrestricted free agent (UFA), who can sign anywhere, or a restricted one (RFA), whose club keeps his rights">Expires as</th><th />
                   </tr>
                 </thead>
                 <tbody>

@@ -14,6 +14,7 @@
  *    stuck as NHL healthy scratches develop more slowly.
  */
 import type { LeaguePlayer } from "./roster.ts";
+import type { Lineup } from "./types.ts";
 
 export const NHL_ROSTER_MAX = 23;
 /** Contracts a team may carry (NHL + minors + signed prospects back in junior): the NHL's 50-contract limit. The surplus is cut at camp. */
@@ -142,6 +143,11 @@ export const onLtir = (p: Pick<LeaguePlayer, "injury">) => p.injury === "LTIR" |
 export function dressedSet(nhl: LeaguePlayer[]): Set<number> {
   const by = (g: Group, n: number) => nhl.filter((p) => groupOf(p) === g).sort((a, b) => b.overall - a.overall).slice(0, n);
   return new Set([...by("F", 12), ...by("D", 6), ...by("G", 1)].map((p) => p.id));
+}
+
+/** Everyone a lineup dresses: its lines, pairs and goalies, and anyone who's only on a special unit. */
+export function dressedIn(l: Lineup): Set<number> {
+  return new Set([...l.forwardLines.flat(), ...l.defensePairs.flat(), l.starter, l.backup, ...(l.powerPlay1 ?? []), ...(l.powerPlay2 ?? []), ...(l.penaltyKill1 ?? []), ...(l.penaltyKill2 ?? [])].filter((id): id is number => id != null));
 }
 
 /**

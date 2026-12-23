@@ -3,6 +3,7 @@
  * the offseason (player development + the draft). Everything composes into the
  * live player pool via league.ts `allPlayers`.
  */
+import { count } from "../engine/words.ts";
 import { signed } from "./format.ts";
 import type { Suspension } from "../engine/season/safety.ts";
 import type { Scout, RegionId } from "../engine/scoutTrips.ts";
@@ -61,7 +62,7 @@ import { generateDeadlineTrades, type DeadlineDeal } from "../engine/season/dead
 import { awardPremium, type SeasonAwards } from "../engine/season/awards.ts";
 import type { TeamRecord, SeasonPlayerStat } from "../engine/season/types.ts";
 import { capForYear, capFloorForYear, salaryScale, buyoutTerms, LEAGUE_MIN, formatCap, DATA_SEASON } from "../engine/contracts.ts";
-import { minorsSet, splitRoster, activeCount, onReserve, fullStrength, aiAssignments, dressedSet, playingTimeDev, teamCapCharge, CONTRACT_LIMIT, NHL_ROSTER_MAX, type Assignment } from "../engine/minors.ts";
+import { minorsSet, splitRoster, activeCount, onReserve, fullStrength, aiAssignments, dressedIn, playingTimeDev, teamCapCharge, CONTRACT_LIMIT, NHL_ROSTER_MAX, type Assignment } from "../engine/minors.ts";
 
 /** The season whose cap currently applies: next season's once the offseason (draft / free agency) is under way. */
 export function capYear(s: Pick<GmState, "draft" | "fa" | "seasonYear">): number {
@@ -1105,7 +1106,7 @@ export const useGm = create<GmState>()(
         const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
         const p = players.find((x) => x.id === playerId);
         if (!p) return "He isn’t in the league.";
-        if (kind === "extend" && p.contract?.extension) return `${p.name} has already signed his extension: ${p.contract.extension.years} years at ${formatCap(p.contract.extension.capHit)}, from next season.`;
+        if (kind === "extend" && p.contract?.extension) return `${p.name} has already signed his extension: ${count(p.contract.extension.years, "year")} at ${formatCap(p.contract.extension.capHit)}, from next season.`;
         if (kind === "extend" && (p.contract?.yearsRemaining ?? 0) > 1) return `${p.name} has ${p.contract!.yearsRemaining} years left: he can be extended once he’s into the last year of his deal.`;
         const year = talkYear(s, kind);
         const age = p.age ?? 27;
@@ -1493,7 +1494,7 @@ export const useGm = create<GmState>()(
         if (goalies < 2) return "You need two goalies on the NHL roster.";
         const left = recallsLeft(s);
         const usesRecall = !!up && m.waivers && left != null && !m.emergency;
-        if (usesRecall && left === 0) return `You’ve used your ${DEADLINE_RECALLS} recalls since the trade deadline. Only an emergency (fewer than 12 healthy forwards, 6 defensemen or 2 goalies) allows another.`;
+        if (usesRecall && left === 0) return `You’ve used your ${DEADLINE_RECALLS} recalls since the trade deadline. Only an emergency (fewer than 12 healthy forwards, 6 defencemen or 2 goalies) allows another.`;
         const recalls = usesRecall ? { year: s.seasonYear, used: (s.recalls?.year === s.seasonYear ? s.recalls.used : 0) + 1 } : s.recalls;
 
         // he must clear first: he goes on the wire, and the call-up waits until he's gone
@@ -2112,10 +2113,10 @@ export const useGm = create<GmState>()(
         const byId = new Map(current.map((p) => [p.id, p]));
         for (const tri in byTeam) {
           const split = splitRoster(byTeam[tri], tri === s.teamTri ? s.assignments : aiAssignments(byTeam[tri]));
-          const dressed = dressedSet(split.nhl);
+          const lu = (tri === s.teamTri && s.lineups[tri]) || autoLineupFor(split.nhl, tri);
+          const dressed = dressedIn(lu);
           for (const p of split.nhl) where.set(p.id, dressed.has(p.id) ? "dressed" : "scratch");
           for (const p of split.minors) where.set(p.id, "minors");
-          const lu = (tri === s.teamTri && s.lineups[tri]) || autoLineupFor(split.nhl, tri);
           for (const unit of [...lu.forwardLines, ...lu.defensePairs]) {
             const ps = unit.map((id) => (id != null ? byId.get(id) : undefined)).filter((x): x is LeaguePlayer => !!x);
             const vet = ps.filter((v) => (v.age ?? 27) >= 30 && v.overall >= 85).sort((a, b) => b.overall - a.overall)[0];
@@ -2305,7 +2306,7 @@ export const useGm = create<GmState>()(
             contender: projRank.indexOf(t.tri) >= 0 && projRank.indexOf(t.tri) < 8, missedLastYear: !!prevLine && !prevLine.po,
             coachRating: coach?.rating ?? 60, seed: (year * 7919 + LEAGUE.teams.indexOf(t) * 104729) >>> 0,
           });
-          const record = `${line.w}-${line.l}-${line.otl}, ${line.pts} points${line.po ? `, ${line.po.charAt(0).toLowerCase() + line.po.slice(1)}` : ""}`;
+          const record = `${line.w}-${line.l}-${line.otl}, ${count(line.pts, "point")}${line.po ? `, ${line.po.charAt(0).toLowerCase() + line.po.slice(1)}` : ""}`;
           if (calls.fireGm) {
             const was = gmFor({ gms }, t.tri);
             gms[t.tri] = newGm(t.tri, year);
@@ -2339,7 +2340,7 @@ export const useGm = create<GmState>()(
           const down = [...mineDev].filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 4);
           const fmt = (x: { name: string; d: number; ovr: number }) => `${x.name} (${signed(x.d)}, now ${x.ovr})`;
           const lines = [
-            myTurns.length ? myTurns.map((e) => `${KIND_LABEL[e.kind]}: ${e.name} (${signed(e.d)}, now ${e.ovr}${e.age <= 27 && e.pot > 0 ? ", ceiling raised" : e.pot < 0 ? ", ceiling lowered" : ""}).`).join(" ") : "No surprises this summer: everyone followed the expected curve.",
+            myTurns.length ? myTurns.map((e) => `${KIND_LABEL[e.kind]}: ${e.name} (${signed(e.d)}, now ${e.ovr}${e.age <= 27 && e.pot > 0 ? ", potential raised" : e.pot < 0 ? ", potential lowered" : ""}).`).join(" ") : "No surprises this summer: everyone followed the expected curve.",
             up.length ? `Biggest gains: ${up.map(fmt).join(", ")}.` : "",
             down.length ? `Biggest drops: ${down.map(fmt).join(", ")}.` : "",
           ].filter(Boolean);

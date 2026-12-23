@@ -43,18 +43,30 @@ interface NavState {
   closeMenu: () => void;
 }
 
+/** Something on the page isn't saved yet: it's asked first, and leaves by calling `go`. (One at a time; null: nothing to lose.) */
+let unsaved: ((go: () => void) => void) | null = null;
+export function holdPage(ask: (go: () => void) => void): () => void {
+  unsaved = ask;
+  return () => { if (unsaved === ask) unsaved = null; };
+}
+/** Leave the page, or part of it: at once, or once you've said you don't mind losing what isn't saved. */
+export function leavePage(go: () => void): void {
+  const ask = unsaved;
+  if (ask) ask(() => { unsaved = null; go(); }); else go();
+}
+
 export const useNav = create<NavState>((set) => ({
   view: "home",
   club: null,
   tradeStart: null,
   teamTab: null,
   menu: menuAtStart(),
-  go: (view) => { set({ view, teamTab: null }); window.scrollTo(0, 0); },
-  openTeam: (tab) => { set({ view: "team", teamTab: tab }); window.scrollTo(0, 0); },
-  openClub: (tri) => { set({ view: "club", club: tri }); window.scrollTo(0, 0); },
-  tradeWith: (tri, get) => { set({ view: "trades", tradeStart: { partner: tri, get } }); window.scrollTo(0, 0); },
-  shop: (id) => { set({ view: "trades", tradeStart: { send: id } }); window.scrollTo(0, 0); },
-  openMenu: () => { set({ menu: true }); window.scrollTo(0, 0); },
+  go: (view) => leavePage(() => { set({ view, teamTab: null }); window.scrollTo(0, 0); }),
+  openTeam: (tab) => leavePage(() => { set({ view: "team", teamTab: tab }); window.scrollTo(0, 0); }),
+  openClub: (tri) => leavePage(() => { set({ view: "club", club: tri }); window.scrollTo(0, 0); }),
+  tradeWith: (tri, get) => leavePage(() => { set({ view: "trades", tradeStart: { partner: tri, get } }); window.scrollTo(0, 0); }),
+  shop: (id) => leavePage(() => { set({ view: "trades", tradeStart: { send: id } }); window.scrollTo(0, 0); }),
+  openMenu: () => leavePage(() => { set({ menu: true }); window.scrollTo(0, 0); }),
   closeMenu: () => { set({ menu: false }); window.scrollTo(0, 0); },
 }));
 
@@ -76,6 +88,11 @@ if (typeof window !== "undefined" && typeof history !== "undefined") {
   window.addEventListener("popstate", (e) => {
     const st = e.state as Entry | null;
     if (!st || st.nhl !== 1) return;
+    if (unsaved) { // stay put while it asks, then go where Back was going
+      history.pushState(entry(useNav.getState()), "");
+      leavePage(() => history.back());
+      return;
+    }
     restoring = true;
     useNav.setState({ view: st.view, club: st.club, menu: st.menu });
     restoring = false;
