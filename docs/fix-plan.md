@@ -2,7 +2,7 @@
 
 Written December 22, 2026, on the branch `polish-fixes`. It combines the [polish report](polish-report.md) and the [UI critique](ui-critique.md).
 
-**Status: approved December 22, 2026, with the bold picks for choices A to L. Groups 1 and 2 are done. Group 3 is done except 3.19, which needs your OK for a download, and it’s waiting for you to try it.**
+**Status: approved December 22, 2026, with the bold picks for choices A to L. Groups 1, 2 and 3 are done, and Group 3 is waiting for you to try it.**
 
 ## How to read this
 
@@ -88,7 +88,7 @@ You already chose the serif numbers, the club stripe and the hockey card (D1 to 
 | ✅ | 3.16 | **Table headings scroll away.** | Happened. No table has a fixed heading. | Keep headings under the top bar on long tables. | M | UI T3 |
 | ✅ | 3.17 | **Rows with logos sit unevenly**, and some columns touch. | Report's pictures | Line up the logo with the text and add space between columns. | S | UI T2, T4 |
 | ✅ | 3.18 | **The selected tab's line is invisible for pale clubs.** | Happened. 10 clubs fall below the 3:1 guideline, and Seattle is at 1.03. | Use the darker version of the club's color. | S | UI C2 |
-| ☐ | 3.19 | **Fonts come from the internet.** | In the code | Ship the font files with the game. This needs a download, so see [Things I need from you](#things-i-need-from-you). | S | UI F3 |
+| ✅ | 3.19 | **Fonts come from the internet.** | In the code | Ship the font files with the game. This needs a download, so see [Things I need from you](#things-i-need-from-you). | S | UI F3 |
 | ✅ | 3.20 | **Menus don't work with arrow keys**, and Escape loses your place. | Happened | Arrow, Home and End keys, focus returned on Escape, and a "Skip to content" link. | S | UI E4 |
 | ✅ | 3.21 | **Other clubs' pages wear your colors.** | Report's picture | Add that club's crest, its color line and its own cap bar. | S | UI S3 |
 | ✅ | 3.22 | **Awards night is a block of text.** | Report's picture | Larger winner with crest, "1,045 votes", and fewer runners-up. | S | UI S4 |
@@ -206,4 +206,4 @@ These are matters of taste or how you want the game to play. My pick is in bold,
 
 1. **Your OK on this plan**, or what to change, skip or move.
 2. **Your choices, A to L.**
-3. **For 3.19 only:** permission to download the three fonts the game already uses (Hanken Grotesk, Newsreader and IBM Plex Mono) from Google Fonts, so they ship with the game. It's 12 files, 461 KB in all: Newsreader 321 KB (4 files), IBM Plex Mono 86 KB (6 files) and Hanken Grotesk 54 KB (2 files).
+3. **For 3.19 only (you said yes, and it's done):** permission to download the three fonts the game already uses (Hanken Grotesk, Newsreader and IBM Plex Mono) from Google Fonts, so they ship with the game. It's 12 files, 461 KB in all: Newsreader 321 KB (4 files), IBM Plex Mono 86 KB (6 files) and Hanken Grotesk 54 KB (2 files).

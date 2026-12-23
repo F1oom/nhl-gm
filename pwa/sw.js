@@ -7,7 +7,7 @@
  *  - A new version installs alongside and waits; the game offers to switch when it's
  *    ready (pwa.ts), so a page never ends up half old and half new.
  *  - The 3D view (18 MB) is kept the first time you watch a game in 3D, not up front,
- *    and only its latest build is kept. The fonts are kept the first time they load.
+ *    and only its latest build is kept.
  */
 /* global VERSION, PRECACHE */
 const SHELL = `nhl-gm-shell-${VERSION}`;
@@ -35,13 +35,10 @@ self.addEventListener("message", (event) => {
   if (event.data === "nhl-gm-update") self.skipWaiting();
 });
 
-const FONT_HOSTS = new Set(["fonts.googleapis.com", "fonts.gstatic.com"]);
-
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (FONT_HOSTS.has(url.hostname)) { event.respondWith(fresh(req, event)); return; }
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
   const path = url.pathname.slice(scope.pathname.length);
 
@@ -87,13 +84,4 @@ async function keepLatest(req, url) {
     await cache.put(req, res.clone());
   }
   return res;
-}
-
-/** The fonts: the copy at once if there is one, refreshed in the background. */
-async function fresh(req, event) {
-  const cache = await caches.open(RUNTIME);
-  const hit = await cache.match(req);
-  const update = fetch(req).then(async (res) => { if (res.ok || res.type === "opaque") await cache.put(req, res.clone()); return res; });
-  if (hit) { event.waitUntil(update.catch(() => {})); return hit; }
-  return update;
 }
