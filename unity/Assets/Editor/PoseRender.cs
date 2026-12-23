@@ -65,7 +65,7 @@ namespace Nhl3D
                 {
                     int id = 1; while (Mathf.Abs(id * 7919) % count != k) id++; // the id that draws this body (ModelSkater.TryMake)
                     var role = new RoleData { id = id, team = "home", kind = kind, number = 10 + col, name = "Test Player" };
-                    var s = ModelSkater.TryMake(null, role, col % 2 == 0, new Color(0.05f, 0.15f, 0.45f), Color.white, font, "TOR");
+                    var s = ModelSkater.TryMake(null, role, col % 2 == 0, new Color(0.05f, 0.15f, 0.45f), Color.white, font);
                     if (s == null) { Debug.LogError("LINEUP: no model for " + kind + " " + k); EditorApplication.Exit(1); return; }
                     for (int i = 0; i < 30; i++) s.Pose(Vector2.zero, 0f, Act.Glide, kind == "F", new Vector3(1.6f, 0.08f, 0f), 1f / 30f);
                     var head = System.Array.Find(s.GetComponentsInChildren<Transform>(), t => t.name == "head").position + Vector3.up * 0.25f; // his head, wherever his height puts it
@@ -530,7 +530,7 @@ namespace Nhl3D
                 clock = 500f; // (the same moment for every sheet: his small random movements go by the clock)
                 foreach (var m in sc.men)
                 {
-                    m.view = ModelSkater.TryMake(null, m.role, m.home, m.home ? new Color(0.05f, 0.15f, 0.45f) : new Color(0.6f, 0.08f, 0.1f), Color.white, font, m.home ? "TOR" : "MTL");
+                    m.view = ModelSkater.TryMake(null, m.role, m.home, m.home ? new Color(0.05f, 0.15f, 0.45f) : new Color(0.6f, 0.08f, 0.1f), Color.white, font);
                     if (m.view != null) { m.view.cheerAs = sc.cheer; m.view.fallAs = sc.fall; m.view.kneelAs = sc.kneel; }
                     if (m.view == null) throw new Exception("no player models in Resources/Players (scripts/blender/make_players.py makes them)");
                 }
@@ -679,7 +679,7 @@ namespace Nhl3D
             RenderSettings.ambientLight = new Color(0.55f, 0.55f, 0.6f);
             var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var role = new RoleData { id = 3, team = "home", kind = "F", number = 34, name = "Test Shooter" };
-            var s = ModelSkater.TryMake(null, role, true, new Color(0.05f, 0.15f, 0.45f), Color.white, font, "TOR");
+            var s = ModelSkater.TryMake(null, role, true, new Color(0.05f, 0.15f, 0.45f), Color.white, font);
             if (s == null) { Debug.LogError("POSES: no player model"); EditorApplication.Exit(1); return; }
 
             // each row: an act and the times to show (game seconds into it); each frame from the side, then from in front

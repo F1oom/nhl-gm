@@ -1,6 +1,6 @@
 // A player made in Blender (scripts/blender/make_players.py -> Resources/Players): a real
 // body and face in hockey gear, on the game-engine skeleton. The game dresses him in his
-// club's uniform (home dark, visitors white; stripes on the hem, the sleeves and the socks;
+// club's uniform (what it's wearing tonight: KitData, drawn by the app; stripes on the hem, the sleeves and the socks;
 // his name and number on the back; the crest on the chest) and poses the skeleton every
 // frame with the same motion as the procedural figures (Skater.cs): the stride, crossovers,
 // backward skating, the stick on the ice with both hands on it, shots, passes, checks, the
@@ -25,7 +25,10 @@ namespace Nhl3D
         public PlayerView rival; public Vector3 rivalAt; // the nearest of theirs, if he's close enough to lean on
         public readonly List<PlayerView> near = new List<PlayerView>(); // everybody his stick could get to
         public abstract void Pose(Vector2 pos, float heading, int act, bool hasPuck, Vector3 puck, float dt);
-        public virtual void SetCrest(Texture tex) { }
+        /// His club's cloth and crest, once they've loaded.
+        public virtual void Wear(Texture sheet, Texture crest) { }
+        /// A change of uniform.
+        public virtual void Change(KitData kit) { }
         /// The picture jumps in time (into or out of a replay): no smoothing across it.
         public virtual void Snap() { }
     }
@@ -85,39 +88,13 @@ namespace Nhl3D
         /// Where the puck sits on his blade while he carries it (PuckOnBlade draws it there).
         public Vector3 PuckSpot { get; private set; }
         float dribble, cup = 1f, reachFor, seed = -1f; Vector3 looseAt; // the puck from side to side, which side of it the blade is on (1 behind it on the forehand, -1 the backhand), and how much he's going after a loose one
-        Material jerseyMat;
-        string tri = "";
+        Material jerseyMat; Material[] made; System.Action<KitData> dress;
 
         // --- making one ---------------------------------------------------------------------
 
         static readonly Dictionary<string, (Mesh mesh, Layout layout)> prepared = new Dictionary<string, (Mesh, Layout)>();
-        struct Layout { public float shoulderY, neckY; }
+        struct Layout { public float shoulderY, neckY, hemY, arm; }
 
-        /// Clubs whose home sweater is their lighter colour (most wear the darker one at home).
-        static readonly HashSet<string> LightAtHome = new HashSet<string> { "NSH", "MTL", "WSH", "FLA", "NJD", "PHI" };
-        /// Clubs whose sweaters have a shoulder yoke in the dark colour: (at home, on the road).
-        static readonly Dictionary<string, (bool home, bool road)> Yokes = new Dictionary<string, (bool, bool)>
-        {
-            ["BOS"] = (false, true), ["EDM"] = (false, true), ["NSH"] = (true, false), ["CHI"] = (false, false), ["PIT"] = (false, true),
-        };
-        /// The stripes on a sweater's hem, its sleeves and the socks, as each club has them: the pattern's letter, and a band across the
-        /// chest. In metres up from the edge: two bands in the stripe colour, two in the other one.
-        static readonly Dictionary<char, (Vector4 a, Vector4 b)> Patterns = new Dictionary<char, (Vector4, Vector4)>
-        {
-            ['T'] = (new Vector4(0.045f, 0.07f, 0.1f, 0.125f), new Vector4(0.07f, 0.1f, 0, 0)), // three touching
-            ['D'] = (new Vector4(0.045f, 0.072f, 0.095f, 0.122f), Vector4.zero), // two apart
-            ['S'] = (new Vector4(0.06f, 0.115f, 0, 0), new Vector4(0.045f, 0.06f, 0.115f, 0.13f)), // a wide one, edged
-            ['O'] = (new Vector4(0.05f, 0.105f, 0, 0), Vector4.zero), // one
-            ['H'] = (new Vector4(-1f, 0.07f, 0, 0), new Vector4(0.07f, 0.09f, 0, 0)), // the whole hem
-            ['G'] = (new Vector4(0.035f, 0.055f, 0.115f, 0.135f), new Vector4(0.075f, 0.095f, 0, 0)), // three apart
-            ['N'] = (Vector4.zero, Vector4.zero),
-        };
-        static readonly Dictionary<string, char> Stripes = new Dictionary<string, char>
-        {
-            ["ANA"] = 'S', ["BOS"] = 'T', ["BUF"] = 'T', ["CGY"] = 'S', ["CAR"] = 'H', ["CHI"] = 'T', ["COL"] = 'H', ["CBJ"] = 'S', ["DAL"] = 'O', ["DET"] = 'O', ["EDM"] = 'T',
-            ["FLA"] = 'S', ["LAK"] = 'O', ["MIN"] = 'S', ["MTL"] = 'S', ["NSH"] = 'O', ["NJD"] = 'S', ["NYI"] = 'T', ["NYR"] = 'T', ["OTT"] = 'G', ["PHI"] = 'H', ["PIT"] = 'G',
-            ["SJS"] = 'S', ["SEA"] = 'S', ["STL"] = 'T', ["TBL"] = 'O', ["TOR"] = 'D', ["UTA"] = 'G', ["VAN"] = 'S', ["VGK"] = 'H', ["WSH"] = 'D', ["WPG"] = 'G',
-        };
         static Texture2D folds;
         /// The creases of loose cloth: a tiling normal map (alpha: how high the cloth stands), long down the cloth and wandering.
         static Texture2D Folds()
@@ -173,7 +150,7 @@ namespace Nhl3D
             return weave;
         }
 
-        public static ModelSkater TryMake(Transform parent, RoleData role, bool home, Color primary, Color secondary, Font font, string tri = "")
+        public static ModelSkater TryMake(Transform parent, RoleData role, bool home, Color primary, Color secondary, Font font, KitData kit = null)
         {
             bool goalie = role.kind == "G", official = role.kind == "ref" || role.kind == "lines";
             // a body for him, the same every game (by his id): eight skaters, two goalies, two officials
@@ -190,11 +167,16 @@ namespace Nhl3D
             go.transform.SetParent(parent, false);
             var s = go.AddComponent<ModelSkater>();
             s.goalie = goalie; s.official = official;
-            // the club's dark colour (home sweaters, breezers, helmets, gloves) and its accent
-            bool swap = secondary.grayscale < primary.grayscale && !LightAtHome.Contains(tri);
-            s.tri = tri;
-            s.Build(prefab, variant, role, home, swap ? secondary : primary, swap ? primary : secondary, font);
+            s.Build(prefab, variant, role, home, primary, kit != null && kit.body != "" ? kit : Unsent(home, primary, secondary), font);
             return s;
+        }
+
+        /// A uniform for when the app hasn't sent one: the club's colour at home, white on the road.
+        static KitData Unsent(bool home, Color primary, Color secondary)
+        {
+            string H(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
+            string p = H(primary), q = H(secondary), w = "#e6e6e8", b = home ? p : w, ink = home ? w : p;
+            return new KitData { body = b, sleeve = b, sock = b, pants = H(primary * 0.72f), helmet = b, gloves = p, trim = q, collar = ink, collarTrim = ink, number = ink, outline = q, name = ink, armNumber = ink, armOutline = q, fans = p, fans2 = q };
         }
 
         static Transform Find(Transform t, string name)
@@ -204,7 +186,7 @@ namespace Nhl3D
             return null;
         }
 
-        void Build(GameObject prefab, string variant, RoleData role, bool home, Color primary, Color secondary, Font font)
+        void Build(GameObject prefab, string variant, RoleData role, bool home, Color primary, KitData wear, Font font)
         {
             this.home = home;
             holder = new GameObject("Model").transform;
@@ -229,11 +211,12 @@ namespace Nhl3D
             foreach (var v in prep.mesh.vertices) minY = Mathf.Min(minY, transform.InverseTransformPoint(smr.transform.TransformPoint(v)).y);
             holder.localPosition = new Vector3(0, -minY * M, 0);
             holder.localScale = Vector3.one * M;
-            Dress(smr, variant, role, home, primary, secondary, font, prep.layout);
+            made = smr.sharedMaterials;
+            dress = k => { Dress(smr, variant, role, k, font, prep.layout); if (farSmr) farSmr.sharedMaterials = new[] { smr.sharedMaterials[0], smr.sharedMaterials[2] }; };
+            dress(wear);
             foreach (var r in new[] { smr, farSmr }) if (r) r.localBounds = Around(r);
             if (farSmr)
             {
-                farSmr.sharedMaterials = new[] { smr.sharedMaterials[0], smr.sharedMaterials[2] };
                 var lod = holder.gameObject.AddComponent<LODGroup>();
                 lod.SetLODs(new[] { new LOD(0.17f, new Renderer[] { smr }), new LOD(0f, new Renderer[] { farSmr }) });
                 lod.localReferencePoint = new Vector3(0, 1f, 0); lod.size = 2f;
@@ -257,7 +240,7 @@ namespace Nhl3D
             gripRestR = HandAxes(handR, F("index_01_r"), F("pinky_01_r"), out palm);
             reachL = (foreL.position - armL.position).magnitude + (handL.position - foreL.position).magnitude;
             reachR = (foreR.position - armR.position).magnitude + (handR.position - foreR.position).magnitude;
-            if (!official) { MakeStick(); StickLook.Dress(stick, blade, goalie, role.id, primary); }
+            if (!official) { MakeStick(); StickLook.Dress(stick, blade, goalie, role.id, Mats.Hex(wear.gloves, primary)); }
             lastPos = transform.position;
         }
 
@@ -370,7 +353,8 @@ namespace Nhl3D
             {
                 Vector3 w = Left(q) ? wristL : wristR, e = Left(q) ? elbowL : elbowR, sh = Left(q) ? shoulderL : shoulderR;
                 Vector3 fore = (e - w).normalized, up = (sh - e).normalized; bool upper = Vector3.Dot(q - e, (fore + up).normalized) > 0f; var ax = upper ? up : fore;
-                var side = Vector3.Cross(fore, up).normalized; var d = q - e; way = new Vector2(Vector3.Dot(d, side), Vector3.Dot(d, Vector3.Cross(ax, side)));
+                var d = q - e; var outer = Vector3.ProjectOnPlane(new Vector3(Mathf.Sign(sh.x), 0f, 0f), ax).normalized; // (x: to the front; y: to the outside)
+                way = new Vector2(Vector3.Dot(d, Vector3.ProjectOnPlane(Vector3.forward, ax).normalized), Vector3.Dot(d, outer));
                 return (e - w).magnitude + Vector3.Dot(d, ax);
             }
             for (int i = 0; i < n; i++)
@@ -406,23 +390,17 @@ namespace Nhl3D
             }
             mesh.SetUVs(2, band);
             mesh.SetUVs(3, bind);
-            return (mesh, new Layout { shoulderY = P("upperarm_l").y, neckY = P("neck_01").y });
+            return (mesh, new Layout { shoulderY = P("upperarm_l").y, neckY = P("neck_01").y, hemY = hem, arm = (elbowL - wristL).magnitude + (shoulderL - elbowL).magnitude - cuffL });
         }
 
-        void Dress(SkinnedMeshRenderer smr, string variant, RoleData role, bool home, Color primary, Color secondary, Font font, Layout lay)
+        void Dress(SkinnedMeshRenderer smr, string variant, RoleData role, KitData k, Font font, Layout lay)
         {
-            var white = new Color(0.9f, 0.9f, 0.91f);
-            // home clubs in their dark jerseys, visitors in white; officials in stripes and black
-            Color baseC = official ? white : home ? primary : white;
-            Color stripe = official ? Color.black : home ? (secondary.grayscale > 0.85f ? white : secondary) : primary;
-            Color stripe2 = official ? Color.black : home ? white : secondary;
-            Color deep = secondary.grayscale < primary.grayscale ? secondary : primary; // his breezers, gloves and helmet are in the club's darker colour
-            Color dark = official ? new Color(0.05f, 0.05f, 0.05f) : deep * 0.72f; dark.a = 1f;
-            Color bright = deep == primary ? secondary : primary;
-            Color club = home ? deep : white, gear = new Color(0.05f, 0.05f, 0.05f);
+            var white = new Color(0.9f, 0.9f, 0.91f); var black = new Color(0.05f, 0.05f, 0.05f);
+            Color C(string hex, Color other) => official ? other : Mats.Hex(hex, other);
+            Color baseC = C(k.body, white), sleeve = C(k.sleeve, white), dark = C(k.pants, black), gloves = C(k.gloves, white), trim = C(k.trim, white), helmet = C(k.helmet, black), gear = black;
             Color hair = new Color(0.23f, 0.16f, 0.12f), brows = new Color(0.25f, 0.18f, 0.12f);
             Texture2D skin = null; var tint = Vector4.one; bool visor = false;
-            var prefabMats = smr.sharedMaterials;
+            var prefabMats = made;
             foreach (var pm in prefabMats)
             {
                 string mn = pm ? pm.name : "";
@@ -434,18 +412,16 @@ namespace Nhl3D
             if (role.skin >= 2) hair = brows = new Color(0.09f, 0.07f, 0.06f); // (dark hair with darker skin)
             // every part's colour and gloss (Parts has the order)
             var slot = new Vector4[Slots];
-            void Put(int k, Color c, float gloss) { var l = c.linear; slot[k] = new Vector4(l.r, l.g, l.b, gloss); }
-            for (int k = 0; k < Slots; k++) Put(k, new Color(0.5f, 0.5f, 0.5f), 0.3f);
-            Put(0, baseC, 0.12f); Put(1, baseC, 0.12f); Put(2, dark, 0.18f); Put(3, official ? dark : baseC, 0.1f); Put(5, new Color(0.05f, 0.05f, 0.055f), 0.42f);
+            void Put(int at, Color c, float gloss) { var l = c.linear; slot[at] = new Vector4(l.r, l.g, l.b, gloss); }
+            for (int i = 0; i < Slots; i++) Put(i, new Color(0.5f, 0.5f, 0.5f), 0.3f);
+            Put(0, baseC, 0.12f); Put(1, sleeve, 0.12f); Put(2, dark, 0.18f); Put(3, C(k.sock, black), 0.1f); Put(5, new Color(0.05f, 0.05f, 0.055f), 0.42f);
             Put(6, Color.white, 0.32f); Put(7, new Color(0.86f, 0.86f, 0.86f), 0.3f); Put(8, hair, 0.12f); Put(9, hair, 0.12f);
-            Put(10, deep, 0.3f); Put(11, official ? dark : club, official ? 0.45f : 0.58f);
+            Put(10, gloves, 0.3f); Put(11, helmet, official ? 0.45f : 0.58f);
             Put(12, white, 0.4f); Put(13, gear, 0.4f); Put(14, white, 0.5f); Put(15, new Color(0.82f, 0.84f, 0.88f), 0.85f); Put(16, white, 0.42f);
-            Put(17, bright.grayscale > 0.12f ? bright : white, 0.3f); Put(18, deep, 0.45f); Put(19, bright, 0.45f); Put(20, new Color(0.78f, 0.71f, 0.56f), 0.15f);
+            Put(17, trim, 0.3f); Put(18, gloves, 0.45f); Put(19, trim, 0.45f); Put(20, new Color(0.78f, 0.71f, 0.56f), 0.15f);
             var m = new Material(Shader.Find("NHL/Kit"));
             m.SetVectorArray("_Slot", slot);
-            m.SetColor("_Stripe", stripe); m.SetColor("_Stripe2", stripe2);
-            var pat = Patterns[official ? 'N' : Stripes.TryGetValue(tri, out var letter) ? letter : 'T']; var none = Vector4.zero;
-            m.SetVector("_BandsA", pat.a); m.SetVector("_BandsB", pat.b);
+            m.SetColor("_Stripe", Color.black);
             m.SetFloat("_VStripes", official ? 26 : 0);
             if (role.kind == "ref") { m.SetVector("_Arm", new Vector4(0.33f, 0.4f, 0, 0)); m.SetColor("_ArmColor", new Color(0.95f, 0.35f, 0.04f)); } // (a linesman has none)
             m.SetTexture("_Weave", Weave()); m.SetTexture("_Folds", Folds());
@@ -457,16 +433,13 @@ namespace Nhl3D
             jerseyMat = m;
             if (!official)
             {
-                Vector4 Sock(Vector4 v) => new Vector4(v.y > v.x ? 0.12f + Mathf.Max(0.03f, v.x) * 1.35f : 0, v.y > v.x ? 0.12f + v.y * 1.35f : 0, v.w > v.z ? 0.12f + v.z * 1.35f : 0, v.w > v.z ? 0.12f + v.w * 1.35f : 0); // (round the shin)
-                m.SetVector("_SockA", Sock(pat.a)); m.SetVector("_SockB", Sock(pat.b));
-                if (tri == "MTL" && home) { m.SetVector("_Chest", new Vector4(lay.shoulderY - 0.215f, 0.07f, 0.09f, 0)); m.SetColor("_ChestColor", deep); }
-                m.SetColor("_Side", new Color(stripe.r, stripe.g, stripe.b, 1));
-                bool yoke = Yokes.TryGetValue(tri, out var y) && (home ? y.home : y.road);
-                if (yoke) { m.SetColor("_Yoke", home ? secondary : primary); m.SetFloat("_YokeY", lay.shoulderY - 0.05f); }
-                m.SetColor("_Collar", home ? (secondary.grayscale > 0.85f ? white : secondary) : primary);
+                m.SetFloat("_HemY", lay.hemY); m.SetFloat("_YokeY", k.yoke); m.SetVector("_Shoulder", new Vector4(lay.arm, lay.shoulderY - lay.hemY, 0f, 0f));
+                m.SetColor("_Collar", C(k.collar, white)); m.SetColor("_CollarTrim", C(k.collarTrim, white));
                 m.SetFloat("_NeckY", lay.neckY);
+                m.SetVector("_FrontRect", new Vector4(k.crestX, lay.hemY + k.crestY, k.crestW / 2f, k.crestH / 2f));
+                var edge = C(k.crestEdge, Color.clear); m.SetColor("_CrestEdge", edge);
             }
-            Nameplate(m, role, font, baseC, stripe, stripe2, lay);
+            if (!official) Nameplate(m, role, font, k, lay);
             brows.a = 0.9f;
             smr.sharedMaterials = new[] { m, Mats.Unlit(Resources.Load<Texture2D>($"Players/{variant}_brows"), brows), Mats.Visor(visor) };
         }
@@ -505,24 +478,26 @@ namespace Nhl3D
             return ColorUtility.TryParseHtmlString("#" + materialName.Substring(u + 1, 6), out var c) ? c : fallback;
         }
 
-        public override void SetCrest(Texture tex)
+        public override void Wear(Texture sheet, Texture crest)
         {
-            if (jerseyMat && tex && !official) jerseyMat.SetTexture("_FrontTex", tex);
+            if (!jerseyMat || official) return;
+            if (sheet) { jerseyMat.SetTexture("_Kit", sheet); jerseyMat.SetFloat("_KitOn", 1f); }
+            if (crest) jerseyMat.SetTexture("_FrontTex", crest);
         }
 
+        public override void Change(KitData k) { if (!official && k.body != "") dress(k); }
+
         /// The name and number for the back of his jersey, rendered once into a texture.
-        void Nameplate(Material m, RoleData role, Font font, Color baseC, Color ink, Color outline, Layout lay)
+        void Nameplate(Material m, RoleData role, Font font, KitData k, Layout lay)
         {
             float y = lay.shoulderY;
             m.SetVector("_BackRect", new Vector4(0, y - 0.235f, 0.19f, 0.225f)); // 38 x 46 cm: the name, then numbers about 30 cm tall
-            m.SetVector("_FrontRect", new Vector4(0, y - 0.215f, 0.12f, 0.12f));
-            m.SetVector("_SleeveRect", new Vector4(y - 0.1f, 0.055f, 0.045f, 0.24f));
-            if (official || role.number < 0 || font == null) return;
-            if (ink.grayscale > 0.85f && baseC.grayscale > 0.85f) ink = new Color(0.1f, 0.1f, 0.12f);
-            if (Mathf.Abs(outline.grayscale - ink.grayscale) < 0.08f) outline = baseC; // no outline in the same colour as the numbers: it only fattens them
+            m.SetVector("_SleeveRect", new Vector4(y - 0.075f - k.armDrop, 0.055f, 0.045f, 0.24f));
+            if (role.number < 0 || font == null) return;
+            Color C(string hex) => Mats.Hex(hex, Color.clear);
             var last = role.name.Contains(" ") ? role.name.Substring(role.name.LastIndexOf(' ') + 1) : role.name;
-            m.SetTexture("_BackTex", Plates.Render(last.ToUpperInvariant(), role.number.ToString(), ink, outline, font));
-            m.SetTexture("_SleeveTex", Plates.Number(role.number.ToString(), ink, outline, 128, 104));
+            m.SetTexture("_BackTex", Plates.Render(last.ToUpperInvariant(), role.number.ToString(), C(k.name), C(k.number), C(k.outline), C(k.plate)));
+            m.SetTexture("_SleeveTex", Plates.Number(role.number.ToString(), C(k.armNumber), C(k.armOutline), 128, 104));
         }
 
         /// A hand's own axes as it hangs in the model (z down the fingers, y across the knuckles to the first finger), and how
@@ -2917,7 +2892,7 @@ namespace Nhl3D
         public static Texture Number(string number, Color fill, Color outline, int w, int h)
         {
             var px = new Color[w * h];
-            Draw(px, w, h, number, Digits, 10, 16, 1.25f, 0.6f, 1.4f, fill, outline, 2, 2, w - 4, h - 4);
+            Draw(px, w, h, number, Digits, 10, 16, 1.25f, outline == fill ? 0f : 0.6f, 1.4f, fill, outline, 2, 2, w - 4, h - 4);
             return Make(w, h, px);
         }
 
@@ -2937,12 +2912,14 @@ namespace Nhl3D
         }
 
         /// The back of the sweater: the name across the shoulders, the number under it.
-        public static Texture Render(string name, string number, Color ink, Color outline, Font font)
+        public static Texture Render(string name, string number, Color letters, Color ink, Color outline, Color plate)
         {
             const int w = 256, h = 304;
             var px = new Color[w * h];
-            Draw(px, w, h, Plain(name), Letters, 6, 10, 0.9f, 0f, 1.6f, ink, ink, 18, 6, 220, 52);
-            Draw(px, w, h, number, Digits, 10, 16, 1.2f, 0.55f, 1.4f, ink, outline, 4, 62, 248, 238);
+            var text = Plain(name);
+            if (plate.a > 0f && text.Length > 0) { int half = Mathf.Min(122, 18 + text.Length * 14); for (int y = 1; y < 62; y++) for (int x = w / 2 - half; x < w / 2 + half; x++) px[(h - 1 - y) * w + x] = plate; } // (a strip of cloth of its own)
+            Draw(px, w, h, text, Letters, 6, 10, 0.9f, 0f, 1.6f, letters, letters, 18, 6, 220, 52);
+            Draw(px, w, h, number, Digits, 10, 16, 1.2f, outline == ink ? 0f : 0.55f, 1.4f, ink, outline, 4, 62, 248, 238);
             return Make(w, h, px);
         }
     }

@@ -37,11 +37,31 @@ const A = window.A = {
     let r = await fetch(`/scenes/${home}.json`); const own = r.ok; if (!own) r = await fetch(`/scenes/${game}.json`);
     const s = await r.json(); if (!own) Object.assign(s.setup, (await (await fetch("/scenes/arenas.json")).json())[home]); // (another club's building, with Toronto's game in it)
     for (const c of [s.setup.home, s.setup.away]) c.logo = URL.createObjectURL(await (await fetch(c.logo.replace(/logos\/(?!hd)/, "logos/hd/"))).blob()); // (Unity won't fetch over plain http)
-    A.send("LoadMatch", JSON.stringify(s.setup));
+    for (const [side, club] of [["home", s.setup.home], ["away", s.setup.away]]) if (window.KIT) club.kit = await A.kit(club.tri, (A.wear ?? { home: "home", away: "road" })[side]);
+    const crowd = window.KIT && A.crowd(s.setup.home.tri, s.setup.away.tri); if (crowd) s.setup.wear = crowd.wear;
+    A.send("LoadMatch", JSON.stringify(s.setup)); if (crowd) A.send("Stands", await crowd.url());
     for (let i = 0; i < s.frames.length; i += 600) A.send("PushFrames", JSON.stringify({ frames: s.frames.slice(i, i + 600), roles: [] }));
     if (s.stops && !q.get("bare")) { A.send("Stops", JSON.stringify({ stops: s.stops })); A.send("Replay", JSON.stringify({ clips: s.clips })); }
     await wait(3500); // the logos, then the reflection
     return true;
+  },
+  async picture(name) { const img = new Image(); img.src = "/" + KIT.pictureFile(name); await img.decode(); return img; },
+  /** A uniform as the app hands it over (scripts/visual/kits.mjs puts the app's code here). */
+  async kit(tri, id) {
+    const k = (i) => KIT.kitOf(tri, i, KIT.TEAM_COLORS[tri]);
+    return KIT.dressed(k(id), k("home"), A.picture);
+  },
+  /** What the fans wear, as the app hands it over. */
+  crowd(home, away) {
+    const of = (tri) => KIT.kitsOf(tri).map((id) => KIT.kitOf(tri, id, KIT.TEAM_COLORS[tri])), h = of(home), a = of(away);
+    const logo = async (tri) => { const img = new Image(); img.src = `/logos/hd/${tri}.png`; await img.decode(); return img; };
+    return { wear: KIT.wearJson(h, a, A.wear ?? { home: "home", away: "road" }), url: () => KIT.wornUrl([...h, ...a], A.picture) };
+  },
+  /** Everybody at centre ice in two uniforms, one facing the camera and the next with his back to it. */
+  async lineup(home, away) {
+    if (!A.lined) { await A.load("TOR"); const s = await (await fetch("/scenes/TOR.json")).json(), men = (t) => s.setup.roles.filter((r) => r.team === t && r.kind !== "G").slice(0, 2);
+      s.setup.roles = [...men("home"), ...men("away")]; s.setup.home.kit = await A.kit(...home); s.setup.away.kit = await A.kit(...away); A.send("LoadMatch", JSON.stringify(s.setup)); A.send("Audit", "lineup|1"); A.lined = true; await wait(3000); }
+    A.send("Dress", JSON.stringify({ home: await A.kit(...home), away: await A.kit(...away) })); await wait(500); await A.frames(20); return true;
   },
   /** Plays on to a moment on the show's clock and stops there. */
   async until(t, from, speed) {

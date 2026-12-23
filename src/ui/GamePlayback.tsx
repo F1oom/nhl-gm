@@ -24,9 +24,10 @@ import { NET_LABEL } from "../engine/sim/net.ts";
 import { saveStorage } from "./saveStore.ts";
 import { useArenaSound, useSoundPref } from "./arenaSound.ts";
 import { lockScroll } from "./scrollLock.ts";
+import type { Jerseys } from "./kitRoom.ts";
 
 
-export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false, season }: {
+export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false, season, jerseys }: {
   result?: SimResult;
   live?: GameSim; // a game being coached: simmed as it's watched
   resumeAt?: number; // picked up after a reload: the game clock to start from
@@ -40,6 +41,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   autoplay?: boolean;
   hideBoxUntilDone?: boolean; // no peeking at the final while a live game plays
   season?: SeasonSoFar; // the season before this game, for the 3D view's graphics (a game that counts)
+  jerseys?: Jerseys; // what the clubs wear in the 3D view (left out: the usual home and road ones)
 }) {
   const [tab, setTab] = useState<"watch" | "box">("watch");
   // the 2D rink or the 3D view (remembered in this browser); national teams have no arena, so 2D only
@@ -182,7 +184,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
               <div className="rink-wrap">
                 {dim === "3d" && clubs
                   ? <Match3D events={events} homeTri={homeTri} awayTri={awayTri} show={state.show} speed={state.speed} running={state.running} held={!!state.goal && !state.stoppage} stoppage={state.stoppage} homeGoals={state.homeGoals} awayGoals={state.awayGoals} bug={bug}
-                      clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} sound={arenaSound} />
+                      clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} sound={arenaSound} jerseys={jerseys} />
                   : <Rink recentShots={state.recentShots} events={events} clock={state.clock} speed={state.speed} homeTri={homeTri} homeColor={hc} awayColor={ac} nameOf={nameOf} />}
                 {!(dim === "3d" && clubs) && goalCard}
               </div>
