@@ -1,8 +1,10 @@
 /**
  * Looks after every table in the app, without touching each one: a table that's
  * wider than its box keeps its name column in place while the rest slides under
- * it, and its right edge fades while there's more to see. The marks are data
- * attributes, so React never overwrites them.
+ * it, and its right edge fades while there's more to see. A table that fits
+ * keeps its headings in view under the top bar instead: that only works in a
+ * box that doesn't scroll, so its boxes are marked as fitting. The marks are
+ * data attributes, so React never overwrites them.
  */
 import { useEffect } from "react";
 
@@ -16,12 +18,16 @@ function nameColumn(t: HTMLTableElement): [number, number] {
   const row = rows.find((r) => r.cells.length > 1);
   return row ? [0, row.cells[0].offsetWidth] : [-1, 0];
 }
+const root = document.documentElement;
 const set = (el: HTMLElement, key: string, v: string | null) => {
   if (v == null) { if (el.dataset[key] !== undefined) delete el.dataset[key]; } else if (el.dataset[key] !== v) el.dataset[key] = v;
 };
 const wider = (el: HTMLElement) => el.scrollWidth > el.clientWidth + 2;
 const edge = (box: HTMLElement) => set(box, "more", box.scrollWidth - box.clientWidth - box.scrollLeft > 2 ? "" : null);
+const BOXES = ".tbl-wrap, .sheet, .tile";
 function check() {
+  const bar = document.querySelector<HTMLElement>(".topbar")?.offsetHeight ?? 0;
+  if (root.style.getPropertyValue("--bar-h") !== `${bar}px`) root.style.setProperty("--bar-h", `${bar}px`);
   for (const t of document.querySelectorAll<HTMLTableElement>("table.tbl")) {
     const wrap = t.parentElement?.closest<HTMLElement>(".tbl-wrap, .sheet, .tile, .dialog-body");
     if (!wrap?.clientWidth) continue;
@@ -36,6 +42,7 @@ function check() {
     set(t, "keep", col >= 0 && col < 3 && w < wrap.clientWidth * 0.62 ? String(col + 1) : null);
     edge(own ? t : wrap);
   }
+  for (const box of document.querySelectorAll<HTMLElement>(BOXES)) if (box.querySelector("thead")) set(box, "fits", wider(box) ? null : "");
 }
 
 export default function TableFit() {
