@@ -60,11 +60,14 @@ export function describeOpening(gm: Gm, tri: string, why: string, players = pool
  * man is only keeping the chair warm), the clubs whose GMs are under fire
  * after a season worse than their roster, and the league's weakest clubs.
  */
+export const REHIRE_YEARS = 5;
 export function findOpenings(gm: Gm, exclude: string | null, n = 5, standings?: Record<string, { pts: number }>): Opening[] {
   const players = poolOf(gm);
   const year = gm.seasonYear;
   const out: { tri: string; why: string }[] = [];
-  const add = (tri: string, why: string) => { if (tri !== exclude && !out.some((x) => x.tri === tri)) out.push({ tri, why }); };
+  // a club that fired you isn't calling again for a while
+  const burned = new Set((gm.career?.departures ?? []).filter((d) => d.how === "fired" && year - d.year < REHIRE_YEARS).map((d) => d.team));
+  const add = (tri: string, why: string) => { if (tri !== exclude && !burned.has(tri) && !out.some((x) => x.tri === tri)) out.push({ tri, why }); };
   for (const m of gm.frontOffice?.moves ?? []) if (m.kind === "gm" && m.year >= year - 1 && m.in !== "You" && m.out !== "You") add(m.tri, `${m.out} was let go (${m.reason}); ${m.in} has been running things on an interim basis`);
   const last = standings ?? (gm.history.find((h) => h.year === year) ?? gm.history[gm.history.length - 1])?.teams;
   if (last) {

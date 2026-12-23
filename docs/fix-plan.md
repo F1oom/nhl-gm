@@ -133,7 +133,7 @@ All of these are size S except 4.17, 4.18 and 4.20, which are M.
 | ☐ | 4.24 | A past game's box score takes four clicks, and a tied All-Star game shows one side in bold as if it won. | Report's pictures | Open the box score straight from the date. Bold only a winner. | UI checklist, clicks |
 | ☐ | 4.25 | The README has the wrong deadline rule and old design notes. | Mostly out of date. The table already gives Monday, March 1 for 2026–27. | Check the wording, and describe the club stripe. | Polish low, UI "After the three" |
 | ☐ | 4.26 | Your wording choices: Canadian spelling (B), OVR and POT (C), "Club" (D) and "Trap" (E). | In the code | Use them everywhere. | UI Words |
-| ☐ | 4.27 | A club that fired you can hire you again right away (choice J). | In the code | It won't for five years. | Polish low |
+| ✅ | 4.27 | A club that fired you can hire you again right away (choice J). | In the code | It won't for five years. | Polish low |
 
 ---
 
