@@ -468,6 +468,11 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .tbl tr.has-note td { border-bottom: 0; padding-bottom: 0; }
 .tbl tr.note-row td { padding-top: 0; padding-bottom: 8px; text-align: left; white-space: normal; }
 .note-row div { position: sticky; left: var(--side); width: calc(100vw - 64px); font-size: var(--fs-sm); color: var(--ink-2); font-weight: 400; }
+/* awards night: the winner large, with the club's crest */
+.trophy-win { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
+.trophy-name { font-size: var(--fs-lg); font-weight: 600; line-height: 1.25; }
+.trophy-name .muted { font-size: var(--fs-base); font-weight: 400; }
+
 /* the record book's awards: a dozen columns, so names and details wrap */
 .awards-tbl { min-width: 1100px; }
 .awards-tbl td, .awards-tbl th { white-space: normal; vertical-align: top; }

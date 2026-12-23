@@ -1,6 +1,6 @@
 /**
- * Awards night: every trophy with its winner and finalists (vote points and
- * first-place votes), the Conn Smythe and Presidents' Trophy, and the
+ * Awards night: every trophy with its winner and two finalists (voting points
+ * and first-place votes), the Conn Smythe and Presidents' Trophy, and the
  * All-Star and All-Rookie teams. Older seasons recorded before awards night
  * show just their winners.
  */
@@ -10,6 +10,7 @@ import type { BallotLine } from "../engine/season/voting.ts";
 import { teamByTri } from "./league.ts";
 import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
+import TeamLogo from "./TeamLogo.tsx";
 
 const short = (tri: string) => teamByTri(tri)?.short ?? tri;
 const SLOT_LABEL: Record<AllStar["slot"], string> = { C: "Centre", LW: "Left wing", RW: "Right wing", D: "Defence", G: "Goal", F: "Forward" };
@@ -71,6 +72,8 @@ export default function AwardsNight({ awards, you }: { awards: SeasonAwards; you
   );
 }
 
+const votes = (n: number) => `${n.toLocaleString("en-US")} voting point${n === 1 ? "" : "s"}`;
+
 function TrophyCard({ name, what, panel, lines, voted, you }: { name: string; what: string; panel: string; lines: BallotLine[]; voted: boolean; you: string | null }) {
   const [w, ...rest] = lines;
   const who = (l: BallotLine) => (l.id >= 0 ? <PlayerLink id={l.id} name={l.name} /> : <span>{l.name}</span>);
@@ -78,15 +81,20 @@ function TrophyCard({ name, what, panel, lines, voted, you }: { name: string; wh
     <section className="sheet" style={w.team === you ? { borderColor: "var(--accent-line)" } : undefined}>
       <div className="sheet-head"><h3>{name}</h3><span className="note">{what}</span></div>
       <div className="sheet-pad" style={{ paddingTop: "var(--sp-2)" }}>
-        <div style={{ fontSize: "1.1em" }} className="strong">{who(w)} {!w.name.includes(short(w.team)) && <span className="muted small">{short(w.team)}</span>}</div>
-        <div className="small dim">{w.detail}{voted ? `, ${w.points} points, ${w.first} first-place vote${w.first === 1 ? "" : "s"}` : ""}</div>
+        <div className="trophy-win">
+          <TeamLogo tri={w.team} size={40} />
+          <div>
+            <div className="trophy-name">{who(w)} {!w.name.includes(short(w.team)) && <span className="muted">{short(w.team)}</span>}</div>
+            <div>{w.detail}</div>
+            {voted && <div className="small dim">{votes(w.points)}, {w.first} first-place vote{w.first === 1 ? "" : "s"}</div>}
+          </div>
+        </div>
         {rest.length > 0 && (
           <div className="small" style={{ marginTop: "var(--sp-2)", display: "grid", gap: 2 }}>
-            {rest.slice(0, voted ? 4 : 2).map((l, i) => (
+            {rest.slice(0, 2).map((l, i) => (
               <div key={i} className={l.team === you ? "strong" : undefined}>
                 <span className="faint">{i + 2}.</span> {who(l)} {!l.name.includes(short(l.team)) && <span className="faint">{short(l.team)}</span>}
-                <span className="dim">, {voted ? `${l.points} pts${l.first ? `, ${l.first} first` : ""}` : l.detail}</span>
-                {voted && i < 2 && <span className="badge" style={{ marginLeft: 6 }}>Finalist</span>}
+                <span className="dim">, {voted ? `${votes(l.points)}${l.first ? `, ${l.first} first-place` : ""}` : l.detail}</span>
               </div>
             ))}
           </div>
