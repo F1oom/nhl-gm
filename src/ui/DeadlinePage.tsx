@@ -75,7 +75,7 @@ export default function DeadlinePage() {
       {isDay && <OffersPanel />}
 
       {tab === "feed" ? (
-        <div className="cols cols-wide">
+        <div className="stack">
           <section className="sheet">
             <div className="sheet-head"><h2>{passed ? "Every deal" : "Deals"}</h2><span className="note">{desk.deals.length} in all{dayDeals.length ? `, ${dayDeals.length} on deadline day` : ""}</span></div>
             {passed && (grades.winners.length > 0 || grades.losers.length > 0) && (
@@ -104,7 +104,7 @@ export default function DeadlinePage() {
           <section className="sheet">
             <div className="sheet-head"><h2>The rumour mill</h2><span className="note">league insiders</span></div>
             {desk.rumours.length === 0 ? <div className="empty">{day != null && dl - day > DESK_WINDOW ? "Quiet for now. The rumours start three weeks before the deadline." : "Nothing yet."}</div> : (
-              <div className="list" style={{ padding: "0 var(--edge)" }}>
+              <div className="list two-up">
                 {[...desk.rumours].reverse().slice(0, 30).map((r) => {
                   const done = r.playerId != null && desk.deals.some((d) => d.player.id === r.playerId);
                   return (
