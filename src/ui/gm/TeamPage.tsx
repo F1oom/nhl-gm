@@ -1,5 +1,5 @@
 import { signed } from "../format.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type RosterKey = "name" | "pos" | "age" | "ovr" | "pot" | "morale" | "cap" | "years";
 import { ord } from "../../engine/rankings.ts";
@@ -7,6 +7,7 @@ import { useGm, usePlayerPool, deadCapTotal, currentCap, capYear, waiverStatusFo
 import { useRosterMove } from "../RosterMove.tsx";
 import { currentDay, injuredSet } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale, freshLeague, leagueUnderway } from "../season/seasonSession.ts";
+import { clubOutlooks } from "../ownerOffice.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
 import { useNav, type TeamTab } from "../nav.ts";
 import { showOnPage } from "../showOnPage.ts";
@@ -72,6 +73,8 @@ function TeamPicker() {
     setBusy(true); setError(null);
     fn().then(() => window.location.reload(), (e) => { setError(e instanceof Error && e.message ? e.message : "That didn’t work. Try again."); setBusy(false); });
   };
+  const pool = usePlayerPool();
+  const outlook = useMemo(() => clubOutlooks(useGm.getState()), [pool]);
   const byConf = ["Eastern", "Western"].map((c) => ({ c, teams: TEAMS.filter((t) => t.conference === c) }));
   return (
     <>
@@ -91,13 +94,20 @@ function TeamPicker() {
           <section key={c} className="sheet">
             <div className="sheet-head"><h2>{c} Conference</h2></div>
             <div className="list" style={{ padding: "0 var(--edge)" }}>
-              {teams.map((t) => (
-                <button key={t.tri} disabled={busy} onClick={() => { setTeam(t.tri); freshLeague(); }} className="row" style={{ border: 0, background: "none", cursor: "pointer", textAlign: "left", width: "100%" }}>
+              <div className="pick-row pick-head" aria-hidden><span /><span>Club</span><span className="n">Roster</span><span className="n">Cap space</span><span className="pick-goal">The owner wants you to</span></div>
+              {teams.map((t) => {
+                const o = outlook[t.tri];
+                const room = o.space >= 0 ? formatCap(o.space) : `${formatCap(-o.space)} over`;
+                return (
+                <button key={t.tri} disabled={busy} onClick={() => { setTeam(t.tri); freshLeague(); }} className="pick-row">
                   <TeamLogo tri={t.tri} size={26} />
-                  <span style={{ fontWeight: 500 }}>{t.name}</span>
-                  <span className="faint small" style={{ marginLeft: "auto" }}>{t.division}</span>
+                  <span className="pick-name"><b>{t.name}</b><span className="small dim"><span className="pick-phone">Roster {ord(o.rank)} of 32, {o.space >= 0 ? `${room} in cap space` : `${room} the cap`}. {o.goal}.</span><span className="pick-wide">{t.division}</span></span></span>
+                  <span className="n pick-wide"><span className="sr-only">Roster ranked </span>{ord(o.rank)}</span>
+                  <span className={`n pick-wide${o.space < 0 ? " bad-t" : ""}`}><span className="sr-only">Cap space </span>{room}</span>
+                  <span className="pick-wide pick-goal"><span className="sr-only">The owner wants you to </span>{o.goal}</span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </section>
         ))}

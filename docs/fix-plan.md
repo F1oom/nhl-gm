@@ -93,7 +93,7 @@ You already chose the serif numbers, the club stripe and the hockey card (D1 to 
 | ✅ | 3.21 | **Other clubs' pages wear your colors.** | Report's picture | Add that club's crest, its color line and its own cap bar. | S | UI S3 |
 | ✅ | 3.22 | **Awards night is a block of text.** | Report's picture | Larger winner with crest, "1,045 votes", and fewer runners-up. | S | UI S4 |
 | ✅ | 3.23 | **Large empty areas** in the locker room, game plan, deadline desk, fired screen and season review. | Report's pictures | Put short panels above long ones, across the full width. | M | UI L2 |
-| ☐ | 3.24 | **Choosing a club gives you nothing to go on.** | In the code | Add roster rank, cap space and what the owner expects. | S | UI E6 |
+| ✅ | 3.24 | **Choosing a club gives you nothing to go on.** | In the code | Add roster rank, cap space and what the owner expects. | S | UI E6 |
 
 ---
 

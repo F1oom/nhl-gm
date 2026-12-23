@@ -524,6 +524,19 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .list { display: grid; }
 .list > * { padding: 8px 0; border-bottom: 1px solid var(--rule); }
 .list > *:last-child { border-bottom: 0; }
+/* choosing a club: what you'd be taking on, in columns you can compare (a line under the name on a phone) */
+.pick-row { display: grid; grid-template-columns: 26px minmax(150px, 1.2fr) 52px 104px minmax(130px, 1fr); gap: 0 var(--sp-3); align-items: center; width: 100%; }
+button.pick-row { border-width: 0 0 1px; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+button.pick-row:hover { background: var(--sheet-2); }
+button.pick-row:hover b { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.pick-row .n { text-align: right; }
+.pick-goal { padding-left: var(--sp-3); }
+.pick-head { font-size: var(--fs-xs); font-weight: 500; color: var(--ink-3); }
+.pick-name { display: grid; min-width: 0; }
+.pick-name b { font-weight: 600; }
+.pick-phone { display: none; }
+@media (max-width: 560px) { .pick-row { grid-template-columns: 26px minmax(0, 1fr); } .pick-wide, .pick-head { display: none; } .pick-phone { display: inline; } }
+
 /* short entries side by side when there's room */
 .list.two-up { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); column-gap: 40px; padding: 0 var(--edge); }
 

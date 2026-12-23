@@ -31,6 +31,17 @@ export function strengthRank(tri: string, players: LeaguePlayer[]): number {
 /** Elite skaters in their prime (94 or better, 31 or under): the ones a club is built around. */
 export const eliteCount = (tri: string, players: LeaguePlayer[]) => players.filter((p) => p.team === tri && p.pos !== "G" && p.overall >= 94 && (p.age ?? 30) <= 31).length;
 
+/** Every club as a GM choosing one would weigh it: where its roster ranks (1 = strongest), its cap space, and the first thing its owner would ask of you. */
+export function clubOutlooks(gm: Gm): Record<string, { rank: number; space: number; goal: string }> {
+  const players = poolOf(gm), cap = capForYear(gm.seasonYear), floor = capFloorForYear(gm.seasonYear);
+  const ranked = LEAGUE.teams.map((t) => ({ tri: t.tri, s: teamStrength(players.filter((p) => p.team === t.tri)) })).sort((a, b) => b.s - a.s);
+  return Object.fromEntries(ranked.map(({ tri }, i) => {
+    const used = capUsedFor(tri, players, {}, null, gm.deadCap);
+    const goals = ownerGoals(gm.seasonYear, tri, i, ranked.length, cap, used, 3, floor, eliteCount(tri, players));
+    return [tri, { rank: i + 1, space: cap - used, goal: goals.goals[0].text }];
+  }));
+}
+
 /** Give the owner a set of goals for the season about to be (or being) played. */
 export function ensureOwnerGoals() {
   const gm = useGm.getState();
