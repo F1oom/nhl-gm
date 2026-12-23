@@ -5,7 +5,8 @@
  */
 import { useState } from "react";
 import { useGm, type AnsweredPresser, type PressApplied } from "./store.ts";
-import { fanLabel, PRESS_TRUST_CAP, PRESS_EXPIRES } from "../engine/press.ts";
+import { fanLabel, promiseText, PRESS_TRUST_CAP, PRESS_EXPIRES } from "../engine/press.ts";
+import { ownerLossScale } from "../engine/difficulty.ts";
 import { PageHead, Seg, Meter, seasonLabel } from "./kit.tsx";
 import { whenLabel } from "../engine/season/calendar.ts";
 
@@ -97,6 +98,7 @@ function Effects({ a }: { a: PressApplied | null }) {
 function Conference({ p, onFinish, onClose }: { p: AnsweredPresser; onFinish: () => void; onClose: () => void }) {
   const answerPress = useGm((s) => s.answerPress);
   const simPress = useGm((s) => s.simPress);
+  const lossScale = ownerLossScale(useGm((s) => s.difficulty?.owner ?? "normal"));
   const next = p.answers.findIndex((a) => a == null);
   const answer = (id: string, i: number, j: number) => { if (p.answers.filter((a) => a == null).length === 1) onFinish(); answerPress(id, i, j); };
   return (
@@ -121,7 +123,8 @@ function Conference({ p, onFinish, onClose }: { p: AnsweredPresser; onFinish: ()
               <div className="stack" style={{ gap: 6 }}>
                 {q.options.map((o, j) => (
                   <button key={j} className="btn" style={{ justifyContent: "flex-start", textAlign: "left", whiteSpace: "normal", height: "auto", padding: "8px 12px" }} onClick={() => answer(p.id, i, j)}>
-                    <span className="badge" style={{ marginRight: 8, flexShrink: 0 }}>{o.tone}</span>{o.label}
+                    <span className="badge" style={{ marginRight: 8, flexShrink: 0 }}>{o.tone}</span>
+                    <span>{o.label}{o.fx.promise && <span className="small warn-t" style={{ display: "block", marginTop: 2 }}>{promiseText(o.fx.promise, lossScale)}</span>}</span>
                   </button>
                 ))}
               </div>

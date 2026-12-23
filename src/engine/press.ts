@@ -245,5 +245,19 @@ export function promiseVerdict(kind: "cup" | "playoffs", r: { madePlayoffs: bool
   return r.madePlayoffs ? { met: true, trust: 3, fans: 3, text: "Make the playoffs, as you guaranteed" } : { met: false, trust: -12, fans: -10, text: "Make the playoffs, as you guaranteed" };
 }
 
+/** What a promise is worth, for display: trust if kept, trust and fan mood if broken. A Cup promise costs more when you miss the playoffs too. */
+export function promiseStakes(kind: "cup" | "playoffs", lossScale = 1): { win: number; loss: number; worst: number; fans: number; worstFans: number } {
+  const lose = (madePlayoffs: boolean) => promiseVerdict(kind, { madePlayoffs, champion: false });
+  const scaled = (n: number) => Math.round(n * lossScale), worst = lose(false), near = kind === "cup" ? lose(true) : worst;
+  return { win: promiseVerdict(kind, { madePlayoffs: true, champion: true }).trust, loss: scaled(near.trust), worst: scaled(worst.trust), fans: near.fans, worstFans: worst.fans };
+}
+/** The same in words, for the answer that makes the promise. */
+export function promiseText(kind: "cup" | "playoffs", lossScale = 1): string {
+  const s = promiseStakes(kind, lossScale);
+  return kind === "cup"
+    ? `This is a promise. Win the Cup and you gain ${s.win} trust. Lose in the playoffs and it costs ${-s.loss} trust and ${-s.fans} fan mood; miss them and it costs ${-s.worst} and ${-s.worstFans}.`
+    : `This is a promise. Make the playoffs and you gain ${s.win} trust. Miss them and it costs ${-s.loss} trust and ${-s.fans} fan mood.`;
+}
+
 export const FAN_LABELS: [number, string][] = [[80, "Electric"], [65, "Buzzing"], [50, "Hopeful"], [35, "Restless"], [20, "Angry"], [0, "Mutinous"]];
 export const fanLabel = (v: number) => FAN_LABELS.find(([t]) => v >= t)![1];
