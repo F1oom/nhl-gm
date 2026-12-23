@@ -13,8 +13,11 @@ import HurtTag from "../HurtTag.tsx";
 export const pickLabel = (id: string) => {
   const [team, year, r] = id.split("-");
   const n = Number(r.slice(1));
-  return `${year} ${n}${["", "st", "nd", "rd"][n] ?? "th"}-round pick (${team})`;
+  const top = useGm.getState().pickTop[id];
+  return `${year} ${n}${["", "st", "nd", "rd"][n] ?? "th"}-round pick (${team}${top ? `, ${protectedText(top)}` : ""})`;
 };
+/** "top-10 protected". */
+export const protectedText = (top: number) => `top-${top} protected`;
 
 export default function Deal({ offer, byId, header, actions, worth = valueOfPlayer }: {
   offer: TradeOffer; byId: Map<number, LeaguePlayer>; header?: ReactNode; actions?: ReactNode;

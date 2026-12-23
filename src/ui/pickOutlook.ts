@@ -9,7 +9,7 @@ import type { Season } from "../engine/season/season.ts";
 import { allPlayers, LEAGUE } from "./league.ts";
 import { splitRoster, aiAssignments, fullStrength } from "../engine/minors.ts";
 import { projectPoints, powerScore, ord } from "../engine/rankings.ts";
-import { pickValue } from "../engine/trades.ts";
+import { pickValue, firstInstead } from "../engine/trades.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
 
 type Gm = Pick<GmState, "rosters" | "playerMods" | "prospects" | "contracts" | "retired" | "ltir" | "assignments" | "teamTri" | "draft" | "fa">;
@@ -49,7 +49,7 @@ export const recordsNow = (gm: Pick<GmState, "seasonYear" | "draft" | "fa">, sea
 /** What a pick is worth right now, by its id ("EDM-2027-R1"); `next` is the next draft's year (store.tradablePickYear). */
 export function pickWorthNow(gm: GmState, season: Season | null, next: number): (id: string) => number {
   const slots = pickSlots(gm, recordsNow(gm, season));
-  return (id) => { const [tri, year, r] = id.split("-"); return pickValue(Number(r.slice(1)), slots.get(tri), Number(year) - next); };
+  return (id) => { const [tri, year, r] = id.split("-"); return pickValue(Number(r.slice(1)), slots.get(tri), Number(year) - next, gm.pickTop[id]); };
 }
 
 type Draft = NonNullable<GmState["draft"]>;
@@ -66,6 +66,49 @@ export function boardAfter(d: Draft | null, owners: Record<string, string>): Dra
   const ids = boardPicks(d);
   const order = d.order.map((tri, i) => (i < d.onClock ? tri : owners[ids[i]] ?? ids[i].split("-")[0]));
   return order.every((tri, i) => tri === d.order[i]) ? d : { ...d, order };
+}
+
+/** A protected first its own club kept: it landed inside the protection, so the club it was owed to gets `instead`. */
+export interface KeptPick { id: string; club: string; holder: string; spot: number; instead: string }
+/** "the Oilers’ 2028 first", for the club that kept a protected one. */
+export const insteadText = (k: KeptPick): string => {
+  const club = LEAGUE.teams.find((t) => t.tri === k.club)?.short ?? k.club;
+  return `the ${club}${club.endsWith("s") ? "’" : "’s"} ${k.instead.split("-")[1]} first`;
+};
+/** "The Oilers keep the 4th pick, which was protected, and the Blackhawks get the Oilers’ 2028 first instead." */
+export const keptText = (k: KeptPick): string => {
+  const short = (tri: string) => LEAGUE.teams.find((t) => t.tri === tri)?.short ?? tri;
+  return `The ${short(k.club)} keep the ${ord(k.spot)} pick, which was protected, and the ${short(k.holder)} get ${insteadText(k)} instead.`;
+};
+type PickState = Pick<GmState, "pickOwners" | "pickTop">;
+/**
+ * Lottery night settles the protected firsts: one that lands inside its protection goes back to its club, which
+ * gives its next first that it still has. With none left for three drafts, the pick changes hands after all.
+ */
+export function settleProtected(d: Draft, { pickOwners, pickTop }: PickState): PickState & { draft: Draft } {
+  const due = Object.keys(pickTop).filter((id) => Number(id.split("-")[1]) <= d.year);
+  if (!due.length || !d.base?.length) return { draft: d, pickOwners, pickTop };
+  const owners = { ...pickOwners }, top = { ...pickTop }, first = boardPicks(d).slice(0, d.base.length), kept: KeptPick[] = [];
+  for (const id of due) {
+    const club = id.split("-")[0], holder = owners[id] ?? club, spot = first.indexOf(id) + 1;
+    const instead = holder !== club && spot > 0 && spot <= top[id] ? firstInstead(owners, club, d.year) : null;
+    delete top[id];
+    if (!instead) continue;
+    owners[id] = club; owners[instead] = holder;
+    kept.push({ id, club, holder, spot, instead });
+  }
+  return { draft: { ...boardAfter(d, owners)!, kept }, pickOwners: owners, pickTop: top };
+}
+/** Picks change hands. A pick's protection goes with it, and ends when it's back with its own club; `protect` is what this deal adds. */
+export function movePicks(s: PickState, moves: { id: string; to: string }[], protect: Record<string, number> = {}): PickState {
+  const pickOwners = { ...s.pickOwners }, pickTop = { ...s.pickTop };
+  for (const { id, to } of moves) {
+    const club = id.split("-")[0];
+    if (protect[id] && (pickOwners[id] ?? club) === club) pickTop[id] = protect[id];
+    if (to === club) delete pickTop[id];
+    pickOwners[id] = to;
+  }
+  return { pickOwners, pickTop };
 }
 
 /** Where a first-rounder is likely to fall: "about 27th", or "6th" once the order's set. */
