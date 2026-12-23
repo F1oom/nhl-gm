@@ -203,6 +203,8 @@ export const CONFIG = {
   scrum: 0.0016, // an after-the-whistle scrum: a minor each (4-on-4 at full strength)
   // regular-season overtime, 3-on-3: open ice, so quicker trips up and down, more shots and better looks (about 70% of
   // overtimes end before the shootout, as in the NHL); the referees call about a third as much in overtime
+  // late in the third: how many fewer attempts in a tied game, and how many more from a club a goal down (stateOfPlay)
+  tiedLate: -0.35, chaseLate: 0.2,
   ot3Poss: 0.7, ot3Attempt: 0.1, ot3Goal: 1.4, otPenalty: 0.35,
   fightBase: 0.0006, // two willing fighters on the ice at 5-on-5: how often they go in a possession
   instigator: 0.06, // share of fights with an instigator (two more minutes and a misconduct to the one who started it)
@@ -465,6 +467,17 @@ class GameSim {
   private baseCount(side: Side): number {
     if (this.ot3) return Math.min(5, 3 + Math.max(0, this.activePenalties(this.other(side)).length - this.activePenalties(side).length));
     return Math.max(3, 5 - this.activePenalties(side).length);
+  }
+  /**
+   * How the score changes the shooting late: from the middle of the third period a tied game tightens up (a point is in
+   * hand and neither side wants to lose it), and a club a goal down presses. So more games
+   * reach overtime than chance alone would give, as in the NHL (about 21 to 24% of them).
+   */
+  private stateOfPlay(side: Side): number {
+    if (this.period !== 3) return 1;
+    const late = clamp((this.clock - 2 * CONFIG.periodLength - 300) / 600, 0, 1); // from 15 minutes left, in full by 5 left
+    const lead = this.score[side] - this.score[this.other(side)];
+    return 1 + late * (lead === 0 ? CONFIG.tiedLate : lead === -1 ? CONFIG.chaseLate : 0);
   }
   /** Regular-season overtime: 3-on-3. */
   private get ot3() { return this.period >= 4 && this.ot.skaters === 3; }
@@ -1010,7 +1023,7 @@ class GameSim {
       + (strength === "EV" ? atkStyle.attempt + defStyle.oppAttempt + forecheck.oppAttempt - MATCHUP.forecheckAttempt * fcEdge - MATCHUP.trapAttempt * trapEdge : 0)
       + (extraAttacker ? CONFIG.extraAttackerAttempt : 0) + (emptyNet ? CONFIG.emptyNetAttempt : 0) + (this.ot3 ? CONFIG.ot3Attempt : 0),
     ) * (1 - ICE.attempt * bad); // bad ice: the puck bounces over sticks and plays die
-    if (!this.rng.chance(pAttempt)) {
+    if (!this.rng.chance(clamp01(pAttempt * this.stateOfPlay(attacking)))) {
       if (this.rng.chance(forecheck.takeaway * (1 + 0.4 * fcEdge))) {
         const taker = this.rng.weightedPick(def, (p) => p.defense);
         this.emit({ clock: this.clock, period: this.period, type: "takeaway", team: this.team(defending).id, byPlayer: taker.id });

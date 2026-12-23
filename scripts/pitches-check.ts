@@ -90,23 +90,29 @@ if (gp) {
   check(gp.youSend.length === 1 && gp.youSend[0] !== mineG[0].id, `they want your spare, not your starter (${gPlayers.find((p) => p.id === gp!.youSend[0])?.name})`);
 }
 
-// a season of calls
+// a season of calls, counted without taking any (the first veteran you take can use up the cap room later ones need), then one accepted in a second
 const { useGm } = await import("../src/ui/store.ts");
-const { getSeason, simWith } = await import("../src/ui/season/seasonSession.ts");
+const { getSeason, newSeason, simWith } = await import("../src/ui/season/seasonSession.ts");
 const { simDay, currentDay } = await import("../src/engine/season/season.ts");
 const G = () => useGm.getState();
 G().setTeam("CAR"); // a contender all season (a middling club can slide out of it, and then rebuilders don't call; Colorado gets only one or two)
-const season = getSeason(G().seasonEpoch, G().seasonYear);
-const seen = new Map<string, string>();
+const seen = new Map<string, string>(), each: number[] = [];
 let accepted: string | null = null;
-for (let w = 0; w < 30 && season.phase === "regular"; w++) {
-  simWith((s) => { const stop = currentDay(s) + 7; while (s.phase === "regular" && currentDay(s) < stop) simDay(s); });
-  for (const o of G().tradeOffers) if (o.kind) seen.set(o.id, o.kind);
-  const pitch = G().tradeOffers.find((o) => o.kind);
-  if (pitch && !accepted) { const before = G().yourTrades.length; if (G().executeOffer(pitch) && G().yourTrades.length === before + 1) accepted = pitch.kind!; }
+for (const n of [0, 1]) {
+  const random = Math.random;
+  Math.random = () => 0.4321; // the second season from a set seed
+  const season = n ? newSeason(G().seasonEpoch, G().seasonYear) : getSeason(G().seasonEpoch, G().seasonYear), had = seen.size;
+  Math.random = random;
+  for (let w = 0; w < 30 && season.phase === "regular"; w++) {
+    simWith((s) => { const stop = currentDay(s) + 7; while (s.phase === "regular" && currentDay(s) < stop) simDay(s); });
+    for (const o of G().tradeOffers) if (o.kind) seen.set(`${n} ${o.id}`, o.kind);
+    const pitch = G().tradeOffers.find((o) => o.kind);
+    if (n && pitch && !accepted) { const before = G().yourTrades.length; if (G().executeOffer(pitch) && G().yourTrades.length === before + 1) accepted = pitch.kind!; }
+  }
+  each.push(seen.size - had);
 }
 const kinds = [...new Set(seen.values())];
-console.log(`  this season: ${seen.size} calls from clubs' plans (${kinds.join(", ") || "none"}); accepted a ${accepted ?? "none"}`);
-check(seen.size >= 2, "clubs' plans bring calls through the season");
+console.log(`  two seasons: ${each.join(" and ")} calls from clubs' plans (${kinds.join(", ") || "none"}); accepted a ${accepted ?? "none"}`);
+check(each[0] >= 2, "clubs' plans bring calls through the season");
 check(!!accepted, "accepting one goes through, and it's in your trade log");
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
