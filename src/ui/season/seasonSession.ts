@@ -31,7 +31,7 @@ import { staffRatingAdj, specialTeams } from "../../engine/coaches.ts";
 import { effectivePlayers } from "../league.ts";
 import { minorsSet } from "../../engine/minors.ts";
 import { fmtDay } from "../../engine/season/calendar.ts";
-import { simPlayoffDay, simPlayoffRound, simPlayoffNightExcept, recordSeriesGame, finishPlayoffNight } from "../../engine/season/playoffs.ts";
+import { simPlayoffDay, simPlayoffRound, simPlayoffNightExcept, recordSeriesGame, finishPlayoffNight, homeOf } from "../../engine/season/playoffs.ts";
 import { aiTacticsMap } from "../../engine/aiCoach.ts";
 import type { SimContext } from "../../engine/season/season.ts";
 import { wantsTrade, type Morale } from "../../engine/morale.ts";
@@ -441,6 +441,22 @@ function holdSaved(s: Season) {
 
 /** Is your game tonight one you'd started and can pick up? */
 export function canResumeLive(gameKey: string): boolean { const s = current?.season; return !!s && !!savedLive(s, gameKey); }
+/** Your game, if the day the season's on has one still to play (in the playoffs, every day your series goes on does). */
+export interface GameDay { opp: string; home: boolean; begun: boolean; what: string /* "Game 4", or the playoff round's own */; start: () => LiveGame | null }
+export function gameDayOf(season: Season, you: string): GameDay | null {
+  if (season.phase === "regular") {
+    const mine = season.schedule.filter((g) => g.homeTri === you || g.awayTri === you), i = mine.findIndex((g) => !g.result), g = mine[i];
+    if (!g || g.day !== currentDay(season)) return null;
+    const home = g.homeTri === you, what = `Game ${i + 1}`;
+    return { opp: home ? g.awayTri : g.homeTri, home, begun: canResumeLive(`g${g.id}`), what, start: () => startLiveGame(g.id, `${what}, ${home ? "home" : "away"}`) };
+  }
+  const po = season.phase === "playoffs" ? season.playoffs : undefined;
+  if (!po || po.champion) return null;
+  const round = po.rounds[po.currentRound], s = round.find((x) => (x.high === you || x.low === you) && !x.winner);
+  if (!s) return null;
+  const n = s.games.length;
+  return { opp: s.high === you ? s.low : s.high, home: homeOf(s, n) === you, begun: canResumeLive(`p${po.currentRound}-${round.indexOf(s)}-${n}`), what: `${po.roundNames[po.currentRound]}, game ${n + 1}`, start: startLivePlayoff };
+}
 /** The other bench adjusts once an intermission (its calls are saved like yours, so picked up mid-break it doesn't do it twice). */
 export function otherBenchAtBreak(period: number, adjust: () => void) {
   if (liveSave?.aiBreaks?.includes(period)) return;

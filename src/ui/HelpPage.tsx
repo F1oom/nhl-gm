@@ -20,7 +20,7 @@ export default function HelpPage() {
         <h2>How a season goes</h2>
         <ol>
           <li><strong>Before the puck drops.</strong> Your owner sets goals; the preview picks the contenders; your roster has to be under the cap by opening night.</li>
-          <li><strong>The season.</strong> The button at the top right plays it forward: a day, to your next game, or further (long sims stop at the trade deadline and the midseason break). Between games you set lines and tactics, make trades, handle injuries and keep the room happy. Coach any of your games live from the schedule.</li>
+          <li><strong>The season.</strong> The button at the top right plays it forward: a day, to your next game, or further (long sims stop at the trade deadline and the midseason break). Between games you set lines and tactics, make trades, handle injuries and keep the room happy. On the day of one of your games, “Play next game” beside it puts you behind the bench (or coach it live from the schedule).</li>
           <li><strong>The playoffs.</strong> Sixteen clubs, four rounds of best-of-seven.</li>
           <li><strong>The offseason.</strong> The season review, the owner’s verdict, the draft lottery and the draft, re-signing your players, free agency, then the next season.</li>
         </ol>
