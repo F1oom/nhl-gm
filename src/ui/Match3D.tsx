@@ -14,7 +14,7 @@
  * when on the show's clock to play each one (engine/choreo REPLAY).
  * The camera can be the broadcast view, the director's cuts or ice level.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { Stoppage } from "./useMatchPlayback.ts";
 import { Choreographer, REPLAY, deadBefore, highlightsBefore, replayLength, stopCause, type Frame, type Role } from "../engine/choreo/choreo.ts";
@@ -28,6 +28,8 @@ import { realRetired } from "./legacyOffice.ts";
 import historyData from "../data/generated/history.json";
 import { saveStorage } from "./saveStore.ts";
 import Broadcast from "./Broadcast.tsx";
+import type { ArenaSound } from "./arenaSound.ts";
+import { IceSounds, type IceSound } from "../engine/choreo/iceSounds.ts";
 import { No3D, putAway3D, show3D, type UnityInstance } from "./engine3d.ts";
 import { mmss, periodName, type GoalEvent, type ScoreBug, type SeasonSoFar, type Sent } from "./tvGraphics.ts";
 
@@ -73,9 +75,10 @@ const info = (id: number) => {
 /** How far through the period play is (0 to 1): the ice is flooded before each one and cut up by its end (only shovelled before overtime). */
 const iceUse = (b: ScoreBug) => Math.min(1, b.period <= 3 ? 1 - b.remaining / 1200 : 0.45 + 0.1 * (b.period - 3));
 
-export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf }: {
+export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound }: {
   events: readonly GameEvent[]; homeTri: string; awayTri: string; show: number; speed: number; running: boolean; held: boolean; stoppage: Stoppage | null; homeGoals: number; awayGoals: number; bug: ScoreBug;
   clock: number; goal: GoalEvent | null; goalCard: ReactNode /* the 2D rink's, for while there's no picture to put the graphics on */; revealed: readonly GameEvent[]; season?: SeasonSoFar; nameOf: (id: number) => string;
+  sound?: RefObject<ArenaSound | null>;
 }) {
   const view = useRef<HTMLDivElement>(null); // the engine's canvas goes in here
   const inst = useRef<UnityInstance | null>(null);
@@ -91,6 +94,9 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   const scanned = useRef(0);
   const sentKeys = useRef(new Set<GameEvent>());
   const sentStops = useRef(new Set<GameEvent>());
+  // what the play between the shots sounds like: read off the frames as they're made, heard as the clock gets there
+  const ear = useRef(new IceSounds());
+  const toHear = useRef<IceSound[]>([]);
   const [sent, setSent] = useState<Sent[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "missing" | "offline" | "error">("loading");
   const [progress, setProgress] = useState(0);
@@ -124,7 +130,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     startedOn.current = evs.current;
     const c = new Choreographer({ home: homeTri, away: awayTri, events: evs.current, info });
     choreo.current = c;
-    pushed.current = 0;
+    pushed.current = 0; ear.current = new IceSounds(); toHear.current = [];
     sentRoles.current = c.roles.length;
     clips.current = new Map(); scanned.current = 0; sentKeys.current = new Set(); sentStops.current = new Set(); setSent([]);
     u.SendMessage("Bridge", "LoadMatch", JSON.stringify({
@@ -146,6 +152,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     const to = Math.max(now, pushed.current) + AHEAD;
     const frames = c.advanceTo(to);
     pushed.current = to;
+    toHear.current.push(...ear.current.read(frames, c.roles));
     const roles = c.roles.slice(sentRoles.current).map(roleJson);
     sentRoles.current = c.roles.length;
     if (frames.length || roles.length) u.SendMessage("Bridge", "PushFrames", JSON.stringify({ frames, roles }));
@@ -230,6 +237,11 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     if (!u || status !== "ready") return;
     feed(clock);
     u.SendMessage("Bridge", "SetClock", `${clock.toFixed(2)}|${speed}|${running ? 0 : 1}|${iceUse(bug).toFixed(2)}|${bug.period}`);
+    const q = toHear.current, a = sound?.current;
+    while (q.length && q[0].t <= clock + 0.03 * speed) {
+      const e = q.shift()!;
+      if (a && running && !stoppage && !held && speed <= 4 && clock - e.t < 0.3 * speed) a.ice(e, (e.t - clock) / speed); // (not while play's dead, nor the ones a jump went past)
+    }
   }, [clock, speed, running, status]); // eslint-disable-line react-hooks/exhaustive-deps
   // the arena's own scoreboard, over the ice
   const board = `${bug.period}|${bug.so ? "SO" : mmss(bug.remaining)}|${bug.shots.home}|${bug.shots.away}|${bug.so ? "" : bug.pp?.tri ?? ""}|${bug.pp && !bug.so ? mmss(bug.pp.left) : ""}`;

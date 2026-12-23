@@ -81,7 +81,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   // a game you coached is over: on to the box score, once the 3D view's final graphic has been up a while
   const opened = useRef(false);
   const horn = !!live && state.done && !state.running && !boxLocked;
-  // the building's sound (crowd, horn, whistle, shots), for the game as it's watched
+  // the building's sound (horns, whistle, shots, hits), for the game as it's watched
   const [sound, setSound] = useSoundPref();
 
   // full screen for the 3D view: the same elements laid out over the picture (so the 3D view keeps running), with
@@ -126,8 +126,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   useEffect(() => { if (theatre && !theatreOn) exitTheatre(); }, [theatre, theatreOn]); // eslint-disable-line react-hooks/exhaustive-deps
   // a card that asks for your changes (an intermission) brings the bench back if you'd hidden it
   useEffect(() => { if (notice && aside) setPanel(true); }, [!!notice]); // eslint-disable-line react-hooks/exhaustive-deps
-  useArenaSound({ revealed: state.revealed, running: state.running, done: state.done, speed: state.speed, period: state.period, periodElapsed: state.periodElapsed,
-    homeGoals: state.homeGoals, awayGoals: state.awayGoals, pp: !!bug.pp }, homeTri, sound && view === "watch");
+  const arenaSound = useArenaSound({ revealed: state.revealed, running: state.running, done: state.done, speed: state.speed }, homeTri, sound && view === "watch");
 
   // who scored, over the rink while play is held on a goal (the 3D view has its own graphic, once it's loaded)
   const goalCard = state.goal && (() => {
@@ -164,7 +163,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
         {left && <span className="gp-left" title="An estimate for the rest of regulation, with a usual number of stoppages and goals">{left}</span>}
         <button className="btn btn-quiet" onClick={controls.skipToEnd} disabled={state.done} title={live ? "Plays out the rest of the game with things as they are" : undefined}>{live ? "Sim to the end" : "Skip to the end"}</button>
         <span className="spacer" />
-        <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => setSound(!sound)} title="The crowd, the goal horn, the whistle and the shots">{sound ? "Sound on" : "Sound off"}</button>
+        <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => setSound(!sound)} title="The goal horn, the whistle, the shots and the hits">{sound ? "Sound on" : "Sound off"}</button>
         {theatreOn && <button type="button" className="btn btn-quiet" aria-pressed={panel} onClick={() => setPanel(!panel)}>{aside ? (panel ? "Hide the bench" : "Show the bench") : (panel ? "Hide play by play" : "Play by play")}</button>}
         {dim === "3d" && clubs && view === "watch" && (theatreOn
           ? <button type="button" className="btn" onClick={exitTheatre} title="Esc also leaves full screen">Exit full screen</button>
@@ -183,7 +182,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
               <div className="rink-wrap">
                 {dim === "3d" && clubs
                   ? <Match3D events={events} homeTri={homeTri} awayTri={awayTri} show={state.show} speed={state.speed} running={state.running} held={!!state.goal && !state.stoppage} stoppage={state.stoppage} homeGoals={state.homeGoals} awayGoals={state.awayGoals} bug={bug}
-                      clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} />
+                      clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} sound={arenaSound} />
                   : <Rink recentShots={state.recentShots} events={events} clock={state.clock} speed={state.speed} homeTri={homeTri} homeColor={hc} awayColor={ac} nameOf={nameOf} />}
                 {!(dim === "3d" && clubs) && goalCard}
               </div>
