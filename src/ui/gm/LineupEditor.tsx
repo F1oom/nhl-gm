@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useGm, usePlayerPool } from "../store.ts";
 import { useNav } from "../nav.ts";
+import { useRosterMove } from "../RosterMove.tsx";
 import { rosterOf, effectivePlayers, playerById, shortNames } from "../league.ts";
 import { autoLineupFor, withCoachUnits } from "../../engine/roster.ts";
 import { skaterOffense, skaterDefense } from "../../engine/playerPower.ts";
@@ -36,6 +37,8 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
   const lineup: Lineup = saved ? withCoachUnits(saved, auto) : auto;
   const skaters = roster.filter((p) => p.skater).sort((a, b) => b.overall - a.overall);
   const goalies = roster.filter((p) => p.goalie).sort((a, b) => b.overall - a.overall);
+  // nobody to back up: the best healthy goalie in the minors could
+  const farmGoalie = fullRoster.filter((p) => p.goalie && minors.has(p.id) && !hurt.has(p.id)).sort((a, b) => b.overall - a.overall)[0];
 
   // what a line or pair has done together at 5-on-5 this season
   const together = (kind: "F" | "D", ids: (PlayerId | null)[]): OnIce | undefined =>
@@ -355,7 +358,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
           {unit("G", "Goal", quick ? [chip({ k: "G", i: 0 }, "Starting goalie"), chip({ k: "G", i: 1 }, "Backup goalie")] : [
             slot({ label: "Starting goalie", pos: "G", value: lineup.starter, pool: goalies, onPick: (id) => commit(id === lineup.backup ? { starter: id, backup: lineup.starter } : { starter: id }) }, phone ? "G1" : undefined),
             slot({ label: "Backup goalie", pos: "G", value: lineup.backup, pool: goalies, onPick: (id) => commit(id === lineup.starter ? { backup: id, starter: lineup.backup } : { backup: id }) }, phone ? "G2" : undefined),
-          ], null)}
+          ], lineup.backup == null && farmGoalie ? <button className="btn btn-sm" onClick={() => useRosterMove.getState().open("up", farmGoalie.id)} title={`${farmGoalie.name}, ${farmGoalie.overall} overall, is your best healthy goalie in the minors`}>Call one up</button> : null)}
         </section>}
       </div>
       {chooser()}
