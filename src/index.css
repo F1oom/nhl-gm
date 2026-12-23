@@ -276,6 +276,8 @@ select option { background: var(--sheet); color: var(--ink); }
   .bk-list { gap: var(--sp-2); }
 }
 
+.last-game { margin-top: var(--sp-3); }
+.last-game > .muted { font-size: var(--fs-sm); margin-right: 4px; }
 .form { display: flex; gap: 3px; }
 .form span { width: 26px; height: 22px; display: grid; place-items: center; border: 1px solid var(--rule-desk); border-radius: var(--r-chip); font-family: var(--display); font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .form .w { background: var(--good-wash); border-color: transparent; color: var(--good); }
@@ -284,6 +286,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .feed { display: grid; }
 .feed > * { padding: var(--sp-3) 0; border-bottom: 1px solid var(--rule-desk); }
 .feed h3 { font-size: var(--fs-md); margin-bottom: 4px; }
+.feed h3 .link { text-align: left; }
 .feed p { color: var(--ink-2); max-width: 68ch; }
 .feed .when { color: var(--ink-3); font-size: var(--fs-sm); }
 
@@ -684,6 +687,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 @media (max-width: 560px) {
   .board { grid-template-columns: auto minmax(0, 1fr); }
   .board-team .tri { font-size: 20px; }
+  .board-team.right { grid-column: 2; display: flex; gap: var(--sp-3); text-align: left; }
 }
 
 /* club logos */

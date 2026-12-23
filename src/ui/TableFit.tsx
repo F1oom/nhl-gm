@@ -27,7 +27,9 @@ function check() {
     if (!wrap?.clientWidth) continue;
     const own = !wrap.classList.contains("tbl-wrap"); // no scrolling box of its own: the table becomes one, so its heading doesn't slide away too
     const room = t.parentElement!.clientWidth;
-    const wide = own ? (t.dataset.scroll !== undefined ? wider(t) : t.offsetWidth > room + 2 && t.offsetWidth > wrap.clientWidth + 2) : wider(wrap);
+    const st = own ? getComputedStyle(t) : null;
+    const out = st ? Math.max(0, -parseFloat(st.marginLeft)) + Math.max(0, -parseFloat(st.marginRight)) : 0; // an inset table hangs out of its box by design
+    const wide = own ? (t.dataset.scroll !== undefined ? wider(t) : t.offsetWidth > room + out + 2 && t.offsetWidth > wrap.clientWidth + out + 2) : wider(wrap);
     if (own) set(t, "scroll", wide ? "" : null);
     const [col, w] = wide ? nameColumn(t) : [-1, 0];
     // a name column that would fill the box can't stay: nothing else would be seen
