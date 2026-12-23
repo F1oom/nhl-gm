@@ -27,7 +27,7 @@ export default function JobMarket() {
         <h2>{market.reason === "approach" ? "Clubs asking to interview you" : "Clubs looking for a GM"}</h2>
         <span className="note">Your reputation: {rep.score}, {rep.label.toLowerCase()}</span>
       </div>
-      <div className="list" style={{ padding: "0 var(--edge)" }}>
+      <div className="list two-up">
         {market.openings.map((o) => <Job key={o.tri} o={o} rep={rep.score} />)}
       </div>
     </section>

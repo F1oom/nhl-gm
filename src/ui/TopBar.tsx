@@ -5,7 +5,7 @@
  * offers the next sensible step: a day, a week, to the next stop, through the
  * playoffs, or on to the offseason.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useNav, type View } from "./nav.ts";
 import { useGm, capUsedFor, currentCap, type DraftState } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
@@ -68,6 +68,27 @@ function Badge({ b, label }: { b: { n?: number; dot?: boolean } | null; label: s
   return <span className="count" aria-label={`${b.n} ${label}`}>{b.n! > 99 ? "99+" : b.n}</span>;
 }
 
+/**
+ * A menu's keys, on the box holding its button and its list: Down or Up opens it and moves through it, Home and End
+ * jump to its ends, and Escape closes it and puts you back on the button.
+ */
+const menuKeys = (open: boolean, setOpen: (o: boolean) => void) => (e: ReactKeyboardEvent<HTMLElement>) => {
+  const box = e.currentTarget;
+  const items = () => [...box.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
+  if (e.key === "Escape" && open) { setOpen(false); box.querySelector<HTMLElement>("[aria-haspopup]")?.focus(); return; }
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+  const onButton = (e.target as HTMLElement).hasAttribute("aria-haspopup");
+  if (!open && (!onButton || e.key === "Home" || e.key === "End")) return;
+  e.preventDefault();
+  const to = (at: number) => { const all = items(); all[(at + all.length) % all.length]?.focus(); };
+  if (!open) { setOpen(true); requestAnimationFrame(() => to(e.key === "ArrowUp" ? -1 : 0)); return; }
+  const at = items().indexOf(document.activeElement as HTMLElement);
+  to(e.key === "Home" ? 0 : e.key === "End" ? -1 : e.key === "ArrowDown" ? at + 1 : at < 0 ? -1 : at - 1);
+};
+
+/** For the keyboard: straight past the bar and its tabs to the page. Shows only when you Tab to it. */
+const SkipLink = () => <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); const m = document.getElementById("main"); m?.focus(); m?.scrollIntoView(); }}>Skip to content</a>;
+
 export default function TopBar({ onSearch }: { onSearch: () => void }) {
   const go = useNav((s) => s.go);
   const teamTri = useGm((s) => s.teamTri);
@@ -104,6 +125,7 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
 
   return (
     <header className="topbar" ref={barRef}>
+      <SkipLink />
       <div className="topbar-main">
         <button className="club-mark" onClick={() => (team ? pick("home") : useNav.getState().openMenu())} title={team ? `${team.name}: home` : "Main menu"}>
           <span className="stripe" />
@@ -117,7 +139,7 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
               const n = sectionBadge(s);
               if (s.id === "home") return <div key={s.id} className="section"><button className="section-btn" aria-current={current.id === "home" ? "true" : undefined} onClick={() => pick("home")}>Home</button></div>;
               return (
-                <div key={s.id} className="section">
+                <div key={s.id} className="section" onKeyDown={menuKeys(open === s.id, (o) => setOpen(o ? s.id : null))}>
                   <button className="section-btn" aria-current={current.id === s.id ? "true" : undefined} aria-expanded={open === s.id} aria-haspopup="menu"
                     onClick={() => setOpen(open === s.id ? null : s.id)}>
                     {s.label}{n > 0 && <span className="count" aria-label={`${n} new`}>{n > 99 ? "99+" : n}</span>}<span className="caret" aria-hidden>▾</span>
@@ -289,7 +311,7 @@ function SimControl({ you, open, setOpen }: { you: string; open: boolean; setOpe
   const doStep = (s: Step) => { setOpen(false); if (s.to) go(s.to); else if (s.act) s.act(); else if (s.run) simWith(s.run); };
   const item = (s: Step): ReactNode => <button key={s.label} role="menuitem" disabled={!!blocked && !!(s.run || s.act)} onClick={() => doStep(s)}><span>{s.label}{s.sub && <span className="sub">{s.sub}</span>}</span></button>;
   return (
-    <div className="sim-wrap">
+    <div className="sim-wrap" onKeyDown={menuKeys(open, setOpen)}>
       <button className={`btn-go${tasks.length ? " tasks" : ""}`} disabled={!!blocked && !!main.run} title={blocked ?? main.sub} onClick={() => doStep(main)}>{main.label}</button>
       {more.length > 0 && <button className="btn-more" aria-label="More ways to sim" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>▾</button>}
       {open && <div className="menu" role="menu">{more.map(item)}</div>}

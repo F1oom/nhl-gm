@@ -106,7 +106,7 @@ export default function App() {
   return (
     <div className="shell">
       <TopBar onSearch={() => setSearchOpen(true)} />
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1}>
         <div className="page">
           <SaveNotice />
           {teamTri && !fired && view !== "home" && <PageTip view={view} />}{/* Home puts its own under the club's name */}

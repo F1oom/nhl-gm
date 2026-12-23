@@ -19,8 +19,8 @@ After you say yes, I fix one item at a time, run `npm run check` and `npm run ty
 |---|---|
 | 1. Release blockers | 5 |
 | 2. Major bugs | 16 |
-| 3. UI changes | 24 |
-| 4. Small polish | 25 |
+| 3. UI changes | 28 |
+| 4. Small polish | 27 |
 | Your choices | 12 |
 
 ---
@@ -87,13 +87,17 @@ You already chose the serif numbers, the club stripe and the hockey card (D1 to 
 | ✅ | 3.15 | **Trades page order.** An empty trade block and waivers come before the builder. | Happened | Offers, builder, trade block, then five recent waiver results with "More". | S | UI L3 |
 | ✅ | 3.16 | **Table headings scroll away.** | Happened. No table has a fixed heading. | Keep headings under the top bar on long tables. | M | UI T3 |
 | ✅ | 3.17 | **Rows with logos sit unevenly**, and some columns touch. | Report's pictures | Line up the logo with the text and add space between columns. | S | UI T2, T4 |
-| ☐ | 3.18 | **The selected tab's line is invisible for pale clubs.** | Happened. 10 clubs fall below the 3:1 guideline, and Seattle is at 1.03. | Use the darker version of the club's color. | S | UI C2 |
+| ✅ | 3.18 | **The selected tab's line is invisible for pale clubs.** | Happened. 10 clubs fall below the 3:1 guideline, and Seattle is at 1.03. | Use the darker version of the club's color. | S | UI C2 |
 | ☐ | 3.19 | **Fonts come from the internet.** | In the code | Ship the font files with the game. This needs a download, so see [Things I need from you](#things-i-need-from-you). | S | UI F3 |
-| ☐ | 3.20 | **Menus don't work with arrow keys**, and Escape loses your place. | Happened | Arrow, Home and End keys, focus returned on Escape, and a "Skip to content" link. | S | UI E4 |
-| ☐ | 3.21 | **Other clubs' pages wear your colors.** | Report's picture | Add that club's crest, its color line and its own cap bar. | S | UI S3 |
-| ☐ | 3.22 | **Awards night is a block of text.** | Report's picture | Larger winner with crest, "1,045 votes", and fewer runners-up. | S | UI S4 |
-| ☐ | 3.23 | **Large empty areas** in the locker room, game plan, deadline desk, fired screen and season review. | Report's pictures | Put short panels above long ones, across the full width. | M | UI L2 |
-| ☐ | 3.24 | **Choosing a club gives you nothing to go on.** | In the code | Add roster rank, cap space and what the owner expects. | S | UI E6 |
+| ✅ | 3.20 | **Menus don't work with arrow keys**, and Escape loses your place. | Happened | Arrow, Home and End keys, focus returned on Escape, and a "Skip to content" link. | S | UI E4 |
+| ✅ | 3.21 | **Other clubs' pages wear your colors.** | Report's picture | Add that club's crest, its color line and its own cap bar. | S | UI S3 |
+| ✅ | 3.22 | **Awards night is a block of text.** | Report's picture | Larger winner with crest, "1,045 votes", and fewer runners-up. | S | UI S4 |
+| ✅ | 3.23 | **Large empty areas** in the locker room, game plan, deadline desk, fired screen and season review. | Report's pictures | Put short panels above long ones, across the full width. | M | UI L2 |
+| ✅ | 3.24 | **Choosing a club gives you nothing to go on.** | In the code | Add roster rank, cap space and what the owner expects. | S | UI E6 |
+| ✅ | 3.25 | **Selected filters look like main buttons** (choice F). | Report's pictures | Bold text over a line in your club's color. | S | UI C4 |
+| ☐ | 3.26 | **Mood and trait colors** (choice H). | Report's pictures | Color only for moods below 60, and plain outlines for traits. | S | UI C3 |
+| ☐ | 3.27 | **2D rink** (choice G). | Report's picture | The shot map's rink, and the puck carrier's name. | M | UI S5, Polish "Feel" |
+| ☐ | 3.28 | **Main menu** (choice A). | Report's picture | Dark, as a cover, with a large crest. | S | UI S6 |
 
 ---
 
@@ -128,6 +132,8 @@ All of these are size S except 4.17, 4.18 and 4.20, which are M.
 | ☐ | 4.23 | First-visit tips crowd phone screens, stat labels sit above in some places and below in others, long inbox titles are cut, and the difficulty choices are cut off on phones. | Report's pictures | Tip under the title, labels above, and titles that wrap. | UI P7, L4, Tables, checklist |
 | ☐ | 4.24 | A past game's box score takes four clicks, and a tied All-Star game shows one side in bold as if it won. | Report's pictures | Open the box score straight from the date. Bold only a winner. | UI checklist, clicks |
 | ☐ | 4.25 | The README has the wrong deadline rule and old design notes. | Mostly out of date. The table already gives Monday, March 1 for 2026–27. | Check the wording, and describe the club stripe. | Polish low, UI "After the three" |
+| ☐ | 4.26 | Your wording choices: Canadian spelling (B), OVR and POT (C), "Club" (D) and "Trap" (E). | In the code | Use them everywhere. | UI Words |
+| ☐ | 4.27 | A club that fired you can hire you again right away (choice J). | In the code | It won't for five years. | Polish low |
 
 ---
 

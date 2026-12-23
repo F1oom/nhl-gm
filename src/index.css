@@ -137,6 +137,9 @@ select option { background: var(--sheet); color: var(--ink); }
 /* ------------------------------------------------------------------ shell: the top bar */
 .shell { min-height: 100vh; }
 .topbar { position: sticky; top: 0; z-index: 30; background: var(--bar); border-bottom: 2px solid var(--rule-strong); }
+.skip { position: absolute; left: var(--sp-5); top: -60px; z-index: 40; padding: 10px var(--sp-4); background: var(--ink); color: var(--sheet); font-family: var(--display); font-weight: 600; }
+.skip:focus { top: 8px; }
+.main:focus { outline: none; }
 .topbar-main { display: flex; align-items: center; gap: var(--sp-4); height: 60px; padding: 0 var(--sp-5); max-width: 1488px; margin: 0 auto; }
 .club-mark { display: flex; align-items: center; gap: var(--sp-3); height: 100%; padding-right: var(--sp-2); border: 0; background: none; cursor: pointer; text-align: left; color: var(--ink); }
 .club-mark:hover .tri { color: var(--accent); }
@@ -150,7 +153,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .section-btn { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3); border: 0; background: none; color: var(--ink-3); font-family: var(--display); font-weight: 500; font-size: 16px; cursor: pointer; white-space: nowrap; }
 .section-btn:hover, .section-btn[aria-expanded="true"] { color: var(--ink); }
 .section-btn:active { color: var(--accent); }
-.section-btn[aria-current="true"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent-fill); }
+.section-btn[aria-current="true"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent); }
 .section-btn .caret { font-size: 10px; opacity: 0.6; }
 .section-btn .count { margin-left: 2px; }
 .menu { position: absolute; z-index: 40; top: calc(100% + 2px); left: 0; min-width: 236px; padding: var(--sp-1) 0; background: var(--sheet); border: 1px solid var(--rule-strong); border-top: 2px solid var(--rule-strong); }
@@ -169,7 +172,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .subnav button { display: flex; align-items: center; gap: 6px; flex: none; padding: 10px var(--sp-3); border: 0; background: none; color: var(--ink-3); font-family: var(--display); font-size: 15px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .subnav button:hover { color: var(--ink); }
 .subnav button:active { color: var(--accent); }
-.subnav button[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent-fill); }
+.subnav button[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent); }
 .subnav .count { margin-left: 2px; }
 
 /* the scoreboard: your next game (or last result) */
@@ -196,7 +199,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .sim-wrap .menu { left: auto; right: 0; top: calc(100% + 6px); min-width: 250px; }
 .menu .sub { display: block; font-family: var(--body); font-weight: 400; font-size: var(--fs-xs); color: var(--ink-3); }
 
-.main { min-width: 0; padding: var(--sp-6) var(--sp-5) 64px; }
+.main { scroll-margin-top: var(--bar-h, 106px); min-width: 0; padding: var(--sp-6) var(--sp-5) 64px; }
 .page { max-width: 1440px; margin: 0 auto; }
 
 /* ------------------------------------------------------------------ home */
@@ -296,6 +299,8 @@ select option { background: var(--sheet); color: var(--ink); }
 /* ------------------------------------------------------------------ page header */
 .page-head { display: flex; align-items: flex-end; gap: var(--sp-4); flex-wrap: wrap; margin-bottom: var(--sp-5); }
 .page-head .titles { min-width: 0; }
+.page-head.of-club { align-items: center; padding-bottom: var(--sp-3); border-bottom: 4px solid; }
+.page-head.of-club .titles { flex: 1; }
 .page-head h1 { letter-spacing: -0.035em; }
 .page-head .sub { color: var(--ink-2); margin-top: var(--sp-2); font-size: var(--fs-base); }
 .page-head .actions { margin-left: auto; display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
@@ -371,12 +376,13 @@ select option { background: var(--sheet); color: var(--ink); }
 .link:hover { text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
 .link:active { color: var(--accent); }
 
-.seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--ink-3); border-radius: var(--r-ctl); overflow: hidden; background: var(--sheet); }
+.seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--ink-3); border-radius: var(--r-ctl); overflow: hidden; background: var(--sheet-2); }
 .seg button { border: 0; border-right: 1px solid var(--rule-desk); background: transparent; padding: 6px 12px; cursor: pointer; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .seg button:last-child { border-right: 0; }
-.seg button:hover { color: var(--ink); background: var(--sheet-2); }
+.seg button:hover { color: var(--ink); background: var(--sheet); }
 .seg button:active { background: var(--accent-wash); }
-.seg button[aria-checked="true"], .seg button[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); }
+/* the one you're on: bold on the sheet over a line in your club's colour, so a solid fill always means "press me" */
+.seg button[aria-checked="true"], .seg button[aria-pressed="true"] { background: linear-gradient(var(--accent), var(--accent)) bottom / 100% 3px no-repeat var(--sheet); color: var(--ink); font-weight: 600; }
 .seg button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .field, select.field, input.field {
@@ -419,9 +425,9 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .th-arrow { min-width: 0.6em; }
 .tbl th[aria-sort] { color: var(--ink); }
 .tbl-wrap { overflow-x: auto; }
-/* headings stay under the top bar while you scroll (or at the top of a box that scrolls by itself). The rule is a
-   shadow, since a collapsed border would scroll away. TableFit.tsx marks the boxes that need no sideways scrolling. */
-.tbl thead th { position: sticky; top: calc(var(--bar-h, 106px) - 1px); z-index: 3; background: var(--under, var(--sheet)); border-bottom: 0; padding-bottom: 8px; box-shadow: inset 0 -2px 0 var(--rule-strong), 1px 0 0 var(--under, var(--sheet)); }
+/* headings stay under the top bar while you scroll (or at the top of a box that scrolls by itself). The rule is
+   painted, since a collapsed border would scroll away. TableFit.tsx marks the boxes that need no sideways scrolling. */
+.tbl thead th { position: sticky; top: calc(var(--bar-h, 106px) - 1px); z-index: 3; background: linear-gradient(var(--rule-strong), var(--rule-strong)) bottom / 100% 2px no-repeat, var(--under, var(--sheet)); border-bottom: 0; padding-bottom: 8px; }
 .tile:not(.printed) { --under: var(--desk); }
 .tbl-wrap[style*="overflow-y"] thead th, .dialog thead th { top: 0; }
 .tbl .tbl thead th { position: static; }
@@ -443,7 +449,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 }
 /* a table's buttons stay in view at every width: the rest of the row slides under them */
 .tbl th.act, .tbl td.act { position: sticky; right: 0; z-index: 1; background: var(--sheet); box-shadow: -1px 0 0 var(--rule), inset 0 -1px 0 var(--rule); }
-.tbl thead th.act { z-index: 4; box-shadow: -1px 0 0 var(--rule), inset 0 -2px 0 var(--rule-strong); }
+.tbl thead th.act { z-index: 4; box-shadow: -1px 0 0 var(--rule); }
 .tbl.compact td, .tbl.compact th { padding: 5px 6px; }
 /* words right after numbers keep their distance */
 .tbl :is(th, td):not(:first-child, .l, .c) + .l { padding-left: 24px; }
@@ -463,6 +469,11 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .tbl tr.has-note td { border-bottom: 0; padding-bottom: 0; }
 .tbl tr.note-row td { padding-top: 0; padding-bottom: 8px; text-align: left; white-space: normal; }
 .note-row div { position: sticky; left: var(--side); width: calc(100vw - 64px); font-size: var(--fs-sm); color: var(--ink-2); font-weight: 400; }
+/* awards night: the winner large, with the club's crest */
+.trophy-win { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
+.trophy-name { font-size: var(--fs-lg); font-weight: 600; line-height: 1.25; }
+.trophy-name .muted { font-size: var(--fs-base); font-weight: 400; }
+
 /* the record book's awards: a dozen columns, so names and details wrap */
 .awards-tbl { min-width: 1100px; }
 .awards-tbl td, .awards-tbl th { white-space: normal; vertical-align: top; }
@@ -502,8 +513,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 
 /* cap meter */
 .meter { height: 6px; background: var(--sheet-2); border: 1px solid var(--rule-desk); overflow: hidden; }
-.meter > span { display: block; height: 100%; background: var(--accent-fill); }
-.meter.over > span { background: var(--bad); }
+.meter > span { display: block; height: 100%; background: var(--accent-fill); box-shadow: inset 0 0 0 1px var(--accent); }
+.meter.over > span { background: var(--bad); box-shadow: none; }
 
 /* rating bar */
 .bar { display: grid; grid-template-columns: 116px 1fr 28px; gap: var(--sp-2); align-items: center; font-size: var(--fs-sm); margin-bottom: 3px; }
@@ -514,6 +525,21 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .list { display: grid; }
 .list > * { padding: 8px 0; border-bottom: 1px solid var(--rule); }
 .list > *:last-child { border-bottom: 0; }
+/* choosing a club: what you'd be taking on, in columns you can compare (a line under the name on a phone) */
+.pick-row { display: grid; grid-template-columns: 26px minmax(150px, 1.2fr) 52px 104px minmax(130px, 1fr); gap: 0 var(--sp-3); align-items: center; width: 100%; }
+button.pick-row { border-width: 0 0 1px; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+button.pick-row:hover { background: var(--sheet-2); }
+button.pick-row:hover b { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.pick-row .n { text-align: right; }
+.pick-goal { padding-left: var(--sp-3); }
+.pick-head { font-size: var(--fs-xs); font-weight: 500; color: var(--ink-3); }
+.pick-name { display: grid; min-width: 0; }
+.pick-name b { font-weight: 600; }
+.pick-phone { display: none; }
+@media (max-width: 560px) { .pick-row { grid-template-columns: 26px minmax(0, 1fr); } .pick-wide, .pick-head { display: none; } .pick-phone { display: inline; } }
+
+/* short entries side by side when there's room */
+.list.two-up { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); column-gap: 40px; padding: 0 var(--edge); }
 
 /* overlays */
 .scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding: 40px 16px; overflow-y: auto; }
@@ -812,6 +838,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .review-hero { display: flex; gap: var(--sp-4); align-items: center; flex-wrap: wrap; }
 .review-hero.cup { border-top-color: var(--accent-fill); background: var(--accent-wash); }
 .review-hero-main { flex: 1; min-width: 220px; }
+@media (min-width: 900px) { .review-hero .review-figs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(150px, auto); } }
 .review-hero h2 { font-size: 34px; line-height: 1.05; letter-spacing: -0.03em; margin-bottom: 4px; }
 .review-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); border-top: 2px solid var(--rule-strong); }
 .review-figs > div { display: grid; gap: 2px; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--rule); }
@@ -1138,6 +1165,7 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .match3d-cams.seg, .match3d-cams .seg { border-color: var(--tv-ring); background: var(--tv-panel-soft); }
 .match3d-cams button { color: var(--tv-ink-2); border-right-color: var(--tv-line); }
 .match3d-cams button:hover { color: var(--tv-ink); background: var(--tv-line); }
+.match3d-cams button:is([aria-checked="true"], [aria-pressed="true"]) { background: linear-gradient(var(--accent-tv), var(--accent-tv)) bottom / 100% 3px no-repeat var(--tv-line); color: var(--tv-ink); font-weight: 600; }
 /* full screen for the 3D view (GamePlayback): the picture, the playback controls under it, and the bench (or the
    play-by-play) in a panel beside it that you can hide; a card to answer (an intermission, a challenge) over the picture */
 .gp-notice:empty { display: none; }
@@ -1157,7 +1185,7 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .gp-theatre .gp-controls .seg { border-color: var(--tv-ring); background: var(--tv-panel-soft); }
 .gp-theatre .gp-controls .seg button { color: var(--tv-ink-2); border-right-color: var(--tv-line); }
 .gp-theatre .gp-controls .seg button:hover { color: var(--tv-ink); background: var(--tv-line); }
-.gp-theatre .gp-controls .seg button[aria-checked="true"] { background: var(--accent-fill); color: var(--on-accent); }
+.gp-theatre .gp-controls .seg button[aria-checked="true"] { background: linear-gradient(var(--accent-tv), var(--accent-tv)) bottom / 100% 3px no-repeat var(--tv-line); color: var(--tv-ink); }
 .gp-theatre .gp-aside { grid-column: 2; grid-row: 1 / span 2; width: min(380px, 40vw); overflow-y: auto; background: var(--desk); border-left: 1px solid var(--tv-line); }
 .gp-theatre .gp-notice { position: absolute; z-index: 2; top: 64px; left: var(--sp-4); width: min(560px, calc(100% - 2 * var(--sp-4))); max-height: 70vh; overflow-y: auto; }
 .gp-theatre .gp-notice .live-break { margin-bottom: 0; }

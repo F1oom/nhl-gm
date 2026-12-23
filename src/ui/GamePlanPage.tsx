@@ -70,14 +70,16 @@ export default function GamePlanPage() {
         } />
       {tonight && <div style={{ marginBottom: "var(--sp-4)" }}><TonightPanel season={season} game={tonight} you={you} /></div>}
       <div className="cols cols-main">
-        <Scouting season={season} me={me} them={them} you={you} meeting={meeting} />
+        <div className="stack">
+          <Scouting season={season} me={me} them={them} you={you} meeting={meeting} />
+          <Systems season={season} me={me} />
+        </div>
         <PlanEditor season={season} me={me} them={them} home={meeting?.home ?? null} />
       </div>
-      <div className="cols cols-2">
-        <Systems season={season} me={me} />
+      <div className="cols cols-2" style={{ marginTop: "var(--sp-5)" }}>
         <Results log={season.planLog ?? []} />
+        <SavedPlans season={season} you={you} onPick={setPick} />
       </div>
-      <SavedPlans season={season} you={you} onPick={setPick} />
     </>
   );
 }

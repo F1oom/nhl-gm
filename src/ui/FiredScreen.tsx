@@ -32,7 +32,7 @@ export default function FiredScreen() {
   const lastChance = exhausted ? findOpenings(useGm.getState(), fired.team, 8).filter((o) => o.tier === "rebuild").slice(-1)[0] : undefined;
 
   return (
-    <div style={{ maxWidth: 760 }}>
+    <div>
       <div className="page-head">
         <div>
           <h1>{title}</h1>
