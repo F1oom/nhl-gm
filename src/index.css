@@ -282,6 +282,8 @@ select option { background: var(--sheet); color: var(--ink); }
 .cols-main { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); }
 .cols-wide { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
 .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cols-market { grid-template-columns: minmax(0, 1fr); } /* free agency's two wide tables: side by side only when both fit */
+@media (min-width: 1500px) { .cols-market { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
 @media (max-width: 1100px) { .cols-2, .cols-main, .cols-wide { grid-template-columns: minmax(0, 1fr); } .cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .cols-3 { grid-template-columns: minmax(0, 1fr); } }
 
@@ -411,11 +413,16 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 /* one of several side by side: its text lines up with its own label, and the row's marks hang in the gap */
 .tbl.inset { --side: 12px; width: calc(100% + 24px); margin-left: -12px; margin-right: -12px; }
 .tbl-wrap.inset { margin-left: -12px; margin-right: -12px; }
+.tbl-wrap.bleed { margin-left: calc(-1 * var(--edge)); margin-right: calc(-1 * var(--edge)); }
 .tbl-wrap.inset > .tbl { --side: 12px; }
 /* on a phone, a row's comment on a row of its own, as wide as the screen even when the table scrolls */
 .tbl tr.has-note td { border-bottom: 0; padding-bottom: 0; }
 .tbl tr.note-row td { padding-top: 0; padding-bottom: 8px; text-align: left; white-space: normal; }
 .note-row div { position: sticky; left: var(--side); width: calc(100vw - 64px); font-size: var(--fs-sm); color: var(--ink-2); font-weight: 400; }
+/* the record book's awards: a dozen columns, so names and details wrap */
+.awards-tbl { min-width: 1100px; }
+.awards-tbl td, .awards-tbl th { white-space: normal; vertical-align: top; }
+.awards-tbl td:first-child { white-space: nowrap; }
 .tbl tr.cut td { border-bottom: 1px solid var(--rule-strong); }
 
 /* key/value list */

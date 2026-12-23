@@ -144,7 +144,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
           onClose={() => setTalking(null)} />
       )}
 
-      <div className="cols cols-wide">
+      <div className="cols cols-market">
         <section className="sheet">
           <div className="sheet-head"><h2>Your expiring contracts</h2><span className="note">{expiring.length}</span></div>
           {expiring.length === 0 ? <div className="empty">No expiring contracts. Your core is locked up.</div> : (

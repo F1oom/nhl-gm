@@ -121,28 +121,27 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
           <div className="figure static"><span className="k">Size</span><span className="v">{feet(size.inches)}</span><span className="s">{size.pounds} lb</span></div>
         </div>
 
+        <section style={{ marginBottom: "var(--sp-4)" }}>
+          <h3 className="gp-h">Stats</h3>
+          <div className="tbl-wrap bleed"><table className="tbl compact">
+            <thead><tr><th className="l">Season</th><th className="l">Club</th><th className="l">League</th><th>GP</th>{isG ? <><th>SV%</th><th>GAA</th></> : <><th>G</th><th>A</th><th>P</th><th>P/GP</th></>}</tr></thead>
+            <tbody>
+              {lines.map(({ s: x, l, live }) => (
+                <tr key={x.seasonYear}>
+                  <td className="l">{l.season}{x.draftYear && <span className="faint small">{live ? ", draft year so far" : ", draft year"}</span>}</td>
+                  <td className="l">{l.club}</td>
+                  <td className="l dim">{x.league === "U20EURO" ? "U20" : x.league}</td>
+                  <td>{l.gp}</td>
+                  {isG ? <><td>{l.svp != null ? l.svp.toFixed(3).replace(/^0/, "") : "-"}</td><td>{l.gaa != null ? l.gaa.toFixed(2) : "-"}</td></>
+                    : <><td>{l.g}</td><td>{l.a}</td><td className="strong">{l.p}</td><td className="dim">{l.gp ? (l.p / l.gp).toFixed(2) : "-"}</td></>}
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+          {lines.some((x) => x.s.draftYear && x.l.gp === 0) && <p className="small faint" style={{ marginTop: 4 }}>His {leagueName(home.league)} season hasn’t started yet.</p>}
+        </section>
         <div className="cols cols-wide">
           <div className="stack" style={{ gap: "var(--sp-4)" }}>
-            <section>
-              <h3 className="gp-h">Stats</h3>
-              <div className="tbl-wrap inset"><table className="tbl compact">
-                <thead><tr><th className="l">Season</th><th className="l">Club</th><th className="l">League</th><th>GP</th>{isG ? <><th>SV%</th><th>GAA</th></> : <><th>G</th><th>A</th><th>P</th><th>P/GP</th></>}</tr></thead>
-                <tbody>
-                  {lines.map(({ s: x, l, live }) => (
-                    <tr key={x.seasonYear}>
-                      <td className="l">{l.season}{x.draftYear && <span className="faint small">{live ? ", draft year so far" : ", draft year"}</span>}</td>
-                      <td className="l">{l.club}</td>
-                      <td className="l dim">{x.league === "U20EURO" ? "U20" : x.league}</td>
-                      <td>{l.gp}</td>
-                      {isG ? <><td>{l.svp != null ? l.svp.toFixed(3).replace(/^0/, "") : "-"}</td><td>{l.gaa != null ? l.gaa.toFixed(2) : "-"}</td></>
-                        : <><td>{l.g}</td><td>{l.a}</td><td className="strong">{l.p}</td><td className="dim">{l.gp ? (l.p / l.gp).toFixed(2) : "-"}</td></>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table></div>
-              {lines.some((x) => x.s.draftYear && x.l.gp === 0) && <p className="small faint" style={{ marginTop: 4 }}>His {leagueName(home.league)} season hasn’t started yet.</p>}
-            </section>
-
             <section>
               <h3 className="gp-h">Your scouts’ read</h3>
               {level === 0 ? (

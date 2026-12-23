@@ -47,7 +47,7 @@ export default function History() {
       ) : (
         <section className="sheet">
           <div className="tbl-wrap">
-            <table className="tbl" style={{ minWidth: 1100 }}>
+            <table className="tbl compact awards-tbl">
               <thead>
                 <tr>
                   <th className="l">Season</th><th className="l">Stanley Cup</th><th className="l">Presidents' Trophy</th>
