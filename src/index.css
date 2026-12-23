@@ -438,6 +438,12 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .plink:active { color: var(--accent); }
 
 /* draft lottery: the pick just revealed */
+.lottery-stage { display: flex; align-items: center; min-height: 120px; padding: var(--sp-4) var(--sp-5); margin-bottom: var(--sp-4); }
+.lottery-pick { display: flex; align-items: center; gap: var(--sp-5); min-width: 0; animation: lottery-rise 0.35s ease-out; }
+.lottery-no { font-family: var(--mono); font-size: 72px; font-weight: 500; line-height: 1; letter-spacing: -0.04em; min-width: 2ch; text-align: right; }
+.lottery-pick h2 { font-size: var(--fs-xl); }
+@keyframes lottery-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .lottery-pick { animation: none; } }
 @keyframes lottery-in { from { background: var(--accent-wash); } to { background: transparent; } }
 .lottery-fresh td { animation: lottery-in 1.6s ease-out; }
 

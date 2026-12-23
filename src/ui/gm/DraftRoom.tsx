@@ -11,6 +11,7 @@ import { useNav } from "../nav.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { View } from "../../App.tsx";
 import { PageHead, Seg, TeamTag } from "../kit.tsx";
+import TeamLogo from "../TeamLogo.tsx";
 import Traits from "../Traits.tsx";
 import { traitsOf } from "../../engine/personality.ts";
 import { combineClass, combineResults, showResult, testField, rankIn, TESTS, COMBINE_INVITES, type TestKey } from "../../engine/offseason/combine.ts";
@@ -319,6 +320,8 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
   const yourPick = you ? lot.order.indexOf(you) : -1;
   const owner = (i: number) => draft.order[i]; // traded picks belong to someone else
   const name = (t: string) => teamByTri(t)?.name ?? t;
+  const at = n - shown, latest = shown > 0 ? lot.order[at] : null; // the pick just revealed
+  const jump = latest ? lot.field.indexOf(latest) - at : 0;
 
   return (
     <>
@@ -336,6 +339,22 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
           {done && <button className="btn btn-sm btn-primary" onClick={revealLottery}>On to the draft</button>}
         </span>
       </div>
+
+      <section className="sheet lottery-stage" aria-live="polite">
+        {latest ? (
+          <div className="lottery-pick" key={at}>
+            <span className="lottery-no num" aria-label={`Pick ${at + 1}`}>{at + 1}</span>
+            <TeamLogo tri={latest} size={72} />
+            <div>
+              <h2>{name(latest)}</h2>
+              <p className={jump > 0 ? "good-t" : jump < 0 ? "bad-t" : "muted"}>
+                {jump > 0 ? `Up ${jump} from ${ordinal(at + jump + 1)}` : jump < 0 ? `Down ${-jump} from ${ordinal(at + jump + 1)}` : "Right where they were"}
+                {owner(at) !== latest && <span className="muted">. The {teamByTri(owner(at))?.short ?? owner(at)} own this pick</span>}
+              </p>
+            </div>
+          </div>
+        ) : <p className="muted">The {ordinal(n)} pick comes out first, and the first pick last.</p>}
+      </section>
 
       <div className="cols cols-2">
         <section className="sheet">
