@@ -78,7 +78,7 @@ namespace Nhl3D
         {
             // broadcast: across from the benches at press level; tighter when play is deep in a zone
             pos = new Vector3(at.x * 0.55f, camHeight, -(ArenaBuilder.HW + camBack));
-            target = new Vector3(at.x, 0f, Mathf.Clamp(at.z * 0.35f, -10f, 14f) + 4f - 14f * Mathf.InverseLerp(-22f, -37f, at.z));
+            target = new Vector3(at.x, 0f, Mathf.Clamp(at.z * 0.35f, -10f, 14f) + 4f - 20f * Mathf.InverseLerp(-20f, -37f, at.z));
             float dist = Vector3.Distance(pos, new Vector3(at.x, 0f, 4f)); // (not to where it points: the zoom would twitch as play goes back and forth across the ice)
             fov = 2f * Mathf.Atan(wide / 2f / dist) * Mathf.Rad2Deg / Mathf.Max(0.9f, cam.aspect) * 1.05f;
             // tilt up just enough that the bottom edge of the frame is the near boards (the seats between
@@ -87,7 +87,7 @@ namespace Nhl3D
             Vector3 to = target - pos;
             float horiz = new Vector2(to.x, to.z).magnitude;
             float toBoards = (-ArenaBuilder.HW - pos.z) * horiz / Mathf.Max(1f, to.z);
-            float low = Mathf.Lerp(4f, 0.5f, Mathf.InverseLerp(-22f, -37f, at.z)); // (down over the near boards a little when the play is along them)
+            float low = Mathf.Lerp(4f, -4f, Mathf.InverseLerp(-20f, -37f, at.z)); // (down past the near boards when the play is along them: the men there are whole, over a strip of the front rows)
             float maxPitch = Mathf.Atan2(pos.y - low, toBoards) * Mathf.Rad2Deg - Mathf.Clamp(fov, 12f, 60f) / 2f;
             float pitch = Mathf.Atan2(-to.y, horiz) * Mathf.Rad2Deg;
             if (pitch > maxPitch) target.y = pos.y - Mathf.Tan(maxPitch * Mathf.Deg2Rad) * horiz;
