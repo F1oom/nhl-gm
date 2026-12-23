@@ -201,7 +201,7 @@ function Standings({ title, rows, allStar }: { title: string; rows: ReturnType<t
     <div>
       <div className="small strong" style={{ marginBottom: 4 }}>{title}</div>
       <table className="tbl compact inset">
-        <thead><tr><th className="l">Nation</th><th>GP</th>{allStar ? <><th>W</th><th>T</th><th>L</th></> : <><th title="Regulation wins">W</th><th title="Overtime or shootout wins">OTW</th><th title="Overtime or shootout losses">OTL</th><th>L</th></>}<th>PTS</th></tr></thead>
+        <thead><tr><th className="l">Nation</th><th>GP</th>{allStar ? <><th>W</th><th>T</th><th>L</th></> : <><th title="Regulation wins">W</th><th title="Overtime or shootout wins">OTW</th><th title="Overtime or shootout losses">OTL</th><th>L</th></>}<th>Pts</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.code}><td className="l">{nationName(r.code)}</td><td>{r.gp}</td>{allStar ? <><td>{r.w}</td><td>{r.t}</td><td>{r.l}</td></> : <><td>{r.w}</td><td>{r.otw}</td><td>{r.otl}</td><td>{r.l}</td></>}<td className="strong">{r.pts}</td></tr>)}</tbody>
       </table>
     </div>
@@ -209,12 +209,12 @@ function Standings({ title, rows, allStar }: { title: string; rows: ReturnType<t
 }
 
 function GameRow({ g, onWatch }: { g: IntlGame; onWatch?: () => void }) {
-  const hw = g.hg > g.ag;
+  const hw = g.hg > g.ag, tie = g.hg === g.ag;
   return (
     <tr>
-      <td className={`l ${!hw ? "strong" : "dim"}`}>{nationName(g.away)}</td>
+      <td className={`l ${tie ? "" : !hw ? "strong" : "dim"}`}>{nationName(g.away)}</td>
       <td className="strong" style={{ whiteSpace: "nowrap" }}>{g.ag}-{g.hg}{g.end !== "REG" ? <span className="faint small"> {g.end}</span> : g.ag === g.hg ? <span className="faint small"> tie</span> : null}</td>
-      <td className={`l ${hw ? "strong" : "dim"}`}>at {nationName(g.home)}</td>
+      <td className={`l ${tie ? "" : hw ? "strong" : "dim"}`}>at {nationName(g.home)}</td>
       <td>{onWatch && <button className="btn btn-sm btn-quiet" onClick={onWatch}>Watch</button>}</td>
     </tr>
   );

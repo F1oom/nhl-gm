@@ -100,7 +100,7 @@ export default function ScheduleCalendar({ season, you, rows, nextKey, canSim, o
           const mine = res ? (home ? res.homeGoals : res.awayGoals) : 0, theirs = res ? (home ? res.awayGoals : res.homeGoals) : 0;
           const cls = ["cal-cell", !inSeason ? "out" : "", brk ? "brk" : "", isToday ? "today" : "", r ? (home ? "home" : "away") : "", picked === d ? "picked" : "", r?.key === nextKey ? "next" : ""].filter(Boolean).join(" ");
           return (
-            <button key={date} type="button" className={cls} disabled={!inSeason} onClick={() => setPicked(picked === d ? null : d)}
+            <button key={date} type="button" className={cls} disabled={!inSeason} onClick={() => { setPicked(picked === d ? null : d); if (r?.result && season.boxes[r.key]) onBox(r.key); }}
               aria-label={`${fmtDay(season.year, d, true)}${r ? `, ${home ? "home against" : "at"} ${teamByTri(opp)?.name}` : brk ? `, ${brk.label}` : ", off"}`}>
               <span className="cal-date">{new Date(date).getUTCDate()}</span>
               {r ? (
