@@ -429,7 +429,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
    painted, since a collapsed border would scroll away. TableFit.tsx marks the boxes that need no sideways scrolling. */
 .tbl thead th { position: sticky; top: calc(var(--bar-h, 106px) - 1px); z-index: 3; background: linear-gradient(var(--rule-strong), var(--rule-strong)) bottom / 100% 2px no-repeat, var(--under, var(--sheet)); border-bottom: 0; padding-bottom: 8px; }
 .tile:not(.printed) { --under: var(--desk); }
-.tbl-wrap[style*="overflow-y"] thead th, .dialog thead th { top: 0; }
+/* a box that scrolls holds its headings itself: any other top would push them down over the rows */
+:is(.sheet, .tile, .tbl-wrap):not([data-fits]) thead th, .tbl[data-scroll] thead th, .tbl-wrap[style*="overflow-y"] thead th, .dialog thead th { top: 0; }
 .tbl .tbl thead th { position: static; }
 :is(.sheet, .tile, .tbl-wrap)[data-fits] { overflow: visible; }
 /* too wide for its box (TableFit.tsx): the names stay put, and the edge fades while there's more to see */
