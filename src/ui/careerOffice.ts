@@ -5,6 +5,7 @@
  * deal is up and the owner's happy, you're extended; and if you've built a
  * name, other clubs may ask permission to interview you.
  */
+import { yearsSigned } from "../engine/contracts.ts";
 import { teamStrength } from "../engine/aiCoach.ts";
 import { reputation, interest, mandateFor, type CareerSeason, type Opening, type Tier, type Reputation } from "../engine/career.ts";
 import { FIRED_BELOW } from "../engine/owner.ts";
@@ -49,7 +50,7 @@ export function describeOpening(gm: Gm, tri: string, why: string, players = pool
   const rng = new Rng((tri.charCodeAt(0) * 131 + tri.charCodeAt(2) * 7 + gm.seasonYear * 17) >>> 0);
   return {
     tri, tier, mandate: mandateFor(tier, rng), rank, capRoom, coachRating: staffFor(gm, tri).head?.rating ?? 60,
-    star: best && best.overall >= 85 ? { id: best.id, name: best.name, expiring: (best.contract?.yearsRemaining ?? 9) <= 1 } : undefined,
+    star: best && best.overall >= 85 ? { id: best.id, name: best.name, expiring: !!best.contract && yearsSigned(best.contract) <= 1 } : undefined,
     capTight: capRoom < 3_000_000, pipelineRank: pipes.findIndex((x) => x.tri === tri) + 1, why,
   };
 }

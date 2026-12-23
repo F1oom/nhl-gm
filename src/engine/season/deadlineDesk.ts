@@ -20,6 +20,7 @@
  *  - Contenders pay a premium on deadline day (more in the last two hours),
  *    bubble clubs a little.
  */
+import { yearsSigned } from "../contracts.ts";
 import type { LeaguePlayer } from "../roster.ts";
 import type { TeamRecord } from "./types.ts";
 import { valueOfPlayer, playerTradeValue, pickValue, type DraftPickAsset } from "../trades.ts";
@@ -89,8 +90,8 @@ export function tradeBait(players: LeaguePlayer[], stances: TeamStance[], you: s
     for (const p of ps) {
       if (p.overall < 68 || p.id === starter || !p.contract) continue;
       if (p.pos === "G" && goalies.length <= 2) continue; // a seller keeps two goalies (one may have gone earlier in the season)
-      const expiring = p.contract.yearsRemaining <= 1 && p.contract.expiryStatus === "UFA";
-      const vet = (p.age ?? 27) >= 30 && p.overall >= 74 && p.contract.yearsRemaining <= 3;
+      const expiring = yearsSigned(p.contract) <= 1 && p.contract.expiryStatus === "UFA";
+      const vet = (p.age ?? 27) >= 30 && p.overall >= 74 && yearsSigned(p.contract) <= 3;
       if (!expiring && !vet) continue;
       if (bubble && p.overall >= 85) continue; // a club still in the race keeps its stars
       const star = p.overall >= 90 ? 0.3 : 1; // stars rarely move at the deadline
@@ -176,7 +177,7 @@ function pack(pool: Asset[], target: number): Asset[] | null {
  */
 export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?: { chip?: LeaguePlayer; buyers?: string[]; discount?: number }): DeskDeal | null {
   // a forced deal (a holdout going to one of the clubs he'd accept) or the hottest trade bait
-  const forced = opts?.chip ? [{ p: opts.chip, heat: 1, expiring: (opts.chip.contract?.yearsRemaining ?? 9) <= 1 && opts.chip.contract?.expiryStatus === "UFA" }] : null;
+  const forced = opts?.chip ? [{ p: opts.chip, heat: 1, expiring: !!opts.chip.contract && yearsSigned(opts.chip.contract) <= 1 && opts.chip.contract.expiryStatus === "UFA" }] : null;
   const bait = forced ?? tradeBait(ctx.players.filter((p) => !ctx.moved.has(p.id)), ctx.stances, ctx.you).slice(0, 30);
   if (!bait.length) return null;
   const st = new Map(ctx.stances.map((s) => [s.tri, s]));

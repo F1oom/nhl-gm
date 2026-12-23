@@ -3,7 +3,7 @@
  * replies. Used for re-signing your own players, extensions and free agents.
  */
 import { useEffect, useState } from "react";
-import { useGm, usePlayerPool, talkFor } from "../store.ts";
+import { useGm, usePlayerPool, talkFor, nextSeasonRoom } from "../store.ts";
 import { allPlayers, teamByTri } from "../league.ts";
 import { offerValue, type TalkKind } from "../../engine/negotiation.ts";
 import { formatCap } from "../../engine/contracts.ts";
@@ -25,7 +25,8 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
   const history = useGm((s) => s.history);
   const seasonYear = useGm((s) => s.seasonYear);
   const honours = awardPremium(history, playerId, talk?.year ?? seasonYear);
-  const p = allPlayers(pool).find((x) => x.id === playerId);
+  const players = allPlayers(pool);
+  const p = players.find((x) => x.id === playerId);
   const [aav, setAav] = useState<number | null>(null); // $M
   const [years, setYears] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -78,6 +79,7 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
         {has(traitsOf(p), "loyal") && kind !== "fa" && <p className="small good-t" style={{ marginBottom: "var(--sp-2)" }}>He’s loyal to the club: a lower ask and more patience than most.</p>}
         {has(traitsOf(p), "mercenary") && <p className="small warn-t" style={{ marginBottom: "var(--sp-2)" }}>He’s a mercenary: he’s asking for more, and other clubs' interest pushes his price up.</p>}
         {honours.why.length > 0 && <p className="small warn-t" style={{ marginBottom: "var(--sp-2)" }}>Coming off {honours.why.join(", ")}: his agent has priced that in (+{Math.round((honours.mult - 1) * 100)}%).</p>}
+        {kind === "extend" && open && <p className="small muted" style={{ marginBottom: "var(--sp-2)" }}>He plays out this season at {formatCap(p.contract?.capHit ?? 0)}. The new deal starts next season, when you’d have {formatCap(Math.max(0, nextSeasonRoom(useGm.getState(), players, p.id)))} in cap room for him.</p>}
         {talk.rfa && <p className="small" style={{ marginBottom: "var(--sp-2)" }}>
           He’s a restricted free agent, so he can’t sign anywhere else. {talk.rfa.filed ? "He’s filed for salary arbitration: settle here, or the arbitrator decides at the hearing." : talk.rfa.arb ? "If talks break down he’ll file for salary arbitration." : `If talks break down he’ll sign his qualifying offer (${formatCap(talk.rfa.qo)} for one year), and he’ll resent it.`}
         </p>}
@@ -117,7 +119,7 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
             <p className="small faint" style={{ marginTop: "var(--sp-2)" }}>Every offer he turns down costs patience, a lowball costs more. Fewer years than he wants costs you value{talk.age >= 30 ? ", a lot for a veteran" : ""}.</p>
           </>
         ) : talk.status === "signed" ? (
-          <div className="callout good"><span><strong>Signed.</strong> {p.name}: {formatCap(talk.rounds.at(-1)!.offer.aav)} a season for {talk.rounds.at(-1)!.offer.years} year{talk.rounds.at(-1)!.offer.years === 1 ? "" : "s"}.</span><span className="actions"><button className="btn btn-sm" onClick={onClose}>Done</button></span></div>
+          <div className="callout good"><span><strong>Signed.</strong> {p.name}: {formatCap(talk.rounds.at(-1)!.offer.aav)} a season for {talk.rounds.at(-1)!.offer.years} year{talk.rounds.at(-1)!.offer.years === 1 ? "" : "s"}{kind === "extend" ? ", starting next season" : ""}.</span><span className="actions"><button className="btn btn-sm" onClick={onClose}>Done</button></span></div>
         ) : (
           <div className="callout bad"><span>{talk.status === "lost" ? `${p.name} signed with the ${teamByTri(talk.lostTo ?? "")?.name ?? talk.lostTo}.` : kind === "extend" ? "No extension this season. You can try again in the offseason, when his deal is up." : kind === "resign" ? (talk.rfa ? (talk.rfa.arb ? `${p.name} is headed to arbitration. The hearing is waiting above.` : `${p.name} has signed his qualifying offer.`) : `${p.name} has gone to the open market.`) : `${p.name} won’t negotiate with you again this summer.`}</span><span className="actions"><button className="btn btn-sm" onClick={onClose}>Close</button></span></div>
         )}

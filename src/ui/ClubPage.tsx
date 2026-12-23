@@ -115,7 +115,7 @@ function Club({ tri }: { tri: string }) {
         <td className={r.potLo === r.potHi && r.pot > p.overall ? "good-t" : "dim"}>{r.potLo === r.potHi ? r.pot : <span className="range" title="Your scouts' range: send a scout for a full report">{rangeText(r.potLo, r.potHi)}</span>}</td>
       </>; })()}
       <td>{p.contract ? formatCap(capCharge(p.contract.capHit, minorIds.has(p.id))) : "-"}</td>
-      <td>{p.contract?.yearsRemaining ?? "-"}</td>
+      <td title={p.contract?.extension ? `Signed an extension: ${p.contract.extension.years} years at ${formatCap(p.contract.extension.capHit)} from next season` : undefined}>{p.contract?.yearsRemaining ?? "-"}{p.contract?.extension && <span className="dim xs"> +{p.contract.extension.years}</span>}</td>
       <td className="l small">{seasonCell(p)}</td>
       {canAsk && <td><button className="btn btn-sm btn-quiet" aria-pressed={askId === p.id} onClick={() => { setDone(null); setAskId(askId === p.id ? null : p.id); }}>Asking price</button></td>}
     </tr>

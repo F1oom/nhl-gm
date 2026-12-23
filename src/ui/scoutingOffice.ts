@@ -4,6 +4,7 @@
  * reports they bring back, your scouting list, the scouting director who can
  * run it all for you, and each player's availability as the league sees it.
  */
+import { yearsSigned } from "../engine/contracts.ts";
 import type { Season } from "../engine/season/season.ts";
 import { currentDay } from "../engine/season/season.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
@@ -271,7 +272,7 @@ export function availabilityOf(p: LeaguePlayer, o: { you: string | null; holdout
   if (o.holdout) return { label: "Wants out", tone: "good", tip: "Holding out for a trade: his club has to move him" };
   if (o.bait.has(p.id)) return { label: "Trade bait", tone: "good", tip: "His club is listening on him" };
   if (o.core.has(p.id)) return { label: "Untouchable", tone: "bad", tip: "One of his club’s cornerstones: it would take a huge offer" };
-  if (p.contract && p.contract.yearsRemaining <= 1) return { label: `Pending ${p.contract.expiryStatus}`, tone: p.contract.expiryStatus === "UFA" ? "warn" : "", tip: p.contract.expiryStatus === "UFA" ? "In the last year of his deal: free to leave in the summer" : "In the last year of his deal: a restricted free agent in the summer" };
+  if (p.contract && yearsSigned(p.contract) <= 1) return { label: `Pending ${p.contract.expiryStatus}`, tone: p.contract.expiryStatus === "UFA" ? "warn" : "", tip: p.contract.expiryStatus === "UFA" ? "In the last year of his deal: free to leave in the summer" : "In the last year of his deal: a restricted free agent in the summer" };
   return null;
 }
 

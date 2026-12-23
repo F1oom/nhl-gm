@@ -217,6 +217,16 @@ export function capUsedFor(
   const roster = players.filter((p) => p.team === tri && p.id !== excludeId);
   return teamCapCharge(roster, minors) + deadCapTotal(deadCap[tri]);
 }
+/** Cap room next season for a deal that starts then: that season's cap, less everyone already signed for it (extensions at their new price) and the dead cap still running. */
+export function nextSeasonRoom(s: Pick<GmState, "teamTri" | "assignments" | "deadCap" | "draft" | "fa" | "seasonYear">, players: LeaguePlayer[], excludeId: number): number {
+  const tri = s.teamTri!, mine = players.filter((p) => p.team === tri);
+  const minors = minorsSet(mine, s.assignments, tri);
+  const signed = mine.flatMap((p) => {
+    const c = p.contract, hit = !c || p.id === excludeId ? null : c.yearsRemaining > 1 ? c.capHit : c.extension?.capHit;
+    return hit == null ? [] : [{ ...p, injury: undefined, ltirRelief: undefined, contract: { ...c!, capHit: hit } } as LeaguePlayer]; // (long-term injured relief is for this season only)
+  });
+  return capForYear(capYear(s) + 1) - teamCapCharge(signed, minors) - deadCapTotal((s.deadCap[tri] ?? []).filter((c) => c.years > 1));
+}
 /**
  * Both clubs' cap once a trade is done, counted as the game will count it then: each player at his real charge (LTIR at
  * nothing, a minor-leaguer at the buried part), with the roster refilled from the minors. `sent` and `received` carry any
@@ -774,7 +784,6 @@ export interface GmState {
   resignPlayer: (playerId: number, priceMult?: number) => void;
   releasePlayer: (playerId: number) => void;
   buyoutPlayer: (playerId: number) => void;
-  extendPlayer: (playerId: number, years: number, priceMult?: number) => void;
   startNextSeason: () => void;
   resetFranchise: () => void;
 }
@@ -1130,8 +1139,13 @@ export const useGm = create<GmState>()(
         const p = players.find((x) => x.id === playerId);
         if (!p) return "He isn’t in the league.";
         const offer = { aav: Math.max(775_000, Math.round(terms.aav / 25_000) * 25_000), years: Math.max(1, Math.min(talk.maxYears, Math.round(terms.years))) };
-        const others = capUsedFor(s.teamTri, players, s.assignments, s.teamTri, s.deadCap, talk.kind === "fa" ? undefined : playerId);
-        if (others + offer.aav > currentCap(s)) return `That doesn’t fit: you have ${formatCap(Math.max(0, currentCap(s) - others))} in cap room for him.`;
+        if (talk.kind === "extend") { // it starts next season, so that's the cap it has to fit
+          const room = nextSeasonRoom(s, players, playerId);
+          if (offer.aav > room) return `That doesn’t fit next season: with everyone you’ve already signed for it, you’d have ${formatCap(Math.max(0, room))} in cap room for him.`;
+        } else {
+          const others = capUsedFor(s.teamTri, players, s.assignments, s.teamTri, s.deadCap, talk.kind === "fa" ? undefined : playerId);
+          if (others + offer.aav > currentCap(s)) return `That doesn’t fit: you have ${formatCap(Math.max(0, currentCap(s) - others))} in cap room for him.`;
+        }
         const next = respond(talk, offer, (t) => teamByTri(t)?.short ?? t);
         const out: Partial<GmState> = { talks: { ...s.talks, [playerId]: next } };
         const deal = (t: Terms) => dealFor(p, t);
@@ -1145,6 +1159,9 @@ export const useGm = create<GmState>()(
         if (next.status === "signed" && holdRfa) {
           out.contracts = { ...s.contracts, [playerId]: deal(offer) };
           const h = { ...(s.holdouts ?? {}) }; delete h[playerId]; out.holdouts = h; // the holdout's over
+        } else if (next.status === "signed" && talk.kind === "extend" && p.contract) {
+          // this season is played out on the deal he has; the new one takes over when it ends
+          out.contracts = { ...s.contracts, [playerId]: { ...p.contract, extension: { capHit: offer.aav, years: offer.years, clause: clauseFor(p.overall), expiryStatus: expiryFor((p.age ?? 27) + 1, offer.years) } } };
         } else if (next.status === "signed") {
           out.contracts = { ...s.contracts, [playerId]: deal(offer) };
           if (talk.kind === "fa") out.rosters = { ...s.rosters, [playerId]: s.teamTri };
@@ -2416,17 +2433,6 @@ export const useGm = create<GmState>()(
           deadCap: { ...s.deadCap, [s.teamTri]: charges },
           lineups,
         };
-      }),
-
-      extendPlayer: (playerId, years, priceMult = 1) => set((s) => {
-        if (!s.teamTri) return {};
-        const pool = { rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir };
-        const p = allPlayers(pool).find((x) => x.id === playerId);
-        if (!p || p.team !== s.teamTri || !p.contract) return {};
-        const deal = withPrice(extensionContract(p, years, capYear(s) + 1), priceMult);
-        const capOthers = capUsedFor(s.teamTri, allPlayers(pool), s.assignments, s.teamTri, s.deadCap, playerId);
-        if (capOthers + deal.capHit > currentCap(s)) return {}; // can't fit it — UI blocks this too
-        return { contracts: { ...s.contracts, [playerId]: deal } };
       }),
 
       signFreeAgent: (playerId) => set((s) => {

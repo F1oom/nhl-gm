@@ -7,6 +7,7 @@
  * picks. The user's own trade window closes at the deadline and reopens in the
  * offseason. These AI deals change the league's rosters for keeps.
  */
+import { yearsSigned } from "../contracts.ts";
 import type { LeaguePlayer } from "../roster.ts";
 import type { TeamRecord } from "./types.ts";
 import { valueOfPlayer } from "../trades.ts";
@@ -34,7 +35,7 @@ const ROUND_LABEL = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th"];
 function isChip(p: LeaguePlayer): boolean {
   if (p.pos === "G") return false; // don't move goalies at the deadline
   if (p.overall < 72) return false; // only players worth acquiring
-  const expiring = p.contract?.expiryStatus === "UFA" && (p.contract?.yearsRemaining ?? 9) <= 2;
+  const expiring = !!p.contract && p.contract.expiryStatus === "UFA" && yearsSigned(p.contract) <= 2;
   return expiring || (p.age ?? 27) >= 29;
 }
 
