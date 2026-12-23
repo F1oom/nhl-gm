@@ -14,7 +14,8 @@ import { saveStorage } from "./saveStore.ts";
 import murmurUrl from "./sound/murmur.mp3";
 import cheerUrl from "./sound/cheer.mp3";
 import oohUrl from "./sound/ooh.mp3";
-import { LOOP, PAD } from "./sound/loop.ts";
+import fansUrl from "./sound/fans.mp3";
+import { FANS, LOOP, PAD, SLOT } from "./sound/loop.ts";
 
 export const SOUND_KEY = "nhl-gm-sound";
 
@@ -37,9 +38,10 @@ export class ArenaSound {
   private master: GainNode;
   private noise: AudioBuffer;
   private bed: GainNode; // the crowd's murmur, always there
-  private voices: Partial<Record<"cheer" | "ooh", AudioBuffer>> = {}; // the crowd's, once they're in
+  private voices: Partial<Record<"cheer" | "ooh" | "fans", AudioBuffer>> = {}; // the crowd's, once they're in
   private hornUntil = 0;
   private bedLevel = 0;
+  private lastFan = -1;
 
   constructor() {
     const C = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -62,6 +64,7 @@ export class ArenaSound {
       src.connect(this.bed); src.start(0, PAD / 2 + Math.random() * (LOOP - 1));
     }).catch(() => {}); // (no crowd, then: the rest still sounds)
     void load(cheerUrl).then((buf) => { this.voices.cheer = buf; }).catch(() => {});
+    void load(fansUrl).then((buf) => { this.voices.fans = buf; }).catch(() => {});
     void load(oohUrl).then((buf) => { this.voices.ooh = buf; }).catch(() => {});
   }
 
@@ -103,10 +106,21 @@ export class ArenaSound {
 
   /** How loud the crowd is between the big moments (0 quiet to 1 tense), eased toward: talk under the hockey, not over it. */
   crowd(level: number) {
+    if (Math.random() < 0.28 + level * 0.4) this.fan(level);
     const target = 0.07 + Math.max(0, Math.min(1, level)) * 0.2;
     if (Math.abs(target - this.bedLevel) < 0.005) return;
     this.bedLevel = target;
     this.bed.gain.setTargetAtTime(target, now(this.ctx), 0.9);
+  }
+  /** Somebody near you: a shout, a whistle, a few claps, from anywhere in the row. They're what makes a crowd people and not a hum. */
+  private fan(level: number) {
+    const buf = this.voices.fans; if (!buf) return;
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), pan = c.createStereoPanner(), rate = 0.9 + Math.random() * 0.22, t = now(c) + Math.random() * 0.5;
+    let i = Math.floor(Math.random() * FANS); if (i === this.lastFan || ((i === 6 || i === 7) && Math.random() < 0.6)) i = (i + 3) % FANS; // (whistles, 6 and 7, are rarer)
+    this.lastFan = i;
+    s.buffer = buf; s.playbackRate.value = rate; pan.pan.value = Math.random() * 1.7 - 0.85;
+    g.gain.value = (0.02 + Math.random() ** 2 * 0.07) * (0.7 + 0.6 * Math.min(1, level));
+    s.connect(g).connect(pan).connect(this.master); s.start(t, i * SLOT, SLOT);
   }
   /** Silence the murmur (paused, or the game's over). */
   hush(slow = false) { this.bedLevel = 0; this.bed.gain.setTargetAtTime(0, now(this.ctx), slow ? 2.5 : 0.25); }
@@ -114,8 +128,8 @@ export class ArenaSound {
   /** The building on its feet: a home goal's roar, smaller for the visitors' (their fans are a section), `late` seconds from now. */
   roar(home: boolean, late = 0) {
     const t = now(this.ctx) + late;
-    if (home) this.people("cheer", 0.9, t);
-    else { this.people("cheer", 0.2, t, 3.5); this.people("ooh", 0.4, t + 0.1, 99, 0.86); } // and a groan from everyone else
+    if (home) this.people("cheer", 1.1, t);
+    else { this.people("cheer", 0.25, t, 3.5); this.people("ooh", 0.4, t + 0.1, 99, 0.86); } // and a groan from everyone else
   }
   /** "Ooh": a big hit, a great chance, a fight. */
   ooh(size = 1) { this.people("ooh", 0.42 * size, now(this.ctx) + 0.12); }

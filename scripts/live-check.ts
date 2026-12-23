@@ -299,7 +299,7 @@ check(mySeries.games.length === games0[po.rounds[0].indexOf(mySeries)] + 1, "you
     ev.forEach((e) => { if (e.type === "goal") goals[e.team]++; if (e.type !== "coach" || e.text !== "calls a timeout") return; calls++; if (e.period === 3 && e.clock >= 3300) late++; if (goals[e.team] < goals[e.team === h ? a : h]) behind++; used[e.team] = (used[e.team] ?? 0) + 1; if (used[e.team] > 1) twice++; });
     unshown += Object.keys(used).filter((tri) => !ev.some((e, j) => e.type === "faceoff" && timeoutAt(ev, j) === tri)).length;
   }
-  for (let k = 0; k < 60; k++) { const g = startGame(T("TOR"), T("MTL"), 700 + k); g.coachChallenges("home"); while (!g.done) { g.advance(Infinity); if (g.pendingReview) g.decideChallenge(false); } mine += g.liveEvents.filter((e) => e.type === "coach" && e.team === "TOR" && e.text === "calls a timeout").length; }
+  for (let k = 0; k < 60; k++) { const g = startGame(T("TOR"), T("MTL"), 700 + k); g.coachChallenges("home"); g.ownTimeout("home"); while (!g.done) { g.advance(Infinity); if (g.pendingReview) g.decideChallenge(false); } mine += g.liveEvents.filter((e) => e.type === "coach" && e.team === "TOR" && e.text === "calls a timeout").length; }
   const share = calls / games / 2;
   check(share > 0.26 && share < 0.37 && twice === 0, `coaches use about three timeouts in ten, never two in a game (${(share * 100).toFixed(0)}% of ${games * 2})`);
   check(late / calls > 0.55 && behind / calls > 0.7, `most in the last five minutes (${((late / calls) * 100).toFixed(0)}%), by the club that's behind (${((behind / calls) * 100).toFixed(0)}%)`);

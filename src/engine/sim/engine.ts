@@ -381,6 +381,7 @@ class GameSim {
   private penRng: Rng; // what gets called, who takes it and who fights: its own stream
   private hitRng: Rng; // who hits whom: its own stream too
   private revRng: Rng; // what video review finds on a goal: its own stream
+  private ownTimeouts = new Set<Side>(); // benches whose coach (you) calls the timeout
   private timeoutRng: Rng; // when the coaches call their timeouts: its own stream too
   private whistleRng: Rng; // whistles (frozen pucks, icing, offside) and the faceoffs after them: its own stream, so they change nothing else
   private reviewing: PendingReview | null = null; // a goal against a bench you coach, waiting on your call
@@ -1390,6 +1391,8 @@ class GameSim {
   }
   /** Challenges against this bench are the coach's own call: the game stops on a goal against it when the video coach sees something. */
   coachChallenges(side: CoachSide) { this.coached.add(side); }
+  /** This bench's timeout is the coach's own call too: it's never taken for them. */
+  ownTimeout(side: CoachSide) { this.ownTimeouts.add(side); }
   /** A goal against your bench, waiting on your call: what the video coach saw and how sure he is (0-1). */
   get pendingReview() {
     const r = this.reviewing;
@@ -1407,7 +1410,7 @@ class GameSim {
   private benchTimeouts(iced: Side | null = null) {
     for (const side of ["home", "away"] as Side[]) {
       const r = this.timeoutRng.next();
-      if (this.timeoutUsed[side] || this.coached.has(side) || side === iced) continue;
+      if (this.timeoutUsed[side] || this.ownTimeouts.has(side) || side === iced) continue;
       if (r < this.timeoutChance(side)) { this.callTimeout(side); return; }
     }
   }

@@ -418,7 +418,7 @@ function holdSaved(s: Season) {
     s.held = { key, play: () => {
       const setup = { ...prepareGame(s, game), ...saved.setup };
       const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, undefined, setup.cond);
-      sim.holdAtBreaks(); sim.coachChallenges(game.homeTri === you ? "home" : "away");
+      sim.holdAtBreaks(); sim.coachChallenges(game.homeTri === you ? "home" : "away"); sim.ownTimeout(game.homeTri === you ? "home" : "away");
       replayCalls(sim, saved.calls);
       const res = playOut(sim);
       dropLive();
@@ -429,7 +429,7 @@ function holdSaved(s: Season) {
     s.held = { key, play: () => {
       const setup = { ...simPlayoffNightExcept(s, you, false)!, ...saved.setup };
       const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, PLAYOFF_OT);
-      sim.holdAtBreaks(); sim.coachChallenges(setup.homeTri === you ? "home" : "away");
+      sim.holdAtBreaks(); sim.coachChallenges(setup.homeTri === you ? "home" : "away"); sim.ownTimeout(setup.homeTri === you ? "home" : "away");
       replayCalls(sim, saved.calls);
       const res = playOut(sim);
       dropLive();
@@ -501,7 +501,7 @@ export function startLiveGame(gameId: number, label: string): LiveGame | null {
     const { setup, tries } = saved ? { setup: { ...prepareGame(s, game), ...saved.setup }, tries: saved.tries } : reseed(s, key, prepareGame(s, game));
     const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, undefined, setup.cond);
     sim.holdAtBreaks();
-    sim.coachChallenges(game.homeTri === you ? "home" : "away"); // challenges against you are your call
+    sim.coachChallenges(game.homeTri === you ? "home" : "away"); sim.ownTimeout(game.homeTri === you ? "home" : "away"); // challenges against you are your call
     const resumeAt = liveSim(sim, saved ?? { epoch: current!.epoch, year: s.year, key, tries, calls: [], shown: 0 }, !!saved, setup);
     const mq = marqueeOf(s, game);
     const scene = mq ? `. ${mq.name} at ${mq.venue}, ${mq.city}: ${weatherLine(mq, weatherFor(mq, s.seed))}` : "";
@@ -539,7 +539,7 @@ export function startLivePlayoff(): LiveGame | null {
     const { setup, tries } = saved ? { setup: { ...night, ...saved.setup }, tries: saved.tries } : reseed(s, key, night);
     const sim = startGame(setup.home, setup.away, setup.seed, setup.hurt, setup.intensity, PLAYOFF_OT);
     sim.holdAtBreaks();
-    sim.coachChallenges(setup.homeTri === you ? "home" : "away");
+    sim.coachChallenges(setup.homeTri === you ? "home" : "away"); sim.ownTimeout(setup.homeTri === you ? "home" : "away");
     const resumeAt = liveSim(sim, saved ?? { epoch: current!.epoch, year: s.year, key, tries, calls: [], shown: 0 }, !!saved, setup);
     live = { sim, home: setup.homeTri, away: setup.awayTri, you: setup.homeTri === you ? "home" : "away", label: `${s.playoffs!.roundNames[setup.roundIdx]}, game ${setup.g + 1}`, playoff: true, resumeAt,
       record: (s2) => { recordSeriesGame(s2, setup, sim.result!); finishPlayoffNight(s2); } };
