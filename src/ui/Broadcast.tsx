@@ -13,6 +13,7 @@ import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim
 import { tvClub } from "./teamColors.ts";
 import { playerById, teamByTri } from "./league.ts";
 import TeamLogo from "./TeamLogo.tsx";
+import { toi } from "./format.ts";
 import { byPeriod, goalTitle, graphicNow, manpower, mmss, ofPeriod, penaltyRows, periodName, periodWords, replayNow, tally, whistleNow, type GoalEvent, type Graphic, type Moment, type ScoreBug, type SeasonSoFar, type Sent } from "./tvGraphics.ts";
 
 const short = (tri: string) => teamByTri(tri)?.short ?? tri;
@@ -107,7 +108,7 @@ export default function Broadcast({ home, away, goals, bug, show, clock, speed, 
         const a = g.goal.assists.map((id) => { const t = tally(revealed, g.goal, id, "a", season); return `${name(id)}${t.season != null ? ` (${t.season})` : ""}`; });
         const start = revealed.find((e) => e.type === "periodStart" && e.period === g.goal.period)?.clock ?? 0;
         return (
-          <Row tri={g.goal.team} id={g.goal.scorer} name={name(g.goal.scorer)} title={`${goalTitle(g.goal, n.tonight)}, ${mmss(g.goal.clock - start)} ${ofPeriod(g.goal.period)}`}
+          <Row tri={g.goal.team} id={g.goal.scorer} name={name(g.goal.scorer)} title={`${goalTitle(g.goal, n.tonight)}, ${toi(g.goal.clock - start)} ${ofPeriod(g.goal.period)}`}
             stat={n.season ?? (n.tonight > 1 ? n.tonight : undefined)} statLabel={n.season != null ? (season!.playoffs ? "in the playoffs" : "this season") : "tonight"}>
             {g.assists && !g.goal.awarded ? (a.length ? `Assists: ${a.join(", ")}` : "Unassisted") : howScored(g.goal)}
           </Row>
@@ -115,7 +116,7 @@ export default function Broadcast({ home, away, goals, bug, show, clock, speed, 
       }
       case "penalties": return penaltyRows(g.pens).slice(0, 3).map((p, i) => <Row key={p.id} tri={p.team} id={p.id} name={name(p.id)} title={i ? undefined : `Penalt${g.pens.length > 1 ? "ies" : "y"}`}>{p.line}</Row>);
       case "shot": return <Row tri={g.team} id={g.shooter} name={name(g.shooter)} title={g.title}>{g.line}</Row>;
-      case "words": return <div className="tv-row" style={club(g.team)}>{g.team ? <Crest tri={g.team} /> : <><Crest tri={away} /><Crest tri={home} /></>}<div className="tv-say"><small className="tv-title">{g.title}</small><b className="tv-name">{g.text}</b></div></div>;
+      case "words": return <div className="tv-row" style={club(g.team)}>{g.team ? <Crest tri={g.team} /> : <><Crest tri={away} /><Crest tri={home} /></>}<div className="tv-say"><small className="tv-title">{g.title}</small><b className="tv-name">{g.text}</b>{g.line && <span className="tv-line">{g.line}</span>}</div></div>;
       case "matchup": {
         const goalie = (tri: string) => { const e = revealed.find((x) => x.type === "lineChange" && x.team === tri && x.goalie != null); return e?.type === "lineChange" ? e.goalie ?? null : null; };
         const arena = arenaFor(home), side = (tri: string, at: string) => {

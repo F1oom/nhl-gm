@@ -4,6 +4,7 @@
  *  - the start of the game: the two clubs, their records and who's in goal;
  *  - a goal: the scorer as the crowd celebrates, then, after the replay, the assists with him;
  *  - penalties: who, for what and how long (a fight's or a scrum's once it's been broken up);
+ *  - a goal under review: whether it counts, and what a failed challenge costs;
  *  - a period break and the end: goals by period, and shots;
  *  - a penalty shot and a shootout: who's shooting on whom, then how it went.
  *
@@ -34,7 +35,7 @@ export type Graphic =
   | { kind: "penalties"; key: string; pens: PenaltyEvent[] }
   | { kind: "board"; key: string; after: number; final: boolean }
   | { kind: "shot"; key: string; title: string; team: string; shooter: number; line: string; text?: string }
-  | { kind: "words"; key: string; title: string; team?: string; text: string };
+  | { kind: "words"; key: string; title: string; team?: string; text: string; line?: string };
 
 export interface Moment {
   show: number; speed: number; period: number; clock: number; done: boolean;
@@ -64,6 +65,19 @@ export const pensNow = (revealed: readonly GameEvent[], clock: number): PenaltyE
   return out;
 };
 
+/** A video review at this stoppage, as a graphic: the goal taken back, or a coach's challenge that failed and what it cost. */
+export function reviewNow(m: Pick<Moment, "revealed" | "clock" | "short" | "name">): Extract<Graphic, { kind: "words" }> | null {
+  for (let j = m.revealed.length - 1; j >= 0 && m.revealed[j].clock >= m.clock; j--) {
+    const e = m.revealed[j];
+    if (e.type !== "review") continue;
+    const by = e.by === "league" ? "The league" : m.short(e.team), key = `review-${e.clock}`, what = REVIEW_LABEL[e.kind];
+    if (e.overturned) return { kind: "words", key, title: "No goal", team: e.team, text: e.by === "league" ? "Taken back on a league review" : `${by} win the challenge`, line: `${what.charAt(0).toUpperCase()}${what.slice(1)}. ${m.name(e.scorer)}’s goal doesn’t count` };
+    const pen = pensNow(m.revealed, m.clock).find((p) => p.kind === "bench" && p.team === e.team);
+    return { kind: "words", key, title: "The goal stands", team: e.team, text: `${by} lose the challenge`, line: `Reviewed for ${what}${pen ? `. Delay of game, ${pen.minutes} minutes` : ""}` };
+  }
+  return null;
+}
+
 /** The big graphic that's up now, if any. */
 export function graphicNow(m: Moment): Graphic | null {
   const { show, speed, stoppage: s, sent } = m, live = speed <= 1;
@@ -83,7 +97,9 @@ export function graphicNow(m: Moment): Graphic | null {
   if (live && l && s && (s.cause === "goal" || s.cause === "penaltyShot")) {
     const r = sent.find((x) => x.goal === l.goal), d = show - l.at;
     if (d >= 0.5 && d < 4.9) return goalUp(l.goal, false);
-    if (r && show >= r.to + 0.5 && show < r.to + 7.2) return goalUp(l.goal, true);
+    const failed = reviewNow(m); // a challenge that failed: the assists make room for it
+    if (r && show >= r.to + 0.5 && show < r.to + (failed ? 3.7 : 7.2)) return goalUp(l.goal, true);
+    if (failed && r && show >= r.to + 3.7) return failed;
     if (m.done && (d < 0.5 || (r && show < r.to + 0.5))) return null; // an overtime winner: the final waits for its replay
   } else if (m.goal) return goalUp(m.goal, true);
   if (m.done) return { kind: "board", key: "final", after: m.period, final: true };
@@ -113,6 +129,10 @@ export function graphicNow(m: Moment): Graphic | null {
     return show >= from && (!live || show < from + 7.2) ? board(m.period - 1) : null;
   }
   if (!s) return null;
+
+  // a goal under review (at 1× a goal that stands has had its turn, above)
+  const review = speed <= 6 && !(live && s.cause === "goal") ? reviewNow(m) : null;
+  if (review && show >= m.stopAt + 0.7 && (!live || show < m.stopAt + 8.7)) return review;
 
   // penalties
   if (s.cause !== "goal") {
