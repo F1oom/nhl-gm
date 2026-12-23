@@ -30,13 +30,14 @@ import { autoLineupFor } from "../../engine/roster.ts";
 import { staffRatingAdj, specialTeams } from "../../engine/coaches.ts";
 import { effectivePlayers } from "../league.ts";
 import { minorsSet } from "../../engine/minors.ts";
-import { simPlayoffDay, simPlayoffNightExcept, recordSeriesGame, finishPlayoffNight } from "../../engine/season/playoffs.ts";
+import { fmtDay } from "../../engine/season/calendar.ts";
+import { simPlayoffDay, simPlayoffRound, simPlayoffNightExcept, recordSeriesGame, finishPlayoffNight } from "../../engine/season/playoffs.ts";
 import { aiTacticsMap } from "../../engine/aiCoach.ts";
 import type { SimContext } from "../../engine/season/season.ts";
 import { wantsTrade, type Morale } from "../../engine/morale.ts";
 import { teamMorale, moraleAdjustments } from "../morale.ts";
 import { ensureOwnerGoals, runOwnerReview, runOwnerCheckIn } from "../ownerOffice.ts";
-import { snapshot, afterSim } from "../inbox.ts";
+import { snapshot, afterSim, type SimSnapshot } from "../inbox.ts";
 import { updateRankings } from "../rankingsOffice.ts";
 import { afterPress } from "../pressOffice.ts";
 import { afterProspects } from "../prospectOffice.ts";
@@ -578,9 +579,54 @@ export const seasonLeftOf = (s: Season) => (s.totalDays ? Math.max(0, 1 - curren
 /** Bumps after every sim, so any screen showing the season (the top bar, Home) redraws. */
 export const useSeasonTick = create<{ n: number }>(() => ({ n: 0 }));
 
-export function simWith(fn: (s: Season) => void) {
+export function simWith(fn: (s: Season) => void, inside = false) {
+  if (!inside && useSimProgress.getState().now) return; // a long sim is still going
+  const end = simStart();
+  if (!end) return;
+  fn(end.season);
+  end.finish();
+}
+
+/** A long sim, a step at a time: does the next bit and says whether there was any left to do. */
+export type SimStep = (s: Season) => boolean;
+/** Day by day until the morning of `end`, or the end of the regular season. */
+export const toDay = (end: number): SimStep => (s) => { if (s.phase !== "regular" || currentDay(s) >= end) return false; simDay(s); return true; };
+const toTheCup: SimStep = (s) => { if (!s.playoffs || s.playoffs.champion) return false; simPlayoffRound(s); return true; };
+export { toTheCup };
+
+/** How far a long sim has got, for the panel that shows it (null: nothing running). `shown` once it's gone on long enough to be worth showing. */
+export const useSimProgress = create<{ now: { label: string; pct: number | null; shown: boolean } | null }>(() => ({ now: null }));
+/** Let the browser draw (and not wait its turn as a timer would in a tab you've left). */
+const breathe = () => new Promise<void>((done) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); done(); }; c.port2.postMessage(0); });
+
+/** Run a long job in slices, showing where it's got to: `step` does a bit and gives false when it's done; `where` names the spot. */
+export async function inSlices(step: () => boolean, where: () => { label: string; pct: number | null }, last?: () => void) {
+  if (useSimProgress.getState().now) return;
+  const began = performance.now();
+  let drawn = began;
+  const draw = async (w: { label: string; pct: number | null }) => { useSimProgress.setState({ now: { ...w, shown: performance.now() - began > 200 } }); await breathe(); drawn = performance.now(); };
+  useSimProgress.setState({ now: { ...where(), shown: false } });
+  try {
+    while (step()) if (performance.now() - drawn > 40) await draw(where());
+    if (last) { if (performance.now() - began > 200) { await draw({ label: "Wrapping up", pct: 100 }); if (typeof requestAnimationFrame === "function" && !document.hidden) await new Promise((r) => requestAnimationFrame(r)); } last(); }
+  } finally { useSimProgress.setState({ now: null }); }
+}
+
+/** `simWith` for a long sim: the date moves on screen while the days go by. */
+export async function simLong(step: SimStep, endDay?: number) {
+  if (useSimProgress.getState().now) return;
+  const run = simStart();
+  if (!run) return;
+  const { season } = run, from = currentDay(season), to = Math.min(endDay ?? Infinity, season.totalDays);
+  await inSlices(() => step(season), () => season.phase === "regular"
+    ? { label: fmtDay(season.year, currentDay(season), true), pct: to > from ? Math.min(100, ((currentDay(season) - from) / (to - from)) * 100) : null }
+    : { label: season.playoffs?.roundNames[season.playoffs.currentRound] ?? "The playoffs", pct: null }, run.finish);
+}
+
+/** What comes before any sim, and (as `finish`) all that follows from it. */
+function simStart(): { season: Season; finish: () => void } | null {
   const season = current?.season;
-  if (!season) return;
+  if (!season) return null;
   if (live) finishLiveGame(); // a game left open counts before anything else is played
   ensureOwnerGoals(); // the owner's expectations are set before the first puck drops
   syncReserve(season); // healed players you've made room for are back tonight
@@ -592,7 +638,10 @@ export function simWith(fn: (s: Season) => void) {
   // simming on from the morning of deadline day: the rest of the day plays out first
   if (wasRegular && currentDay(season) === deadlineDay(season.year)) finishDeadline(season);
   holdSaved(season); // a live game left partway is played out from there if this reaches it
-  fn(season);
+  return { season, finish: () => simFinish(season, before, wasRegular) };
+}
+
+function simFinish(season: Season, before: SimSnapshot | null, wasRegular: boolean) {
   delete season.held;
   // the waiver wire: claims settle and AI clubs waive players as the days pass
   if (wasRegular) useGm.getState().processWaivers({ day: currentDay(season), records: season.records, gpOf: (id) => season.playerStats[id]?.gp ?? 0 });

@@ -124,8 +124,8 @@ All of these are size S except 4.17, 4.18 and 4.20, which are M.
 | ✅ | 4.15 | The same goal reads "1st 17:42" in the play-by-play and "1st 2:18" in the box score. | In the code | Time elapsed in both lists. The live clock still counts down. | UI Words |
 | ☐ | 4.16 | Unclear columns: "Then", "ext", and clauses inside Value. | Happened for "Then" and "ext" | "Expires as", "Extended", a Clause column and a key. | UI T5 |
 | ✅ | 4.17 | "New" on every story, "99+" on the menus, and repeated news and press questions. | Partly. 20 of 20 stories said "New". The noise was milder in my runs: 8 offers in 100 days, and 45 to 51 unread. | Count only what needs you. Limit repeats of the same story and the same question. | Polish M10 and "Feel", UI Details |
-| ☐ | 4.18 | Long sims freeze the page. | Happened. Nearly a full season took 4.4 seconds. | Show the date moving while it works. | Polish "Feel" |
-| ☐ | 4.19 | Standings has its own Sim buttons that ignore waiting tasks. | Happened | Keep only the top bar's. | UI E5 |
+| ✅ | 4.18 | Long sims freeze the page. | Happened. Nearly a full season took 4.4 seconds. | Show the date moving while it works. | Polish "Feel" |
+| ✅ | 4.19 | Standings has its own Sim buttons that ignore waiting tasks. | Happened | Keep only the top bar's. | UI E5 |
 | ✅ | 4.20 | Too few overtime games. | Happened: 17.9% in my season, 15.5% to 16.5% in the report. In the 50 real games I have saved, it was 22%, but that's a small sample. | Confirm the real figure, then adjust without changing goals per game. Leave it if the two can't both be right. | Polish "Feel" |
 | ✅ | 4.21 | Play along the near boards is cut off in Broadcast. | Not checked by me | Tilt the camera down when the puck is there. | Polish, old bug 10 |
 | ☐ | 4.22 | Small text, plain dropdowns, a tiny search icon, a see-through goal graphic, low-contrast amber, similar shot-map colors, and "Home" lit on the Help page. | Happened for amber (4.29), one of the dropdowns and Help. The others are in the code or the report's pictures. | As the UI critique describes. | UI F4, C5, C6, Details, checklist |

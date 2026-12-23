@@ -3,6 +3,7 @@
  * its date, result and running record, box scores for games played (playoffs
  * included), and sim-to-here for upcoming ones.
  */
+import { count } from "../../engine/words.ts";
 import { useReducer, useState } from "react";
 import Modal from "../Modal.tsx";
 import { useGm, usePlayerPool, capUsedFor } from "../store.ts";
@@ -18,7 +19,7 @@ import { SHOT_TYPE_LABEL, shotDistance } from "../../engine/sim/shotLoc.ts";
 import { GameShotMap } from "../ShotMap.tsx";
 import type { GameResult } from "../../engine/season/types.ts";
 import type { Position } from "../../engine/types.ts";
-import { canResumeLive, getSeason, simWith, startLiveGame, startLivePlayoff, type LiveGame as LiveHandle } from "./seasonSession.ts";
+import { canResumeLive, getSeason, simLong, simWith, startLiveGame, startLivePlayoff, type LiveGame as LiveHandle } from "./seasonSession.ts";
 import { homeOf, simPlayoffDay } from "../../engine/season/playoffs.ts";
 import LiveGame from "./LiveGame.tsx";
 import BoxScore from "../BoxScore.tsx";
@@ -216,8 +217,7 @@ export default function Schedule() {
   const simTo = (gameId: number) => {
     const game = season.schedule.find((g) => g.id === gameId);
     if (!game) return;
-    simWith((s) => { while (s.phase === "regular" && !game.result) simDay(s); });
-    force();
+    void simLong((s) => { if (s.phase !== "regular" || game.result) return false; simDay(s); return true; }, game.day).then(force);
   };
 
   // play the league up to your game, then watch it on the rink
@@ -277,7 +277,7 @@ export default function Schedule() {
     <>
       <PageHead
         title="Schedule"
-        sub={`${teamByTri(you)?.name}, ${seasonLabel(season.year)}. ${w}-${l}-${otl}, ${pts} points, ${played} of ${rows.length} played.`}
+        sub={`${teamByTri(you)?.name}, ${seasonLabel(season.year)}. ${w}-${l}-${otl}, ${count(pts, "point")}, ${played} of ${rows.length} played.`}
         actions={nextGame && canSim && nextOpp ? <>
           <button className="btn btn-primary" onClick={() => watch(nextGame)}>{nextGame.gameId != null && canResumeLive(`g${nextGame.gameId}`) ? "Pick up your live game" : "Coach next game live"}, {nextGame.home === you ? "vs" : "at"} {teamByTri(nextOpp)?.short}</button>
           <button className="btn" onClick={() => simTo(nextGame.gameId!)}>{canResumeLive(`g${nextGame.gameId}`) ? "Sim the rest" : "Sim it"}</button>

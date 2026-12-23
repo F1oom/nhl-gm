@@ -43,7 +43,6 @@ import SeasonReview from "./ui/SeasonReview.tsx";
 import LockerRoom from "./ui/LockerRoom.tsx";
 import HelpPage from "./ui/HelpPage.tsx";
 import AssistantPage from "./ui/AssistantPage.tsx";
-import { PageTip } from "./ui/Onboarding.tsx";
 import { startNews } from "./ui/newsOffice.ts";
 import { ensureMediaDay } from "./ui/pressOffice.ts";
 import { ensurePreview } from "./ui/rankingsOffice.ts";
@@ -61,6 +60,7 @@ import { clubAccent, darkAccent } from "./ui/teamColors.ts";
 import { setScoutFog } from "./engine/offseason/scouting.ts";
 import { scoutFog } from "./engine/difficulty.ts";
 import TopBar from "./ui/TopBar.tsx";
+import SimProgress from "./ui/SimProgress.tsx";
 import HomePage from "./ui/HomePage.tsx";
 import MainMenu from "./ui/MainMenu.tsx";
 import ErrorBoundary from "./ui/ErrorBoundary.tsx";
@@ -109,7 +109,6 @@ export default function App() {
       <main className="main" id="main" tabIndex={-1}>
         <div className="page">
           <SaveNotice />
-          {teamTri && !fired && view !== "home" && <PageTip view={view} />}{/* Home puts its own under the club's name */}
           <ErrorBoundary resetKey={`${view}-${club ?? ""}`}>{fired ? <FiredScreen /> : view === "home" ? (teamTri ? <HomePage /> : <TeamPage />) : view === "owner" ? <OwnerPage /> : view === "inbox" ? <InboxPage /> : view === "assistant" ? <AssistantPage /> : view === "staff" ? <StaffPage /> : view === "training" ? <TrainingPage /> : view === "rankings" ? <PowerRankings /> : view === "press" ? <PressRoom /> : view === "break" ? <BreakPage /> : view === "hall" ? <HallOfFame /> : view === "news" ? <NewsPage /> : view === "prospects" ? <ProspectsPage /> : view === "wjc" ? <WjcPage /> : view === "deadline" ? <DeadlinePage /> : view === "career" ? <CareerPage /> : view === "players" ? <PlayerDatabase /> : view === "scouting" ? <ScoutingPage /> : view === "settings" ? <SettingsPage /> : view === "preview" ? <SeasonPreview /> : view === "gameplan" ? <GamePlanPage /> : view === "affiliate" ? <AffiliatePage /> : view === "medical" ? <MedicalPage /> : view === "review" ? <SeasonReview /> : view === "locker" ? <LockerRoom /> : view === "help" ? <HelpPage /> : view === "team" ? <TeamPage /> : view === "trades" ? <TradeCenter /> : view === "season" ? <SeasonDashboard /> : view === "schedule" ? <Schedule /> : view === "stats" ? <Stats /> : view === "draft" ? <DraftRoom go={setView} /> : view === "freeagency" ? <FreeAgency go={setView} /> : view === "history" ? <History /> : view === "club" && club ? <ClubPage tri={club} /> : <MatchViewer />}</ErrorBoundary>
         </div>
       </main>
@@ -117,6 +116,7 @@ export default function App() {
       <ProspectCard />
       <RosterMove />
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <SimProgress />
       <TooltipLayer />
       <TableFit />
     </div>

@@ -1,9 +1,9 @@
+import { count } from "../../engine/words.ts";
 import { useEffect, useMemo, useReducer } from "react";
 import leagueData from "../../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
-import { simDay, simRegularSeason, currentDay, activeInjuries, type Season } from "../../engine/season/season.ts";
-import { getSeason, newSeason as freshSeason, simWith } from "./seasonSession.ts";
-import { simPlayoffRound, simPlayoffs, simPlayoffDay } from "../../engine/season/playoffs.ts";
+import { currentDay, activeInjuries } from "../../engine/season/season.ts";
+import { getSeason, newSeason as freshSeason } from "./seasonSession.ts";
 import { rank, conferenceField } from "../../engine/season/standings.ts";
 import StandingsTable from "./StandingsTable.tsx";
 import Leaders from "./Leaders.tsx";
@@ -16,7 +16,6 @@ import { computeAwards, computeConnSmythe } from "../../engine/season/awards.ts"
 import { awardContext } from "../awardsOffice.ts";
 import AwardsNight from "../AwardsNight.tsx";
 import { closeSeason, startOffseason } from "../reviewOffice.ts";
-import { breakStop, breakInfo } from "../breakOffice.ts";
 import { deadlineStop } from "../deskOffice.ts";
 import PlayerLink from "../PlayerLink.tsx";
 import { PageHead, Sheet, seasonLabel } from "../kit.tsx";
@@ -52,8 +51,6 @@ export default function SeasonDashboard() {
   const deadlineDay = seasonCalendar(season.year).deadline;
   const deadlineRunThisYear = deadline.passed && deadline.year === seasonYear;
 
-  // sync rosters/tactics, sim, run the deadline if passed, save, let the league move
-  const run = (fn: (s: Season) => void) => { simWith(fn); force(); };
   const newSeason = () => {
     if (!confirm("Replay the season from opening night?\n\nEvery result, stat, injury and standing so far is erased and the schedule starts over. Your trades, signings and roster moves stay as they are. This can’t be undone.")) return;
     freshSeason(seasonEpoch, seasonYear); force();
@@ -105,12 +102,8 @@ export default function SeasonDashboard() {
 
   useEffect(() => { closeSeason(season); }, [complete, season.year]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // longer sims stop at the midseason break and on the morning of deadline day
-  const nextStop = (s: typeof season) => { const a = breakStop(s), b = deadlineStop(s); const after = (x: number) => (x > currentDay(s) ? x : Infinity); return Math.min(after(a), after(b)); };
-  const stopAt = nextStop(season);
-  const stopLabel = stopAt === Infinity ? null : stopAt === deadlineStop(season) ? "deadline" : "break";
   const onDeadlineDay = season.phase === "regular" && day === deadlineStop(season);
-  const deadlineNote = season.phase !== "regular" ? "" : deadlineRunThisYear ? " The trade deadline has passed." : ` Trade deadline ${fmtDay(season.year, deadlineDay, true)}, in ${Math.max(0, deadlineDay - day)} days.`;
+  const deadlineNote = season.phase !== "regular" ? "" : deadlineRunThisYear ? " The trade deadline has passed." : ` Trade deadline ${fmtDay(season.year, deadlineDay, true)}, in ${count(Math.max(0, deadlineDay - day), "day")}.`;
 
   return (
     <>
@@ -118,18 +111,6 @@ export default function SeasonDashboard() {
         title="Standings"
         sub={`${seasonLabel(season.year)} season, ${phaseLabel}.${deadlineNote}`}
         actions={<>
-          {season.phase === "regular" && <>
-            <button className="btn btn-primary" disabled={overCapAtOpening} onClick={() => run(simDay)}>Sim a day</button>
-            {/* longer sims pause at the midseason break, so it happens before you play on */}
-            <button className="btn" disabled={overCapAtOpening} onClick={() => run((s) => { const stop = Math.min(nextStop(s), currentDay(s) + 7); while (s.phase === "regular" && currentDay(s) < stop) simDay(s); })}>Sim a week</button>
-            <button className="btn" disabled={overCapAtOpening} onClick={() => run((s) => { const stop = nextStop(s); while (s.phase === "regular" && currentDay(s) < stop) simDay(s); if (stop === Infinity) simRegularSeason(s); })}
-              title={stopLabel ? `Stops at ${stopLabel === "deadline" ? "the trade deadline" : `the ${breakInfo(season.year).title}`}` : undefined}>{stopLabel === "deadline" ? "Sim to the deadline" : stopLabel === "break" ? "Sim to the break" : "Sim to playoffs"}</button>
-          </>}
-          {season.phase === "playoffs" && <>
-            <button className="btn btn-primary" onClick={() => run((s) => simPlayoffDay(s))} title="One game in every series still alive">Sim a game</button>
-            <button className="btn" onClick={() => run(simPlayoffRound)}>Sim the round</button>
-            <button className="btn" onClick={() => run(simPlayoffs)}>Sim to the Cup</button>
-          </>}
           {complete && !draftActive && !faActive && <button className="btn btn-primary" onClick={goOffseason}>Start the offseason</button>}
           <button className="btn btn-quiet" onClick={newSeason} title="Throw this season away and replay it from day one">Replay season</button>
         </>}
@@ -137,7 +118,7 @@ export default function SeasonDashboard() {
 
       <div className="stack" style={{ marginBottom: "var(--sp-4)" }}>
         {onDeadlineDay && <div className="callout warn">It’s deadline day: the phones are open until 3 p.m. ET. <button className="btn btn-sm btn-primary" style={{ marginLeft: 8 }} onClick={() => useNav.getState().go("deadline")}>Open the deadline desk</button> <span className="small muted">Simming on plays the rest of the day out for you.</span></div>}
-        {(draftActive || faActive) && <div className="callout">The offseason is under way. Continue in {draftIncomplete ? "Draft & scouting" : "Free agency"}.</div>}
+        {(draftActive || faActive) && <div className="callout"><span>The offseason is under way.</span><span className="actions"><button className="btn btn-sm" onClick={() => useNav.getState().go(draftIncomplete ? "draft" : "freeagency")}>{draftIncomplete ? "Go to the draft" : "Go to free agency"}</button></span></div>}
         {overCapAtOpening && (
           <div className="callout bad">
             <span><strong>You’re {formatCap(myCap - cap)} over the {seasonLabel(season.year)} cap</strong> ({formatCap(myCap)} of {formatCap(cap)}). Every team must be under the cap by opening night. Trade salary, buy out a contract, or send players to the minors from Roster & Lines.</span>
@@ -206,7 +187,7 @@ export default function SeasonDashboard() {
               <div className="list" style={{ padding: "0 var(--edge)" }}>
                 {news.map((t) => (
                   <div key={`${t.year}-${t.phase}-${t.day}-${t.players[0]}`} className="small">
-                    {t.text} <span className="faint">{t.phase === "offseason" ? "(summer)" : `(day ${t.day})`}</span>
+                    {t.text} <span className="faint">{t.phase === "offseason" ? "(summer)" : `(${fmtDay(t.year, t.day)})`}</span>
                   </div>
                 ))}
               </div>
@@ -221,7 +202,7 @@ export default function SeasonDashboard() {
                     <tr key={i.playerId} className={i.team === myTeam ? "mine" : undefined}>
                       <td className="l"><PlayerLink id={i.playerId} name={i.name} /> <span className="faint small">{i.pos}, {i.team}</span></td>
                       <td className="l dim small wrap" style={{ minWidth: 0 }}>{i.type}</td>
-                      <td className="warn-t small">{Math.max(1, i.returnDay - injDay)} days</td>
+                      <td className="warn-t small">{count(Math.max(1, i.returnDay - injDay), "day")}</td>
                     </tr>
                   ))}
                 </tbody>
