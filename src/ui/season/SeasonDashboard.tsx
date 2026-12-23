@@ -155,7 +155,7 @@ export default function SeasonDashboard() {
             <span className="actions"><button className="btn btn-sm" onClick={() => go("owner")}>See the review</button></span>
           </div>
         )}
-        {season.playoffs && <PlayoffBracket playoffs={season.playoffs} nameOf={shortName} mine={myTeam} />}
+        {season.playoffs && <PlayoffBracket season={season} mine={myTeam} />}
         {complete && awards && (
           <section className="sheet">
             <div className="sheet-head">

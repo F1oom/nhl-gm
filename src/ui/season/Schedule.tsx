@@ -19,7 +19,7 @@ import { GameShotMap } from "../ShotMap.tsx";
 import type { GameResult } from "../../engine/season/types.ts";
 import type { Position } from "../../engine/types.ts";
 import { canResumeLive, getSeason, simWith, startLiveGame, startLivePlayoff, type LiveGame as LiveHandle } from "./seasonSession.ts";
-import { simPlayoffDay } from "../../engine/season/playoffs.ts";
+import { homeOf, simPlayoffDay } from "../../engine/season/playoffs.ts";
 import LiveGame from "./LiveGame.tsx";
 import BoxScore from "../BoxScore.tsx";
 import PlayerLink from "../PlayerLink.tsx";
@@ -185,13 +185,12 @@ export default function Schedule() {
   const poRows: { title: string; games: Row[] }[] = [];
   season.playoffs?.rounds.forEach((round, ri) => round.forEach((s, si) => {
     if (s.high !== you && s.low !== you) return;
-    const order = [s.high, s.high, s.low, s.low, s.high, s.low, s.high];
     const opp = s.high === you ? s.low : s.high;
     const yourWins = s.high === you ? s.highWins : s.lowWins, theirWins = s.high === you ? s.lowWins : s.highWins;
     const status = s.winner ? (s.winner === you ? `won ${yourWins}–${theirWins}` : `lost ${yourWins}–${theirWins}`) : `series ${yourWins}–${theirWins}`;
     poRows.push({
       title: `${season.playoffs!.roundNames[ri]} against the ${teamByTri(opp)?.short ?? opp}, ${status}`,
-      games: s.games.map((res, gi) => ({ key: `P${ri}-${si}-${gi}`, label: `${gi + 1}`, home: order[gi], away: order[gi] === s.high ? s.low : s.high, result: res })),
+      games: s.games.map((res, gi) => ({ key: `P${ri}-${si}-${gi}`, label: `${gi + 1}`, home: homeOf(s, gi), away: homeOf(s, gi) === s.high ? s.low : s.high, result: res })),
     });
   }));
 
