@@ -2,7 +2,7 @@
 
 Written December 22, 2026, on the branch `polish-fixes`. It combines the [polish report](polish-report.md) and the [UI critique](ui-critique.md).
 
-**Status: approved December 22, 2026, with the bold picks for choices A to L. Groups 1 and 2 are done, and Group 2 is waiting for you to try it.**
+**Status: approved December 22, 2026, with the bold picks for choices A to L. Groups 1 and 2 are done. Group 3 is done except 3.19, which needs your OK for a download, and it’s waiting for you to try it.**
 
 ## How to read this
 
@@ -206,4 +206,4 @@ These are matters of taste or how you want the game to play. My pick is in bold,
 
 1. **Your OK on this plan**, or what to change, skip or move.
 2. **Your choices, A to L.**
-3. **For 3.19 only:** permission to download the three fonts the game already uses (Hanken Grotesk, Newsreader and IBM Plex Mono) from Google Fonts, so they ship with the game. I'll tell you the files and sizes before I download them.
+3. **For 3.19 only:** permission to download the three fonts the game already uses (Hanken Grotesk, Newsreader and IBM Plex Mono) from Google Fonts, so they ship with the game. It's 12 files, 461 KB in all: Newsreader 321 KB (4 files), IBM Plex Mono 86 KB (6 files) and Hanken Grotesk 54 KB (2 files).
