@@ -124,10 +124,10 @@ export class ArenaSound {
   /** The play between the shots: a pass off the blade, one taken, the puck off the boards, a hard stop (`late` seconds from now). */
   ice(e: IceSound, late = 0) {
     const t = now(this.ctx) + Math.max(0, late), h = e.hard, to = this.at(e.side * 0.6), r = 0.94 + Math.random() * 0.12;
-    if (e.kind === "pass") { this.burst("bandpass", 1500 * r, 1.4, 0.05 + 0.09 * h, 0.001, 0.004, 0.035, t, 1, to); this.tone("triangle", 420 * r, 0.02 + 0.04 * h, 0.001, 0.003, 0.03, t, to); }
-    else if (e.kind === "catch") { this.burst("bandpass", 900 * r, 1.2, 0.03 + 0.06 * h, 0.001, 0.005, 0.04, t, 1, to); this.tone("triangle", 300 * r, 0.015 + 0.03 * h, 0.001, 0.003, 0.035, t, to); }
-    else if (e.kind === "boards") { this.burst("lowpass", 750 * r, 0.9, 0.08 + 0.12 * h, 0.002, 0.012, 0.11, t, 1, to); this.tone("sine", 135 * r, 0.04 + 0.08 * h, 0.002, 0.008, 0.1, t, to); }
-    else this.burst("bandpass", 4200 * r, 0.8, 0.02 + 0.04 * h, 0.03, 0.05 + 0.06 * h, 0.16, t, 1, to);
+    if (e.kind === "pass") { this.burst("bandpass", 1500 * r, 1.4, 0.12 + 0.18 * h, 0.001, 0.004, 0.035, t, 1, to); this.tone("triangle", 420 * r, 0.05 + 0.08 * h, 0.001, 0.003, 0.03, t, to); }
+    else if (e.kind === "catch") { this.burst("bandpass", 900 * r, 1.2, 0.07 + 0.12 * h, 0.001, 0.005, 0.04, t, 1, to); this.tone("triangle", 300 * r, 0.035 + 0.06 * h, 0.001, 0.003, 0.035, t, to); }
+    else if (e.kind === "boards") { this.burst("lowpass", 750 * r, 0.9, 0.14 + 0.2 * h, 0.002, 0.012, 0.11, t, 1, to); this.tone("sine", 135 * r, 0.07 + 0.13 * h, 0.002, 0.008, 0.1, t, to); }
+    else this.burst("bandpass", 4200 * r, 0.8, 0.025 + 0.05 * h, 0.03, 0.05 + 0.06 * h, 0.16, t, 1, to);
   }
   /** Somewhere across the rink (-1 left to 1 right). */
   private at(side: number): AudioNode {
