@@ -78,7 +78,7 @@ export default function PressRoom() {
                 <div key={p.id} className="small" style={{ padding: "6px var(--edge)" }}>
                   <div><span className="strong">{p.title}</span> <span className="faint">{seasonLabel(p.year)}, {whenLabel(p.when, p.year)}</span></div>
                   {p.answers.every((a) => a == null) ? <div className="bad-t">You didn’t show up.</div>
-                    : p.questions.map((q, i) => p.answers[i] != null && <div key={i} className="muted">"{q.options[p.answers[i]!].label}" <Effects a={p.applied[i]} /></div>)}
+                    : p.questions.map((q, i) => p.answers[i] != null && <div key={i} className="muted">“{q.options[p.answers[i]!].label}” <Effects a={p.applied[i]} /></div>)}
                 </div>
               ))}
             </div>
@@ -113,10 +113,10 @@ function Conference({ p, onFinish, onClose }: { p: AnsweredPresser; onFinish: ()
         <p className="small" style={{ marginBottom: "var(--sp-3)" }}>{p.setup}</p>
         {p.questions.map((q, i) => (
           <div key={i} style={{ marginBottom: "var(--sp-3)", opacity: i > next && next >= 0 ? 0.5 : 1 }}>
-            <div className="strong" style={{ marginBottom: 6 }}>"{q.text}"</div>
+            <div className="strong" style={{ marginBottom: 6 }}>“{q.text}”</div>
             {p.answers[i] != null ? (
               <div className="small">
-                <span className="muted">You: </span>"{q.options[p.answers[i]!].label}" <Effects a={p.applied[i]} />
+                <span className="muted">You: </span>“{q.options[p.answers[i]!].label}” <Effects a={p.applied[i]} />
                 <div className="faint xs" style={{ marginTop: 2 }}>Headline: {q.options[p.answers[i]!].headline}</div>
               </div>
             ) : i === next ? (

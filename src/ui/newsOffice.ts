@@ -15,8 +15,10 @@
  * midseason break come in from the inbox. A long sim keeps only the biggest
  * stories, so the feed reads like a news cycle rather than a log.
  */
+import { count } from "../engine/words.ts";
 import type { Season } from "../engine/season/season.ts";
 import { currentDay } from "../engine/season/season.ts";
+import { fmtDay } from "../engine/season/calendar.ts";
 import { rank } from "../engine/season/standings.ts";
 import { computeAwards } from "../engine/season/awards.ts";
 import { milestoneEvents, MILESTONES, RECORD_NOTE, type MilestoneKind } from "../engine/rivalry.ts";
@@ -56,7 +58,7 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
   const pool = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir });
   const byId = new Map<number, LeaguePlayer>(pool.map((p) => [p.id, p]));
   const stat = (id: number) => season.playerStats[id];
-  const seasonLine = (id: number) => { const s = stat(id); return s ? `He has ${pl(s.g, "goal")} and ${pl(s.p, "point")} in ${s.gp} games this season.` : ""; };
+  const seasonLine = (id: number) => { const s = stat(id); return s ? `He has ${pl(s.g, "goal")} and ${pl(s.p, "point")} in ${count(s.gp, "game")} this season.` : ""; };
 
   // ---- big nights and first games back, from every game played ----
   // clubs he left since last season: real ones he played for last season (2025-26), this league's last
@@ -83,7 +85,7 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
       if (!p) continue;
       const tri = teamOf(id);
       const r = result(tri);
-      if (g >= 3) {
+      if (g >= 3 && (g >= 4 || n.po || p.overall >= 82 || tri === gm.teamTri)) { // (a depth player's hat trick only makes your own papers)
         add(`hat-${id}-${n.day}-${n.po ? "p" : "r"}-${r.opp}`, when, "night", (g >= 4 || p.overall >= 92 ? 3 : p.overall >= 85 ? 2 : 1) + (n.po ? 1 : 0),
           `${p.name} ${g >= 4 ? `scores ${g}` : "hat trick"}${r.won ? `, ${short(tri)} win` : " in a losing cause"}`,
           `${p.name} scored ${pl(g, "goal")}${a ? ` and added ${pl(a, "assist")}` : ""} as the ${full(tri)} ${r.text}${n.po ? " in the playoffs" : ""}. ${n.po ? "" : seasonLine(id)}`, [tri, r.opp], [id]);
@@ -107,7 +109,7 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
       if (!p || p.overall < 85) continue;
       const tri = teamOf(id);
       const opp = tri === n.h ? n.a : n.h;
-      if (!formerClubs(id, tri).has(opp) || !flag(`revenge-${id}-${opp}-${y}`)) continue;
+      if ((p.overall < 90 && tri !== gm.teamTri && opp !== gm.teamTri) || !formerClubs(id, tri).has(opp) || !flag(`revenge-${id}-${y}`)) continue; // (once a season for each, and the big names or your own games only)
       const line = n.pts.find((x) => x[0] === id);
       const r = result(tri);
       const gp = (LEGACY.players[id]?.clubs[opp]?.[0] ?? 0) + (gm.careers[id] ?? []).filter((r) => r[1] === opp).reduce((t, r) => t + r[2], 0);
@@ -130,11 +132,11 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
     if (top) {
       const newOnes = reached.filter((m) => flag(`pst-${y}-${id}-${st[1]}-${m}`));
       if (newOnes.includes(top)) add(`pst-${id}-${st[1]}-${top}`, nowWhen, "streak", top >= 20 ? 4 : top >= 15 ? 3 : 2, `${p.name}'s point streak reaches ${top}`,
-        `${p.name} has at least a point in ${st[0]} straight games for the ${full(tri)}, a run that began on day ${st[1]}${longest && Number(longest[0]) === id ? ", the longest active streak in the league" : ""}. ${seasonLine(id)}`, [tri], [id]);
+        `${p.name} has at least a point in ${st[0]} straight games for the ${full(tri)}, a run that began on ${fmtDay(y, st[1])}${longest && Number(longest[0]) === id ? ", the longest active streak in the league" : ""}. ${seasonLine(id)}`, [tri], [id]);
     }
     if (st[2] >= 12 && flag(`pend-${y}-${id}-${st[3]}`)) {
       add(`pend-${id}-${st[3]}`, dayWhen(st[3], false), "streak", 2, `${p.name}'s ${st[2]}-game point streak ends`,
-        `${p.name} was held without a point on day ${st[3]}, ending a ${st[2]}-game point streak. ${seasonLine(id)}`, [tri], [id]);
+        `${p.name} was held without a point on ${fmtDay(y, st[3])}, ending a ${st[2]}-game point streak. ${seasonLine(id)}`, [tri], [id]);
     }
     // a scorer's drought (a real goal scorer: a quarter of a goal a game or better over his career)
     const real = LEGACY.players[id]?.r;
@@ -142,7 +144,7 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
     if (p.pos !== "G" && real && real[0] >= 150 && real[1] / real[0] >= 0.28 && s && s.gp >= 15) {
       const m = [15, 20, 25, 30].filter((x) => st[4] >= x).pop();
       if (m && flag(`dry-${y}-${id}-${m}-${s.gp - st[4]}`)) add(`dry-${id}-${m}-${s.gp}`, nowWhen, "streak", m >= 20 ? 2 : 1, `${p.name} hasn’t scored in ${st[4]} games`,
-        `${p.name} has gone ${st[4]} games without a goal for the ${full(tri)}. He has ${pl(s.g, "goal")} in ${s.gp} games this season, after scoring ${num(real[1])} in ${num(real[0])} NHL games before it.`, [tri], [id]);
+        `${p.name} has gone ${st[4]} games without a goal for the ${full(tri)}. He has ${pl(s.g, "goal")} in ${count(s.gp, "game")} this season, after scoring ${num(real[1])} in ${num(real[0])} NHL games before it.`, [tri], [id]);
     }
     if (p.pos === "G" && st[5] >= 2 && flag(`sos-${y}-${id}-${st[5]}-${stat(id)?.gp ?? 0}`)) {
       add(`sos-${id}-${st[5]}-${stat(id)?.gp ?? 0}`, nowWhen, "streak", st[5] >= 3 ? 3 : 2, `${p.name} posts ${st[5]} shutouts in a row`,
@@ -158,7 +160,7 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
     if (!m || !flag(`tst-${y}-${t.tri}-${rec.gp - len}-${m}`)) continue;
     const coach = staffFor(gm, t.tri).head?.name;
     if (rec.streak > 0) add(`tst-${t.tri}-${rec.gp - len}-${m}`, nowWhen, "streak", m >= 10 ? 3 : 2, `The ${t.short} have won ${len} straight`,
-      `The ${t.name} have won ${len} games in a row and sit at ${rec.w}-${rec.l}-${rec.otl} with ${rec.pts} points.`, [t.tri]);
+      `The ${t.name} have won ${len} games in a row and sit at ${rec.w}-${rec.l}-${rec.otl} with ${count(rec.pts, "point")}.`, [t.tri]);
     else add(`tst-${t.tri}-${rec.gp - len}-${m}`, nowWhen, "streak", m >= 10 ? 3 : 2, `${t.short} lose ${len} straight${coach && len >= 8 ? `; ${coach} on the hot seat` : ""}`,
       `The ${t.name} have lost ${len} in a row and fallen to ${rec.w}-${rec.l}-${rec.otl}.${coach && len >= 8 ? ` Questions are mounting about head coach ${coach}.` : ""}`, [t.tri]);
   }
@@ -187,7 +189,7 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
     if (!p || days < 20 || !stars.get(inj.team)?.has(inj.playerId)) continue;
     const rec = season.records[inj.team];
     add(`inj-${inj.playerId}-${inj.day}`, `Day ${Math.max(1, inj.day)}`, "injury", p.overall >= 90 ? 3 : 2, `${p.name} out about ${Math.round(days / 7)} weeks`,
-      `The ${full(inj.team)} will be without ${p.name} (${inj.type}) for about ${days} days.${stat(p.id)?.gp ? ` He has ${pl(stat(p.id)!.p, "point")} in ${stat(p.id)!.gp} games this season.` : ""}${rec?.gp ? ` The ${short(inj.team)} are ${rec.w}-${rec.l}-${rec.otl}.` : ""}`, [inj.team], [p.id]);
+      `The ${full(inj.team)} will be without ${p.name} (${inj.type}) for about ${days} days.${stat(p.id)?.gp ? ` He has ${pl(stat(p.id)!.p, "point")} in ${count(stat(p.id)!.gp, "game")} this season.` : ""}${rec?.gp ? ` The ${short(inj.team)} are ${rec.w}-${rec.l}-${rec.otl}.` : ""}`, [inj.team], [p.id]);
   }
 
   // ---- career milestones and chases ----
@@ -235,8 +237,16 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
       const b = aw.ballots?.[k] ?? [];
       return b.length ? `${label}: ${b.slice(0, 3).map((x) => `${x.name} (${short(x.team)}, ${x.detail.split(" (")[0].split(",")[0]})`).join(", ")}.` : "";
     };
-    const hart = aw.ballots?.hart?.[0];
-    if (wk % 2 === 0) add(`col-awards-${wk}`, when, "column", 2, `Award watch: ${hart ? `${hart.name} leads the Hart race` : "the races take shape"}`,
+    // the headline goes to a race it hasn't led with: the same name on top again isn't news
+    const awardTitle = () => {
+      const names = { hart: "Hart", norris: "Norris", vezina: "Vezina", calder: "Calder" } as const;
+      for (const k of Object.keys(names) as (keyof typeof names)[]) {
+        const b = aw.ballots?.[k]?.[0];
+        if (b && flag(`race-${y}-${k}-${b.id}`)) return `Award watch: ${b.name} leads the ${names[k]} race`;
+      }
+      return "Award watch: the leaders hold their ground";
+    };
+    if (wk % 2 === 0) add(`col-awards-${wk}`, when, "column", 2, awardTitle(),
       [race("hart", "Hart"), race("vezina", "Vezina"), race("norris", "Norris"), race("calder", "Calder")].filter(Boolean).join(" "), [...new Set((["hart", "vezina", "norris", "calder"] as const).map((k) => aw.ballots?.[k]?.[0]?.team).filter((x): x is string => !!x))]);
     // the playoff bubble (each conference: the last spots and who's chasing)
     if (day >= 60) {
@@ -247,7 +257,7 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
         const cut = season.records[tris[7]];
         const near = tris.slice(5, 11).map((t) => ({ t, r: season.records[t] })).filter(({ r }) => Math.abs(r.pts - cut.pts) <= 6);
         involved.push(...near.map((x) => x.t));
-        parts.push(`${conf}: the ${short(tris[7])} hold the last spot at ${cut.pts} points; ${near.filter((x) => x.t !== tris[7]).map(({ t, r }) => `${short(t)} ${r.pts}${r.gp !== cut.gp ? ` (${r.gp} GP)` : ""}`).join(", ") || "nobody is close"}.`);
+        parts.push(`${conf}: the ${short(tris[7])} hold the last spot at ${count(cut.pts, "point")}; ${near.filter((x) => x.t !== tris[7]).map(({ t, r }) => `${short(t)} ${r.pts}${r.gp !== cut.gp ? ` (${r.gp} GP)` : ""}`).join(", ") || "nobody is close"}.`);
       }
       add(`col-bubble-${wk}`, when, "column", 2, "Bubble watch: the race for the last playoff spots", parts.join(" "), involved);
     }

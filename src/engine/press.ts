@@ -13,6 +13,7 @@
  * Bold promises on media day ("Cup or bust") win the fans now and are judged
  * when the season ends. Every answer has a headline for the beat writers.
  */
+import { count } from "./words.ts";
 import { has, type Trait } from "./personality.ts";
 
 export type PressKind = "mediaday" | "winstreak" | "losestreak" | "wantsout" | "injury" | "goalieslump" | "deadline" | "serieswin" | "eliminated" | "missed" | "cup";
@@ -56,6 +57,7 @@ export interface PressContext {
   player?: { id: number; name: string; last: string };
   other?: { id: number; name: string; last: string }; // a second player (the backup goalie, the top scorer)
   opp?: string; // opponent short name
+  again?: number; // how many of this kind you've already faced: the reporters ask something else
   n?: number; // streak length, games out, series score...
   round?: string;
   contender?: boolean; // the owner expects a deep run
@@ -91,7 +93,7 @@ const one = (id: number, delta: number, label: string): MoodEffect => ({ target:
 export function buildPresser(kind: PressKind, c: PressContext, meta: { id: string; year: number; day: number; when: string }): Presser | null {
   const T = c.team;
   const coach = c.coach ?? "our coach";
-  const P = c.player, O = c.other;
+  const P = c.player, O = c.other, again = c.again ?? 0;
   let title = "", setup = "";
   const qs: PressQuestion[] = [];
 
@@ -104,7 +106,7 @@ export function buildPresser(kind: PressKind, c: PressContext, meta: { id: strin
         opt("We expect to be a playoff team. Anything less is a failure.", "Confident", { fans: 4, owner: 1, promise: "playoffs" }, `GM guarantees the ${T} will make the playoffs`),
         opt("We're building something. Judge us in a couple of years.", "Patient", { fans: -4, mood: [team("steady", "The GM is giving the group time")] }, `GM preaches patience as the ${T} open camp`),
       ] });
-      qs.push({ text: `How do you see ${coach}'s system fitting this roster?`, options: [
+      qs.push({ text: again % 2 ? `What did you ask of ${coach} this summer?` : `How do you see ${coach}'s system fitting this roster?`, options: [
         opt("It's the best fit we've had. The players believe in it.", "Supportive", { mood: [team("praise", "The GM backs the system")] }, `GM: ${T} have bought in`),
         opt("We'll find out quickly. Everyone's on the clock, coaches too.", "Demanding", { owner: 1, mood: [team("pressure", "The GM put everyone on the clock")] }, `"Everyone's on the clock," GM warns`),
         opt("Ask me in November.", "Guarded", {}, `GM gives little away at media day`),
@@ -114,12 +116,12 @@ export function buildPresser(kind: PressKind, c: PressContext, meta: { id: strin
     case "winstreak":
       title = `${c.n} straight wins`;
       setup = `The ${T} have won ${c.n} in a row and the room is buzzing.`;
-      qs.push({ text: "What's behind this run?", options: [
+      qs.push({ text: ["What's behind this run?", "How good can this team be?", "What's different from the start of the season?"][again % 3], options: [
         opt("The players. They're playing for each other.", "Generous", { fans: 2, mood: [team("praise", "Credited by the GM for the winning run")] }, `GM hands the credit to the room as the ${T} roll on`),
         opt(`${coach} has them dialled in. The system's clicking.`, "Measured", { fans: 1, mood: [team("steady", "The GM credited the coaching")] }, `System clicking for the surging ${T}`),
         opt("We haven't won anything yet. Nobody's satisfied.", "Hungry", { owner: 1, mood: [team("pressure", "The GM says nobody's satisfied")] }, `"We haven't won anything," GM says despite streak`),
       ] });
-      if (c.inSpot != null) qs.push({ text: "Does this change your plans for the trade deadline?", options: [
+      if (c.inSpot != null && !again) qs.push({ text: "Does this change your plans for the trade deadline?", options: [
         opt("Absolutely. When you have a chance, you go for it.", "Aggressive", { fans: 4, owner: c.contender ? 1 : -1, mood: [team("praise", "The GM says he'll add to a winner")] }, `GM signals ${T} will buy at the deadline`),
         opt("We like this group. They've earned the chance.", "Loyal", { fans: -1, mood: [team("praise", "The GM says the group has earned its chance")] }, `GM sticking with the group that got the ${T} here`),
         opt("We'll be smart. One good week doesn't change the plan.", "Disciplined", { owner: 2 }, `GM won't chase a hot streak`),
@@ -129,12 +131,22 @@ export function buildPresser(kind: PressKind, c: PressContext, meta: { id: strin
     case "losestreak":
       title = `${c.n} straight losses`;
       setup = `${c.n} losses in a row. The questions are getting sharper.`;
-      qs.push({ text: "What's going wrong?", options: [
+      qs.push({ text: again % 2 ? "How do you stop the slide?" : "What's going wrong?", options: [
         opt("That's on me. I built this team, and I'll fix it.", "Accountable", { fans: 3, owner: 1, mood: [team("steady", "The GM took the heat for the slump")] }, `GM takes the blame for the ${T}' slide`),
         opt("The effort hasn't been good enough. The players have to be better.", "Fiery", { fans: 2, owner: 1, mood: [team("callout", "Called out by the GM")] }, `GM rips ${T} after ${c.n}th straight loss`),
         opt("Nobody's panicking. It's a long season.", "Calm", { fans: (c.n ?? 0) >= 7 ? -3 : -1 }, `GM preaches calm amid the ${T}' skid`),
       ] });
-      qs.push({ text: `Is ${coach}'s job safe?`, options: [
+      if (again % 3 === 1) qs.push({ text: "Are changes to the roster coming?", options: [
+        opt("I'm on the phone every day. If there's a deal that helps, I'll make it.", "Restless", { fans: 2, mood: [team("pressure", "The GM is looking for a trade")] }, `GM working the phones as the ${T} slide`),
+        opt("No. I believe in this group, and I'm not making a trade for the sake of it.", "Loyal", { fans: -1, mood: [team("praise", "The GM stood by the group")] }, `GM: no panic trades for the ${T}`),
+        opt("We might see some new faces from the minors.", "Practical", { owner: 1, mood: [team("pressure", "The GM may call players up")] }, `Call-ups could be coming for the slumping ${T}`),
+      ] });
+      else if (again % 3 === 2) qs.push({ text: "What do you say to the fans?", options: [
+        opt("They deserve better, and they'll get it.", "Contrite", { fans: 3, mood: [team("pressure", "The GM told the fans they deserve better")] }, `"They deserve better": GM speaks to ${T} fans`),
+        opt("Stick with us. This team will come out of it.", "Hopeful", { fans: 1, mood: [team("steady", "The GM asked the fans for patience")] }, `GM asks ${T} fans to keep the faith`),
+        opt("Boo us if you like. We've earned it.", "Blunt", { fans: 2, owner: -1 }, `GM doesn't mind the boos`),
+      ] });
+      else qs.push({ text: `Is ${coach}'s job safe?`, options: [
         opt(`${coach} has my full confidence.`, "Supportive", { owner: -1, mood: [team("steady", "The GM stood by the coach")] }, `GM backs ${coach} through the slump`),
         opt("Everybody is being evaluated. Everybody.", "Ominous", { owner: 1, fans: 1, mood: [team("pressure", "The GM says everyone is being evaluated")] }, `"Everybody is being evaluated": GM leaves door open to changes`),
         opt("I'm not going to talk about personnel.", "Deflecting", { fans: -1 }, `GM won't commit to ${coach}`),
@@ -155,8 +167,8 @@ export function buildPresser(kind: PressKind, c: PressContext, meta: { id: strin
     case "injury":
       if (!P) return null;
       title = `${P.name} hurt`;
-      setup = `${P.name} is out about ${c.n} days. Reporters want to know what's next.`;
-      qs.push({ text: `How big a blow is losing ${P.last}?`, options: [
+      setup = `${P.name} is out about ${count(c.n ?? 0, "day")}. Reporters want to know what's next.`;
+      qs.push({ text: again % 2 ? `Who steps up with ${P.last} out?` : `How big a blow is losing ${P.last}?`, options: [
         opt("It's next man up. Someone gets an opportunity.", "Rallying", { mood: [team("praise", "The GM says it's next man up")] }, `"Next man up," GM says with ${P.last} sidelined`),
         opt("It's a big loss. We'll look at every option to replace him.", "Candid", { fans: 2, owner: c.contender ? 1 : 0, mood: [team("pressure", "The GM is shopping for help")] }, `${T} exploring options with ${P.last} out`),
         opt(`He'll be back, and he'll be better. That's ${P.last}.`, "Supportive", { mood: [one(P.id, 5, "The GM backed him through the injury")] }, `GM confident ${P.last} will return stronger`),
