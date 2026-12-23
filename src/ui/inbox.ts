@@ -366,7 +366,7 @@ export function afterSim(before: SimSnapshot | null, season: Season) {
     const b = before.stats.get(st.id) ?? { g: 0, p: 0, so: 0, w: 0 };
     const crossed = (marks: number[], was: number, is: number) => marks.filter((m) => was < m && is >= m).pop();
     const g = crossed(GOALS, b.g, st.g), p = crossed(POINTS, b.p, st.p), w = crossed(WINS, b.w, st.gWins);
-    const ms = (key: string, title: string, body: string) => out.push({ id: `ms-${y}-${st.id}-${key}`, kind: "milestone", year: y, when: at, tone: "good", title, body, links: [{ label: "Player profile", playerId: st.id }] });
+    const ms = (key: string, title: string, body: string) => out.push({ id: `ms-${y}-${st.id}-${key}`, kind: "milestone", year: y, when: at, club: you, tone: "good", title, body, links: [{ label: "Player profile", playerId: st.id }] });
     if (g) ms(`g${g}`, `${st.name} hits ${g} goals`, `${st.name} has ${st.g} goals and ${st.p} points in ${st.gp} games this season.`);
     if (p) ms(`p${p}`, `${st.name} reaches ${p} points`, `${st.name} has ${st.p} points (${st.g} goals, ${st.a} assists) in ${st.gp} games.`);
     if (w) ms(`w${w}`, `${st.name} wins his ${w}th game`, `${st.name} is ${st.gWins}-${st.gLosses}-${st.gOtl} with ${st.shutouts} shutout${st.shutouts === 1 ? "" : "s"} this season.`);
