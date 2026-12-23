@@ -7,7 +7,8 @@
 import { signed } from "./format.ts";
 import { estimateFromToday } from "./medicalOffice.ts";
 import { ClubShotProfile } from "./ShotMap.tsx";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
+import { clubAccent } from "./teamColors.ts";
 import leagueData from "../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
 import { autoLineupFor } from "../engine/roster.ts";
@@ -61,6 +62,7 @@ function Club({ tri }: { tri: string }) {
   const [done, setDone] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false); // the asking price, waiting on your OK
   const team = teamByTri(tri)!;
+  const colour = clubAccent(tri);
 
   const season = getSeason(seasonEpoch, seasonYear);
   const players = allPlayers(pool);
@@ -141,6 +143,7 @@ function Club({ tri }: { tri: string }) {
     <>
       <PageHead
         title={team.name}
+        club={tri}
         sub={played
           ? `${ordinal(divRank)} in the ${team.division}, ${ordinal(confRank)} in the ${team.conference} Conference. ${rec.w}-${rec.l}-${rec.otl}, ${rec.pts} points in ${seasonLabel(season.year)}.`
           : `${team.division} Division, ${team.conference} Conference. No games yet in ${seasonLabel(season.year)}.`}
@@ -152,7 +155,8 @@ function Club({ tri }: { tri: string }) {
 
       {view === "history" ? <FranchiseHistory tri={tri} /> : (<>
 
-      <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
+      {/* the cap bar in this club's own colour; buttons stay yours */}
+      <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)", "--accent-fill": colour.fill, "--accent": colour.text } as CSSProperties}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           {played && <div className="stat"><div className="v">{rec.pts}</div><div className="k">points in {rec.gp} games</div></div>}
           {played && <div className="stat"><div className={`v ${rec.gf - rec.ga > 0 ? "good-t" : rec.gf - rec.ga < 0 ? "bad-t" : ""}`}>{signed(rec.gf - rec.ga)}</div><div className="k">goal differential ({rec.gf} for, {rec.ga} against)</div></div>}

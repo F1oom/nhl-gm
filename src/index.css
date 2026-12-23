@@ -299,6 +299,8 @@ select option { background: var(--sheet); color: var(--ink); }
 /* ------------------------------------------------------------------ page header */
 .page-head { display: flex; align-items: flex-end; gap: var(--sp-4); flex-wrap: wrap; margin-bottom: var(--sp-5); }
 .page-head .titles { min-width: 0; }
+.page-head.of-club { align-items: center; padding-bottom: var(--sp-3); border-bottom: 4px solid; }
+.page-head.of-club .titles { flex: 1; }
 .page-head h1 { letter-spacing: -0.035em; }
 .page-head .sub { color: var(--ink-2); margin-top: var(--sp-2); font-size: var(--fs-base); }
 .page-head .actions { margin-left: auto; display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
@@ -422,9 +424,9 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .th-arrow { min-width: 0.6em; }
 .tbl th[aria-sort] { color: var(--ink); }
 .tbl-wrap { overflow-x: auto; }
-/* headings stay under the top bar while you scroll (or at the top of a box that scrolls by itself). The rule is a
-   shadow, since a collapsed border would scroll away. TableFit.tsx marks the boxes that need no sideways scrolling. */
-.tbl thead th { position: sticky; top: calc(var(--bar-h, 106px) - 1px); z-index: 3; background: var(--under, var(--sheet)); border-bottom: 0; padding-bottom: 8px; box-shadow: inset 0 -2px 0 var(--rule-strong), 1px 0 0 var(--under, var(--sheet)); }
+/* headings stay under the top bar while you scroll (or at the top of a box that scrolls by itself). The rule is
+   painted, since a collapsed border would scroll away. TableFit.tsx marks the boxes that need no sideways scrolling. */
+.tbl thead th { position: sticky; top: calc(var(--bar-h, 106px) - 1px); z-index: 3; background: linear-gradient(var(--rule-strong), var(--rule-strong)) bottom / 100% 2px no-repeat, var(--under, var(--sheet)); border-bottom: 0; padding-bottom: 8px; }
 .tile:not(.printed) { --under: var(--desk); }
 .tbl-wrap[style*="overflow-y"] thead th, .dialog thead th { top: 0; }
 .tbl .tbl thead th { position: static; }
@@ -446,7 +448,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 }
 /* a table's buttons stay in view at every width: the rest of the row slides under them */
 .tbl th.act, .tbl td.act { position: sticky; right: 0; z-index: 1; background: var(--sheet); box-shadow: -1px 0 0 var(--rule), inset 0 -1px 0 var(--rule); }
-.tbl thead th.act { z-index: 4; box-shadow: -1px 0 0 var(--rule), inset 0 -2px 0 var(--rule-strong); }
+.tbl thead th.act { z-index: 4; box-shadow: -1px 0 0 var(--rule); }
 .tbl.compact td, .tbl.compact th { padding: 5px 6px; }
 /* words right after numbers keep their distance */
 .tbl :is(th, td):not(:first-child, .l, .c) + .l { padding-left: 24px; }

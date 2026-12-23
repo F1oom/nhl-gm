@@ -1,10 +1,14 @@
 /** Small shared building blocks for the front-office design system (see index.css). */
 import { useState, type ReactNode } from "react";
 import TeamLogo from "./TeamLogo.tsx";
+import { clubAccent } from "./teamColors.ts";
 
-export function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+/** `club`: the page is about that club, so its crest leads and its colour runs under the heading. */
+export function PageHead({ title, sub, actions, club }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; club?: string }) {
+  const c = club ? clubAccent(club) : null;
   return (
-    <header className="page-head">
+    <header className={`page-head${c ? " of-club" : ""}`} style={c ? { borderBottomColor: c.fill, background: `linear-gradient(${c.text}, ${c.text}) bottom / 100% 1px no-repeat` } : undefined}>
+      {club && <TeamLogo tri={club} size={64} />}
       <div className="titles">
         <h1>{title}</h1>
         {sub && <div className="sub">{sub}</div>}
