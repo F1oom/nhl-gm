@@ -1,5 +1,5 @@
 import type { TeamBox } from "../engine/sim/events.ts";
-import { toi } from "./format.ts";
+import { toi, signed } from "./format.ts";
 import PlayerLink from "./PlayerLink.tsx";
 
 function TeamTable({ box, name, color }: { box: TeamBox; name: string; color: string }) {
@@ -23,7 +23,7 @@ function TeamTable({ box, name, color }: { box: TeamBox; name: string; color: st
                 <td>{s.assists || <span className="faint">0</span>}</td>
                 <td className="strong">{s.points}</td>
                 <td>{s.shots}</td>
-                <td className={s.plusMinus > 0 ? "good-t" : s.plusMinus < 0 ? "bad-t" : "dim"}>{s.plusMinus > 0 ? "+" : ""}{s.plusMinus}</td>
+                <td className={s.plusMinus > 0 ? "good-t" : s.plusMinus < 0 ? "bad-t" : "dim"}>{signed(s.plusMinus)}</td>
                 <td className={s.pim ? "" : "faint"}>{s.pim}</td>
                 <td className={s.hits ? "" : "faint"}>{s.hits}</td>
                 <td className={s.blocks ? "" : "faint"}>{s.blocks}</td>

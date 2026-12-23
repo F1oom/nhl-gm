@@ -155,7 +155,7 @@ export default function SeasonDashboard() {
             <span className="actions"><button className="btn btn-sm" onClick={() => go("owner")}>See the review</button></span>
           </div>
         )}
-        {season.playoffs && <PlayoffBracket playoffs={season.playoffs} nameOf={shortName} mine={myTeam} />}
+        {season.playoffs && <PlayoffBracket season={season} mine={myTeam} />}
         {complete && awards && (
           <section className="sheet">
             <div className="sheet-head">
@@ -203,7 +203,7 @@ export default function SeasonDashboard() {
           <Leaders stats={season.playerStats} title={season.phase === "regular" ? "Scoring leaders" : "Regular-season scoring"} />
           {news.length > 0 && (
             <Sheet title="League news" pad={false}>
-              <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+              <div className="list" style={{ padding: "0 var(--edge)" }}>
                 {news.map((t) => (
                   <div key={`${t.year}-${t.phase}-${t.day}-${t.players[0]}`} className="small">
                     {t.text} <span className="faint">{t.phase === "offseason" ? "(summer)" : `(day ${t.day})`}</span>
@@ -220,7 +220,7 @@ export default function SeasonDashboard() {
                   {shownInjuries.map((i) => (
                     <tr key={i.playerId} className={i.team === myTeam ? "mine" : undefined}>
                       <td className="l"><PlayerLink id={i.playerId} name={i.name} /> <span className="faint small">{i.pos}, {i.team}</span></td>
-                      <td className="l dim small">{i.type}</td>
+                      <td className="l dim small wrap" style={{ minWidth: 0 }}>{i.type}</td>
                       <td className="warn-t small">{Math.max(1, i.returnDay - injDay)} days</td>
                     </tr>
                   ))}

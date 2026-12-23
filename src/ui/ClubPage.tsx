@@ -4,6 +4,7 @@
  * recent and upcoming games, and injuries. Read-only, with a shortcut to
  * propose a trade.
  */
+import { signed } from "./format.ts";
 import { estimateFromToday } from "./medicalOffice.ts";
 import { ClubShotProfile } from "./ShotMap.tsx";
 import { useMemo, useState } from "react";
@@ -14,8 +15,9 @@ import { useGm, gmFor, usePlayerPool, capUsedFor, currentCap, offerContext, staf
 import { ROLES, ROLE_LABEL, grade } from "../engine/coaches.ts";
 import { askingPrice } from "../engine/season/offers.ts";
 import Deal from "./gm/Deal.tsx";
+import TradeConfirm, { tradeResult } from "./gm/TradeConfirm.tsx";
 import { allPlayers, teamByTri } from "./league.ts";
-import { splitRoster, aiAssignments, minorsSet, capCharge } from "../engine/minors.ts";
+import { splitRoster, activeCount, aiAssignments, minorsSet, capCharge } from "../engine/minors.ts";
 import { aiTacticsMap } from "../engine/aiCoach.ts";
 import { TACTIC_LABELS, DEFAULT_TACTICS } from "../engine/tactics.ts";
 import { rank } from "../engine/season/standings.ts";
@@ -56,7 +58,8 @@ function Club({ tri }: { tri: string }) {
   const executeOffer = useGm((s) => s.executeOffer);
   const offseason = useGm((s) => !!s.draft || !!s.fa);
   const [askId, setAskId] = useState<number | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirming, setConfirming] = useState(false); // the asking price, waiting on your OK
   const team = teamByTri(tri)!;
 
   const season = getSeason(seasonEpoch, seasonYear);
@@ -113,7 +116,7 @@ function Club({ tri }: { tri: string }) {
         <td className={r.potLo === r.potHi && r.pot > p.overall ? "good-t" : "dim"}>{r.potLo === r.potHi ? r.pot : <span className="range" title="Your scouts' range: send a scout for a full report">{rangeText(r.potLo, r.potHi)}</span>}</td>
       </>; })()}
       <td>{p.contract ? formatCap(capCharge(p.contract.capHit, minorIds.has(p.id))) : "-"}</td>
-      <td>{p.contract?.yearsRemaining ?? "-"}</td>
+      <td title={p.contract?.extension ? `Signed an extension: ${p.contract.extension.years} years at ${formatCap(p.contract.extension.capHit)} from next season` : undefined}>{p.contract?.yearsRemaining ?? "-"}{p.contract?.extension && <span className="dim xs"> +{p.contract.extension.years}</span>}</td>
       <td className="l small">{seasonCell(p)}</td>
       {canAsk && <td><button className="btn btn-sm btn-quiet" aria-pressed={askId === p.id} onClick={() => { setDone(null); setAskId(askId === p.id ? null : p.id); }}>Asking price</button></td>}
     </tr>
@@ -152,28 +155,32 @@ function Club({ tri }: { tri: string }) {
       <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           {played && <div className="stat"><div className="v">{rec.pts}</div><div className="k">points in {rec.gp} games</div></div>}
-          {played && <div className="stat"><div className={`v ${rec.gf - rec.ga > 0 ? "good-t" : rec.gf - rec.ga < 0 ? "bad-t" : ""}`}>{rec.gf - rec.ga > 0 ? "+" : ""}{rec.gf - rec.ga}</div><div className="k">goal differential ({rec.gf} for, {rec.ga} against)</div></div>}
+          {played && <div className="stat"><div className={`v ${rec.gf - rec.ga > 0 ? "good-t" : rec.gf - rec.ga < 0 ? "bad-t" : ""}`}>{signed(rec.gf - rec.ga)}</div><div className="k">goal differential ({rec.gf} for, {rec.ga} against)</div></div>}
           <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of {formatCap(cap)} cap</div></div>
           <div className="stat"><div className={`v ${cap - capUsed < 0 ? "bad-t" : ""}`}>{formatCap(Math.abs(cap - capUsed))}</div><div className="k">{cap - capUsed >= 0 ? "cap space" : "over the cap"}</div></div>
-          <div className="stat"><div className="v">{nhl.length}<span className="faint" style={{ fontSize: "var(--fs-md)" }}> + {minors.length}</span></div><div className="k">NHL roster + minors</div></div>
+          <div className="stat"><div className="v">{activeCount(nhl)}<span className="faint" style={{ fontSize: "var(--fs-md)" }}> + {minors.length}</span></div><div className="k">NHL roster + minors</div></div>
         </div>
         <Meter pct={(capUsed / cap) * 100} over={capUsed > cap} />
       </section>
 
-      {done && <div className="callout good" style={{ marginBottom: "var(--sp-4)" }}><span>{done}</span><span className="actions"><button className="btn btn-sm" onClick={() => setDone(null)}>OK</button></span></div>}
+      {done && <div className={`callout ${done.ok ? "good" : "warn"}`} role="status" style={{ marginBottom: "var(--sp-4)" }}><span>{done.text}</span><span className="actions"><button className="btn btn-sm" onClick={() => setDone(null)}>OK</button></span></div>}
+      {confirming && ask?.offer && <TradeConfirm offer={ask.offer} byId={byId} onNo={() => setConfirming(false)} onYes={() => {
+        const offer = ask.offer!, say = tradeResult(offer, byId);
+        const ok = executeOffer(offer, terms);
+        setConfirming(false); setDone({ ok, text: ok ? say.done : say.off });
+        if (ok) setAskId(null);
+      }} />}
       {askPlayer && ask && (
         <section className="sheet" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--accent-line)" }}>
           <div className="sheet-head">
             <h2>What it would take to get {askPlayer.name}</h2>
             <div className="tools"><button className="btn btn-sm btn-quiet" onClick={() => setAskId(null)}>Close</button></div>
           </div>
-          <div style={{ padding: "0 var(--sp-4) var(--sp-2)" }}>
+          <div style={{ padding: "0 var(--edge) var(--sp-2)" }}>
             {ask.offer ? (
               <Deal offer={ask.offer} byId={byId} worth={terms.worth}
                 header={<span className="muted small">{ask.reason}</span>}
-                actions={<button className="btn btn-sm btn-primary" onClick={() => {
-                  if (executeOffer(ask.offer!, terms)) { setDone(`Done: ${askPlayer.name} is yours.`); setAskId(null); }
-                }}>Make the trade</button>} />
+                actions={<button className="btn btn-sm btn-primary" onClick={() => setConfirming(true)}>Make the trade</button>} />
             ) : <p className="muted" style={{ padding: "var(--sp-3) 0" }}>{ask.reason}</p>}
           </div>
         </section>
@@ -187,7 +194,7 @@ function Club({ tri }: { tri: string }) {
                 <tr><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th><th>Cap hit</th><th>Years</th><th className="l">{seasonLabel(season.year)}</th>{canAsk && <th />}</tr>
               </thead>
               <tbody>
-                <tr className="group"><td colSpan={canAsk ? 9 : 8}>NHL roster, {nhl.length}</td></tr>
+                <tr className="group"><td colSpan={canAsk ? 9 : 8}>NHL roster, {activeCount(nhl)}{nhl.length > activeCount(nhl) ? ` and ${nhl.length - activeCount(nhl)} on injured reserve` : ""}</td></tr>
                 {nhl.map(row)}
                 {minors.length > 0 && <tr className="group"><td colSpan={canAsk ? 9 : 8}>Minor-league affiliate, {minors.length}</td></tr>}
                 {minors.map(row)}

@@ -82,7 +82,7 @@ export default function CareerPage() {
             <thead><tr><th className="l">Season</th><th className="l">Club</th><th>W</th><th>L</th><th>OTL</th><th>PTS</th><th className="l">Playoffs</th><th title="The owner’s goals met">Goals</th><th>Trust</th></tr></thead>
             <tbody>
               {[...seasons].reverse().map((s) => (
-                <tr key={`${s.year}-${s.team}`} className={s.cup ? "mine" : undefined}>
+                <tr key={`${s.year}-${s.team}`} className={s.cup ? "marked" : undefined}>
                   <td className="l">{seasonLabel(s.year)}</td><td className="l"><TeamLink tri={s.team} /></td><td>{s.w}</td><td>{s.l}</td><td>{s.otl}</td><td className="strong">{s.pts}</td>
                   <td className="l small">{s.cup ? "Won the Stanley Cup" : s.madePlayoffs ? (s.rounds ? `Won ${s.rounds} round${s.rounds > 1 ? "s" : ""}` : "Out in the first round") : "Missed"}</td>
                   <td>{s.goals ? `${s.goalsMet}/${s.goals}` : "-"}</td>

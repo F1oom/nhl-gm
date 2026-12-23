@@ -65,7 +65,7 @@ export default function TonightPanel({ season, game, you }: { season: Season; ga
               ]} />
           ) : <p className="small muted">Only one healthy goalie: {goalies[0] != null ? nameOf(goalies[0]) : "nobody"} starts.</p>}
           {mine && <p className="small" style={{ marginTop: 6 }}><PlayerLink id={mine.id} name={nameOf(mine.id)} /> starts ({coachSays(mine)}){mine.penalty > 0 ? <span className="warn-t">: {mine.why}, about {svCost(mine.penalty)} off his save percentage</span> : ""}.</p>}
-          <table className="tbl compact" style={{ marginTop: "var(--sp-2)" }}>
+          <table className="tbl compact inset" style={{ marginTop: "var(--sp-2)" }}>
             <thead><tr><th className="l">Goalie</th><th title="Games played this season">GP</th><th title="Starts in the last ten days">Last 10 days</th><th className="l">Tonight</th></tr></thead>
             <tbody>
               {goalies.map((id) => {

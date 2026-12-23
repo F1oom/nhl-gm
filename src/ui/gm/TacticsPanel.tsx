@@ -72,7 +72,7 @@ export default function TacticsPanel({ tri }: { tri: string }) {
         <span className="note">{isDefault ? "Standard" : "Your settings"}</span>
         <div className="tools"><button className="btn btn-sm" onClick={() => setTactics(tri, DEFAULT_TACTICS)} disabled={isDefault}>Reset</button></div>
       </div>
-      <div style={{ padding: "0 var(--sp-4) var(--sp-3)" }}>
+      <div style={{ padding: "0 var(--edge) var(--sp-3)" }}>
         <Row k="style" />
         <Row k="forecheck" />
         <Row k="deployment" />

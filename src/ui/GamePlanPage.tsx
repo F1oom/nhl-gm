@@ -3,6 +3,7 @@
  * plan against them: a different system, line matching, and what each costs.
  * Also how well your players know each system, and how your plans have gone.
  */
+import { signed } from "./format.ts";
 import { useMemo, useState } from "react";
 import { useGm } from "./store.ts";
 import { TEAMS, teamByTri } from "./league.ts";
@@ -204,11 +205,11 @@ function PlanEditor({ season, me, them, home }: { season: Season; me: SimTeam; t
             <Seg label="Defence pair to shadow their top line" value={shadow.def == null ? "off" : String(shadow.def)} onChange={(v) => setShadow({ def: toNum(v) })}
               options={[{ v: "off", label: "Off" }, ...[0, 1, 2].map((i) => ({ v: String(i), label: `Pair ${i + 1}`, title: `Defence ${Math.round(lineDef(me.lineup.defensePairs[i]))}` }))]} />
           </div>
-          <table className="tbl compact" style={{ marginTop: "var(--sp-2)" }}>
+          <table className="tbl compact inset" style={{ marginTop: "var(--sp-2)" }}>
             <thead><tr><th className="l">Your unit</th><th>Defence</th><th>Offence</th></tr></thead>
             <tbody>
-              {me.lineup.forwardLines.map((ln, i) => <tr key={`f${i}`} className={shadow.fwd === i ? "mine" : undefined}><td className="l">Line {i + 1}</td><td>{Math.round(lineDef(ln))}</td><td className="dim">{Math.round(avg(ln.map((id) => (id != null ? me.players.get(id)?.offense ?? 0 : 0))))}</td></tr>)}
-              {me.lineup.defensePairs.map((pr, i) => <tr key={`d${i}`} className={shadow.def === i ? "mine" : undefined}><td className="l">Pair {i + 1}{i === bestPair ? <span className="faint small"> best defensively</span> : null}</td><td>{Math.round(lineDef(pr))}</td><td className="dim">{Math.round(avg(pr.map((id) => (id != null ? me.players.get(id)?.offense ?? 0 : 0))))}</td></tr>)}
+              {me.lineup.forwardLines.map((ln, i) => <tr key={`f${i}`} className={shadow.fwd === i ? "picked" : undefined}><td className="l">Line {i + 1}</td><td>{Math.round(lineDef(ln))}</td><td className="dim">{Math.round(avg(ln.map((id) => (id != null ? me.players.get(id)?.offense ?? 0 : 0))))}</td></tr>)}
+              {me.lineup.defensePairs.map((pr, i) => <tr key={`d${i}`} className={shadow.def === i ? "picked" : undefined}><td className="l">Pair {i + 1}{i === bestPair ? <span className="faint small"> best defensively</span> : null}</td><td>{Math.round(lineDef(pr))}</td><td className="dim">{Math.round(avg(pr.map((id) => (id != null ? me.players.get(id)?.offense ?? 0 : 0))))}</td></tr>)}
             </tbody>
           </table>
           <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
@@ -230,7 +231,7 @@ function Systems({ season, me }: { season: Season; me: SimTeam }) {
       <div className="sheet-head"><h2>Your systems</h2><span className="note">how well the players know each one</span></div>
       <table className="tbl compact">
         <tbody>{rows.map((k) => (
-          <tr key={k} className={k === base ? "mine" : undefined}>
+          <tr key={k} className={k === base ? "picked" : undefined}>
             <td className="l">{sysName(k)}{k === base ? <span className="faint small"> your usual</span> : null}</td>
             <td style={{ width: "40%" }}><div className="meter"><span style={{ width: `${fam[k] ?? 0}%` }} /></div></td>
             <td className="dim" style={{ width: 48 }}>{Math.round(fam[k] ?? 0)}%</td>
@@ -247,7 +248,7 @@ function Results({ log }: { log: PlanGame[] }) {
     if (!gs.length) return null;
     const w = gs.filter((g) => g.res === "W").length, otl = gs.filter((g) => g.res === "OTL").length;
     const gf = gs.reduce((s, g) => s + g.gf, 0), ga = gs.reduce((s, g) => s + g.ga, 0);
-    return <tr key={label}><td className="l">{label}</td><td>{gs.length}</td><td>{w}-{gs.length - w - otl}-{otl}</td><td className={gf - ga >= 0 ? "good-t" : "bad-t"}>{gf - ga >= 0 ? "+" : ""}{gf - ga}</td></tr>;
+    return <tr key={label}><td className="l">{label}</td><td>{gs.length}</td><td>{w}-{gs.length - w - otl}-{otl}</td><td className={gf - ga >= 0 ? "good-t" : "bad-t"}>{signed(gf - ga)}</td></tr>;
   };
   const systems = [...new Set(log.map((g) => g.sys))];
   return (

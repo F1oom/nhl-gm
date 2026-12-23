@@ -21,6 +21,8 @@ const { allPlayers } = await import("../src/ui/league.ts");
 const { agentFor, faFit, AGENTS, STYLE_LABEL } = await import("../src/engine/agents.ts");
 const { openTalk, respond } = await import("../src/engine/negotiation.ts");
 const { suspend, meet, forfeited, rfaDeadline } = await import("../src/ui/agentOffice.ts");
+const { tasksFor, simTask } = await import("../src/ui/tasks.ts");
+const { adviceFor } = await import("../src/ui/assistant.ts");
 const { fmtDay } = await import("../src/engine/season/calendar.ts");
 
 const G = () => useGm.getState();
@@ -62,6 +64,11 @@ check(larkGp() === gp0 || G().holdouts[lark.id] == null, "a suspended player doe
 // your own star refuses to play
 const mine = pool().filter((p) => p.team === "BOS").sort((a, b) => b.overall - a.overall)[0];
 G().setHoldout({ id: mine.id, name: mine.name, team: "BOS", year: season.year, since: currentDay(season), kind: "refuses", approved: ["CAR", "COL", "DAL"], meetings: 0 });
+const taskFor = () => tasksFor(G()).find((t) => t.kind === "holdout");
+const adviceOn = () => adviceFor(G(), season).some((a) => a.id === `holdout:${mine.id}`);
+check(!!taskFor()?.title.includes(mine.name) && adviceOn(), "his refusal waits on you, and your assistant raises it");
+simTask(taskFor()!);
+check(!taskFor() && adviceOn(), "left out for now, he no longer holds the season up; the assistant still has him");
 const gpMine = season.playerStats[mine.id]?.gp ?? 0;
 simWith((s) => { for (let i = 0; i < 6; i++) simDay(s); });
 check((season.playerStats[mine.id]?.gp ?? 0) === gpMine, `${mine.name} sits out while he holds out`);
@@ -85,6 +92,13 @@ const second = pool().filter((p) => p.team === "BOS" && p.id !== mine.id).sort((
 G().setDemand({ id: second.id, name: second.name, team: "BOS", year: season.year, since: currentDay(season) });
 const t2 = G().startTalks(second.id, "extend", 1, 3);
 check(!!t2 && /won[’']t re-sign/.test(t2), "a player who won't re-sign refuses extension talks");
+// said while you were talking, and then he signs: he's not leaving any more
+const third = pool().filter((p) => p.team === "BOS" && p.contract?.yearsRemaining === 1 && !p.contract.extension && !p.contract.unsigned && p.id !== mine.id && p.id !== second.id).sort((a, b) => a.overall - b.overall)[0];
+if (!G().startTalks(third.id, "extend", 1, 1)) {
+  G().setDemand({ id: third.id, name: third.name, team: "BOS", year: season.year, since: currentDay(season) });
+  for (let i = 0; i < 6 && G().talks[third.id].status === "open"; i++) { const t = G().talks[third.id]; const no = G().talkOffer(third.id, { aav: Math.ceil((t.ask.aav * 1.3) / 25_000) * 25_000, years: t.ask.years }); if (no) { console.log("  " + no); break; } }
+  check(G().talks[third.id].status === "signed" && !G().demands[third.id], `once ${third.name} signs, nobody says he won't re-sign`);
+} else check(false, "talks opened with a depth player in the last year of his deal");
 
 // Detroit deals Larkin to a club on his list
 while (season.phase === "regular" && G().holdouts[lark.id] && currentDay(season) < 120) simWith((s) => { for (let i = 0; i < 7; i++) simDay(s); });

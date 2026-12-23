@@ -47,7 +47,7 @@ import { afterScouting } from "../scoutingOffice.ts";
 import { afterArcs } from "../arcOffice.ts";
 import { afterAhl } from "../ahlOffice.ts";
 import { closeSeason } from "../reviewOffice.ts";
-import { afterMedical, ltirOut } from "../medicalOffice.ts";
+import { afterMedical, syncReserve, ltirOut } from "../medicalOffice.ts";
 import { afterRoom, roomExtras, publicRequests } from "../roomOffice.ts";
 import { medicalOf, durabilityOf, hurtPenalty } from "../../engine/medical.ts";
 import { VACANT } from "../../engine/coaches.ts";
@@ -583,6 +583,7 @@ export function simWith(fn: (s: Season) => void) {
   if (!season) return;
   if (live) finishLiveGame(); // a game left open counts before anything else is played
   ensureOwnerGoals(); // the owner's expectations are set before the first puck drops
+  syncReserve(season); // healed players you've made room for are back tonight
   syncSeason(season);
   const before = snapshot(season);
   const wasRegular = season.phase === "regular";
@@ -671,9 +672,15 @@ useGm.subscribe((s, prev) => {
  * same season (the first season's seed is fixed). Called when you pick your club, before a game has been played.
  */
 export function freshLeague() {
+  if (leagueUnderway()) return; // a career already under way keeps its league
   const gm = useGm.getState();
-  if (gm.history.length) return; // a career already under way keeps its league
-  const s = peekSeason();
-  if (s && (s.year !== gm.seasonYear || s.nextGame > 0)) return;
   newSeason(gm.seasonEpoch, gm.seasonYear);
+}
+
+/** Has this career's league been played in: a finished season, or a game this one? */
+export function leagueUnderway(): boolean {
+  const gm = useGm.getState();
+  if (gm.history.length) return true;
+  const s = peekSeason();
+  return !!s && (s.year !== gm.seasonYear || s.nextGame > 0);
 }

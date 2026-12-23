@@ -9,7 +9,7 @@ const mem = new Map<string, string>();
   getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
   clear: () => mem.clear(), key: () => null, length: 0,
 };
-const { useGm, talkFor, askMultFor, withPrice } = await import("../src/ui/store.ts");
+const { useGm, talkFor, askMultFor, withPrice, capUsedFor, nextSeasonRoom } = await import("../src/ui/store.ts");
 const { faAsk } = await import("../src/engine/offseason/freeagency.ts");
 const { awardPremium } = await import("../src/engine/season/awards.ts");
 const { allPlayers } = await import("../src/ui/league.ts");
@@ -40,7 +40,11 @@ function haggle(id: number, kind: "extend" | "resign" | "fa", label: string) {
   const after = pool().find((x) => x.id === id)!;
   console.log(`  result: ${t.status}; team ${after.team}; contract ${after.contract ? money(after.contract.capHit) + " x " + after.contract.yearsRemaining : "none"}`);
   const last = t.rounds.at(-1);
-  if (t.status === "signed") check(after.team === G().teamTri && !!last && Math.abs((after.contract?.capHit ?? 0) - last.offer.aav) < 1e4 && after.contract?.yearsRemaining === last.offer.years, `${label}: he signs with you, on the terms you offered`);
+  if (t.status === "signed" && kind === "extend") { // this season stays as it was: the new deal starts next season (fix plan 1.4)
+    const x = after.contract?.extension;
+    check(after.team === G().teamTri && after.contract?.capHit === p.contract?.capHit && after.contract?.yearsRemaining === p.contract?.yearsRemaining, `${label}: he plays out this season on the deal he has (${money(after.contract?.capHit ?? 0)})`);
+    check(!!last && !!x && Math.abs(x.capHit - last.offer.aav) < 1e4 && x.years === last.offer.years, `${label}: and the new deal, on the terms you agreed, is waiting for next season`);
+  } else if (t.status === "signed") check(after.team === G().teamTri && !!last && Math.abs((after.contract?.capHit ?? 0) - last.offer.aav) < 1e4 && after.contract?.yearsRemaining === last.offer.years, `${label}: he signs with you, on the terms you offered`);
   else if (t.status === "lost") check(t.rivals.includes(after.team), `${label}: he signs with one of the suitors (${after.team})`);
   else if (t.status === "walked") check(kind === "extend" ? after.team === G().teamTri : after.team === FA_TEAM, `${label}: he walks (${kind === "extend" ? "playing out his deal" : "to the open market"})`);
   check(t.status !== "open" || t.rounds.length === 6, `${label}: talks end one way or another`);
@@ -48,7 +52,24 @@ function haggle(id: number, kind: "extend" | "resign" | "fa", label: string) {
 
 G().setTeam("CGY"); // a club with cap room in the base data
 const mine = pool().filter((p) => p.team === "CGY" && p.contract && p.contract.yearsRemaining <= 2).sort((a, b) => b.overall - a.overall);
+const capUsed = () => capUsedFor("CGY", pool(), G().assignments, "CGY", G().deadCap);
+const usedBefore = capUsed();
 haggle(mine[0].id, "extend", "Extension");
+check(capUsed() === usedBefore, "signing an extension leaves this season's payroll alone");
+{ // it has to fit next season's cap, whatever this season's looks like
+  const next = pool().filter((p) => p.team === "CGY" && p.id !== mine[0].id && p.contract?.yearsRemaining === 1 && !p.contract.extension && p.pos !== "G").sort((a, b) => b.overall - a.overall)[1]; // (the best of them is the one who refuses, below)
+  G().startTalks(next.id, "extend", 1);
+  const room = nextSeasonRoom(G(), pool(), next.id), ask = talkFor(G(), next.id, "extend")!.ask;
+  const was = G().deadCap;
+  useGm.setState({ deadCap: { ...was, CGY: [{ id: -1, name: "test", annual: room - 1_000_000, years: 2 }] } });
+  const tight = G().talkOffer(next.id, ask);
+  check(!!tight && /next season/.test(tight) && talkFor(G(), next.id, "extend")!.status === "open", `an extension next season's cap can't hold is refused ("${tight}")`);
+  useGm.setState({ deadCap: { ...was, CGY: [{ id: -1, name: "test", annual: 90_000_000, years: 1 }] } });
+  const full = G().talkOffer(next.id, ask);
+  check(full == null && !!pool().find((p) => p.id === next.id)!.contract!.extension, "one that fits next season is fine even with this season's cap full");
+  useGm.setState({ deadCap: was });
+}
+const extended = pool().filter((p) => p.team === "CGY" && p.contract?.extension).map((p) => ({ id: p.id, name: p.name, x: p.contract!.extension! }));
 
 // one who told you in the season he won't re-sign (beta review B-59)
 const refuser = pool().filter((p) => p.team === "CGY" && p.id !== mine[0].id && p.contract?.yearsRemaining === 1 && p.contract.expiryStatus === "UFA" && !p.contract.extension).sort((a, b) => b.overall - a.overall)[0];
@@ -57,6 +78,10 @@ G().enterOffseason(teams);
 G().draftSimRest();
 G().openFreeAgency();
 const exp = G().fa!.yourExpiring;
+{ const now = new Map(pool().map((p) => [p.id, p]));
+  const left = extended.filter((e) => now.has(e.id)); // (one may have retired)
+  check(left.length > 0 && left.every((e) => { const c = now.get(e.id)!.contract!; return now.get(e.id)!.team === "CGY" && c.capHit === e.x.capHit && c.yearsRemaining === e.x.years && !c.extension && !exp.includes(e.id); }), `come summer the extensions take over (${left.map((e) => `${e.name} ${money(e.x.capHit)} x ${e.x.years}`).join(", ")})`);
+}
 check(!exp.includes(refuser.id) && pool().find((p) => p.id === refuser.id)?.team === FA_TEAM, `${refuser.name}, who said he'd test free agency, is on the market in July, not on your re-sign list`);
 check(/won’t re-sign/.test(G().startTalks(refuser.id, "resign", 1) ?? ""), "and re-signing talks say he won't");
 console.log(`\nOffseason: ${exp.length} of your contracts expired`);

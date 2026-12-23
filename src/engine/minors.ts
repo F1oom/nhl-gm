@@ -1,5 +1,6 @@
 /**
- * The minor-league affiliate. Every team carries an NHL roster of at most 23;
+ * The minor-league affiliate. Every team carries an NHL roster of at most 23
+ * (players on injured reserve don't count toward it, until they're back);
  * everyone else under contract plays in the minors. The coach fills open NHL
  * spots automatically (best players, by position), and the GM can pin any
  * player up or down.
@@ -25,7 +26,15 @@ const QUOTA = { F: 14, D: 7, G: 2 } as const;
 type Group = keyof typeof QUOTA;
 const groupOf = (p: LeaguePlayer): Group => (p.pos === "G" ? "G" : p.pos === "D" ? "D" : "F");
 
-export interface RosterSplit { nhl: LeaguePlayer[]; minors: LeaguePlayer[] }
+/** The club with everybody healthy: who a newcomer has to beat (a call-up filling in for a month isn't the bar). */
+export const fullStrength = (players: LeaguePlayer[]) => players.map((p) => (onReserve(p) ? { ...p, injury: undefined, ltirRelief: undefined } : p));
+
+export interface RosterSplit { nhl: LeaguePlayer[]; minors: LeaguePlayer[] } // nhl: the active roster and anyone on injured reserve
+
+/** On injured reserve (IR or LTIR): still with the club, but he doesn't take one of the 23 spots. */
+export const onReserve = (p: Pick<LeaguePlayer, "injury" | "ltirRelief">) => p.injury != null || p.ltirRelief != null;
+/** How many of an NHL roster count toward the limit. */
+export const activeCount = (nhl: LeaguePlayer[]) => nhl.reduce((n, p) => n + (onReserve(p) ? 0 : 1), 0);
 
 /**
  * Split one team's players into NHL roster and minors. Pinned assignments are
@@ -40,34 +49,37 @@ export function splitRoster(players: LeaguePlayer[], pinned: Record<number, Assi
     const a = pinned[p.id] ?? (p.startsInMinors ? "AHL" : undefined); // real assignment until someone moves him
     if (a === "NHL") nhl.push(p);
     else if (a === "AHL") minors.push(p);
+    else if (onReserve(p)) nhl.push(p); // on injured reserve: with the club, taking nobody's spot
     else free.push(p);
   }
   free.sort((a, b) => b.overall - a.overall);
 
   const left: Record<Group, number> = { ...QUOTA };
-  for (const p of nhl) left[groupOf(p)]--;
+  let active = 0; // of the 23
+  for (const p of nhl) if (!onReserve(p)) { left[groupOf(p)]--; active++; }
+  const goalies = () => nhl.filter((p) => p.pos === "G" && !onReserve(p)).length;
   const placed = new Set<number>();
   for (const p of free) {
-    if (nhl.length >= NHL_ROSTER_MAX) break;
+    if (active >= NHL_ROSTER_MAX) break;
     const g = groupOf(p);
-    if (left[g] > 0) { nhl.push(p); left[g]--; placed.add(p.id); }
+    if (left[g] > 0) { nhl.push(p); active++; left[g]--; placed.add(p.id); }
   }
   for (const p of free) {
-    if (nhl.length >= NHL_ROSTER_MAX) break;
+    if (active >= NHL_ROSTER_MAX) break;
     if (placed.has(p.id)) continue;
-    if (groupOf(p) === "G" && nhl.filter((x) => x.pos === "G").length >= 3) continue; // no 4th goalie
-    nhl.push(p); placed.add(p.id);
+    if (groupOf(p) === "G" && goalies() >= 3) continue; // no 4th goalie
+    nhl.push(p); active++; placed.add(p.id);
   }
   for (const p of free) if (!placed.has(p.id)) minors.push(p);
   // every club dresses two goalies: one sent down only by an old assignment flag (not by you) comes up,
   // and the weakest unpinned skater makes room
-  while (nhl.filter((p) => p.pos === "G").length < 2) {
-    const g = minors.filter((p) => p.pos === "G" && pinned[p.id] !== "AHL").sort((a, b) => b.overall - a.overall)[0];
+  while (goalies() < 2) {
+    const g = minors.filter((p) => p.pos === "G" && !onReserve(p) && pinned[p.id] !== "AHL").sort((a, b) => b.overall - a.overall)[0];
     if (!g) break;
     minors.splice(minors.indexOf(g), 1);
     nhl.push(g);
-    if (nhl.length > NHL_ROSTER_MAX) {
-      const out = nhl.filter((p) => p.pos !== "G" && pinned[p.id] !== "NHL").sort((a, b) => a.overall - b.overall)[0];
+    if (activeCount(nhl) > NHL_ROSTER_MAX) {
+      const out = nhl.filter((p) => p.pos !== "G" && !onReserve(p) && pinned[p.id] !== "NHL").sort((a, b) => a.overall - b.overall)[0];
       if (out) { nhl.splice(nhl.indexOf(out), 1); minors.push(out); }
     }
   }

@@ -17,11 +17,10 @@ export default function TeamLink({ tri, label, bare }: { tri: string; label?: Re
     <span
       role="link"
       tabIndex={0}
-      className="plink"
+      className="plink club-tag"
       onClick={(e) => { e.stopPropagation(); open(); }}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); open(); } }}
       title={mine ? "Your roster" : "Open club page"}
-      style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
     >
       {!bare && <TeamLogo tri={tri} size={18} />}
       {label ?? tri}

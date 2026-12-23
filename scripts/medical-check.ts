@@ -49,6 +49,8 @@ const { useGm, capUsedFor, currentCap } = await import("../src/ui/store.ts");
 const { getSeason, simWith, syncSeason } = await import("../src/ui/season/seasonSession.ts");
 const { simDay, currentDay, injuredSet } = await import("../src/engine/season/season.ts");
 const { allPlayers, LEAGUE } = await import("../src/ui/league.ts");
+const { tasksFor, simTask } = await import("../src/ui/tasks.ts");
+const { splitRoster, activeCount, onReserve, NHL_ROSTER_MAX } = await import("../src/engine/minors.ts");
 const med = await import("../src/ui/medicalOffice.ts");
 const G = () => useGm.getState();
 G().setTeam("TOR");
@@ -106,17 +108,49 @@ check(agg > 0.02 && agg < 0.25, `rushing a groin strain back early: ${(agg * 100
 const healthy = allPlayers(G()).filter((p) => p.team === "TOR" && (p.contract?.capHit ?? 0) > 5e6 && !((season.injuries[p.id]?.returnDay ?? 0) > currentDay(season))).sort((a, b) => (b.contract?.capHit ?? 0) - (a.contract?.capHit ?? 0))[0];
 G().setLtir(healthy.id, { team: "TOR", year: season.year, since: currentDay(season), relief: 3_973_228, seasonEnding: false });
 const room = currentCap(G()) - capOf("TOR");
-const filler = allPlayers(G()).filter((p) => p.team === "TOR" && p.id !== healthy.id && p.contract)[0];
+const filler = allPlayers(G()).filter((p) => p.team === "TOR" && p.id !== healthy.id && p.contract && !p.injury && p.ltirRelief == null).sort((a, b) => b.contract!.capHit - a.contract!.capHit)[0];
 useGm.setState((s) => ({ contracts: { ...s.contracts, [filler.id]: { ...filler.contract!, capHit: filler.contract!.capHit + room + 2e6 } } }));
 med.afterMedical(season);
 check(!!G().ltir[healthy.id] && med.ltirOut(season).includes(healthy.id) && G().inbox.some((m) => m.id === `ltir-stuck-${season.year}-${healthy.id}`), "a healed LTIR player who'd break the cap stays out, and you're told");
+check(tasksFor(G()).some((t) => t.id === `ltir:${healthy.id}`), "and it's a task: the season waits for you to make room");
 useGm.setState((s) => ({ contracts: { ...s.contracts, [filler.id]: filler.contract! } }));
+const still = med.activationShortfall(healthy.id);
+useGm.setState((s) => ({ contracts: { ...s.contracts, [filler.id]: { ...filler.contract!, capHit: filler.contract!.capHit - still - 6e6 } } }));
+check(!tasksFor(G()).some((t) => t.id === `ltir:${healthy.id}`), "with room made, the task is gone");
 med.afterMedical(season);
 check(!G().ltir[healthy.id], "once there's room, he comes off LTIR");
 
 const ai = Object.values(G().ltir).filter((s) => s.team !== "TOR");
 console.log(`  AI clubs on LTIR now: ${ai.length}`);
-check(ai.every((s) => s.seasonEnding || s.relief <= 3_973_228), "AI clubs use LTIR too, within the rules");
+// injured reserve: off the 23, back on it when he's healthy, and nobody's relief outlasts his injury
+const today = () => currentDay(season);
+const mine = () => splitRoster(allPlayers(G()).filter((p) => p.team === "TOR"), G().assignments).nhl;
+const trim = tasksFor(G()).find((t) => t.kind === "roster");
+const many = activeCount(mine());
+if (trim) { simTask(trim); simWith((s) => { for (let i = 0; i < 3; i++) simDay(s); }); } // (the ones who needed waivers are gone after two days)
+console.log(`  Toronto had ${many} on the roster with players back from injured reserve, ${activeCount(mine())} once the assistant sent some down`);
+const n0 = activeCount(mine());
+const star = mine().filter((p) => !onReserve(p) && p.pos !== "G" && !((season.injuries[p.id]?.returnDay ?? 0) > today())).sort((a, b) => a.overall - b.overall)[0];
+season.injuries[star.id] = { playerId: star.id, name: star.name, team: "TOR", pos: star.pos, type: "broken hand", severity: "", day: today(), returnDay: today() + 20, est: [18, 25] };
+med.syncReserve(season);
+check(n0 <= NHL_ROSTER_MAX && activeCount(mine()) === n0 - 1 && mine().some((p) => p.id === star.id), `out three weeks, ${star.name} is on injured reserve and leaves a roster spot open (${n0} to ${activeCount(mine())})`);
+while (activeCount(mine()) < NHL_ROSTER_MAX) {
+  const up = splitRoster(allPlayers(G()).filter((p) => p.team === "TOR"), G().assignments).minors.filter((p) => p.pos !== "G" && !((season.injuries[p.id]?.returnDay ?? 0) > today())).sort((a, b) => a.overall - b.overall)[0];
+  if (G().rosterMove({ up: up.id, down: null, day: today(), waivers: true, downNeedsWaivers: false, emergency: true })) break;
+}
+check(activeCount(mine()) === NHL_ROSTER_MAX && !tasksFor(G()).some((t) => t.kind === "roster"), "the open spots can be filled");
+season.injuries[star.id] = { ...season.injuries[star.id], returnDay: today() };
+med.syncReserve(season);
+const over = tasksFor(G()).find((t) => t.kind === "roster");
+check(activeCount(mine()) === NHL_ROSTER_MAX + 1 && !!over, "healthy again, he counts: one too many is a task");
+simTask(over!);
+check(!tasksFor(G()).some((t) => t.kind === "roster"), "your assistant sends somebody down");
+const hurtNow = injuredSet(season, today());
+check(allPlayers(G()).every((p) => !p.injury || hurtNow.has(p.id)), "nobody healthy is still on injured reserve or getting cap relief for how he opened the season");
+const overCap = LEAGUE.teams.filter((t) => t.tri !== "TOR" && capOf(t.tri) > currentCap(G())).map((t) => t.tri);
+check(overCap.length <= 1, `clubs fit their players back under the cap (over it: ${overCap.join(", ") || "none"})`);
+
+check(ai.every((s) => s.seasonEnding || s.since === 0 || s.relief <= 3_973_228), "AI clubs use LTIR too, within the rules");
 
 // older saves get a medical staff once
 const merge = useGm.persist.getOptions().merge!;

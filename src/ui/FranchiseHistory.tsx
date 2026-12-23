@@ -49,7 +49,7 @@ export function RealChampions() {
   return (
     <section className="sheet">
       <div className="sheet-head"><h2>Stanley Cup champions</h2><span className="note">Real NHL history, {seasonLabel(years[years.length - 1] - 1)} to {seasonLabel(years[0] - 1)}. No Cup was awarded in 1919 (flu pandemic) or 2005 (lockout).</span></div>
-      <div style={{ padding: "var(--sp-2) var(--sp-4) var(--sp-3)", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: "2px var(--sp-4)" }}>
+      <div style={{ padding: "var(--sp-2) var(--edge) var(--sp-3)", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: "2px var(--sp-4)" }}>
         {years.map((y) => (
           <div key={y} className="small"><span className="faint" style={{ display: "inline-block", width: 64 }}>{seasonLabel(y - 1)}</span>{name(data.champions[y])}</div>
         ))}
@@ -126,7 +126,7 @@ export default function FranchiseHistory({ tri }: { tri: string }) {
             <thead><tr><th className="l">Season</th><th>GP</th><th>W</th><th>L</th>{ties && <th>T</th>}<th>OTL</th><th>PTS</th><th>GF</th><th>GA</th><th className="l">Playoffs</th></tr></thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={`${r.y}-${r.game ? "g" : "r"}`} className={r.game ? "mine" : undefined}>
+                <tr key={`${r.y}-${r.game ? "g" : "r"}`} className={r.game ? "marked" : undefined}>
                   <td className="l">
                     {label(r.y)}{r.game && <span className="badge accent" style={{ marginLeft: 6 }} title="Played in this league">This league</span>}
                     {r.name !== (teamByTri(tri)?.name ?? "") && <div className="xs faint">{r.name}</div>}

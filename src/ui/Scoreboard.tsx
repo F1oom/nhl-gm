@@ -43,7 +43,7 @@ export default function Scoreboard({ home, away, homeColor, awayColor, state, ot
   return (
     <section className="sheet sheet-pad gsb" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)", alignItems: "center", gap: "var(--sp-4)" }}>
       <Side tri={away.tri} name={away.name} color={awayColor} goals={state.awayGoals} align="left" />
-      <div style={{ textAlign: "center", minWidth: 140 }}>
+      <div className="gsb-mid" style={{ textAlign: "center", minWidth: 140 }}>
         <div className="num" style={{ fontFamily: "var(--mono)", fontWeight: 500, fontSize: "var(--fs-2xl)", lineHeight: 1 }}>
           {big}
         </div>

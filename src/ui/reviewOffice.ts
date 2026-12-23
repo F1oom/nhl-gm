@@ -3,6 +3,7 @@
  * a review of your club's year told from what actually happened, and the
  * steps from here through the offseason.
  */
+import { signed } from "./format.ts";
 import { useGm, type TeamSeasonLine } from "./store.ts";
 type Gm = ReturnType<typeof useGm.getState>;
 import { LEAGUE, allPlayers, teamByTri } from "./league.ts";
@@ -150,11 +151,12 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
     add(Number(e.when.replace(/\D/g, "")) || 100, whenLabel(e.when, season.year), `${KIND_LABEL[e.kind]}: ${e.name}`, e.d > 0 ? `His rating climbed to ${e.ovr}${e.ahl ? ` while tearing up the AHL` : ""}.` : `His rating slipped to ${e.ovr}.`, GOOD_KINDS.includes(e.kind) ? "good" : "bad");
   }
   // milestones from the inbox: each player's biggest, the four biggest names
-  const newHere = gm.owner.jobs.length > 1 && gm.owner.jobs[gm.owner.jobs.length - 1].team === tri && gm.owner.jobs[gm.owner.jobs.length - 1].year === season.year;
+  // (each says which club it was for; ones from before that was noted go by where he plays now if you came mid-year)
+  const newHere = gm.owner.jobs.length > 1 && gm.owner.jobs[gm.owner.jobs.length - 1].team === tri && gm.owner.jobs[gm.owner.jobs.length - 1].year >= season.year;
   const ms = new Map<string, { m: (typeof gm.inbox)[number]; size: number }>();
   for (const m of gm.inbox.filter((x) => x.kind === "milestone" && x.year === season.year && x.id.startsWith(`ms-${season.year}-`))) {
     const pid = m.id.split("-")[2];
-    if (newHere && players.get(Number(pid))?.team !== tri) continue; // you took this job mid-year: the old club's milestones aren't this one's
+    if (m.club ? m.club !== tri : newHere && players.get(Number(pid))?.team !== tri) continue;
     const size = Number(m.id.split("-")[3]?.replace(/\D/g, "")) * (m.id.endsWith("g" + m.id.split("-")[3]?.replace(/\D/g, "")) ? 2 : 1) || 0;
     if (!ms.has(pid) || ms.get(pid)!.size < size) ms.set(pid, { m, size });
   }
@@ -216,7 +218,7 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
     record: { w: r.w, l: r.l, otl: r.otl, pts: r.pts, gf: r.gf, ga: r.ga },
     leagueRank: all.indexOf(tri) + 1, divRank: divOrder.indexOf(tri) + 1,
     projected, cupOdds: mag?.teams[tri]?.cup ?? null, story,
-    leaders: { points, goalie, rookie: rk ? { id: rk.id, name: rk.name, line: `${rk.g}-${rk.a}-${rk.p} in ${rk.gp}` } : null, plusMinus: pm ? { id: pm.id, name: pm.name, line: `${pm.pm > 0 ? "+" : ""}${pm.pm}` } : null },
+    leaders: { points, goalie, rookie: rk ? { id: rk.id, name: rk.name, line: `${rk.g}-${rk.a}-${rk.p} in ${rk.gp}` } : null, plusMinus: pm ? { id: pm.id, name: pm.name, line: `${signed(pm.pm)}` } : null },
     honours,
   };
 }

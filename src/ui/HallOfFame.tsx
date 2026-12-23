@@ -3,7 +3,8 @@
  * who's on the ballot now with how their case looks, and recently retired
  * players still in the three-year waiting period.
  */
-import { useMemo } from "react";
+import { Fragment, useMemo } from "react";
+import { usePhone } from "./usePhone.ts";
 import { useGm } from "./store.ts";
 import { playerById, teamByTri } from "./league.ts";
 import { legacyOf, REAL_RETIREES, isRealRetiree } from "./legacyOffice.ts";
@@ -13,6 +14,7 @@ import TeamLink from "./TeamLink.tsx";
 import { PageHead } from "./kit.tsx";
 
 export default function HallOfFame() {
+  const phone = usePhone(); // the career line gets a row of its own there
   const hall = useGm((s) => s.hall ?? []);
   const retiredYear = useGm((s) => s.retiredYear ?? {});
   const careers = useGm((s) => s.careers);
@@ -61,7 +63,7 @@ export default function HallOfFame() {
           {classes.map(([year, members]) => (
             <section key={year} className="sheet">
               <div className="sheet-head"><h2>Class of {year}</h2><span className="note">{members.length} inducted</span></div>
-              <div className="cols cols-2" style={{ padding: "var(--sp-3)" }}>
+              <div className="cols cols-2" style={{ padding: "var(--sp-3) var(--edge)" }}>
                 {members.map((m) => (
                   <div key={m.id} className="sheet sheet-pad" style={m.clubs.includes(you ?? "") ? { borderColor: "var(--accent-line)" } : undefined}>
                     <div className="strong" style={{ fontSize: "var(--fs-md)" }}><Who id={m.id} name={m.name} /> <span className="muted small">{m.pos}</span>
@@ -83,16 +85,16 @@ export default function HallOfFame() {
           <div className="sheet-head"><h2>On the ballot</h2><span className="note">for the class of {nextClass}</span></div>
           {ballot.length === 0 ? <div className="empty">No eligible candidates with a real case yet.</div> : (
             <table className="tbl compact">
-              <thead><tr><th className="l">Player</th><th className="l">Career</th><th className="l">Case</th></tr></thead>
+              <thead><tr><th className="l">Player</th>{!phone && <th className="l">Career</th>}<th className="l">Case</th></tr></thead>
               <tbody>
                 {ballot.slice(0, 25).map((c) => {
                   const o = hofOutlook(c.score);
                   return (
-                    <tr key={c.id}>
+                    <Fragment key={c.id}><tr className={phone ? "has-note" : undefined}>
                       <td className="l"><Who id={c.id} name={c.name} /> <span className="faint small">{c.pos}</span><div className="xs faint">retired {c.ry}{c.eligible < nextClass ? `, eligible since ${c.eligible}` : ""}</div></td>
-                      <td className="l small" style={{ whiteSpace: "normal" }}>{careerLine(c.totals, c.pos)}<div className="xs muted">{trophyLine(c.totals)}</div></td>
+                      {!phone && <td className="l small" style={{ whiteSpace: "normal" }}>{careerLine(c.totals, c.pos)}<div className="xs muted">{trophyLine(c.totals)}</div></td>}
                       <td className="l"><span className={`badge ${o.tone}`}>{o.label}</span></td>
-                    </tr>
+                    </tr>{phone && <tr className="note-row"><td colSpan={3}><div>{careerLine(c.totals, c.pos)}. <span className="muted">{trophyLine(c.totals)}</span></div></td></tr>}</Fragment>
                   );
                 })}
               </tbody>
@@ -103,17 +105,17 @@ export default function HallOfFame() {
           <div className="sheet-head"><h2>Waiting period</h2><span className="note">retired, not yet eligible</span></div>
           {waiting.length === 0 ? <div className="empty">No recently retired players with a Hall of Fame case.</div> : (
             <table className="tbl compact">
-              <thead><tr><th className="l">Player</th><th className="l">Career</th><th>Eligible</th><th className="l">Case</th></tr></thead>
+              <thead><tr><th className="l">Player</th>{!phone && <th className="l">Career</th>}<th>Eligible</th><th className="l">Case</th></tr></thead>
               <tbody>
                 {waiting.slice(0, 25).map((c) => {
                   const o = hofOutlook(c.score);
                   return (
-                    <tr key={c.id}>
+                    <Fragment key={c.id}><tr className={phone ? "has-note" : undefined}>
                       <td className="l"><Who id={c.id} name={c.name} /> <span className="faint small">{c.pos}</span></td>
-                      <td className="l small" style={{ whiteSpace: "normal" }}>{careerLine(c.totals, c.pos)}<div className="xs muted">{trophyLine(c.totals)}</div></td>
+                      {!phone && <td className="l small" style={{ whiteSpace: "normal" }}>{careerLine(c.totals, c.pos)}<div className="xs muted">{trophyLine(c.totals)}</div></td>}
                       <td>{c.eligible}</td>
                       <td className="l"><span className={`badge ${o.tone}`}>{o.label}</span></td>
-                    </tr>
+                    </tr>{phone && <tr className="note-row"><td colSpan={3}><div>{careerLine(c.totals, c.pos)}. <span className="muted">{trophyLine(c.totals)}</span></div></td></tr>}</Fragment>
                   );
                 })}
               </tbody>

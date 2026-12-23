@@ -3,6 +3,7 @@
  * call-up button for your players; the four division standings; league
  * leaders; and the Calder Cup playoffs with past champions.
  */
+import { signed } from "./format.ts";
 import { useMemo, useState } from "react";
 import { useGm } from "./store.ts";
 import { useRosterMove } from "./RosterMove.tsx";
@@ -118,7 +119,7 @@ function Club({ ahl, clubId, setClubId, mineId }: { ahl: AhlSeason; clubId: stri
 }
 
 function Line({ s }: { s?: AhlStat }) {
-  return <><td>{s?.gp ?? 0}</td><td>{s?.g ?? 0}</td><td>{s?.a ?? 0}</td><td className="strong">{s?.p ?? 0}</td><td>{s ? (s.pm > 0 ? `+${s.pm}` : s.pm) : 0}</td><td className="dim">{s?.pim ?? 0}</td></>;
+  return <><td>{s?.gp ?? 0}</td><td>{s?.g ?? 0}</td><td>{s?.a ?? 0}</td><td className="strong">{s?.p ?? 0}</td><td>{signed(s?.pm ?? 0)}</td><td className="dim">{s?.pim ?? 0}</td></>;
 }
 
 function Standings({ ahl, mineId, onPick }: { ahl: AhlSeason; mineId?: string; onPick: (id: string) => void }) {

@@ -43,7 +43,7 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
         <h3>Play by play</h3>
         <label className="small row" style={{ gap: 4, marginLeft: "auto" }}><input type="checkbox" checked={shots} onChange={(e) => setShots(e.target.checked)} /> Every shot</label>
       </div>
-      <div style={{ overflowY: "auto", padding: "0 var(--sp-4)" }}>
+      <div style={{ overflowY: "auto", padding: "0 var(--edge)" }}>
         {rows.length === 0 && <div className="empty" style={{ padding: "var(--sp-3) 0" }}>Press play to start the game.</div>}
         <div className="list">
           {rows.map((e, i) => {

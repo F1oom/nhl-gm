@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNav, type View } from "./nav.ts";
-import { useGm, capUsedFor, currentCap } from "./store.ts";
+import { useGm, capUsedFor, currentCap, type DraftState } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
 import { getSeason, simWith, useSeasonTick, peekSeason } from "./season/seasonSession.ts";
 import { currentDay, simDay, simRegularSeason, type Season } from "../engine/season/season.ts";
@@ -19,7 +19,10 @@ import { capForYear, DATA_SEASON, OPENING_GRACE } from "../engine/contracts.ts";
 import { jobStatus } from "../engine/owner.ts";
 import { barColor } from "./teamColors.ts";
 import TeamLogo from "./TeamLogo.tsx";
-import { tasksFor, simAllTasks } from "./tasks.ts";
+import { tasksFor, simAllTasks, SIM_ALL } from "./tasks.ts";
+import { draftOn } from "./offseason.ts";
+import { startOffseason } from "./reviewOffice.ts";
+import { showOnPage } from "./showOnPage.ts";
 
 export interface NavItem { v: View; label: string }
 export interface NavSection { id: string; label: string; items: NavItem[] }
@@ -86,6 +89,13 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
     return () => { document.removeEventListener("mousedown", click); document.removeEventListener("keydown", key); };
   }, [open]);
 
+  // the current page's tab, brought into view when the row is too long for the screen
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = tabs.current, tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (row && tab && row.scrollWidth > row.clientWidth) row.scrollTo({ left: tab.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2 });
+  }, [view]);
+
   const team = teamTri ? teamByTri(teamTri) : null;
   const current = sectionOf(view);
   const job = jobStatus(trust);
@@ -133,7 +143,7 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
         </div>
       </div>
       {team && !fired && current.id !== "home" && (
-        <nav className="subnav" aria-label={`${current.label} pages`}>
+        <nav className="subnav" ref={tabs} aria-label={`${current.label} pages`}>
           {current.items.filter((i) => shown(i.v)).map((i) => (
             <button key={i.v} aria-current={view === i.v ? "page" : undefined} onClick={() => pick(i.v)}>{i.label}<Badge b={badge(i.v)} label="new" /></button>
           ))}
@@ -206,11 +216,24 @@ function simUntilTask(until: number) {
   }
 }
 
-/** The next sensible steps for the season as it stands. */
-export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, you: string): { main: Step; more: Step[]; blocked?: string } {
-  if (gm.draft) return { main: { label: gm.draft.onClock < gm.draft.order.length ? "Go to the draft" : "Free agency", to: gm.draft.onClock < gm.draft.order.length ? "draft" : "freeagency" }, more: [] };
-  if (gm.fa) return { main: { label: "Free agency", to: "freeagency" }, more: [] };
-  if (season.phase === "complete") return { main: { label: "Season review", sub: "Your year, awards, then the offseason", to: "review" }, more: [] };
+/** The draft's next step: to its page, and once you're there, on with it. */
+function draftStep(draft: DraftState, you: string, onPage: boolean): Step {
+  const left = draft.order.slice(draft.onClock);
+  if (draft.lottery && !draft.lotteryRevealed) return onPage ? { label: "On to the draft", sub: "Shows the whole lottery and opens the draft", act: () => useGm.getState().revealLottery() } : { label: "Draft lottery", to: "draft" };
+  if (left[0] === you) return { label: "You’re on the clock", sub: "Pick a prospect from the board", act: () => { useNav.getState().go("draft"); requestAnimationFrame(() => showOnPage(document.getElementById("draft-board"))); } };
+  if (!onPage) return { label: "Go to the draft", to: "draft" };
+  return left.includes(you) ? { label: "Skip to my pick", sub: `${left.indexOf(you)} selection${left.indexOf(you) === 1 ? "" : "s"} from now`, act: () => useGm.getState().draftAutoTo(you) }
+    : { label: "Finish the draft", sub: "You have no picks left", act: () => useGm.getState().draftSimRest() };
+}
+
+/** Pressed in free agency: the page (FreeAgency.tsx) starts the season, as its own button does, or shows what's in the way. */
+export const START_SEASON = "nhl-gm:start-season";
+
+/** The next sensible steps for the season as it stands. On the page a step would take you to, it's that page's own next step. */
+export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, you: string, view?: View): { main: Step; more: Step[]; blocked?: string } {
+  if (draftOn(gm)) return { main: draftStep(gm.draft!, you, view === "draft"), more: [] };
+  if (gm.draft || gm.fa) return { main: view === "freeagency" ? { label: "Start the season", sub: "When you’re done signing players", act: () => window.dispatchEvent(new Event(START_SEASON)) } : { label: "Free agency", to: "freeagency" }, more: [] };
+  if (season.phase === "complete") return { main: view === "review" ? { label: "Start the offseason", sub: "The draft, then free agency", act: () => { startOffseason(season); useNav.getState().go("draft"); } } : { label: "Season review", sub: "Your year, awards, then the offseason", to: "review" }, more: [] };
   if (season.phase === "playoffs") return { main: { label: "Sim a game", sub: "One game in every series", run: (s) => simPlayoffDay(s) }, more: [{ label: "Sim the round", run: simPlayoffRound }, { label: "Sim to the Cup", run: simPlayoffs }] };
   const day = currentDay(season);
   // opening night needs a cap-compliant roster (real rosters get a little leeway in the data season)
@@ -226,7 +249,7 @@ export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, 
   const week: Step = { label: "Sim a week", sub: "Stops at the deadline and the break", run: (s) => { const end = Math.min(stop, currentDay(s) + 7); while (s.phase === "regular" && currentDay(s) < end) simDay(s); } };
   // on until something needs you: a press conference, a trade offer, or the morning of your next game
   const untilEnd = Math.min(stop, mineFromDay(season, you, day + 1)?.day ?? stop);
-  const untilTask: Step = { label: "Sim until a task", sub: "Stops for a press conference, a trade offer or your next game", act: () => simUntilTask(untilEnd) };
+  const untilTask: Step = { label: "Sim until a task", sub: "Stops for anything waiting on you, or your next game", act: () => simUntilTask(untilEnd) };
   // to your next game: stop on the morning of it, so you can watch it or sim it (if you play today, that's today's game and on to the next one)
   let nextGame: Step | null = null;
   const mineFrom = (fromDay: number) => season.schedule.find((g, i) => i >= season.nextGame && !g.result && g.day >= fromDay && (g.homeTri === you || g.awayTri === you));
@@ -253,14 +276,14 @@ function SimControl({ you, open, setOpen }: { you: string; open: boolean; setOpe
   const go = useNav((s) => s.go);
   const gm = useGm();
   const season = getSeason(gm.seasonEpoch, gm.seasonYear);
-  const steps = stepsFor(season, gm, you);
+  const steps = stepsFor(season, gm, you, useNav((s) => s.view));
   const { blocked } = steps;
   let { main, more } = steps;
   // tasks waiting on you hold the sim, as in a football manager: deal with them, or sim them and go on
   const tasks = main.run && !gm.draft && !gm.fa ? tasksFor(gm) : [];
   if (tasks.length) {
     const first = main;
-    more = [{ label: `Sim the task${tasks.length === 1 ? "" : "s"}, then ${first.label.toLowerCase().replace(/^sim /, "")}`, sub: tasks.length === 1 ? tasks[0].simLabel : "Press conferences go to your assistant; offers are turned down", act: () => { simAllTasks(); if (first.run) simWith(first.run); } }, first, ...more.filter((s) => s.label !== "Sim until a task")];
+    more = [{ label: `Sim the task${tasks.length === 1 ? "" : "s"}, then ${first.label.toLowerCase().replace(/^sim /, "")}`, sub: tasks.length === 1 ? tasks[0].simLabel : SIM_ALL, act: () => { simAllTasks(); if (first.run) simWith(first.run); } }, first, ...more.filter((s) => s.label !== "Sim until a task")];
     main = { label: tasks.length === 1 ? "1 task waiting" : `${tasks.length} tasks waiting`, sub: tasks[0].title, to: "inbox" };
   }
   const doStep = (s: Step) => { setOpen(false); if (s.to) go(s.to); else if (s.act) s.act(); else if (s.run) simWith(s.run); };

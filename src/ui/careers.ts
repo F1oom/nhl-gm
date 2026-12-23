@@ -14,7 +14,7 @@
  * speed) belong to you, not a career, so they stay put.
  */
 import { useGm } from "./store.ts";
-import { saveSeason } from "./season/seasonSession.ts";
+import { saveSeason, leagueUnderway } from "./season/seasonSession.ts";
 import { teamByTri } from "./league.ts";
 import { saveStorage, flushSave, sealSave, shelfGet, shelfPut, shelfDelete } from "./saveStore.ts";
 import { PREFIX, summarize, type BackupFile, type Store } from "./backup.ts";
@@ -65,7 +65,7 @@ function describeActive(id: string, old?: CareerEntry): CareerEntry {
   const s = useGm.getState();
   return {
     id, tri: s.teamTri ?? null, club: s.teamTri ? teamByTri(s.teamTri)?.name ?? s.teamTri : null,
-    season: s.teamTri ? seasonLabel(s.seasonYear) : null, savedAt: new Date().toISOString(), copies: old?.copies ?? [],
+    season: s.teamTri || leagueUnderway() ? seasonLabel(s.seasonYear) : null, savedAt: new Date().toISOString(), copies: old?.copies ?? [],
   };
 }
 
@@ -128,6 +128,28 @@ export async function startNewCareer(from?: BackupFile): Promise<void> {
   c.active = id;
   await writeIndex(c);
   await settle();
+}
+
+/** The career you'd go back to from the club picker: the one you played last, if this one has no club yet and nothing in it to lose. */
+export function wayBack(c: Careers): CareerEntry | null {
+  if (useGm.getState().teamTri || leagueUnderway()) return null;
+  return [...c.list].filter((e) => e.id !== c.active).sort((a, b) => b.savedAt.localeCompare(a.savedAt))[0] ?? null;
+}
+
+/** Changed your mind at the club picker: back to the career you were playing, and the empty new one goes (the caller reloads the page). */
+export async function cancelNewCareer(): Promise<void> {
+  const c = await readCareers();
+  const back = wayBack(c);
+  if (!back) throw new Error("There’s no other career to go back to.");
+  const raw = await shelfGet(careerKey(back.id));
+  if (!raw) throw new Error("That career isn’t here any more.");
+  const empty = c.active;
+  unpackCareer(saveStorage, JSON.parse(raw) as BackupFile);
+  c.active = back.id;
+  c.list = c.list.filter((e) => e.id !== empty);
+  await writeIndex(c);
+  await settle();
+  await shelfDelete(careerKey(back.id)).catch(() => {});
 }
 
 /** Delete a career that isn't being played, and its season copies. */

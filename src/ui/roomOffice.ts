@@ -3,6 +3,7 @@
  * settle), promises come due, departures ripple through the room, and it all
  * reaches the inbox and the news. Meetings with unhappy players happen here.
  */
+import { yearsSigned } from "../engine/contracts.ts";
 import { useGm, type NewsItem, type NewsCat } from "./store.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 import { allPlayers, teamByTri } from "./league.ts";
@@ -78,7 +79,7 @@ export function afterRoom(season: Season, morale: Map<number, Morale> | null) {
     log[p.id] = [...(log[p.id] ?? []), m.score].slice(-26);
     const worst = [...m.factors].filter((f) => f.delta < 0).sort((a, b) => a.delta - b.delta)[0];
     const g0 = grievances[p.id];
-    const kept = !!g0?.promise && (g0.promise.kind === "role" ? !m.factors.some((f) => f.label.startsWith("Expects ")) : g0.promise.kind === "extension" ? (p.contract?.yearsRemaining ?? 0) > (g0.promise.years ?? 99) : false);
+    const kept = !!g0?.promise && (g0.promise.kind === "role" ? !m.factors.some((f) => f.label.startsWith("Expects ")) : g0.promise.kind === "extension" ? yearsSigned(p.contract) > (g0.promise.years ?? 99) : false);
     const agent = agentFor(p.id, p.overall);
     const { g, events } = stepGrievance(p.id, g0, { scores: log[p.id], wantsOut: wantsTrade(m.score), day, year, name: p.name, cause: worst?.label ?? "the way the season is going", showman: agent.style === "showman", kept });
     if (g) grievances[p.id] = g; else delete grievances[p.id];
@@ -122,7 +123,7 @@ export function meetPlayer(season: Season, id: number, choice: Meeting): string 
   if (g.met != null && day - g.met < 14 && choice === "earn") return "You talked two weeks ago. Give it time.";
   const p = allPlayers(gm).find((x) => x.id === id);
   if (!p) return "He’s no longer with the club.";
-  const years = p.contract?.yearsRemaining ?? 0;
+  const years = yearsSigned(p.contract);
   if (choice === "extension" && years > 2) return `He’s signed for ${years} more seasons: an extension promise doesn’t mean much yet.`;
   const { g: ng, effect } = meetingOutcome(g, choice, day, traitsOf(p), years);
   const effects = [...room.effects.filter((e) => !(e.ids?.length === 1 && e.ids[0] === id && e.label.startsWith("Promised"))), { year: season.year, until: day + effect.days, label: effect.label, delta: effect.delta, ids: [id] }];

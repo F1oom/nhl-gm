@@ -125,6 +125,8 @@ export function judge(g: OwnerGoal, r: SeasonResult): GoalOutcome {
     met = r.points >= g.points;
     detail = `${r.points} points`;
     if (met) return { text: g.text, met, detail, delta: win + (r.madePlayoffs ? 8 : 0) };
+    // a near miss costs a little, and ten points short costs the lot
+    return { text: g.text, met, detail: `${detail}, ${g.points - r.points} short`, delta: Math.max(loss, -2 * (g.points - r.points)) };
   } else if (g.kind === "payroll") {
     met = r.payroll <= g.max && r.payroll >= (g.min ?? 0);
     detail = r.payroll < (g.min ?? 0) ? `Payroll ${money(r.payroll)}, under the ${money(g.min!)} floor` : `Payroll ${money(r.payroll)}`;
@@ -230,8 +232,8 @@ export function jobStatus(trust: number): { label: string; tone: "good" | "warn"
   return { label: "Hot seat", tone: "bad" };
 }
 
-/** What a goal is worth when met and when missed, for display. */
-export function goalStakes(g: OwnerGoal, lossScale = 1): { win: number; loss: number } {
+/** What a goal is worth when met and when missed, for display. `upTo`: a near miss costs less than that. */
+export function goalStakes(g: OwnerGoal, lossScale = 1): { win: number; loss: number; upTo: boolean } {
   const [win, loss] = weight(g);
-  return { win, loss: lossScale === 1 ? loss : Math.round(loss * lossScale) };
+  return { win, loss: lossScale === 1 ? loss : Math.round(loss * lossScale), upTo: g.kind === "points" || (g.kind === "playoffRounds" && g.rounds > 0) };
 }

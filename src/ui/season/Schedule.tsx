@@ -19,7 +19,7 @@ import { GameShotMap } from "../ShotMap.tsx";
 import type { GameResult } from "../../engine/season/types.ts";
 import type { Position } from "../../engine/types.ts";
 import { canResumeLive, getSeason, simWith, startLiveGame, startLivePlayoff, type LiveGame as LiveHandle } from "./seasonSession.ts";
-import { simPlayoffDay } from "../../engine/season/playoffs.ts";
+import { homeOf, simPlayoffDay } from "../../engine/season/playoffs.ts";
 import LiveGame from "./LiveGame.tsx";
 import BoxScore from "../BoxScore.tsx";
 import PlayerLink from "../PlayerLink.tsx";
@@ -56,14 +56,14 @@ function BoxModal({ box, info, onClose, scene }: { box: CompactBox; info: (id: n
   return (
     <Modal open onClose={onClose} title={`Box score: ${away?.name ?? box.a.t} at ${home?.name ?? box.h.t}`}>
         <div className="dialog-head">
-          <h2 className="row" style={{ gap: "var(--sp-3)" }}>
+          <h2 className="dialog-title row" style={{ gap: "var(--sp-3)" }}>
             <TeamTag tri={box.a.t} label={away?.short ?? box.a.t} /> <span className="num">{box.a.g}</span>
             <span className="faint" style={{ fontWeight: 400 }}>at</span>
             <span className="num">{box.h.g}</span> <TeamTag tri={box.h.t} label={home?.short ?? box.h.t} />
             {box.end !== "REG" && <span className="badge">{box.end}</span>}
           </h2>
           <span className="small muted">By period: {box.periods.map(([h, a]) => `${a}–${h}`).join(", ")}{scene ? <><br />{scene}</> : null}</span>
-          <button className="btn btn-quiet" style={{ marginLeft: "auto" }} onClick={onClose} aria-label="Close box score">Close</button>
+          <button className="btn btn-quiet dialog-x" onClick={onClose} aria-label="Close box score">Close</button>
         </div>
         <div className="dialog-body stack">
           <section className="sheet">
@@ -185,13 +185,12 @@ export default function Schedule() {
   const poRows: { title: string; games: Row[] }[] = [];
   season.playoffs?.rounds.forEach((round, ri) => round.forEach((s, si) => {
     if (s.high !== you && s.low !== you) return;
-    const order = [s.high, s.high, s.low, s.low, s.high, s.low, s.high];
     const opp = s.high === you ? s.low : s.high;
     const yourWins = s.high === you ? s.highWins : s.lowWins, theirWins = s.high === you ? s.lowWins : s.highWins;
     const status = s.winner ? (s.winner === you ? `won ${yourWins}–${theirWins}` : `lost ${yourWins}–${theirWins}`) : `series ${yourWins}–${theirWins}`;
     poRows.push({
       title: `${season.playoffs!.roundNames[ri]} against the ${teamByTri(opp)?.short ?? opp}, ${status}`,
-      games: s.games.map((res, gi) => ({ key: `P${ri}-${si}-${gi}`, label: `${gi + 1}`, home: order[gi], away: order[gi] === s.high ? s.low : s.high, result: res })),
+      games: s.games.map((res, gi) => ({ key: `P${ri}-${si}-${gi}`, label: `${gi + 1}`, home: homeOf(s, gi), away: homeOf(s, gi) === s.high ? s.low : s.high, result: res })),
     });
   }));
 
@@ -243,7 +242,7 @@ export default function Schedule() {
     const opp = homeGame ? r.away : r.home;
     const isNext = nextGame?.key === r.key;
     return (
-      <tr key={r.key} className={isNext ? "mine" : undefined}>
+      <tr key={r.key} className={isNext ? "marked" : undefined}>
         <td className="l dim" style={{ width: 36 }}>{r.label}</td>
         {r.day !== undefined && <td className="l dim" style={{ width: 90 }}>{fmtDay(season.year, r.day, true)}</td>}
         <td className="l"><span className="faint" style={{ display: "inline-block", width: 22 }}>{homeGame ? "vs" : "at"}</span><TeamLink tri={opp} label={teamByTri(opp)?.name ?? opp} />{mqOf(r) && <span className="badge accent" style={{ marginLeft: 6 }} title={`${mqOf(r)!.event.venue}, ${mqOf(r)!.event.city}`}>{mqOf(r)!.event.name}</span>}</td>
@@ -307,7 +306,7 @@ export default function Schedule() {
             </div>
             {poRows.map((s) => (
               <div key={s.title}>
-                <div className="small" style={{ fontWeight: 600, padding: "var(--sp-3) var(--sp-4) 0" }}>{s.title}</div>
+                <div className="small" style={{ fontWeight: 600, padding: "var(--sp-3) var(--edge) 0" }}>{s.title}</div>
                 <table className="tbl compact"><tbody>{s.games.map(gameRow)}</tbody></table>
               </div>
             ))}

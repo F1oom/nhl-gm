@@ -194,7 +194,7 @@ export function makeOffer(ctx: OfferContext, rng: Rng, targetId?: number, opts: 
   for (const pk of ctx.picks) {
     if (pk.round > 4 || ctx.pickOwner(pk.id, pk.originalTeam) !== from) continue;
     if (rebuilding && pk.round <= 2) continue; // rebuilders hoard high picks
-    assets.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
+    assets.push({ kind: "pick", pick: pk, v: pickValue(pk.round, pk.slot) });
   }
   const pkg = buildPackage(assets, give);
   if (!pkg) return null;
@@ -255,9 +255,10 @@ export function shopPlayer(ctx: OfferContext, playerId: number, seed: number): T
 }
 
 /** Total trade value moving each way in an offer, from your side. */
-export function offerValue(ctx: Pick<OfferContext, "players" | "terms">, o: TradeOffer): { send: number; recv: number } {
+export function offerValue(ctx: Pick<OfferContext, "players" | "terms" | "picks">, o: TradeOffer): { send: number; recv: number } {
   const byId = new Map(ctx.players.map((p) => [p.id, p]));
-  const pv = (id: string) => pickValue(Number(id.split("-R")[1]));
+  const slots = new Map(ctx.picks.map((p) => [p.id, p.slot]));
+  const pv = (id: string) => pickValue(Number(id.split("-R")[1]), slots.get(id));
   return {
     send: o.youSend.reduce((s, id) => s + (byId.get(id) ? worthOf(ctx, byId.get(id)!) : 0), 0) + o.sendPicks.reduce((s, id) => s + pv(id), 0),
     recv: o.youReceive.reduce((s, id) => s + (byId.get(id) ? worthOf(ctx, byId.get(id)!) : 0), 0) + o.recvPicks.reduce((s, id) => s + pv(id), 0),
@@ -297,7 +298,7 @@ export function askingPrice(ctx: OfferContext, targetId: number): AskingPrice {
     if (v >= 1) assets.push({ kind: "player", p, v });
   }
   for (const pk of ctx.picks) {
-    if (pk.round <= 4 && ctx.pickOwner(pk.id, pk.originalTeam) === ctx.you) assets.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
+    if (pk.round <= 4 && ctx.pickOwner(pk.id, pk.originalTeam) === ctx.you) assets.push({ kind: "pick", pick: pk, v: pickValue(pk.round, pk.slot) });
   }
 
   const premiums = top3.has(target.id) ? [1.25, 1.35] : [1.1, 1.18, 1.26];

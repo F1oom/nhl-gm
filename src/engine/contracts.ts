@@ -79,6 +79,9 @@ export const DATA_SEASON = 2026;
  */
 export const OPENING_GRACE = 1_500_000;
 
+/** Seasons he's signed for, this one and any extension he's already agreed to. */
+export const yearsSigned = (c: { yearsRemaining: number; extension?: { years: number } } | undefined): number => (c ? c.yearsRemaining + (c.extension?.years ?? 0) : 0);
+
 /** His term for a table or a card: "1 yr, then 8 at $6.6M" when he's signed an extension (beta review B-55). */
 export function termText(c: { yearsRemaining: number; extension?: { years: number; capHit: number } } | undefined, unit = "yr"): string {
   if (!c) return "-";

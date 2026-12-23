@@ -8,7 +8,7 @@
 import { useGm, capUsedFor } from "../src/ui/store.ts";
 import { allPlayers, TEAMS } from "../src/ui/league.ts";
 import { capForYear, formatCap, OPENING_GRACE } from "../src/engine/contracts.ts";
-import { splitRoster, aiAssignments } from "../src/engine/minors.ts";
+import { splitRoster, activeCount, aiAssignments } from "../src/engine/minors.ts";
 
 const G = () => useGm.getState();
 let fails = 0;
@@ -26,7 +26,7 @@ for (const t of TEAMS) {
 console.log(`clubs over the cap even with the opening allowance: ${over}`);
 check(over === 0, "every club fits under the cap on opening night (with the opening allowance)");
 check((s.capReport?.released ?? 0) === 0 && Object.keys(s.rosters).length === 0, "no real roster is touched by the opening cap step");
-check(TEAMS.every((t) => { const r = players.filter((p) => p.team === t.tri); const sp = splitRoster(r, aiAssignments(r)); return sp.nhl.length <= 23 && sp.nhl.filter((p) => p.pos === "G").length >= 2; }), "every club has a legal NHL roster: 23 at most, two goalies at least");
+check(TEAMS.every((t) => { const r = players.filter((p) => p.team === t.tri); const sp = splitRoster(r, aiAssignments(r)); return activeCount(sp.nhl) <= 23 && sp.nhl.filter((p) => p.pos === "G").length >= 2; }), "every club has a legal NHL roster: 23 at most, two goalies at least");
 
 const tri = process.argv[2] ?? "NYI";
 const roster = players.filter((p) => p.team === tri);

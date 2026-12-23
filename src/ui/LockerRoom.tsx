@@ -3,6 +3,8 @@
  * the meetings you can call, every player's mood and its trend, and what's
  * weighing on (or lifting) the room right now.
  */
+import { signed } from "./format.ts";
+import { yearsSigned } from "../engine/contracts.ts";
 import { useState } from "react";
 import { useGm } from "./store.ts";
 import { allPlayers } from "./league.ts";
@@ -66,7 +68,7 @@ export default function LockerRoom() {
                 <p className="small muted">What’s eating him: {g.cause.toLowerCase()}. His agent: {agent.name} ({AGENT_STYLE_LABEL[agent.style].toLowerCase()}).{traitsOf(p).length ? ` ${traitsOf(p).join(", ")}.` : ""}</p>
                 {g.stage !== "promised" && (
                   <div className="locker-meet">{(["role", "trade", "extension", "earn"] as Meeting[]).map((k) => {
-                    const ext = k === "extension" && (p.contract?.yearsRemaining ?? 0) > 2;
+                    const ext = k === "extension" && yearsSigned(p.contract) > 2;
                     return <button key={k} className={`btn btn-sm ${k === "earn" ? "btn-quiet" : ""}`} disabled={ext} title={ext ? "He’s signed for years yet" : MEETING_TEXT[k].detail} onClick={() => act(p.id, k)}>{MEETING_TEXT[k].label}</button>;
                   })}</div>
                 )}
@@ -90,7 +92,7 @@ export default function LockerRoom() {
                   <td className="l"><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.pos}</span></td>
                   <td><span className={`strong ${m ? MOOD_TONE[m.mood] : ""}`}>{m?.score ?? "-"}</span></td>
                   <td><Trend points={room.log[p.id] ?? []} /></td>
-                  <td className={`l small ${top ? (top.delta < 0 ? "bad-t" : "good-t") : "dim"}`}>{top ? `${top.label} (${top.delta > 0 ? "+" : ""}${top.delta})` : "-"}</td>
+                  <td className={`l small ${top ? (top.delta < 0 ? "bad-t" : "good-t") : "dim"}`}>{top ? `${top.label} (${signed(top.delta)})` : "-"}</td>
                 </tr>
               );
             })}</tbody>
@@ -99,7 +101,7 @@ export default function LockerRoom() {
         <section className="sheet">
           <div className="sheet-head"><h2>In the room</h2><span className="note">what everyone feels right now</span></div>
           {effects.length === 0 ? <div className="empty">Nothing in particular: no lost leaders, no distractions.</div> : (
-            <ul className="review-list">{effects.map((e, i) => <li key={i} className={e.delta < 0 ? "bad-t" : "good-t"}>{e.label} ({e.delta > 0 ? "+" : ""}{e.delta}){e.until < 900 ? `, about ${Math.max(1, Math.round((e.until - day) / 7))} more week${Math.round((e.until - day) / 7) === 1 ? "" : "s"}` : ""}</li>)}</ul>
+            <ul className="review-list">{effects.map((e, i) => <li key={i} className={e.delta < 0 ? "bad-t" : "good-t"}>{e.label} ({signed(e.delta)}){e.until < 900 ? `, about ${Math.max(1, Math.round((e.until - day) / 7))} more week${Math.round((e.until - day) / 7) === 1 ? "" : "s"}` : ""}</li>)}</ul>
           )}
           <div className="sheet-foot small muted">Also in every player’s mood: winning or losing, the captaincy, leaders in the room, an unhappy volatile player unsettling everyone, what you’ve said to the press, and training load.</div>
         </section>

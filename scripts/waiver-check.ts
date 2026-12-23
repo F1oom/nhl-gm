@@ -6,7 +6,7 @@
  * Run:  node --import tsx scripts/waiver-check.ts
  */
 import { useGm, needsWaivers, waiverStatusFor, capUsedFor, currentCap, recallsLeft } from "../src/ui/store.ts";
-import { splitRoster, NHL_ROSTER_MAX } from "../src/engine/minors.ts";
+import { splitRoster, activeCount, onReserve, NHL_ROSTER_MAX } from "../src/engine/minors.ts";
 import { exemptionTerms, waiverStatus } from "../src/engine/waivers.ts";
 import { allPlayers } from "../src/ui/league.ts";
 import type { TeamRecord } from "../src/engine/season/types.ts";
@@ -88,19 +88,19 @@ useGm.setState({ waivers: [], tradeDeadline: { year: useGm.getState().seasonYear
 useGm.getState().lockRoster();
 const tor = () => pool().filter((p) => p.team === "TOR");
 const split = () => splitRoster(tor(), useGm.getState().assignments);
-check(Object.keys(useGm.getState().assignments).length >= tor().length - 1 && split().nhl.length <= NHL_ROSTER_MAX, "the first game freezes your roster: every player has his place");
+check(Object.keys(useGm.getState().assignments).length >= tor().length - 1 && activeCount(split().nhl) <= NHL_ROSTER_MAX, "the first game freezes your roster: every player has his place");
 const fullUp = split().minors.find((p) => p.pos !== "G" && p.contract)!;
-const err1 = split().nhl.length >= NHL_ROSTER_MAX ? useGm.getState().rosterMove({ up: fullUp.id, down: null, day: 10, waivers: true, downNeedsWaivers: false, emergency: false }) : "skip";
+const err1 = activeCount(split().nhl) >= NHL_ROSTER_MAX ? useGm.getState().rosterMove({ up: fullUp.id, down: null, day: 10, waivers: true, downNeedsWaivers: false, emergency: false }) : "skip";
 check(!!err1, `a call-up with a full roster needs someone going down (${err1})`);
 const exemptDown = split().nhl.filter((p) => p.pos !== "G" && st(p).kind === "exempt").sort((a, b) => a.overall - b.overall)[0];
 if (exemptDown) {
   const e = useGm.getState().rosterMove({ up: fullUp.id, down: exemptDown.id, day: 10, waivers: true, downNeedsWaivers: false, emergency: false });
   const a = useGm.getState().assignments;
   console.log(`  swap: ${fullUp.name} up, ${exemptDown.name} (exempt) down -> ${e ?? "done"}`);
-  check(!e && a[fullUp.id] === "NHL" && a[exemptDown.id] === "AHL" && split().nhl.length <= NHL_ROSTER_MAX, "an exempt player goes straight down and the call-up comes straight up");
+  check(!e && a[fullUp.id] === "NHL" && a[exemptDown.id] === "AHL" && activeCount(split().nhl) <= NHL_ROSTER_MAX, "an exempt player goes straight down and the call-up comes straight up");
 }
 const vetDown = split().nhl.filter((p) => p.pos !== "G" && needsWaivers(useGm.getState(), p)).sort((a, b) => a.overall - b.overall)[0];
-const nextUp = split().minors.find((p) => p.pos !== "G" && p.contract && p.id !== exemptDown?.id)!;
+const nextUp = split().minors.find((p) => p.pos !== "G" && p.contract && p.id !== exemptDown?.id) ?? split().minors.find((p) => p.pos !== "G" && p.contract)!;
 const e2 = useGm.getState().rosterMove({ up: nextUp.id, down: vetDown.id, day: 20, waivers: true, downNeedsWaivers: true, emergency: false });
 const w = useGm.getState().waivers.find((x) => x.playerId === vetDown.id);
 console.log(`  waive: ${vetDown.name} (${vetDown.overall}) on waivers, ${nextUp.name} waiting -> ${e2 ?? "placed"}`);
@@ -108,7 +108,7 @@ check(!e2 && !!w && w.replacement === nextUp.id && useGm.getState().assignments[
 useGm.getState().processWaivers({ day: 21, records, gpOf: () => 30 });
 const res = useGm.getState().waiverLog.at(-1)!;
 console.log(`  -> ${res.to ? `claimed by ${res.to}` : "cleared"}; ${nextUp.name} is ${useGm.getState().assignments[nextUp.id]}`);
-check(useGm.getState().assignments[nextUp.id] === "NHL" && split().nhl.length <= NHL_ROSTER_MAX, "once he's gone (cleared or claimed) the call-up joins the NHL roster");
+check(useGm.getState().assignments[nextUp.id] === "NHL" && activeCount(split().nhl) <= NHL_ROSTER_MAX, "once he's gone (cleared or claimed) the call-up joins the NHL roster");
 if (!res.to) {
   const mk = useGm.getState().clearedWaivers[vetDown.id];
   check(typeof mk === "object" && mk.gp === 30 && waiverStatusFor(useGm.getState(), vetDown, 35, 25).kind === "cleared" && waiverStatusFor(useGm.getState(), vetDown, 40, 25).kind === "needs", "a cleared player can go down freely until he's played 10 more NHL games");
@@ -120,7 +120,7 @@ check(recallsLeft(useGm.getState()) === 4, "four regular recalls after the trade
 let lastErr: string | null = null;
 for (let i = 0; i < 5; i++) {
   const sp = split();
-  const dn = sp.nhl.filter((p) => p.pos !== "G" && st(p).kind !== "needs").sort((a, b) => a.overall - b.overall)[0];
+  const dn = sp.nhl.filter((p) => p.pos !== "G" && !onReserve(p) && st(p).kind !== "needs").sort((a, b) => a.overall - b.overall)[0];
   const upP = sp.minors.filter((p) => p.pos !== "G" && p.contract && !useGm.getState().waivers.some((x) => x.replacement === p.id)).sort((a, b) => b.overall - a.overall)[0];
   if (!dn || !upP) break;
   lastErr = useGm.getState().rosterMove({ up: upP.id, down: dn.id, day: 140 + i, waivers: true, downNeedsWaivers: false, emergency: false });

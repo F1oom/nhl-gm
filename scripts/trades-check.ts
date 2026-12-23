@@ -19,7 +19,8 @@ const { simDay, currentDay } = await import("../src/engine/season/season.ts");
 const { deadlineStop, deadlineDay, deskFor, advanceDeadlineHour } = await import("../src/ui/deskOffice.ts");
 const { dealLine, CLOSE_HOUR, makeDeadlineDeal, deadlinePremium } = await import("../src/engine/season/deadlineDesk.ts");
 const { Rng } = await import("../src/engine/sim/rng.ts");
-const { generatePicks } = await import("../src/engine/trades.ts");
+const { generatePicks, pickValue } = await import("../src/engine/trades.ts");
+const { pickSlots } = await import("../src/ui/pickOutlook.ts");
 const { deadlineDemand, marketValue, pickMarket, findBroker, retentionCost } = await import("../src/engine/tradeMarket.ts");
 const { marketNow } = await import("../src/ui/tradeOffice.ts");
 const { allPlayers, teamByTri, LEAGUE } = await import("../src/ui/league.ts");
@@ -37,6 +38,17 @@ const kid = pool().find((p) => (p.age ?? 30) <= 21 && (p.potential ?? 0) >= p.ov
 console.log(`  ${vet.name} (${vet.age}, ${vet.overall}, a rental): a contender pays ${f1(marketValue("contender", vet, 0, "in"))} a month out, ${f1(marketValue("contender", vet, 1, "in"))} on deadline day; a rebuilder ${f1(marketValue("rebuilding", vet, 1, "in"))}`);
 check(marketValue("contender", vet, 1, "in") > 1.35 * marketValue("contender", vet, 0, "in") && marketValue("rebuilding", vet, 1, "in") < marketValue("contender", vet, 0, "in"), "contenders pay a growing premium for a rental as the deadline nears; rebuilders don't want him");
 check(marketValue("rebuilding", kid, 0, "in") > marketValue("contender", kid, 0, "in"), `rebuilders pay more for a young player like ${kid.name}`);
+// a pick is worth what the club's finish makes it worth
+{
+  const mean = (r: number) => Array.from({ length: 32 }, (_, i) => pickValue(r, i + 1)).reduce((s, x) => s + x, 0) / 32;
+  check([1, 2, 3, 4].every((r) => Math.abs(mean(r) / pickValue(r) - 1) < 0.05) && pickValue(1, 1) > 2 * pickValue(1, 32) && pickValue(1, 32) > pickValue(2, 1), `an early first is worth over twice a late one (${f1(pickValue(1, 1))} and ${f1(pickValue(1, 32))}), and an average slot what the round was`);
+  const early = pickSlots(G()), tris = LEAGUE.teams.map((t) => t.tri);
+  const rec = (gp: number) => Object.fromEntries(tris.map((tri, i) => [tri, { tri, gp, w: 0, l: 0, otl: 0, pts: Math.round(gp * (0.6 + i * 0.03)), gf: 0, ga: 0, streak: 0 }]));
+  const late = pickSlots(G(), rec(80));
+  const spread = (m: Map<string, number>) => Math.max(...m.values()) - Math.min(...m.values());
+  check(spread(early) < 20 && spread(late) > 30.9, `before the season the guess stays near the middle (${f1(Math.min(...early.values()))} to ${f1(Math.max(...early.values()))}); late on it's the standings`);
+  check(late.get(tris[0])! < 4 && late.get(tris[31])! > 28, "the worst club picks near the top and the best near the end");
+}
 check(pickMarket("rebuilding", 1, 0) > pickMarket("contender", 1, 0) && pickMarket("contender", 1, 1) < pickMarket("contender", 1, 0), "rebuilders prize picks; contenders spend theirs more freely at the deadline");
 const br = findBroker([{ tri: "AAA", room: 9e6, slots: 1, plan: "contender" }, { tri: "BBB", room: 4e6, slots: 2, plan: "rebuilding" }, { tri: "CCC", room: 1e5, slots: 3, plan: "rebuilding" }, { tri: "DDD", room: 9e6, slots: 0, plan: "rebuilding" }], 8_000_000, 1, []);
 check(br?.tri === "BBB" && br.kept === 2_000_000 && Math.abs(br.price - retentionCost(2_000_000, 1)) < 1e-9, "a broker: a rebuilder with the room and a free retention slot takes a quarter of the contract, for a pick worth it");

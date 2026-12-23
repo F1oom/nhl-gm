@@ -6,6 +6,7 @@
  * holdouts away; and the real 2026-27 holdout (Dylan Larkin in Detroit,
  * suspended without pay on October 29, 2026) is in the league from that day.
  */
+import { yearsSigned } from "../engine/contracts.ts";
 import type { Season } from "../engine/season/season.ts";
 import { currentDay } from "../engine/season/season.ts";
 import { dateOf, seasonCalendar } from "../engine/season/calendar.ts";
@@ -68,7 +69,7 @@ export function afterAgents(season: Season) {
     news.push({ id: `n-ho-end-${h.id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "move", weight: 3, teams: [h.team, p.team], players: [h.id],
       title: `${h.name}'s holdout ends with a trade`, body: `The ${full(h.team)} have dealt ${h.name} to the ${full(p.team)}, ending his standoff with the club. He reports to his new team.` });
   }
-  for (const d of Object.values(gm.demands ?? {})) { const p = byId.get(d.id); if (!p || p.team !== d.team) gm.setDemand(null, d.id); }
+  for (const d of Object.values(gm.demands ?? {})) { const p = byId.get(d.id); if (!p || p.team !== d.team || yearsSigned(p.contract) > 1) gm.setDemand(null, d.id); } // traded, or signed for next season after all
 
   // December 1: an unsigned RFA who hasn't signed sits out the season
   gm = useGm.getState();
@@ -99,6 +100,7 @@ export function afterAgents(season: Season) {
     let events = 0;
     for (const p of players.filter((x) => x.team === you).sort((a, b) => b.overall - a.overall)) {
       if (events || gm.holdouts?.[p.id] || gm.demands?.[p.id] || !p.contract || p.contract.unsigned) continue;
+      const talking = gm.talks?.[p.id]?.status === "open" && gm.talks[p.id].year === season.year; // he's at the table with you: he won't walk away from it on his own
       const m = morale?.get(p.id)?.score ?? 60;
       const agent = agentFor(p.id, p.overall);
       const traits = traitsOf(p);
@@ -110,7 +112,7 @@ export function afterAgents(season: Season) {
           links: [{ label: "Roster", view: "team" }, { label: "Trades", view: "trades" }] });
         news.push({ id: `n-ho-${p.id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "office", weight: 3, teams: [you], players: [p.id], title: `${p.name} refuses to play for the ${full(you)}`, body: `${p.name}'s agent says his client wants out, and he won’t suit up again until he’s traded.` });
         events++;
-      } else if (beforeDeadline && p.contract.yearsRemaining <= 1 && p.contract.expiryStatus === "UFA" && rng.chance(wontResignChance({ morale: m, overall: p.overall, style: agent.style, traits, rebuilding: !!rebuilding }))) {
+      } else if (beforeDeadline && !talking && yearsSigned(p.contract) <= 1 && p.contract.expiryStatus === "UFA" && rng.chance(wontResignChance({ morale: m, overall: p.overall, style: agent.style, traits, rebuilding: !!rebuilding }))) {
         gm.setDemand({ id: p.id, name: p.name, team: you, year: season.year, since: day });
         msgs.push({ id: `dm-${p.id}-${season.year}`, kind: "player", year: season.year, when: `Day ${day}`, tone: "warn", title: `${p.name} won’t re-sign`,
           body: `${agent.name}, ${p.name}'s agent, has told you his client won’t sign an extension and will test free agency in the summer${rebuilding ? ": he doesn’t want to be part of a rebuild" : ""}. Trade him before the deadline, or lose him for nothing. He’s still playing hard in the meantime.`,
@@ -134,10 +136,16 @@ export function afterAgents(season: Season) {
   if (msgs.length) useGm.getState().postMessages(msgs.map((m) => ({ ...m, read: false })));
 }
 
+/** Leave him out for now: the season goes on without him (your assistant keeps him on the list). */
+export function leaveOut(id: number) {
+  const h = useGm.getState().holdouts?.[id];
+  if (h) useGm.getState().setHoldout({ ...h, seen: true });
+}
+
 /** Suspend a player who's refusing to play: he forfeits his pay for every day he's out. */
 export function suspend(id: number, day: number) {
   const h = useGm.getState().holdouts?.[id];
-  if (h && h.kind === "refuses") useGm.getState().setHoldout({ ...h, kind: "suspended", since: day });
+  if (h && h.kind === "refuses") useGm.getState().setHoldout({ ...h, kind: "suspended", since: day, seen: true });
 }
 
 /** Sit down with him and his agent: a dealmaker or a loyalist might come round; a hardball agent rarely does. Once a week, three tries at most. */
@@ -160,6 +168,6 @@ export function meet(id: number, season: Season): { ok: boolean; text: string } 
     gm.postNews([{ id: `n-ho-peace-${id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "office", weight: 3, teams: [h.team], players: [id], title: `${p.name} and the ${full(h.team)} make peace`, body: `After ${day - h.since} days away, ${p.name} is back with the ${full(h.team)}. His agent, ${agent.name}, says the two sides have worked things out.` }]);
     return { ok, text };
   }
-  gm.setHoldout({ ...h, meetings: h.meetings + 1, lastMeeting: day });
+  gm.setHoldout({ ...h, meetings: h.meetings + 1, lastMeeting: day, seen: true });
   return { ok, text: `${agent.name} says the only meeting his client wants is with his new team. (${STYLE_LABEL[agent.style].toLowerCase()} agents rarely back down.)` };
 }

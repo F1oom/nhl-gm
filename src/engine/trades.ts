@@ -16,20 +16,28 @@ export interface DraftPickAsset {
   year: number;
   round: number;
   originalTeam: string;
+  slot?: number; // where in the round it's likely to fall, 1 being first (ui/pickOutlook)
 }
 
-/** One future draft (rounds 1–7) per team. */
-export function generatePicks(teamTris: string[], year = 2027): DraftPickAsset[] {
+/** One future draft (rounds 1–7) per team; `slots` says where each club is likely to pick. */
+export function generatePicks(teamTris: string[], year = 2027, slots?: ReadonlyMap<string, number>): DraftPickAsset[] {
   const picks: DraftPickAsset[] = [];
   for (const tri of teamTris) {
-    for (let r = 1; r <= 7; r++) picks.push({ id: `${tri}-${year}-R${r}`, year, round: r, originalTeam: tri });
+    for (let r = 1; r <= 7; r++) picks.push({ id: `${tri}-${year}-R${r}`, year, round: r, originalTeam: tri, ...(slots?.has(tri) ? { slot: slots.get(tri) } : {}) });
   }
   return picks;
 }
 
 const PICK_VALUE: Record<number, number> = { 1: 34, 2: 17, 3: 9, 4: 5.5, 5: 3.5, 6: 2.2, 7: 1.3 };
-export function pickValue(round: number): number {
-  return PICK_VALUE[round] ?? 1;
+/**
+ * A pick's value, by its round and (when it's known) where in the round it should fall. A first-rounder swings
+ * the most: the first overall is worth over twice the last of the round. An average slot is worth the round's value.
+ */
+export function pickValue(round: number, slot?: number): number {
+  const v = PICK_VALUE[round] ?? 1;
+  if (slot == null) return v;
+  const x = Math.max(0, Math.min(1, (32 - slot) / 31)); // 1 for the first pick of the round, 0 for the last
+  return v * (round === 1 ? 0.7 + 0.95 * x * x : 0.87 + 0.26 * x);
 }
 
 /** Trade value of a player (shared scale with pick values). */

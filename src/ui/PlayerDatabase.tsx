@@ -147,7 +147,7 @@ export default function PlayerDatabase() {
                     <td>
                       <span className="row row-actions" style={{ justifyContent: "flex-end", gap: 2 }}>
                         {known.level < 3 && <button className="btn btn-sm btn-quiet" aria-pressed={queued} onClick={() => scout(p.id)}>{queued ? "Unwatch" : "Watch"}</button>}
-                        {p.team && p.team !== "FA" && p.team !== you && <button className="btn btn-sm btn-quiet" onClick={() => tradeWith(p.team)}>Trade talks</button>}
+                        {p.team && p.team !== "FA" && p.team !== you && <button className="btn btn-sm btn-quiet" onClick={() => tradeWith(p.team, p.id)}>Trade talks</button>}
                       </span>
                       {note?.id === p.id && <div className="xs muted">{note.text}</div>}
                     </td>

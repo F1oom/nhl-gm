@@ -44,6 +44,24 @@ function newSeries(a: TeamId, b: TeamId, label: string): Series {
   return { high: a, low: b, highWins: 0, lowWins: 0, games: [], label };
 }
 
+/** Who hosts game `g` of a series (from 0): 2-2-1-1-1 to the higher seed. */
+export const homeOf = (s: Series, g: number): TeamId => [s.high, s.high, s.low, s.low, s.high, s.low, s.high][g];
+
+/** A club's playoff games, oldest first, and the next one of a series it's still in. */
+export interface PlayoffGame { round: number; game: number; homeTri: TeamId; awayTri: TeamId; result?: GameResult }
+export function playoffGamesOf(season: Season, tri: TeamId): { played: PlayoffGame[]; next: PlayoffGame | null } {
+  const played: PlayoffGame[] = [];
+  let next: PlayoffGame | null = null;
+  season.playoffs?.rounds.forEach((round, r) => {
+    const s = round.find((x) => x.high === tri || x.low === tri);
+    if (!s) return;
+    const at = (g: number, result?: GameResult): PlayoffGame => { const homeTri = homeOf(s, g); return { round: r, game: g + 1, homeTri, awayTri: homeTri === s.high ? s.low : s.high, result }; };
+    s.games.forEach((res, g) => played.push(at(g, res)));
+    if (!s.winner) next = at(s.games.length);
+  });
+  return { played, next };
+}
+
 /** Sim every series in the current round, then build the next round (or crown a champion). */
 export function simPlayoffRound(season: Season): Series[] {
   const po = season.playoffs;
@@ -106,14 +124,13 @@ function simSeries(season: Season, s: Series, roundIdx: number, seriesIdx: numbe
 /** The next game of a best-of-7, ready to play (2-2-1-1-1 home ice to the higher seed). */
 export interface SeriesGameSetup { s: Series; roundIdx: number; seriesIdx: number; g: number; homeTri: TeamId; awayTri: TeamId; home: SimTeam; away: SimTeam; seed: number; hurt: Set<number>; intensity: number }
 export function prepareSeriesGame(season: Season, s: Series, roundIdx: number, seriesIdx: number): SeriesGameSetup {
-  const homeOrder: TeamId[] = [s.high, s.high, s.low, s.low, s.high, s.low, s.high];
   // Season-ending injuries (return day beyond the schedule) carry into the playoffs.
   const hurt = new Set<number>();
   for (const id in season.injuries) if (season.injuries[id].returnDay > season.totalDays) hurt.add(Number(id));
   for (const id of season.out ?? []) hurt.add(id); // holdouts don't play in the playoffs either
   for (const s of season.suspensions ?? []) if (s.left > 0) hurt.add(s.playerId); // nor the suspended, until they've sat
   const g = s.games.length;
-  const homeTri = homeOrder[g];
+  const homeTri = homeOf(s, g);
   const awayTri = homeTri === s.high ? s.low : s.high;
   const seed = (Math.imul(season.seed ^ 0x51ed, 2654435761) + roundIdx * 100003 + seriesIdx * 1009 + g * 17) >>> 0;
   const [home, away] = teamsForGame(season, coachLines(season.simTeams.get(homeTri)!, hurt), coachLines(season.simTeams.get(awayTri)!, hurt));

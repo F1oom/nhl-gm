@@ -5,6 +5,7 @@
  * hour at a time, with the calls on your line. Afterwards, the recap: every
  * deal, winners and losers.
  */
+import { signed } from "./format.ts";
 import { useMemo, useState } from "react";
 import { useGm, usePlayerPool } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
@@ -89,8 +90,8 @@ export default function DeadlinePage() {
                   {deals.map((d) => (
                     <tr key={d.id} className={d.buyer === you || d.seller === you ? "mine" : undefined}>
                       <td className="l small dim" style={{ whiteSpace: "nowrap", verticalAlign: "top" }}>{when(d)}</td>
-                      <td className="l small">
-                        <span className="row" style={{ gap: 6, marginBottom: 2 }}><TeamLink tri={d.buyer} /> <span className="faint">from</span> <TeamLink tri={d.seller} />
+                      <td className="l small wrap">
+                        <span className="row-wrap" style={{ gap: "2px 6px", marginBottom: 2 }}><TeamLink tri={d.buyer} /> <span className="faint">from</span> <TeamLink tri={d.seller} />
                           {d.player.expiring && <span className="badge">rental</span>}{d.retained > 0 && <span className="badge accent">{Math.round(d.retained * 100)}% retained</span>}{d.broker && <span className="badge" title={`The ${d.broker.tri} keep another ${Math.round(d.broker.share * 100)}% of his salary${d.broker.pick ? ` for a ${d.broker.pick.label}-round pick` : ""}`}>three-way</span>}</span>
                         {dealLine(d, full)}
                       </td>
@@ -103,7 +104,7 @@ export default function DeadlinePage() {
           <section className="sheet">
             <div className="sheet-head"><h2>The rumour mill</h2><span className="note">league insiders</span></div>
             {desk.rumours.length === 0 ? <div className="empty">{day != null && dl - day > DESK_WINDOW ? "Quiet for now. The rumours start three weeks before the deadline." : "Nothing yet."}</div> : (
-              <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+              <div className="list" style={{ padding: "0 var(--edge)" }}>
                 {[...desk.rumours].reverse().slice(0, 30).map((r) => {
                   const done = r.playerId != null && desk.deals.some((d) => d.player.id === r.playerId);
                   return (
@@ -126,7 +127,7 @@ export default function DeadlinePage() {
                   <thead><tr><th className="l">Club</th><th title="Points back of the last playoff spot (negative: clear of it)">Back</th><th>Space</th><th className="l">Need</th></tr></thead>
                   <tbody>
                     {stances.filter((s) => s.stance === k).sort((a, b) => a.back - b.back).map((s) => (
-                      <tr key={s.tri} className={s.tri === you ? "mine" : undefined}><td className="l"><TeamLink tri={s.tri} /></td><td>{s.back > 0 ? `+${s.back}` : s.back}</td><td className="dim">{s.room > 0 ? formatCap(s.room) : "none"}</td><td className="l small">{GROUP_WORDS[s.need].replace(/^an? /, "")}</td></tr>
+                      <tr key={s.tri} className={s.tri === you ? "mine" : undefined}><td className="l"><TeamLink tri={s.tri} /></td><td>{signed(s.back)}</td><td className="dim">{s.room > 0 ? formatCap(s.room) : "none"}</td><td className="l small">{GROUP_WORDS[s.need].replace(/^an? /, "")}</td></tr>
                     ))}
                   </tbody>
                 </table>

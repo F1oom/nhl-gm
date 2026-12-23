@@ -11,6 +11,7 @@ import { useNav } from "../nav.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { View } from "../../App.tsx";
 import { PageHead, Seg, TeamTag } from "../kit.tsx";
+import TeamLogo from "../TeamLogo.tsx";
 import Traits from "../Traits.tsx";
 import { traitsOf } from "../../engine/personality.ts";
 import { combineClass, combineResults, showResult, testField, rankIn, TESTS, COMBINE_INVITES, type TestKey } from "../../engine/offseason/combine.ts";
@@ -84,7 +85,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
   );
 
   return (
-    <section className="sheet">
+    <section id="draft-board" className="sheet">
       <div className="sheet-head" style={{ flexWrap: "wrap", alignItems: "center" }}>
         <h2>{title}</h2>
         <Seg label="Order" value={sortBy} onChange={setSortBy} options={[{ v: "consensus", label: "Consensus rank" }, { v: "mine", label: "My board" }]} />
@@ -102,12 +103,12 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
               <tr>
                 <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th><th className="l">Pos</th>
                 {COMBINE_COLS.map((k) => <th key={k} title={`${TESTS[k].label} (${TESTS[k].unit}${TESTS[k].lowerIsBetter ? ", lower is better" : ""}): ${TESTS[k].about}`}>{SHORT[k]}</th>)}
-                <th className="l" title="What the interviews turned up">Interview</th><th />
+                <th className="l" title="What the interviews turned up">Interview</th><th className="act"><span className="sr-only">Actions</span></th>
               </tr>
             ) : (
             <tr>
               <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th><th className="l">Pos</th><th>Age</th><th className="l" title="Where he plays: send an amateur scout there to see him">Region</th>
-              <th title="Estimated current rating">OVR</th><th title="Estimated ceiling">POT</th><th className="l">Report</th><th />
+              <th title="Estimated current rating">OVR</th><th title="Estimated ceiling">POT</th><th className="l">Report</th><th className="act"><span className="sr-only">Actions</span></th>
             </tr>
             )}
           </thead>
@@ -124,27 +125,26 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
                   return <td key={k} className={rk <= 10 ? "good-t strong" : rk > field![k].length - 10 ? "dim" : undefined} title={`${TESTS[k].label}: ${showResult(k, v)} ${TESTS[k].unit}, ${rk} of ${field![k].length}`}>{showResult(k, v)}</td>;
                 })}
                 <td className="l">{traitsLine(p)}</td>
-                <td>{canDraft && onDraft && <button className="btn btn-sm btn-primary" onClick={() => onDraft(p.id)}>Draft</button>}</td>
+                <td className="act">{canDraft && onDraft && <button className="btn btn-sm btn-primary" onClick={() => onDraft(p.id)}>Draft</button>}</td>
               </tr>
             ) : (
               <tr key={p.id}>
                 <td className="l dim">{consensusRank.get(p.id)}</td>
-                <td className="l"><span className="row" style={{ gap: 6 }}><ProspectName p={p} />{invited?.has(p.id) && <Traits p={p} />}</span></td>
+                <td className="l"><ProspectName p={p} />{invited?.has(p.id) && <div><Traits p={p} /></div>}</td>
                 <td className="l dim">{p.pos}</td>
                 <td>{p.age}</td>
                 <td className="l small muted">{REGION[prospectRegionOf(p)].name}</td>
                 <td>{rating(r.ovr, (r.ovrHi - r.ovrLo) / 2, r.exact)}</td>
                 <td>{rating(r.pot, Math.round((r.potHi - r.potLo) / 2), r.exact)}</td>
                 <td className="l">
-                  <span className="row" style={{ gap: 3 }} title={SCOUT_LEVEL_LABEL[r.level]} aria-label={SCOUT_LEVEL_LABEL[r.level]}>
+                  <span className="row" style={{ gap: 3 }} role="img" title={SCOUT_LEVEL_LABEL[r.level]} aria-label={SCOUT_LEVEL_LABEL[r.level]}>
                     {Array.from({ length: MAX_SCOUT_LEVEL }, (_, i) => {
                       const fill = Math.max(0, Math.min(1, progress(p.id) - i)); // part-way to the next level, from the games your scouts have seen him in
                       return <span key={i} style={{ width: 14, height: 5, borderRadius: 2, background: `linear-gradient(90deg, ${r.exact ? "var(--good)" : "var(--accent)"} ${fill * 100}%, var(--rule) ${fill * 100}%)` }} />;
                     })}
-                    <span className="xs faint" style={{ marginLeft: 4 }}>{SCOUT_LEVEL_LABEL[r.level]}</span>
                   </span>
                 </td>
-                <td>
+                <td className="act">
                   <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
                     {!r.exact && <button className="btn btn-sm btn-quiet" aria-pressed={watch.includes(p.id)} onClick={() => toggleWatch(p.id)} title="Your scouting list: your amateur scouts watch him first whenever they’re in his region">{watch.includes(p.id) ? "Watching" : "Watch"}</button>}
                     {canDraft && onDraft && <button className="btn btn-sm btn-primary" onClick={() => onDraft(p.id)}>Draft</button>}
@@ -320,6 +320,8 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
   const yourPick = you ? lot.order.indexOf(you) : -1;
   const owner = (i: number) => draft.order[i]; // traded picks belong to someone else
   const name = (t: string) => teamByTri(t)?.name ?? t;
+  const at = n - shown, latest = shown > 0 ? lot.order[at] : null; // the pick just revealed
+  const jump = latest ? lot.field.indexOf(latest) - at : 0;
 
   return (
     <>
@@ -337,6 +339,22 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
           {done && <button className="btn btn-sm btn-primary" onClick={revealLottery}>On to the draft</button>}
         </span>
       </div>
+
+      <section className="sheet lottery-stage" aria-live="polite">
+        {latest ? (
+          <div className="lottery-pick" key={at}>
+            <span className="lottery-no num" aria-label={`Pick ${at + 1}`}>{at + 1}</span>
+            <TeamLogo tri={latest} size={72} />
+            <div>
+              <h2>{name(latest)}</h2>
+              <p className={jump > 0 ? "good-t" : jump < 0 ? "bad-t" : "muted"}>
+                {jump > 0 ? `Up ${jump} from ${ordinal(at + jump + 1)}` : jump < 0 ? `Down ${-jump} from ${ordinal(at + jump + 1)}` : "Right where they were"}
+                {owner(at) !== latest && <span className="muted">. The {teamByTri(owner(at))?.short ?? owner(at)} own this pick</span>}
+              </p>
+            </div>
+          </div>
+        ) : <p className="muted">The {ordinal(n)} pick comes out first, and the first pick last.</p>}
+      </section>
 
       <div className="cols cols-2">
         <section className="sheet">
