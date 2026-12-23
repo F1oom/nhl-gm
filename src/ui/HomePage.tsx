@@ -144,7 +144,7 @@ export default function HomePage() {
             <thead><tr><th className="l">Club</th><th>GP</th>{phone && <th>Pts</th>}<th>W</th><th>L</th><th>OTL</th>{!phone && <th>Pts</th>}</tr></thead>
             <tbody>{division.map(({ t, r }, i) => (
               <tr key={t.tri} className={[t.tri === you ? "mine" : "", i === 2 ? "cut" : ""].join(" ").trim() || undefined}>
-                <td className="l"><span className="dim" style={{ display: "inline-block", width: "2.5ch" }}>{i + 1}</span><TeamLink tri={t.tri} label={phone ? t.short : t.name} /></td>
+                <td className="l"><span className="rank">{i + 1}</span><TeamLink tri={t.tri} label={phone ? t.short : t.name} /></td>
                 <td>{r?.gp ?? 0}</td>{phone && <td className="strong">{r?.pts ?? 0}</td>}<td>{r?.w ?? 0}</td><td>{r?.l ?? 0}</td><td>{r?.otl ?? 0}</td>{!phone && <td className="strong">{r?.pts ?? 0}</td>}
               </tr>
             ))}</tbody>

@@ -50,7 +50,7 @@ export function Seg<T extends string>({ value, options, onChange, label, disable
 /** Team color marker, optionally followed by the tri-code or a name. */
 export function TeamTag({ tri, label }: { tri: string; label?: ReactNode }) {
   return (
-    <span className="row" style={{ display: "inline-flex", gap: 6 }}>
+    <span className="club-tag">
       <TeamLogo tri={tri} size={18} />
       {label ?? tri}
     </span>

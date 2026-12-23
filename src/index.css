@@ -445,6 +445,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .tbl th.act, .tbl td.act { position: sticky; right: 0; z-index: 1; background: var(--sheet); box-shadow: -1px 0 0 var(--rule), inset 0 -1px 0 var(--rule); }
 .tbl thead th.act { z-index: 4; box-shadow: -1px 0 0 var(--rule), inset 0 -2px 0 var(--rule-strong); }
 .tbl.compact td, .tbl.compact th { padding: 5px 6px; }
+/* words right after numbers keep their distance */
+.tbl :is(th, td):not(:first-child, .l, .c) + .l { padding-left: 24px; }
 /* one edge for every table, the same as the heading above it */
 .tbl { --side: var(--edge); }
 .tbl th:first-child, .tbl td:first-child { padding-left: var(--side); }
@@ -702,6 +704,10 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .team-logo { flex: none; object-fit: contain; vertical-align: middle; }
 .board-id { display: inline-flex; align-items: center; gap: var(--sp-3); }
 .board-team.right .board-id { flex-direction: row-reverse; }
+/* a club beside words or numbers: the crest drops a little, and the name keeps the line's own baseline */
+.club-tag { white-space: nowrap; }
+.club-tag > .team-logo { margin-right: 6px; vertical-align: -0.25em; }
+.rank { display: inline-block; width: 2.5ch; color: var(--ink-3); }
 .cal-opp .team-logo { margin-right: 2px; vertical-align: -3px; }
 
 /* the roster: club header, squad table, summary strip */

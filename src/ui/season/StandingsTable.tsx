@@ -32,7 +32,7 @@ export default function StandingsTable({ title, rows, nameOf, clinch, wildcard, 
               <tr key={r.tri} className={r.tri === mine ? "mine" : undefined}>
                 <td className="l">
                   <span className="row" style={{ gap: 0 }}>
-                    <span className="dim" style={{ width: 16 }}>{i + 1}</span>
+                    <span className="rank">{i + 1}</span>
                     <TeamLink tri={r.tri} label={nameOf(r.tri)} />
                     {spot && <span className={`badge ${spot === "division" ? "good" : "warn"}`} style={{ marginLeft: 6 }} title={spot === "division" ? "In a division playoff spot" : "In a wild-card spot"}>{spot === "division" ? "x" : "wc"}</span>}
                   </span>
