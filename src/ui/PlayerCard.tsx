@@ -106,7 +106,7 @@ export default function PlayerCard() {
   // development outlook
   const arc = arcOf(id);
   const d = curveDelta(p.overall, age, pot, p.pos, arc);
-  const outlook = d > 0 ? `Still improving: about +${d} next summer (ceiling ${pot})`
+  const outlook = d > 0 ? `Still improving: about +${d} next summer (potential ${pot})`
     : d === 0 ? (age <= 27 && pot <= p.overall ? "Reached his potential" : "In his prime: holding steady") : `Past his peak: about ${signed(d)} a year from here`;
   const arcState = arcsRaw ?? FRESH_ARCS;
   const seasonYear = gmAll.seasonYear;
@@ -185,7 +185,7 @@ export default function PlayerCard() {
               </div>
             )}
             {full && <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
-              {sk && <>The sim rates him {Math.round(skaterOffense(sk))} on offense and {Math.round(skaterDefense(sk))} on defense.</>}
+              {sk && <>The sim rates him {Math.round(skaterOffense(sk))} on offence and {Math.round(skaterDefense(sk))} on defence.</>}
               {gk && <>The sim rates his goaltending {Math.round(goalieQuality(gk))}.</>}
             </p>}
           </div>

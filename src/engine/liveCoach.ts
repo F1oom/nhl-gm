@@ -29,7 +29,7 @@ export function benchRead(sim: GameSim, side: CoachSide): string[] {
   if (b.backup && ga >= 3 && svPct(b.goalie) < 0.86) out.push(`${b.goalie.name} has let in ${ga} on ${b.goalie.shots} shots. A change in goal could settle things.`);
   if (b.lines[0] >= 1.5) out.push(`Your top line is running out of legs (down ${b.lines[0].toFixed(1)} on their ratings). Rolling four lines would spread the load.`);
   if (period >= 2 && lead < 0) out.push(lead <= -2 ? "Down by two or more: an offensive style creates more, at a price at the other end." : "Down one: the late pull comes into play if it stays this way.");
-  if (period >= 2 && lead > 0) out.push(lead >= 2 ? "Up two: a defensive style would choke the game down." : "Up one: sitting back invites pressure, but cuts the chances against.");
+  if (period >= 2 && lead > 0) out.push(lead >= 2 ? "Up two: a trap style would choke the game down." : "Up one: sitting back invites pressure, but cuts the chances against.");
   if (b.shots + 8 <= opp.shots) out.push(`You're being outshot ${b.shots}-${opp.shots}. A more aggressive forecheck would win the puck back sooner.`);
   if (!b.timeoutUsed && period >= 3) out.push("You still have your timeout: it buys tired legs a breather at a key moment.");
   if (!out.length) out.push("The plan is working. No changes needed.");

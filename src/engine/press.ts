@@ -159,7 +159,7 @@ export function buildPresser(kind: PressKind, c: PressContext, meta: { id: strin
       setup = `Word has leaked that ${P.name} has asked for a trade.`;
       qs.push({ text: `Has ${P.last} asked to be traded?`, options: [
         opt(`${P.last} is part of our future. We're going to work through it.`, "Reassuring", { fans: 2, mood: [one(P.id, 7, "The GM backed him publicly")] }, `GM: ${P.name} "part of our future"`),
-        opt("We'll do what's best for the organisation. No player is bigger than the team.", "Firm", { owner: 1, mood: [one(P.id, -5, "The GM said no player is bigger than the team"), team("steady", "The GM drew a line on trade demands")] }, `"No player is bigger than the team," GM says of ${P.last}`),
+        opt("We'll do what's best for the organization. No player is bigger than the team.", "Firm", { owner: 1, mood: [one(P.id, -5, "The GM said no player is bigger than the team"), team("steady", "The GM drew a line on trade demands")] }, `"No player is bigger than the team," GM says of ${P.last}`),
         opt("I don't discuss private conversations.", "Discreet", { fans: -1, mood: [one(P.id, 2, "The GM kept his request private")] }, `GM mum on ${P.name} trade request`),
       ] });
       break;

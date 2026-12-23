@@ -35,7 +35,7 @@ export default function ProspectReport({ id }: { id: number }) {
           : <>With <strong>{f.club}</strong> ({leagueName(f.league)}); his season hasn’t started.</>}
       </p>
       <dl className="kv" style={{ margin: "0 0 var(--sp-2)" }}>
-        <dt>Projects as</dt><dd>{projection(f.pos, f.pot)} <span className="faint small">(ceiling {f.pot})</span></dd>
+        <dt>Projects as</dt><dd>{projection(f.pos, f.pot)} <span className="faint small">(potential {f.pot})</span></dd>
         <dt>NHL timeline</dt><dd>{when.text}</dd>
         {pr && <><dt>Status</dt><dd>{pr.status === "signed" ? "On his entry-level deal (it slides while he’s in junior)" : pr.mustSignBy ? `Unsigned; sign him by ${pr.mustSignBy}` : "Unsigned; you hold his rights"}</dd></>}
       </dl>

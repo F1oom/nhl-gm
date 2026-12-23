@@ -30,7 +30,7 @@ export default function Deal({ offer, byId, header, actions, worth = valueOfPlay
     <div key={p.id} style={{ padding: "2px 0" }}>
       <PlayerLink id={p.id} name={p.name} bold /><HurtTag id={p.id} />{" "}
       <span className="muted small">
-        {p.pos}, {p.overall} overall{(p.potential ?? 0) > p.overall ? ` (ceiling ${p.potential})` : ""}, age {p.age}, {p.contract ? `${formatCap(p.contract.capHit)} for ${termText(p.contract)}` : "unsigned"}
+        {p.pos}, {p.overall} overall{(p.potential ?? 0) > p.overall ? ` (potential ${p.potential})` : ""}, age {p.age}, {p.contract ? `${formatCap(p.contract.capHit)} for ${termText(p.contract)}` : "unsigned"}
       </span>
     </div>
   );
