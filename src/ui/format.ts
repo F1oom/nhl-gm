@@ -24,3 +24,6 @@ export function signed(n: number, digits = 0): string {
   const v = Number(n.toFixed(digits));
   return v > 0 ? `+${v.toFixed(digits)}` : v < 0 ? `−${Math.abs(v).toFixed(digits)}` : (0).toFixed(digits);
 }
+
+/** "1,518": thousands with a comma. */
+export const num = (n: number) => n.toLocaleString("en-US");

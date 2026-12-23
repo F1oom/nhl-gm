@@ -9,6 +9,7 @@
  * results as games are played (points percentage, regressed toward the
  * projection early on), plus recent form and goal differential.
  */
+import { count } from "./words.ts";
 import type { LeaguePlayer } from "./roster.ts";
 
 const grp = (p: LeaguePlayer) => (p.pos === "G" ? "G" : p.pos === "D" ? "D" : "F");
@@ -81,7 +82,7 @@ export function blurb(f: {
   else if (f.rank >= 28 && f.projRank <= 12) out.push(`Picked ${ord(f.projRank)} in the preseason, a long way from that now.`);
   else if (f.gp >= 20 && f.pace - f.proj >= 12) out.push(`On pace for ${f.pace} points, well ahead of the ${Math.round(f.proj)} projected.`);
   else if (f.gp >= 20 && f.proj - f.pace >= 12) out.push(`On pace for ${f.pace} points, well short of the ${Math.round(f.proj)} projected.`);
-  if (out.length < 2 && f.topScorer && f.topScorer.pts > 0) out.push(`${f.topScorer.name} leads the way with ${f.topScorer.pts} points.`);
+  if (out.length < 2 && f.topScorer && f.topScorer.pts > 0 && !f.hurt?.slice(0, 2).includes(f.topScorer.name)) out.push(`${f.topScorer.name} leads the way with ${count(f.topScorer.pts, "point")}.`);
   if (out.length < 2 && f.goalie && f.goalie.gp >= 4) out.push(f.goalie.sv >= 0.915 ? `${f.goalie.name} has been a wall (${f.goalie.sv.toFixed(3).replace(/^0/, "")}).` : f.goalie.sv < 0.89 ? `${f.goalie.name} has struggled (${f.goalie.sv.toFixed(3).replace(/^0/, "")}).` : "");
   return out.filter(Boolean).slice(0, 2).join(" ") || `On pace for ${f.pace} points.`;
 }

@@ -4,8 +4,11 @@
  * drawn and his fights this season, and any ruling from the Department of
  * Player Safety.
  */
+import { count } from "../engine/words.ts";
 import type { Season } from "../engine/season/season.ts";
 import type { SkaterAttributes } from "../engine/types.ts";
+import { fmtDay } from "../engine/season/calendar.ts";
+import { seasonLabel } from "./kit.tsx";
 import { disciplineOf, disciplineLabel, pimPerGame } from "../engine/sim/discipline.ts";
 import { forfeited, FINE } from "../engine/season/safety.ts";
 import { physicalOf, physicalLabel } from "../engine/sim/physical.ts";
@@ -30,7 +33,7 @@ export default function DisciplineCard({ id, pos, skater, season, salary }: { id
       <p className="small muted" style={{ margin: "0 0 var(--sp-2)" }}>About {phys.hits60.toFixed(1)} hits and {phys.blocks60.toFixed(1)} blocked shots per 60 minutes.</p>
       {s && s.gp > 0 && (
         <dl className="kv" style={{ margin: 0 }}>
-          <dt title="Penalty minutes (a major and a game misconduct is 15)">Penalty minutes</dt><dd><strong>{s.pim}</strong> <span className="faint small">in {s.gp} games</span></dd>
+          <dt title="Penalty minutes (a major and a game misconduct is 15)">Penalty minutes</dt><dd><strong>{s.pim}</strong> <span className="faint small">in {count(s.gp, "game")}</span></dd>
           <dt title="Penalties he drew: fouled by an opponent who went to the box">Penalties drawn</dt><dd>{s.pd ?? 0}</dd>
           {(s.fights ?? 0) > 0 && <><dt>Fights</dt><dd>{s.fights}</dd></>}
           <dt>Hits</dt><dd>{s.hits ?? 0}</dd>
@@ -41,7 +44,7 @@ export default function DisciplineCard({ id, pos, skater, season, salary }: { id
         <ul className="small" style={{ margin: "var(--sp-2) 0 0", paddingLeft: "1.1em" }}>
           {rulings.map((r, i) => (
             <li key={i}>
-              {r.year != null && season && r.year !== season.year ? `${r.year}–${String((r.year + 1) % 100).padStart(2, "0")}, day ${r.day}` : `Day ${r.day}`}: {r.games ? `suspended ${r.games} game${r.games === 1 ? "" : "s"}` : `fined ${money(FINE)}`} for {r.infraction.toLowerCase()}
+              {r.year != null && season && r.year !== season.year ? `${fmtDay(r.year, r.day)}, ${seasonLabel(r.year)}` : fmtDay(r.year ?? season?.year ?? 0, r.day)}: {r.games ? `suspended ${r.games} game${r.games === 1 ? "" : "s"}` : `fined ${money(FINE)}`} for {r.infraction.toLowerCase()}
               {r.auto ? " (automatic)" : r.repeat ? " (a repeat offender)" : ""}
               {r.games > 0 && salary ? <span className="faint">, forfeiting {money(forfeited(r, salary))}</span> : null}
             </li>

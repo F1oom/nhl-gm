@@ -5,6 +5,7 @@
  * a month-by-month read on his play against what a player of his ability
  * should be doing in that league.
  */
+import { count } from "./words.ts";
 import type { Position } from "./types.ts";
 import { leaguePace, leagueOf, leagueName } from "./pipeline.ts";
 
@@ -39,12 +40,12 @@ export function monthRead(name: string, pos: Position, ovr: number, league: stri
     if (!s.sa) return null;
     const sv = (s.sv ?? 0) / s.sa, par = leagueOf(league).svp + (ovr - 72) * 0.0015;
     const pct = sv.toFixed(3).replace(/^0/, "");
-    if (sv >= par + 0.012) return { text: `${name} was outstanding for ${where}: a ${pct} save percentage in ${s.gp} games.`, tone: "good" };
-    if (sv <= par - 0.015) return { text: `A rough month for ${name} in ${where}: ${pct} in ${s.gp} games. The staff wants to see him settle.`, tone: "bad" };
-    return { text: `${name} gave ${where} steady goaltending: ${pct} in ${s.gp} games.` };
+    if (sv >= par + 0.012) return { text: `${name} was outstanding for ${where}: a ${pct} save percentage in ${count(s.gp, "game")}.`, tone: "good" };
+    if (sv <= par - 0.015) return { text: `A rough month for ${name} in ${where}: ${pct} in ${count(s.gp, "game")}. The staff wants to see him settle.`, tone: "bad" };
+    return { text: `${name} gave ${where} steady goaltending: ${pct} in ${count(s.gp, "game")}.` };
   }
   const p = s.g + s.a, ppg = p / s.gp, par = leaguePace(ovr, pos, league);
-  const line = `${s.g}-${s.a}-${p} in ${s.gp} games`;
+  const line = `${s.g}-${s.a}-${p} in ${count(s.gp, "game")}`;
   if (ppg >= par * 1.35 && p >= 4) return { text: `${name} is on a tear for ${where}: ${line}. He's playing above what we expected of him.`, tone: "good" };
   if (ppg <= par * 0.6) return { text: `A quiet month for ${name} with ${where}: ${line}. The staff is working with him on ${pos === "D" ? "moving the puck up ice" : "getting to the net"}.`, tone: "bad" };
   return { text: `${name} had a solid month for ${where}: ${line}, about what we'd expect.` };

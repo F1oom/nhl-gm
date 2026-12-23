@@ -2,7 +2,7 @@
 
 Written December 22, 2026, on the branch `polish-fixes`. It combines the [polish report](polish-report.md) and the [UI critique](ui-critique.md).
 
-**Status: approved December 22, 2026, with the bold picks for choices A to L. Groups 1, 2 and 3 are done, and Group 3 is waiting for you to try it.**
+**Status: approved December 22, 2026, with the bold picks for choices A to L. Groups 1 to 4 are done, and Group 4 is waiting for you to try it.**
 
 ## How to read this
 
@@ -118,21 +118,21 @@ All of these are size S except 4.17, 4.18 and 4.20, which are M.
 | ✅ | 4.9 | "Teams are cut down to 30 contracts." The game's limit is 50. | Happened | Correct the sentence to match the rule. | Polish low |
 | ✅ | 4.10 | A prospect's age and birthday don't match, and an Ontario player is "scouted in Czechia". | In the code. His region comes from his nationality, not where he plays. | Work out age from the birthday on draft day, and region from his league. | Polish low |
 | ✅ | 4.11 | "Wants security" beside a one-year ask. | In the code. Everyone 30 or older gets it. | Show it only when he wants a long deal. | Polish low |
-| ☐ | 4.12 | Wording: "1 games", "1 days", "a aggressive", "A 81% chance", "−2% sooner", "Continue in Draft & scouting", "waive his clause to go there" for your own club, an injured player who "leads the way", two different paces in Power rankings, and the quote marks in the Press room. | "1 games" happened. The others are in the code or the report's pictures. | Fix each one. | Polish low, UI Words |
-| ☐ | 4.13 | "Day 44" where other places use dates. | In the code | Use dates everywhere. | Polish low |
-| ☐ | 4.14 | Mixed formats: "2026-27" and "2026–27", "-13" and "−13", "1518" and "1,518", PTS and Pts, OT and OTL. | Happened for the minus signs. In the code for seasons. | "2026–27", "−13", "1,518", Pts and OTL everywhere. | UI Words |
+| ✅ | 4.12 | Wording: "1 games", "1 days", "a aggressive", "A 81% chance", "−2% sooner", "Continue in Draft & scouting", "waive his clause to go there" for your own club, an injured player who "leads the way", two different paces in Power rankings, and the quote marks in the Press room. | "1 games" happened. The others are in the code or the report's pictures. | Fix each one. | Polish low, UI Words |
+| ✅ | 4.13 | "Day 44" where other places use dates. | In the code | Use dates everywhere. | Polish low |
+| ✅ | 4.14 | Mixed formats: "2026-27" and "2026–27", "-13" and "−13", "1518" and "1,518", PTS and Pts, OT and OTL. | Happened for the minus signs. In the code for seasons. | "2026–27", "−13", "1,518", Pts and OTL everywhere. | UI Words |
 | ✅ | 4.15 | The same goal reads "1st 17:42" in the play-by-play and "1st 2:18" in the box score. | In the code | Time elapsed in both lists. The live clock still counts down. | UI Words |
-| ☐ | 4.16 | Unclear columns: "Then", "ext", and clauses inside Value. | Happened for "Then" and "ext" | "Expires as", "Extended", a Clause column and a key. | UI T5 |
+| ✅ | 4.16 | Unclear columns: "Then", "ext", and clauses inside Value. | Happened for "Then" and "ext" | "Expires as", "Extended", a Clause column and a key. | UI T5 |
 | ✅ | 4.17 | "New" on every story, "99+" on the menus, and repeated news and press questions. | Partly. 20 of 20 stories said "New". The noise was milder in my runs: 8 offers in 100 days, and 45 to 51 unread. | Count only what needs you. Limit repeats of the same story and the same question. | Polish M10 and "Feel", UI Details |
 | ✅ | 4.18 | Long sims freeze the page. | Happened. Nearly a full season took 4.4 seconds. | Show the date moving while it works. | Polish "Feel" |
 | ✅ | 4.19 | Standings has its own Sim buttons that ignore waiting tasks. | Happened | Keep only the top bar's. | UI E5 |
-| ✅ | 4.20 | Too few overtime games. | Happened: 17.9% in my season, 15.5% to 16.5% in the report. In the 50 real games I have saved, it was 22%, but that's a small sample. | Confirm the real figure, then adjust without changing goals per game. Leave it if the two can't both be right. | Polish "Feel" |
+| ✅ | 4.20 | Too few overtime games. | Happened: 17.9% in my season, 15.5% to 16.5% in the report. In the 50 real games I have saved, it was 22%, but that's a small sample. | The real figure is about 21% (20.7% to 20.9% in 2023–24 and 2024–25). Tied games now tighten up late: 21% go to overtime, with goals per game unchanged. | Polish "Feel" |
 | ✅ | 4.21 | Play along the near boards is cut off in Broadcast. | Not checked by me | Tilt the camera down when the puck is there. | Polish, old bug 10 |
 | ✅ | 4.22 | Small text, plain dropdowns, a tiny search icon, a see-through goal graphic, low-contrast amber, similar shot-map colors, and "Home" lit on the Help page. | Happened for amber (4.29), one of the dropdowns and Help. The others are in the code or the report's pictures. | As the UI critique describes. | UI F4, C5, C6, Details, checklist |
 | ✅ | 4.23 | First-visit tips crowd phone screens, stat labels sit above in some places and below in others, long inbox titles are cut, and the difficulty choices are cut off on phones. | Report's pictures | Tip under the title, labels above, and titles that wrap. | UI P7, L4, Tables, checklist |
 | ✅ | 4.24 | A past game's box score takes four clicks, and a tied All-Star game shows one side in bold as if it won. | Report's pictures | Open the box score straight from the date. Bold only a winner. | UI checklist, clicks |
 | ✅ | 4.25 | The README has the wrong deadline rule and old design notes. | Mostly out of date. The table already gives Monday, March 1 for 2026–27. | Check the wording, and describe the club stripe. | Polish low, UI "After the three" |
-| ☐ | 4.26 | Your wording choices: Canadian spelling (B), OVR and POT (C), "Club" (D) and "Trap" (E). | In the code | Use them everywhere. | UI Words |
+| ✅ | 4.26 | Your wording choices: Canadian spelling (B), OVR and POT (C), "Club" (D) and "Trap" (E). | In the code | Use them everywhere. | UI Words |
 | ✅ | 4.27 | A club that fired you can hire you again right away (choice J). | In the code | It won't for five years. | Polish low |
 
 ---

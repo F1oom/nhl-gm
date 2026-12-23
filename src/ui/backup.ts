@@ -44,7 +44,7 @@ export function makeBackup(st: Store, now = new Date()): BackupFile {
   return { app: "nhl-gm", format: 1, savedAt: now.toISOString(), keys };
 }
 
-const seasonLabel = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+const seasonLabel = (y: number) => `${y}–${String((y + 1) % 100).padStart(2, "0")}`;
 
 export function summarize(b: BackupFile): BackupSummary {
   let tri: string | null = null, club: string | null = null, season: string | null = null;
@@ -61,7 +61,7 @@ export function backupFileName(b: BackupFile): string {
   const s = summarize(b);
   let tri = "";
   try { tri = JSON.parse(b.keys[MAIN_KEY]).state.teamTri ?? ""; } catch { /* no club */ }
-  return ["nhl-gm", tri, s.season, b.savedAt.slice(0, 10)].filter(Boolean).join("-") + ".json";
+  return ["nhl-gm", tri, s.season?.replace("–", "-"), b.savedAt.slice(0, 10)].filter(Boolean).join("-") + ".json";
 }
 
 /** What's wrong with a saved front office, or null: a club that exists (or none yet), a season in range, and the parts every career has. */

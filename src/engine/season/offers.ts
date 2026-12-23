@@ -282,7 +282,7 @@ export function askingPrice(ctx: OfferContext, targetId: number): AskingPrice {
   const clause = blockOf(ctx, target, ctx.you);
   if (clause) return { offer: null, reason: clause };
   const V = worthOf(ctx, target);
-  if (V < 1) return { offer: null, reason: `The ${name} would give ${target.name} away: his contract costs more than he's worth. Build the deal in the Trade Center.` };
+  if (V < 1) return { offer: null, reason: `The ${name} would give ${target.name} away: his contract costs more than he's worth. Build the deal in the Trade Centre.` };
   const top3 = new Set([...theirs].sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a)).slice(0, 3).map((p) => p.id));
   if (target.pos === "G" && theirs.filter((p) => p.pos === "G").length <= 2) {
     return { offer: null, reason: `The ${name} won't move a goalie without a replacement.` };

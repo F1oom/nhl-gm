@@ -5,6 +5,7 @@
  * watches: cap space, the owner's trust, your reputation, trade calls,
  * injuries and the prospect pipeline. Every tile opens its full page.
  */
+import { count } from "../engine/words.ts";
 import { PageTip } from "./Onboarding.tsx";
 import { AssistantTop } from "./AssistantPage.tsx";
 import { useGm, usePlayerPool, capUsedFor, currentCap } from "./store.ts";
@@ -16,6 +17,7 @@ import { cupOf, SmytheLine } from "./season/PlayoffBracket.tsx";
 import { playoffGamesOf, simPlayoffDay } from "../engine/season/playoffs.ts";
 import { activeInjuries, currentDay } from "../engine/season/season.ts";
 import type { GameResult } from "../engine/season/types.ts";
+import { seasonLabel } from "./kit.tsx";
 import { fmtDay, whenLabel } from "../engine/season/calendar.ts";
 import { formatCap } from "../engine/contracts.ts";
 import { jobStatus } from "../engine/owner.ts";
@@ -120,10 +122,10 @@ export default function HomePage() {
     <div className="home">
       <div className="home-title">
         <div>
-          <h1>{team.name}, {season.year}-{String((season.year + 1) % 100).padStart(2, "0")}</h1>
+          <h1>{team.name}, {seasonLabel(season.year)}</h1>
           <p>{dateline}</p>
         </div>
-        {r0 && r0.gp > 0 && <div className="fact"><b>{r0.w}-{r0.l}-{r0.otl}</b>{r0.pts} points, {ordinal(place)} in the {team.division}</div>}
+        {r0 && r0.gp > 0 && <div className="fact"><b>{r0.w}-{r0.l}-{r0.otl}</b>{count(r0.pts, "point")}, {ordinal(place)} in the {team.division}</div>}
       </div>
       <PageTip view="home" />
       {cup && (
@@ -203,7 +205,7 @@ export default function HomePage() {
               {next && last?.result && (
                 <p className="last-game"><span className="muted">Last game</span> <strong className={last.result.winner === you ? "good-t" : last.result.endedIn === "REG" ? "bad-t" : "warn-t"}>{last.result.winner === you ? "Won" : "Lost"} {scoreOf(last, you)}</strong> {last.homeTri === you ? "at home to" : "away to"} <TeamLink tri={last.homeTri === you ? last.awayTri : last.homeTri} label={`the ${teamByTri(last.homeTri === you ? last.awayTri : last.homeTri)?.short}`} bare /></p>
               )}
-              {form.length > 0 && <div className="row" style={{ marginTop: "var(--sp-3)", gap: "var(--sp-3)" }}><span className="small muted">Your last {form.length}</span><span className="form">{form.map((f, i) => <span key={i} className={f.r} title={f.label}>{f.r === "w" ? "W" : f.r === "l" ? "L" : "OT"}</span>)}</span></div>}
+              {form.length > 0 && <div className="row" style={{ marginTop: "var(--sp-3)", gap: "var(--sp-3)" }}><span className="small muted">Your last {form.length}</span><span className="form">{form.map((f, i) => <span key={i} className={f.r} title={f.label}>{f.r === "w" ? "W" : f.r === "l" ? "L" : "OTL"}</span>)}</span></div>}
             </>
           ) : <p className="muted" style={{ paddingTop: "var(--sp-3)" }}>{draftOn(gm) ? summerLine(gm, players) : gm.fa ? "Free agency is open: re-sign your own players, then shop the market." : "The season hasn’t started."} <button className="link" onClick={() => go(draftOn(gm) ? "draft" : gm.fa ? "freeagency" : "season")}>{draftOn(gm) ? "Go to the draft" : gm.fa ? "Go to free agency" : "Standings"}</button></p>}
         </Tile>

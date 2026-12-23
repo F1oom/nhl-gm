@@ -102,7 +102,7 @@ function Pundits({ you, weeks, proj, gp, pts }: { you: string; weeks: { week: nu
     <div className={`callout ${pace == null ? "" : diff >= 6 ? "good" : diff <= -6 ? "warn" : ""}`} style={{ marginBottom: "var(--sp-4)" }}>
       <span>
         <strong>The pundits</strong> picked the {team.short} as {take}: {Math.round(mine)} points, {ord(divRank)} in the {team.division} and {ord(projRank)} overall.
-        {pace != null && <> They’re on pace for <strong>{pace}</strong> points, {diff === 0 ? "right on the projection" : `${Math.abs(diff)} ${diff > 0 ? "ahead of" : "behind"} the projection`}.</>}
+        {pace != null && <> After {gp} games they’re on pace for <strong>{pace}</strong> points, {diff === 0 ? "right on the projection" : `${Math.abs(diff)} ${diff > 0 ? "ahead of" : "behind"} the projection`}.</>}
         {ranks.length > 1 && <span className="muted"> Power ranking by week: {ranks.join(", ")}.</span>}
       </span>
     </div>

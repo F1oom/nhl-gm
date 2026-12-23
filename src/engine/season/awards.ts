@@ -19,6 +19,7 @@
  * recorded alongside.
  */
 import type { SeasonPlayerStat, TeamRecord } from "./types.ts";
+import { plus } from "../words.ts";
 import { runVote, leaders, WRITERS, GMS, BROADCASTERS, BYNG, type BallotLine, type Candidate } from "./voting.ts";
 
 export interface AwardWinner {
@@ -85,7 +86,7 @@ function winner(trophy: string, s: SeasonPlayerStat, detail: string): AwardWinne
 
 const svp = (g: SeasonPlayerStat) => (g.shotsAgainst ? g.saves / g.shotsAgainst : 0);
 const svText = (g: SeasonPlayerStat) => svp(g).toFixed(3).replace(/^0/, "");
-const skDetail = (s: SeasonPlayerStat) => `${s.p} pts (${s.g}G, ${s.a}A), ${s.pm >= 0 ? "+" : ""}${s.pm}`;
+const skDetail = (s: SeasonPlayerStat) => `${s.p} pts (${s.g}G, ${s.a}A), ${plus(s.pm)}`;
 const gDetail = (g: SeasonPlayerStat) => `${svText(g)} SV%, ${g.gWins} W, ${g.shutouts} SO`;
 
 export function computeAwards(
@@ -144,11 +145,11 @@ export function computeAwards(
   const over = (r: TeamRecord) => r.pts - (ctx?.proj?.[r.tri] ?? r.pts);
   let jackAdams: StaffWinner | null = null, gmOfYear: StaffWinner | null = null;
   if (ctx?.proj && ctx.coachOf) {
-    const b = top("jackAdams", runVote(teams.map((r) => ({ id: -1, name: ctx.coachOf!(r.tri), team: r.tri, pos: "Coach", score: over(r) + (winPct(r.tri) - 0.5) * 20, detail: `${r.w}-${r.l}-${r.otl}, ${r.pts} pts (${Math.round(over(r)) >= 0 ? "+" : ""}${Math.round(over(r))} on the projection)` })), BROADCASTERS, seed(7)));
+    const b = top("jackAdams", runVote(teams.map((r) => ({ id: -1, name: ctx.coachOf!(r.tri), team: r.tri, pos: "Coach", score: over(r) + (winPct(r.tri) - 0.5) * 20, detail: `${r.w}-${r.l}-${r.otl}, ${r.pts} pts (${plus(Math.round(over(r)))} on the projection)` })), BROADCASTERS, seed(7)));
     if (b) jackAdams = { trophy: "Jack Adams", name: b.name, team: b.team, detail: b.detail };
   }
   if (ctx?.proj && ctx.gmOf) {
-    const b = top("gmOfYear", runVote(teams.map((r) => { const rd = ctx.rounds?.[r.tri] ?? 0; return { id: -1, name: ctx.gmOf!(r.tri), team: r.tri, pos: "GM", score: over(r) + rd * 8, detail: `${r.pts} pts (${Math.round(over(r)) >= 0 ? "+" : ""}${Math.round(over(r))} on the projection)${rd ? `, won ${rd} playoff round${rd === 1 ? "" : "s"}` : ""}` }; }), GMS, seed(8)));
+    const b = top("gmOfYear", runVote(teams.map((r) => { const rd = ctx.rounds?.[r.tri] ?? 0; return { id: -1, name: ctx.gmOf!(r.tri), team: r.tri, pos: "GM", score: over(r) + rd * 8, detail: `${r.pts} pts (${plus(Math.round(over(r)))} on the projection)${rd ? `, won ${rd} playoff round${rd === 1 ? "" : "s"}` : ""}` }; }), GMS, seed(8)));
     if (b) gmOfYear = { trophy: "GM of the Year", name: b.name, team: b.team, detail: b.detail };
   }
 

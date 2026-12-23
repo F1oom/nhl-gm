@@ -74,14 +74,14 @@ export function marketValue(plan: Plan, p: LeaguePlayer, demand: number, side: "
 /**
  * Why a player's clause blocks a trade to `to`, or null: a no-move or no-trade
  * clause means he has to agree, and he agrees only to the clubs on his list
- * (mostly contenders). `approved` overrides the list (a holdout's own demands).
+ * (mostly contenders). `approved` overrides the list (a holdout's own demands); `you` is your club, to say it right.
  */
-export function clauseBlock(p: LeaguePlayer, to: string, contenders: string[], all: string[], approved?: string[]): string | null {
+export function clauseBlock(p: LeaguePlayer, to: string, contenders: string[], all: string[], approved?: string[], you?: string | null): string | null {
   const clause = p.contract?.clause ?? "none";
   if (clause === "none") return null;
   const ok = approved ?? approvedList(p.id, clause, contenders, all, p.team);
   if (ok.includes(to)) return null;
-  return `${p.name} won’t waive his ${clause === "NMC" ? "no-move" : "no-trade"} clause to go there.`;
+  return `${p.name} won’t waive his ${clause === "NMC" ? "no-move" : "no-trade"} clause to ${to === you ? "join you" : "go there"}.`;
 }
 
 /** What a draft pick is worth to a club with this plan (contenders spend theirs more freely as the deadline nears). */

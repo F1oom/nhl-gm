@@ -97,9 +97,9 @@ export function afterFarm(season: Season) {
       // joined the system
       const pr = f.prospect;
       add(f.id, pr?.draft && pr.draft.by === gm.teamTri
-        ? `Joined your system: your ${ordinal(pr.draft.round)}-round pick in ${pr.draft.year} (${ordinal(pr.draft.overall)} overall), playing for ${whereOf(f)}. The staff sees ${f.pos === "G" ? "a goalie" : f.pos === "D" ? "a defenceman" : "a forward"} rated ${f.ovr} with a ceiling of ${f.pot}.`
-        : f.kind === "minors" ? `In your system: ${f.age} years old, rated ${f.ovr} with a ceiling of ${f.pot}, developing with ${f.club}.`
-          : `In your system: you hold his rights${pr?.draft ? ` (drafted ${pr.draft.year}, ${ordinal(pr.draft.overall)} overall${pr.draft.by !== gm.teamTri ? ` by ${pr.draft.by}` : ""})` : ""}. He plays for ${whereOf(f)}; rated ${f.ovr}, ceiling ${f.pot}.`);
+        ? `Joined your system: your ${ordinal(pr.draft.round)}-round pick in ${pr.draft.year} (${ordinal(pr.draft.overall)} overall), playing for ${whereOf(f)}. The staff sees ${f.pos === "G" ? "a goalie" : f.pos === "D" ? "a defenceman" : "a forward"} rated ${f.ovr} with a potential of ${f.pot}.`
+        : f.kind === "minors" ? `In your system: ${f.age} years old, rated ${f.ovr} with a potential of ${f.pot}, developing with ${f.club}.`
+          : `In your system: you hold his rights${pr?.draft ? ` (drafted ${pr.draft.year}, ${ordinal(pr.draft.overall)} overall${pr.draft.by !== gm.teamTri ? ` by ${pr.draft.by}` : ""})` : ""}. He plays for ${whereOf(f)}; rated ${f.ovr}, potential ${f.pot}.`);
       marks[f.id] = markOf(f, season.year, month);
       continue;
     }
@@ -107,7 +107,7 @@ export function afterFarm(season: Season) {
       // a new season: what the summer did for him, and where he's playing now
       const d = f.ovr - m.ovr;
       const moved = whereOf(f) !== m.where;
-      add(f.id, `${d > 0 ? `A good summer: up ${d} to ${f.ovr}` : d < 0 ? `He slipped over the summer, down ${-d} to ${f.ovr}` : `No change over the summer: still ${f.ovr}`} (ceiling ${f.pot}). ${moved ? `He’s moved on to ${whereOf(f)} this season.` : `He’s back with ${whereOf(f)}.`}`, d > 1 ? "good" : d < 0 ? "bad" : undefined);
+      add(f.id, `${d > 0 ? `A good summer: up ${d} to ${f.ovr}` : d < 0 ? `He slipped over the summer, down ${-d} to ${f.ovr}` : `No change over the summer: still ${f.ovr}`} (potential ${f.pot}). ${moved ? `He’s moved on to ${whereOf(f)} this season.` : `He’s back with ${whereOf(f)}.`}`, d > 1 ? "good" : d < 0 ? "bad" : undefined);
       marks[f.id] = markOf(f, season.year, month);
       continue;
     }

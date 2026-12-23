@@ -3,6 +3,7 @@
  * Ratings, contract, status (NHL / minors, injury, mood for your own players),
  * development outlook, trophies, and season-by-season career stats.
  */
+import { count } from "../engine/words.ts";
 import { signed } from "./format.ts";
 import { usePlayerModal } from "./playerModal.ts";
 import TeamLink from "./TeamLink.tsx";
@@ -38,8 +39,8 @@ import type { SkaterAttributes, GoalieAttributes } from "../engine/types.ts";
 
 const SKATER_GROUPS: [string, [keyof SkaterAttributes, string][]][] = [
   ["Skating", [["speed", "Speed"], ["acceleration", "Acceleration"], ["agility", "Agility"]]],
-  ["Offense", [["shooting", "Shooting"], ["finishing", "Finishing"], ["passing", "Passing"], ["puckHandling", "Puck handling"], ["offensiveIQ", "Offensive IQ"]]],
-  ["Defense", [["defensiveIQ", "Defensive IQ"], ["checking", "Checking"], ["shotBlocking", "Shot blocking"], ["faceoffs", "Faceoffs"]]],
+  ["Offence", [["shooting", "Shooting"], ["finishing", "Finishing"], ["passing", "Passing"], ["puckHandling", "Puck handling"], ["offensiveIQ", "Offensive IQ"]]],
+  ["Defence", [["defensiveIQ", "Defensive IQ"], ["checking", "Checking"], ["shotBlocking", "Shot blocking"], ["faceoffs", "Faceoffs"]]],
   ["Physical & mental", [["strength", "Strength"], ["stamina", "Stamina"], ["discipline", "Discipline"], ["hockeyIQ", "Hockey IQ"]]],
 ];
 const POS_LABEL: Record<string, string> = { C: "Centre", LW: "Left wing", RW: "Right wing", D: "Defence", G: "Goalie" };
@@ -106,7 +107,7 @@ export default function PlayerCard() {
   const arc = arcOf(id);
   const d = curveDelta(p.overall, age, pot, p.pos, arc);
   const outlook = d > 0 ? `Still improving: about +${d} next summer (ceiling ${pot})`
-    : d === 0 ? (age <= 27 && pot <= p.overall ? "At his ceiling" : "In his prime: holding steady") : `Past his peak: about ${signed(d)} a year from here`;
+    : d === 0 ? (age <= 27 && pot <= p.overall ? "Reached his potential" : "In his prime: holding steady") : `Past his peak: about ${signed(d)} a year from here`;
   const arcState = arcsRaw ?? FRESH_ARCS;
   const seasonYear = gmAll.seasonYear;
   const ratingHistory = (arcState.history[id] ?? []).map((v, i) => ({ year: ARC_BASE + i, v })).filter((x) => x.v != null && x.year < seasonYear);
@@ -170,7 +171,7 @@ export default function PlayerCard() {
           {demand && <div className="callout warn"><span><strong>Won’t re-sign:</strong> he’s told his club he’ll test free agency.</span></div>}
           {injured && <div className="callout bad"><span><strong>Injured:</strong> {injured.type} ({injured.severity}). Out: {estimateFromToday(injured, currentDay(season!)).toLowerCase()}{gmAll.ltir?.[id] ? ", on LTIR" : ""}.</span></div>}
           <div className="hcard-ratings">
-            {!full && <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>{KNOWLEDGE_LABEL[seen.known.level]}: you don’t have a full scouting report on him, so his detailed ratings and true ceiling are unknown.{watched ? ` He’s on your scouting list: your pro scouts watch him first whenever they’re in ${proRegionName(gmAll, p)}.` : ` Put him on your scouting list, and send a pro scout to ${proRegionName(gmAll, p)}, to find out.`}</p>}
+            {!full && <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>{KNOWLEDGE_LABEL[seen.known.level]}: you don’t have a full scouting report on him, so his detailed ratings and true potential are unknown.{watched ? ` He’s on your scouting list: your pro scouts watch him first whenever they’re in ${proRegionName(gmAll, p)}.` : ` Put him on your scouting list, and send a pro scout to ${proRegionName(gmAll, p)}, to find out.`}</p>}
             {full && sk && SKATER_GROUPS.map(([g, attrs]) => (
               <div key={g} style={{ marginBottom: "var(--sp-3)" }}>
                 <h3 style={{ fontSize: "var(--fs-sm)", color: "var(--ink-2)", marginBottom: 4 }}>{g}</h3>
@@ -199,8 +200,8 @@ export default function PlayerCard() {
                     <dt>Cap hit</dt><dd className="strong">{formatCap(c.capHit)}</dd>
                     <dt>Years left</dt><dd>{c.yearsRemaining}</dd>{/* (no "of N": real deals come with only the years left, not their original length) */}
                     {c.extension ? <>{/* a signed extension takes over when this deal ends (beta review B-61) */}
-                      <dt>Then</dt><dd>Extension signed: {formatCap(c.extension.capHit)} for {c.extension.years} year{c.extension.years === 1 ? "" : "s"}{c.extension.clause !== "none" ? `, with a ${c.extension.clause === "NMC" ? "no-movement" : "no-trade"} clause` : ""}</dd>
-                      <dt>When it ends</dt><dd>{c.extension.expiryStatus === "UFA" ? "Unrestricted free agent" : "Restricted free agent"}, in {c.yearsRemaining + c.extension.years} years</dd>
+                      <dt>Extended</dt><dd>Extension signed: {formatCap(c.extension.capHit)} for {c.extension.years} year{c.extension.years === 1 ? "" : "s"}{c.extension.clause !== "none" ? `, with a ${c.extension.clause === "NMC" ? "no-movement" : "no-trade"} clause` : ""}</dd>
+                      <dt>When it ends</dt><dd>{c.extension.expiryStatus === "UFA" ? "Unrestricted free agent" : "Restricted free agent"}, in {count(c.yearsRemaining + c.extension.years, "year")}</dd>
                     </> : <><dt>When it ends</dt><dd>{c.expiryStatus === "UFA" ? "Unrestricted free agent" : "Restricted free agent"}</dd></>}
                     {c.clause !== "none" && <><dt>Clause</dt><dd>{c.clause === "NMC" ? "No-movement" : "No-trade"}</dd></>}
                     {c.entryLevel && <><dt>Type</dt><dd>Entry-level</dd></>}
@@ -241,7 +242,7 @@ export default function PlayerCard() {
                 {ratingHistory.length > 1 && <RatingHistory points={ratingHistory} />}
                 {turns.length > 0 && (
                   <ul className="dev-turns">{turns.map((e, i) => (
-                    <li key={i}><span className={GOOD_KINDS.includes(e.kind) ? "good-t" : "warn-t"}>{KIND_LABEL[e.kind]}</span> <span className="faint small">{e.when === "Offseason" ? `summer ${e.year}` : `${e.year}–${String((e.year + 1) % 100).padStart(2, "0")}`}</span> <span className="small">{signed(e.d)}{e.pot ? `, ceiling ${signed(e.pot)}` : ""}</span></li>
+                    <li key={i}><span className={GOOD_KINDS.includes(e.kind) ? "good-t" : "warn-t"}>{KIND_LABEL[e.kind]}</span> <span className="faint small">{e.when === "Offseason" ? `summer ${e.year}` : `${e.year}–${String((e.year + 1) % 100).padStart(2, "0")}`}</span> <span className="small">{signed(e.d)}{e.pot ? `, potential ${signed(e.pot)}` : ""}</span></li>
                   ))}</ul>
                 )}
                 {mine && inMinors && age <= 21 && pot > p.overall && <p className="small good-t" style={{ marginTop: 4 }}>Big minutes in the minors add +1 this year.</p>}

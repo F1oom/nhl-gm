@@ -3,6 +3,7 @@
  * a review of your club's year told from what actually happened, and the
  * steps from here through the offseason.
  */
+import { count } from "../engine/words.ts";
 import { signed } from "./format.ts";
 import { useGm, type TeamSeasonLine } from "./store.ts";
 type Gm = ReturnType<typeof useGm.getState>;
@@ -144,7 +145,7 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
   const worstInj = [...hurt].sort((a, b) => (b.returnDay - b.day) * (players.get(b.playerId)?.overall ?? 60) - (a.returnDay - a.day) * (players.get(a.playerId)?.overall ?? 60))[0];
   if (worstInj && worstInj.returnDay - worstInj.day >= 14) {
     const ended = worstInj.returnDay > season.totalDays;
-    add(worstInj.day, day(worstInj.day), `${worstInj.name} goes down`, `${/^[aeiou]/i.test(worstInj.type) ? "An" : "A"} ${worstInj.type} ${ended ? "ended his season" : `cost him about ${Math.max(1, Math.round((worstInj.returnDay - worstInj.day) / 7))} weeks`}.${hurt.length > 1 ? ` ${hurt.length} injuries in all this season.` : ""}`, "bad");
+    add(worstInj.day, day(worstInj.day), `${worstInj.name} goes down`, `${/^[aeiou]/i.test(worstInj.type) ? "An" : "A"} ${worstInj.type} ${ended ? "ended his season" : `cost him about ${count(Math.max(1, Math.round((worstInj.returnDay - worstInj.day) / 7)), "week")}`}.${hurt.length > 1 ? ` ${hurt.length} injuries in all this season.` : ""}`, "bad");
   }
   // development turns during the season
   for (const e of (gm.arcs?.log ?? []).filter((x) => x.team === tri && x.year === season.year && x.when !== "Offseason")) {
@@ -175,7 +176,7 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
       won ? (ri === season.playoffs!.rounds.length - 1 ? "Stanley Cup champions." : `Through to the ${season.playoffs!.roundNames[ri + 1] ?? "next round"}.`) : `The ${full(opp)} ended it in the ${season.playoffs!.roundNames[ri]}.`, won ? "good" : "bad");
   }));
   if (season.phase === "complete" && !season.playoffs?.rounds[0].some((s) => s.high === tri || s.low === tri)) {
-    add(season.totalDays, "April", "No playoffs", `Finished ${ord(divOrder.indexOf(tri) + 1)} in the ${div} with ${r.pts} points.`, "bad");
+    add(season.totalDays, "April", "No playoffs", `Finished ${ord(divOrder.indexOf(tri) + 1)} in the ${div} with ${count(r.pts, "point")}.`, "bad");
   }
   // the affiliate
   const aff = affiliateOf(tri);

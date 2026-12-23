@@ -30,7 +30,7 @@ export interface AiTradeContext {
   day: number;
 }
 
-const GROUP_LABEL: Record<Group, string> = { F: "forward", D: "defenseman", G: "goalie" };
+const GROUP_LABEL: Record<Group, string> = { F: "forward", D: "defenceman", G: "goalie" };
 
 export function makeAiTrade(ctx: AiTradeContext, rng: Rng): LeagueTransaction | null {
   const byTeam = new Map<string, LeaguePlayer[]>();

@@ -4,6 +4,7 @@
  * is won the champion's crest takes the centre. On a narrow screen the rounds
  * stack, East beside West.
  */
+import { count } from "../../engine/words.ts";
 import type { Series } from "../../engine/season/playoffs.ts";
 import type { Season } from "../../engine/season/season.ts";
 import { computeConnSmythe } from "../../engine/season/awards.ts";
@@ -19,7 +20,7 @@ export function cupOf(season: Season) {
   const loser = final.high === tri ? final.low : final.high;
   const mvp = computeConnSmythe(season.playoffStats ?? {}, tri);
   const st = mvp ? season.playoffStats?.[mvp.playerId] : undefined;
-  const line = !st ? "" : st.pos === "G" ? `${st.gWins} wins and a ${(st.saves / Math.max(1, st.shotsAgainst)).toFixed(3).replace(/^0/, "")} save percentage` : `${st.p} points in ${st.gp} games`;
+  const line = !st ? "" : st.pos === "G" ? `${st.gWins} wins and a ${(st.saves / Math.max(1, st.shotsAgainst)).toFixed(3).replace(/^0/, "")} save percentage` : `${count(st.p, "point")} in ${count(st.gp, "game")}`;
   return { tri, name: teamByTri(tri)?.name ?? tri, loser, wins: Math.max(final.highWins, final.lowWins), losses: Math.min(final.highWins, final.lowWins), mvp, line, year: season.year + 1 };
 }
 

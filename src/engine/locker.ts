@@ -14,6 +14,7 @@
  *  - Ripples: losing a leader stings the room; moving a public distraction is
  *    a relief.
  */
+import { count } from "./words.ts";
 
 export type Stage = "simmering" | "requested" | "public" | "promised";
 export type PromiseKind = "role" | "trade" | "extension";
@@ -103,8 +104,8 @@ export function roomFactors(room: RoomState, id: number, year: number, day: numb
 /** Plain words for where a grievance stands. */
 export function stageLabel(g: Grievance, day: number): string {
   if (g.stage === "simmering") return g.leaked ? "Frustrated, and it's in the papers" : "Frustrated";
-  if (g.stage === "requested") return `Asked for a trade, privately: wants an answer in ${Math.max(0, (g.deadline ?? day) - day)} days`;
+  if (g.stage === "requested") return `Asked for a trade, privately: wants an answer in ${count(Math.max(0, (g.deadline ?? day) - day), "day")}`;
   if (g.stage === "public") return "Trade request public";
   const p = g.promise!;
-  return `${p.kind === "role" ? "Promised a bigger role" : p.kind === "trade" ? "Promised a trade" : "Promised an extension"}: ${Math.max(0, p.by - day)} days to deliver`;
+  return `${p.kind === "role" ? "Promised a bigger role" : p.kind === "trade" ? "Promised a trade" : "Promised an extension"}: ${count(Math.max(0, p.by - day), "day")} to deliver`;
 }

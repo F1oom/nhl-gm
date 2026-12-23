@@ -3,6 +3,7 @@
  * calls a GM makes (rush him back, put him on LTIR, activate him); your
  * medical staff; the season's injury report; and who's hurt around the league.
  */
+import { count } from "../engine/words.ts";
 import { ord } from "../engine/rankings.ts";
 import { useState } from "react";
 import { useGm, currentCap, staffFor } from "./store.ts";
@@ -56,7 +57,7 @@ export default function MedicalPage() {
         <section className="sheet" style={{ marginTop: "var(--sp-4)" }}>
           <div className="sheet-head"><h2>Playing hurt</h2><span className="note">rushed back</span></div>
           <table className="tbl compact"><tbody>{rushed.map(([id, r]) => { const p = byId.get(+id); const info = { left: r.until - today }; return (
-            <tr key={id}><td className="l"><PlayerLink id={+id} name={p?.name ?? `#${id}`} /></td><td className="l small">{r.type}</td><td className="l small warn-t">Playing below his best for about {info.left} more days; every game risks aggravating it</td></tr>
+            <tr key={id}><td className="l"><PlayerLink id={+id} name={p?.name ?? `#${id}`} /></td><td className="l small">{r.type}</td><td className="l small warn-t">Playing below his best for about {count(info.left, "more day")}; every game risks aggravating it</td></tr>
           ); })}</tbody></table>
         </section>
       )}

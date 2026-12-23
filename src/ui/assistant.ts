@@ -5,6 +5,7 @@
  * offer, the salary floor before opening night) is in tasks.ts and isn't repeated here. It uses only what you
  * can see: your own players' ratings, results, and what other pages already show.
  */
+import { count } from "../engine/words.ts";
 import { useGm, capUsedFor, currentCap, staffFor, type GmState } from "./store.ts";
 import { allPlayers, teamByTri, LEAGUE } from "./league.ts";
 import type { TeamTab, View } from "./nav.ts";
@@ -189,7 +190,7 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
         const third = rank(LEAGUE.teams.filter((t) => t.division === teamByTri(you)!.division).map((t) => t.tri), season!.records)[2];
         const wild = conferenceField(LEAGUE.teams, season!.records, conf).find((m) => m.label.endsWith("WC2"))!.low;
         const catchable = rank([third, wild], season!.records)[1], back = season!.records[catchable].pts - rec!.pts;
-        add("ownerWin", g.kind, 76, "You’re outside the playoff spots", `${rec!.pts} points in ${gp} games${back > 0 ? `, ${back} behind the ${short(catchable)} for the nearest spot` : `, level with the ${short(catchable)}, who hold the nearest spot on the tiebreaker`}. The owner’s goal: ${lower(g.text)}.`, "owner", "The owner’s goals");
+        add("ownerWin", g.kind, 76, "You’re outside the playoff spots", `${count(rec!.pts, "point")} in ${count(gp, "game")}${back > 0 ? `, ${back} behind the ${short(catchable)} for the nearest spot` : `, level with the ${short(catchable)}, who hold the nearest spot on the tiebreaker`}. The owner’s goal: ${lower(g.text)}.`, "owner", "The owner’s goals");
       } else if (g.kind === "points" && live.gamesPlayed >= 12) {
         add("ownerWin", g.kind, 76, "You’re behind the owner’s points goal", `${st.note}. The owner’s goal: ${lower(g.text)}.`, "owner", "The owner’s goals");
       } else if (g.kind === "youth" && live.gamesPlayed >= 15) {

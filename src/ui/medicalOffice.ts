@@ -5,6 +5,7 @@
  * toward the 23; LTIR also takes his cap hit off the books, until he's healed.
  * He comes back once his club fits him under the cap: until then he sits.
  */
+import { count } from "../engine/words.ts";
 import { useGm, currentCap } from "./store.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 import { allPlayers, teamByTri } from "./league.ts";
@@ -40,7 +41,7 @@ export function ltirCheck(season: Season, id: number): { ok: boolean; why: strin
   const relief = ltirRelief(hit, ltirLimit(season.year, currentCap(gm)), seasonEnding);
   if (season.phase !== "regular") return { ok: false, why: "LTIR placements are for the regular season.", relief, seasonEnding };
   const days = expectedBack - i.day, games = gamesBetween(season, p.team, i.day, expectedBack); // his club now (he may have been traded since)
-  if (days < LTIR_DAYS || games < LTIR_GAMES) return { ok: false, why: `He has to be expected out ${LTIR_DAYS} days and ${LTIR_GAMES} games (about ${Math.max(0, expectedBack - today)} more days on the trainer’s estimate).`, relief, seasonEnding };
+  if (days < LTIR_DAYS || games < LTIR_GAMES) return { ok: false, why: `He has to be expected out ${LTIR_DAYS} days and ${LTIR_GAMES} games (about ${count(Math.max(0, expectedBack - today), "more day")} on the trainer’s estimate).`, relief, seasonEnding };
   return { ok: true, why: "", relief, seasonEnding };
 }
 

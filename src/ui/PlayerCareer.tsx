@@ -3,7 +3,7 @@
  * every league he's played in, from careers.json, loaded on demand) followed
  * by his seasons in this league, plus his draft details and NHL awards.
  */
-import { signed } from "./format.ts";
+import { num, signed } from "./format.ts";
 import { useEffect, useState } from "react";
 import type { CareerRow } from "./store.ts";
 import { teamByTri } from "./league.ts";
@@ -94,7 +94,7 @@ export default function PlayerCareer({ id, isG, league, ahl = [] }: { id: number
           <table className="tbl compact">
             <thead>
               <tr>
-                <th className="l">Season</th><th className="l">Team</th>{showLeague && <th className="l">League</th>}<th>GP</th>
+                <th className="l">Season</th><th className="l">Club</th>{showLeague && <th className="l">League</th>}<th>GP</th>
                 {isG ? <><th>W</th><th>L</th><th>OTL/T</th><th>SO</th><th>GAA</th><th>SV%</th></> : <><th>G</th><th>A</th><th>P</th><th>+/-</th><th>PIM</th></>}
               </tr>
             </thead>
@@ -115,13 +115,13 @@ export default function PlayerCareer({ id, isG, league, ahl = [] }: { id: number
               ))}
               {rows.length > 1 && (
                 <tr className="group">
-                  <td>Totals</td><td />{showLeague && <td />}<td style={{ textAlign: "right" }}>{gp}</td>
+                  <td>Totals</td><td />{showLeague && <td />}<td style={{ textAlign: "right" }}>{num(gp)}</td>
                   {isG ? <>
-                    <td style={{ textAlign: "right" }}>{sum(10)}</td><td style={{ textAlign: "right" }}>{sum(11)}</td><td style={{ textAlign: "right" }}>{sum(12)}</td><td style={{ textAlign: "right" }}>{sum(13)}</td>
+                    <td style={{ textAlign: "right" }}>{num(sum(10))}</td><td style={{ textAlign: "right" }}>{num(sum(11))}</td><td style={{ textAlign: "right" }}>{num(sum(12))}</td><td style={{ textAlign: "right" }}>{num(sum(13))}</td>
                     <td style={{ textAlign: "right" }}>{wavg(14)?.toFixed(2) ?? "-"}</td><td style={{ textAlign: "right" }}>{sv(wavg(15))}</td>
                   </> : <>
-                    <td style={{ textAlign: "right" }}>{sum(5)}</td><td style={{ textAlign: "right" }}>{sum(6)}</td><td style={{ textAlign: "right" }}>{sum(7)}</td>
-                    <td style={{ textAlign: "right" }}>{showLeague ? "" : pm(sum(9))}</td><td style={{ textAlign: "right" }}>{sum(8)}</td>
+                    <td style={{ textAlign: "right" }}>{num(sum(5))}</td><td style={{ textAlign: "right" }}>{num(sum(6))}</td><td style={{ textAlign: "right" }}>{num(sum(7))}</td>
+                    <td style={{ textAlign: "right" }}>{showLeague ? "" : pm(sum(9))}</td><td style={{ textAlign: "right" }}>{num(sum(8))}</td>
                   </>}
                 </tr>
               )}

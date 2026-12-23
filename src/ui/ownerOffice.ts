@@ -3,6 +3,7 @@
  * season's goals when it opens, measures progress against them, and runs the
  * review when the season is over.
  */
+import { count } from "../engine/words.ts";
 import leagueData from "../data/generated/league.json";
 import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
 import type { Season } from "../engine/season/season.ts";
@@ -147,9 +148,9 @@ export function runOwnerCheckIn(season: Season | null = peekSeason()) {
     now.ownerCheckIn({ year: season.year, team: tri, mark, delta, trustAfter, note: raw.note }, fired);
     const tone = delta > 0 ? "good" : delta <= -6 ? "bad" : delta < 0 ? "warn" : undefined;
     now.postMessages([{
-      id: `owner-checkin-${season.year}-${tri}-${mark}`, kind: "owner", year: season.year, when: `${rec.gp} games in`, tone, read: false,
+      id: `owner-checkin-${season.year}-${tri}-${mark}`, kind: "owner", year: season.year, when: `${count(rec.gp, "game")} in`, tone, read: false,
       title: fired ? "You’ve been fired" : delta < 0 ? "The owner isn’t happy" : delta > 0 ? "The owner likes what they see" : "The owner checks in",
-      body: `${record} after ${rec.gp} games. ${raw.note} Trust ${delta >= 0 ? "went" : "fell"} from ${trustBefore} to ${trustAfter}${fired ? ", and they’ve made a change." : trustAfter < 40 ? ": you’re on the hot seat." : "."}`,
+      body: `${record} after ${count(rec.gp, "game")}. ${raw.note} Trust ${delta >= 0 ? "went" : "fell"} from ${trustBefore} to ${trustAfter}${fired ? ", and they’ve made a change." : trustAfter < 40 ? ": you’re on the hot seat." : "."}`,
       links: [{ label: "Owner", view: "owner" }],
     }]);
   });

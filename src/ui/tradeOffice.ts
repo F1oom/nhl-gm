@@ -1,5 +1,5 @@
 /**
- * The trade market right now, for the Trade Center: each AI club's plan
+ * The trade market right now, for the Trade Centre: each AI club's plan
  * (contending, on the bubble, rebuilding: engine/season/aiGm), how hot the
  * deadline market is, and the clubs that could broker a deal by retaining
  * salary (engine/tradeMarket).
@@ -45,14 +45,14 @@ export function marketNow(gm: Gm, season: Season | null): Market {
   };
 }
 
-/** Trade terms with the parts the Trade Center shows on their own. */
+/** Trade terms with the parts the Trade Centre shows on their own. */
 export interface FullTerms extends TradeTerms {
   year: number; // the cap year contracts are priced from
   miss: (p: LeaguePlayer) => number; // share of this season he'll miss hurt
 }
 
 /**
- * The terms every trade screen prices players by (the Trade Center, AI offers, the trade block,
+ * The terms every trade screen prices players by (the Trade Centre, AI offers, the trade block,
  * asking prices, pitches): value plus contract cost (engine/tradeMarket.contractBurden), with the
  * time he'll miss hurt as dead money, and no-move and no-trade clauses (clauseBlock).
  * `offseasonWire`: a trade made on the offseason side of the calendar, with no games left this season.
@@ -83,7 +83,7 @@ export function tradeTerms(gm: Gm, season: Season | null, market?: Market, offse
     block: (p, to) => {
       if ((p.contract?.clause ?? "none") === "none") return null;
       contenders ??= [...(market ?? marketNow(gm, season)).plans].filter(([, pl]) => pl === "contender").map(([t]) => t);
-      return clauseBlock(p, to, contenders, all, gm.holdouts?.[p.id]?.approved);
+      return clauseBlock(p, to, contenders, all, gm.holdouts?.[p.id]?.approved, gm.teamTri);
     },
   };
 }

@@ -7,7 +7,7 @@
  *  - The aging curve depends on the position, as in the real league:
  *    defencemen peak about a year after forwards, goalies about two.
  *  - Each summer can bring a turn: a breakout, a stall (two in a row and the
- *    ceiling drops), a regression, a late bloom, a bounce-back, defying age or
+ *    potential drops), a regression, a late bloom, a bounce-back, defying age or
  *    hitting the wall. Production, ice time and a veteran mentor on his line
  *    tilt the odds.
  *  - During the season a young player tearing it up can break out on the spot,
@@ -45,13 +45,13 @@ export const ARC_LABEL: Record<Arc, string> = {
 };
 export const ARC_NOTE: Record<Arc, string> = {
   steady: "Should follow a normal curve: growth into his mid-twenties, a plateau, then a gradual decline.",
-  lateBloomer: "Scouts expect him to keep improving into his late twenties, and his ceiling may rise.",
+  lateBloomer: "Scouts expect him to keep improving into his late twenties, and his potential may rise.",
   earlyPeak: "Likely to peak early and start to slip sooner than most.",
   ageless: "Built to last: expect him to hold his game well into his thirties.",
   fastFader: "When the decline comes, it could come quickly.",
 };
 export const KIND_LABEL: Record<ArcKind, string> = {
-  breakout: "Breakout", lateBloom: "Late bloom", stall: "Stalled", bust: "Ceiling lowered", regression: "Regressed", bounceBack: "Bounced back",
+  breakout: "Breakout", lateBloom: "Late bloom", stall: "Stalled", bust: "Potential lowered", regression: "Regressed", bounceBack: "Bounced back",
   defyingAge: "Defying age", hitTheWall: "Hit the wall", midBreakout: "Mid-season breakout", midWall: "Hit the wall",
 };
 export const GOOD_KINDS: ArcKind[] = ["breakout", "lateBloom", "bounceBack", "defyingAge", "midBreakout"];
@@ -118,7 +118,7 @@ export function summerTurn(x: SummerInput, rng: Rng): SummerTurn {
   // league spread of production against expectation: median 0.91, 10th percentile 0.49, 90th 1.44
   const hot = x.perf !== null && perf >= 1.45 ? 0.12 : x.perf !== null && perf >= 1.2 ? 0.05 : 0;
   const cold = x.perf !== null && perf < 0.5 ? 0.08 : 0;
-  // late bloomers' ceilings creep up through their early twenties
+  // late bloomers' potentials creep up through their early twenties
   const creep = x.arc === "lateBloomer" && x.age >= 21 && x.age <= 27 && rng.chance(0.35) ? rng.int(1, 2) : 0;
   const out = (d: number, pot: number, kind?: ArcKind): SummerTurn => ({ d, pot: pot + creep, kind });
 
@@ -172,12 +172,12 @@ export function ahlPerformance(p: Pick<LeaguePlayer, "overall" | "pos" | "skater
 export function arcStory(e: ArcEvent, club: string): { title: string; body: string } {
   const who = `the ${e.age}-year-old ${art(e.pos)}`;
   switch (e.kind) {
-    case "breakout": return { title: `${e.name} breaks out`, body: `${club}'s ${e.name} came to camp a different player. ${cap(who)} jumps ${e.d} to ${e.ovr}${e.pot > 0 ? ", and scouts have raised his ceiling" : ""}.${e.note ? ` ${e.note}` : ""}` };
+    case "breakout": return { title: `${e.name} breaks out`, body: `${club}'s ${e.name} came to camp a different player. ${cap(who)} jumps ${e.d} to ${e.ovr}${e.pot > 0 ? ", and scouts have raised his potential" : ""}.${e.note ? ` ${e.note}` : ""}` };
     case "midBreakout": if (e.ahl) return { title: `${e.name} is tearing up the AHL`, body: `${cap(who)} is dominating for the ${e.ahl}, ${club}'s affiliate, and his rating climbs to ${e.ovr}. A call-up can't be far off.` };
       return { title: `${e.name} is figuring it out`, body: `Twenty-plus games in, ${who} is playing well above his billing for ${club}. Coaches say the game has slowed down for him: his rating climbs to ${e.ovr}.` };
     case "lateBloom": return { title: `A late bloom for ${e.name}`, body: `Few saw it coming: at ${e.age}, ${e.name} has taken another step for ${club}, up to ${e.ovr}. Some players just take longer.` };
     case "stall": return { title: `${e.name}'s development stalls`, body: `${cap(who)} didn't take the step ${club} hoped for this summer and holds at ${e.ovr}.${e.note ? ` ${e.note}` : ""}` };
-    case "bust": return { title: `Questions about ${e.name}'s ceiling`, body: `A second summer without progress for ${club}'s ${e.name}. Scouts have lowered their projection for ${who}.` };
+    case "bust": return { title: `Questions about ${e.name}'s potential`, body: `A second summer without progress for ${club}'s ${e.name}. Scouts have lowered their projection for ${who}.` };
     case "regression": return { title: `A step back for ${e.name}`, body: `${cap(who)} went the wrong way this summer, slipping to ${e.ovr}. ${club} will want to know why.` };
     case "bounceBack": return { title: `${e.name} bounces back`, body: `After a rough year, ${e.name} has his game back. ${club}'s ${art(e.pos)} climbs to ${e.ovr}.` };
     case "defyingAge": return { title: `${e.name} is defying age`, body: `At ${e.age}, ${e.name} shows no sign of slowing down for ${club}. The decline everyone expected hasn't come.` };

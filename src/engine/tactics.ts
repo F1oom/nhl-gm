@@ -117,7 +117,7 @@ export function skaterFatigue(toiSeconds: number, stamina: number, rate = 1): nu
 }
 
 export const TACTIC_LABELS = {
-  style: { offensive: "Offensive", balanced: "Balanced", defensive: "Defensive" },
+  style: { offensive: "Offensive", balanced: "Balanced", defensive: "Trap" },
   forecheck: { passive: "Passive", normal: "Normal", aggressive: "Aggressive" },
   deployment: { ride: "Ride top lines", balanced: "Balanced", roll: "Roll four lines" },
   goalieWorkload: { heavy: "Heavy", normal: "Normal", split: "Split" },

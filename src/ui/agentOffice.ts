@@ -6,6 +6,7 @@
  * holdouts away; and the real 2026-27 holdout (Dylan Larkin in Detroit,
  * suspended without pay on October 29, 2026) is in the league from that day.
  */
+import { count } from "../engine/words.ts";
 import { yearsSigned } from "../engine/contracts.ts";
 import type { Season } from "../engine/season/season.ts";
 import { currentDay } from "../engine/season/season.ts";
@@ -165,7 +166,7 @@ export function meet(id: number, season: Season): { ok: boolean; text: string } 
     gm.addBoosts([{ year: season.year, until: day + 45, label: "Made peace with the club", ids: { [id]: 30 } }]);
     const text = `${agent.name} and ${p.name} have agreed to end the standoff. He’s back with the team, for now: keep him happy.`;
     gm.postMessages([{ id: `ho-peace-${id}-${season.year}-${day}`, kind: "player", year: season.year, when: `Day ${day}`, read: false, tone: "good", title: `${p.name} ends his holdout`, body: text, links: [{ label: "Roster", view: "team" }] }]);
-    gm.postNews([{ id: `n-ho-peace-${id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "office", weight: 3, teams: [h.team], players: [id], title: `${p.name} and the ${full(h.team)} make peace`, body: `After ${day - h.since} days away, ${p.name} is back with the ${full(h.team)}. His agent, ${agent.name}, says the two sides have worked things out.` }]);
+    gm.postNews([{ id: `n-ho-peace-${id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "office", weight: 3, teams: [h.team], players: [id], title: `${p.name} and the ${full(h.team)} make peace`, body: `After ${count(day - h.since, "day")} away, ${p.name} is back with the ${full(h.team)}. His agent, ${agent.name}, says the two sides have worked things out.` }]);
     return { ok, text };
   }
   gm.setHoldout({ ...h, meetings: h.meetings + 1, lastMeeting: day, seen: true });

@@ -5,6 +5,7 @@
  * goals met build trust, goals missed spend it, and a GM who runs out of trust
  * is fired.
  */
+import { count } from "./words.ts";
 
 export type OwnerGoal =
   | { kind: "playoffRounds"; rounds: number; text: string } // win N playoff rounds (0 = make the playoffs)
@@ -29,7 +30,7 @@ export function midSeasonGoals(g: OwnerGoals, gp: number, pts: number): OwnerGoa
     if (x.kind === "points" || x.kind === "playoffRounds") {
       const full = x.kind === "points" ? x.points : 90 + 4 * x.rounds;
       const points = Math.max(1, Math.round(full * share * 0.9));
-      return { kind: "points", points, text: `Earn at least ${points} points in your ${left} games` };
+      return { kind: "points", points, text: `Earn at least ${points} points in your ${count(left, "game")}` };
     }
     if (x.kind === "youth") {
       const games = Math.max(5, Math.round(x.games * share));

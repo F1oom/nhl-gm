@@ -79,7 +79,7 @@ export default function CareerPage() {
         <div className="sheet-head"><h2>Season by season</h2></div>
         {seasons.length === 0 ? <div className="empty">Your first season is under way.</div> : (
           <table className="tbl compact">
-            <thead><tr><th className="l">Season</th><th className="l">Club</th><th>W</th><th>L</th><th>OTL</th><th>PTS</th><th className="l">Playoffs</th><th title="The owner’s goals met">Goals</th><th>Trust</th></tr></thead>
+            <thead><tr><th className="l">Season</th><th className="l">Club</th><th>W</th><th>L</th><th>OTL</th><th>Pts</th><th className="l">Playoffs</th><th title="The owner’s goals met">Goals</th><th>Trust</th></tr></thead>
             <tbody>
               {[...seasons].reverse().map((s) => (
                 <tr key={`${s.year}-${s.team}`} className={s.cup ? "marked" : undefined}>

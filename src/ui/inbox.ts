@@ -7,6 +7,7 @@
  *    and players asking out.
  * Every message id is tied to its event, so posting is idempotent.
  */
+import { count } from "../engine/words.ts";
 import type { Season } from "../engine/season/season.ts";
 import { activeInjuries, currentDay } from "../engine/season/season.ts";
 import { conferenceField, rank } from "../engine/season/standings.ts";
@@ -367,8 +368,8 @@ export function afterSim(before: SimSnapshot | null, season: Season) {
     const crossed = (marks: number[], was: number, is: number) => marks.filter((m) => was < m && is >= m).pop();
     const g = crossed(GOALS, b.g, st.g), p = crossed(POINTS, b.p, st.p), w = crossed(WINS, b.w, st.gWins);
     const ms = (key: string, title: string, body: string) => out.push({ id: `ms-${y}-${st.id}-${key}`, kind: "milestone", year: y, when: at, club: you, tone: "good", title, body, links: [{ label: "Player profile", playerId: st.id }] });
-    if (g) ms(`g${g}`, `${st.name} hits ${g} goals`, `${st.name} has ${st.g} goals and ${st.p} points in ${st.gp} games this season.`);
-    if (p) ms(`p${p}`, `${st.name} reaches ${p} points`, `${st.name} has ${st.p} points (${st.g} goals, ${st.a} assists) in ${st.gp} games.`);
+    if (g) ms(`g${g}`, `${st.name} hits ${g} goals`, `${st.name} has ${count(st.g, "goal")} and ${count(st.p, "point")} in ${count(st.gp, "game")} this season.`);
+    if (p) ms(`p${p}`, `${st.name} reaches ${p} points`, `${st.name} has ${count(st.p, "point")} (${count(st.g, "goal")}, ${count(st.a, "assist")}) in ${count(st.gp, "game")}.`);
     if (w) ms(`w${w}`, `${st.name} wins his ${w}th game`, `${st.name} is ${st.gWins}-${st.gLosses}-${st.gOtl} with ${st.shutouts} shutout${st.shutouts === 1 ? "" : "s"} this season.`);
   }
 

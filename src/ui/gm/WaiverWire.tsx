@@ -16,7 +16,7 @@ import TeamLink from "../TeamLink.tsx";
 import { usePhone } from "../usePhone.ts";
 
 const groupOf = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : "F");
-const GROUP_NAME = { F: "forward", D: "defenseman", G: "goalie" } as const;
+const GROUP_NAME = { F: "forward", D: "defenceman", G: "goalie" } as const;
 
 export default function WaiverWire() {
   const phone = usePhone(); // one cell with everything about him, and the button

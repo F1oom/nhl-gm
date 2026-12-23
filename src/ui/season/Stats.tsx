@@ -185,7 +185,7 @@ export default function Stats() {
 
       <section className="sheet">
         <div className="sheet-head" style={{ flexWrap: "wrap", alignItems: "center" }}>
-          <select className="field" value={team} onChange={(e) => { setTeam(e.target.value); setLimit(50); }} aria-label="Team">
+          <select className="field" value={team} onChange={(e) => { setTeam(e.target.value); setLimit(50); }} aria-label="Club">
             <option value="All">All teams</option>
             {you && <option value={you}>My team</option>}
             {TEAMS.map((t) => <option key={t.tri} value={t.tri}>{t.name}</option>)}
@@ -209,7 +209,7 @@ export default function Stats() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th className="l">#</th><th className="l">Player</th>{!phone && <th className="l">Team</th>}
+                  <th className="l">#</th><th className="l">Player</th>{!phone && <th className="l">Club</th>}
                   {kind !== "goalies" && !phone && <th className="l">Pos</th>}
                   {shown.map((c) => (
                     <SortTh key={c.key} label={c.label} title={c.title} active={sortCol.key === c.key} desc={sort.dir === -1} onSort={() => clickSort(c.key)} />
