@@ -369,6 +369,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .th-arrow { min-width: 0.6em; }
 .tbl th[aria-sort] { color: var(--ink); }
 .tbl-wrap { overflow-x: auto; }
+/* a table's buttons stay in view at every width: the rest of the row slides under them */
+.tbl th.act, .tbl td.act { position: sticky; right: 0; z-index: 1; background: var(--sheet); box-shadow: -1px 0 0 var(--rule), inset 0 -1px 0 var(--rule); }
 .tbl.compact td, .tbl.compact th { padding: 5px 6px; }
 .tbl tr.cut td { border-bottom: 1px solid var(--rule-strong); }
 

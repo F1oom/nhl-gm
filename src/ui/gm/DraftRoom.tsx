@@ -102,12 +102,12 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
               <tr>
                 <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th><th className="l">Pos</th>
                 {COMBINE_COLS.map((k) => <th key={k} title={`${TESTS[k].label} (${TESTS[k].unit}${TESTS[k].lowerIsBetter ? ", lower is better" : ""}): ${TESTS[k].about}`}>{SHORT[k]}</th>)}
-                <th className="l" title="What the interviews turned up">Interview</th><th />
+                <th className="l" title="What the interviews turned up">Interview</th><th className="act"><span className="sr-only">Actions</span></th>
               </tr>
             ) : (
             <tr>
               <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th><th className="l">Pos</th><th>Age</th><th className="l" title="Where he plays: send an amateur scout there to see him">Region</th>
-              <th title="Estimated current rating">OVR</th><th title="Estimated ceiling">POT</th><th className="l">Report</th><th />
+              <th title="Estimated current rating">OVR</th><th title="Estimated ceiling">POT</th><th className="l">Report</th><th className="act"><span className="sr-only">Actions</span></th>
             </tr>
             )}
           </thead>
@@ -124,27 +124,26 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
                   return <td key={k} className={rk <= 10 ? "good-t strong" : rk > field![k].length - 10 ? "dim" : undefined} title={`${TESTS[k].label}: ${showResult(k, v)} ${TESTS[k].unit}, ${rk} of ${field![k].length}`}>{showResult(k, v)}</td>;
                 })}
                 <td className="l">{traitsLine(p)}</td>
-                <td>{canDraft && onDraft && <button className="btn btn-sm btn-primary" onClick={() => onDraft(p.id)}>Draft</button>}</td>
+                <td className="act">{canDraft && onDraft && <button className="btn btn-sm btn-primary" onClick={() => onDraft(p.id)}>Draft</button>}</td>
               </tr>
             ) : (
               <tr key={p.id}>
                 <td className="l dim">{consensusRank.get(p.id)}</td>
-                <td className="l"><span className="row" style={{ gap: 6 }}><ProspectName p={p} />{invited?.has(p.id) && <Traits p={p} />}</span></td>
+                <td className="l"><ProspectName p={p} />{invited?.has(p.id) && <div><Traits p={p} /></div>}</td>
                 <td className="l dim">{p.pos}</td>
                 <td>{p.age}</td>
                 <td className="l small muted">{REGION[prospectRegionOf(p)].name}</td>
                 <td>{rating(r.ovr, (r.ovrHi - r.ovrLo) / 2, r.exact)}</td>
                 <td>{rating(r.pot, Math.round((r.potHi - r.potLo) / 2), r.exact)}</td>
                 <td className="l">
-                  <span className="row" style={{ gap: 3 }} title={SCOUT_LEVEL_LABEL[r.level]} aria-label={SCOUT_LEVEL_LABEL[r.level]}>
+                  <span className="row" style={{ gap: 3 }} role="img" title={SCOUT_LEVEL_LABEL[r.level]} aria-label={SCOUT_LEVEL_LABEL[r.level]}>
                     {Array.from({ length: MAX_SCOUT_LEVEL }, (_, i) => {
                       const fill = Math.max(0, Math.min(1, progress(p.id) - i)); // part-way to the next level, from the games your scouts have seen him in
                       return <span key={i} style={{ width: 14, height: 5, borderRadius: 2, background: `linear-gradient(90deg, ${r.exact ? "var(--good)" : "var(--accent)"} ${fill * 100}%, var(--rule) ${fill * 100}%)` }} />;
                     })}
-                    <span className="xs faint" style={{ marginLeft: 4 }}>{SCOUT_LEVEL_LABEL[r.level]}</span>
                   </span>
                 </td>
-                <td>
+                <td className="act">
                   <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
                     {!r.exact && <button className="btn btn-sm btn-quiet" aria-pressed={watch.includes(p.id)} onClick={() => toggleWatch(p.id)} title="Your scouting list: your amateur scouts watch him first whenever they’re in his region">{watch.includes(p.id) ? "Watching" : "Watch"}</button>}
                     {canDraft && onDraft && <button className="btn btn-sm btn-primary" onClick={() => onDraft(p.id)}>Draft</button>}
