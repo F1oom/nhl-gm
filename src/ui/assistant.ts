@@ -33,6 +33,7 @@ import { prospectDate } from "./prospectOffice.ts";
 import { canSend } from "./scoutingOffice.ts";
 import { firstWeekDone, firstWeekOver } from "./Onboarding.tsx";
 import { FIRST_WEEK } from "./helpContent.ts";
+import { MISSED } from "./offseason.ts";
 
 export interface Advice {
   id: string; // what it's about: waving it off hides this one, not the next of its kind
@@ -289,7 +290,7 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
     const sheet = openRfa.find(([, r]) => r.sheet);
     if (sheet) add("sheet", sheet[0], 95, `${byId.get(+sheet[0])?.name ?? "Your player"} has signed an offer sheet`, `The ${short(sheet[1].sheet!.team)} offered ${formatCap(sheet[1].sheet!.aav)} for ${sheet[1].sheet!.years} year${s(sheet[1].sheet!.years)}. Match it or take the picks.`, "freeagency", "Answer it");
     if (!fa.qoDone && openRfa.length) add("qualify", fa.year, 90, `Qualify your ${openRfa.length} restricted free agent${s(openRfa.length)}`, `${some(openRfa.map(([id]) => byId.get(+id)?.name ?? "A player"))}. Without a qualifying offer, ${openRfa.length === 1 ? "he’s" : "they’re"} free to go anywhere.`, "freeagency", "Send the offers");
-    const own = fa.yourExpiring.map((id) => byId.get(id)).filter((p): p is LeaguePlayer => !!p && (!rfa[p.id] || !!rfa[p.id].done) && p.overall >= REGULAR && gm.talks?.[p.id]?.status !== "lost" && gm.talks?.[p.id]?.status !== "walked" && !demands[p.id] && !wontTalk(p)).sort((a, b) => b.overall - a.overall);
+    const own = fa.yourExpiring.map((id) => byId.get(id)).filter((p): p is LeaguePlayer => !!p && (!rfa[p.id] || !!rfa[p.id].done) && p.overall >= MISSED && gm.talks?.[p.id]?.status !== "lost" && gm.talks?.[p.id]?.status !== "walked" && !demands[p.id] && !wontTalk(p)).sort((a, b) => b.overall - a.overall);
     if (own.length) add("resign", own.map((p) => p.id).sort((a, b) => a - b).join("-"), 80, own.length === 1 ? `${own[0].name} is still unsigned` : `${own.length} of your own regulars are unsigned`, `${some(own.map((p) => `${p.name} (${p.pos}, ${p.overall})`))}. When next season starts, ${own.length === 1 ? "he’s" : "they’re"} gone.`, "freeagency", "Make an offer");
     if (space > 1e6) {
       const leaving = new Set(fa.yourExpiring);

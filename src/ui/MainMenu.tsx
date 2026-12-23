@@ -20,6 +20,7 @@ import { fmtDay } from "../engine/season/calendar.ts";
 import { formatCap } from "../engine/contracts.ts";
 import { nextGameOf } from "./TopBar.tsx";
 import TeamLogo from "./TeamLogo.tsx";
+import { summerLine } from "./offseason.ts";
 import { desktopApp } from "./pwa.ts";
 import { shelfKept } from "./saveStore.ts";
 import { readCareers, switchCareer, startNewCareer, replaceCareer, seasonLabel, type CareerEntry } from "./careers.ts";
@@ -194,7 +195,7 @@ function ContinuePane() {
   const next = offseason ? null : nextGameOf(season, you);
   const opp = next ? (next.homeTri === you ? next.awayTri : next.homeTri) : null;
   const when = gm.owner.fired ? "Out of a job"
-    : gm.draft ? "The draft is under way" : gm.fa ? "Free agency is open"
+    : offseason ? summerLine(gm, allPlayers(pool))
     : season.phase === "complete" ? "The season is over"
     : `${season.phase === "playoffs" ? "The playoffs, " : ""}${fmtDay(season.year, currentDay(season), true)}`;
 

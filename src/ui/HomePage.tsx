@@ -22,6 +22,7 @@ import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
 import type { ReactNode } from "react";
 import TeamLogo from "./TeamLogo.tsx";
+import { draftOn, summerLine } from "./offseason.ts";
 
 function Tile({ title, to, open = "Open", note, printed, className = "", children }: { title: string; to?: View; open?: string; note?: string; printed?: boolean; className?: string; children: ReactNode }) {
   const go = useNav((s) => s.go);
@@ -84,7 +85,7 @@ export default function HomePage() {
   const played = season.schedule.filter((g) => g.result && (g.homeTri === you || g.awayTri === you)).length;
   const total = season.schedule.filter((g) => g.homeTri === you || g.awayTri === you).length;
   const nextOpp = next ? (next.homeTri === you ? next.awayTri : next.homeTri) : null;
-  const dateline = offseason ? (gm.draft ? "The draft is under way." : "Free agency is open.")
+  const dateline = offseason ? summerLine(gm, players)
     : season.phase === "regular" ? `${fmtDay(season.year, today, true)}. ${played} of ${total} games played${nextOpp ? `; the ${teamByTri(nextOpp)?.short ?? nextOpp} are next, ${next!.homeTri === you ? "at home" : "on the road"}` : ""}.`
     : season.phase === "playoffs" ? `${fmtDay(season.year, today, true)}. The playoffs are on.` : "The season is over.";
 
@@ -158,7 +159,7 @@ export default function HomePage() {
               })()}
               {form.length > 0 && <div className="row" style={{ marginTop: "var(--sp-3)", gap: "var(--sp-3)" }}><span className="small muted">Your last {form.length}</span><span className="form">{form.map((f, i) => <span key={i} className={f.r} title={f.label}>{f.r === "w" ? "W" : f.r === "l" ? "L" : "OT"}</span>)}</span></div>}
             </>
-          ) : <p className="muted" style={{ paddingTop: "var(--sp-3)" }}>{gm.draft ? "The draft is under way." : gm.fa ? "Free agency is open: re-sign your own players, then shop the market." : "The season hasn’t started."} <button className="link" onClick={() => go(gm.draft ? "draft" : gm.fa ? "freeagency" : "season")}>{gm.draft ? "Go to the draft" : gm.fa ? "Go to free agency" : "Standings"}</button></p>}
+          ) : <p className="muted" style={{ paddingTop: "var(--sp-3)" }}>{draftOn(gm) ? summerLine(gm, players) : gm.fa ? "Free agency is open: re-sign your own players, then shop the market." : "The season hasn’t started."} <button className="link" onClick={() => go(draftOn(gm) ? "draft" : gm.fa ? "freeagency" : "season")}>{draftOn(gm) ? "Go to the draft" : gm.fa ? "Go to free agency" : "Standings"}</button></p>}
         </Tile>
 
         <Tile title="Coming up" to="schedule" open="Calendar">
