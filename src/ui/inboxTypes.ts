@@ -17,6 +17,7 @@ export interface InboxMessage {
   when: string; // "Day 34", "Playoffs", "Offseason"
   title: string;
   body: string;
+  club?: string; // a milestone: the club you were running
   tone?: "good" | "warn" | "bad";
   links?: InboxLink[];
   read: boolean;

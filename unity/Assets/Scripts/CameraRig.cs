@@ -78,7 +78,7 @@ namespace Nhl3D
         {
             // broadcast: across from the benches at press level; tighter when play is deep in a zone
             pos = new Vector3(at.x * 0.55f, camHeight, -(ArenaBuilder.HW + camBack));
-            target = new Vector3(at.x, 0f, Mathf.Clamp(at.z * 0.35f, -10f, 14f) + 4f - 14f * Mathf.InverseLerp(-22f, -37f, at.z));
+            target = new Vector3(at.x, 0f, Mathf.Clamp(at.z * 0.35f, -10f, 14f) + 4f - 20f * Mathf.InverseLerp(-20f, -37f, at.z));
             float dist = Vector3.Distance(pos, new Vector3(at.x, 0f, 4f)); // (not to where it points: the zoom would twitch as play goes back and forth across the ice)
             fov = 2f * Mathf.Atan(wide / 2f / dist) * Mathf.Rad2Deg / Mathf.Max(0.9f, cam.aspect) * 1.05f;
             // tilt up just enough that the bottom edge of the frame is the near boards (the seats between
@@ -87,7 +87,7 @@ namespace Nhl3D
             Vector3 to = target - pos;
             float horiz = new Vector2(to.x, to.z).magnitude;
             float toBoards = (-ArenaBuilder.HW - pos.z) * horiz / Mathf.Max(1f, to.z);
-            float low = Mathf.Lerp(4f, 0.5f, Mathf.InverseLerp(-22f, -37f, at.z)); // (down over the near boards a little when the play is along them)
+            float low = Mathf.Lerp(4f, -4f, Mathf.InverseLerp(-20f, -37f, at.z)); // (down past the near boards when the play is along them: the men there are whole, over a strip of the front rows)
             float maxPitch = Mathf.Atan2(pos.y - low, toBoards) * Mathf.Rad2Deg - Mathf.Clamp(fov, 12f, 60f) / 2f;
             float pitch = Mathf.Atan2(-to.y, horiz) * Mathf.Rad2Deg;
             if (pitch > maxPitch) target.y = pos.y - Mathf.Tan(maxPitch * Mathf.Deg2Rad) * horiz;
@@ -97,7 +97,7 @@ namespace Nhl3D
         static float Lens(float tall, float far) => 2f * Mathf.Atan(tall / 2f / Mathf.Max(1f, far)) * Mathf.Rad2Deg;
 
         /// Two men squared up: the close camera goes round to the side of them, so neither has his back to it.
-        Vector3 sideOn = new Vector3(-0.73f, 0f, -0.68f); float squared;
+        Vector3 sideOn = new Vector3(-0.73f, 0f, -0.68f); float squared, closeSide = -1f; // (which side of the play the close camera is on: -1 the near one)
         public void Between(Vector2 line, float dt)
         {
             squared = Mathf.MoveTowards(squared, line.sqrMagnitude > 0.1f ? 1f : 0f, dt * 0.8f);
@@ -182,9 +182,20 @@ namespace Nhl3D
             {
                 // close: trailing the play at head height, a little to the near side
                 // trailing the play at head height from the near side, kept clear of the nets
+                // (play coming back at it: it sets off early, by as long as it takes to follow, or they'd skate right under it and leave it looking down at bare ice)
+                Vector3 From(float side)
+                {
+                    float backX = Mathf.Min(0f, focusVel.x) * 1.3f, backZ = side * Mathf.Max(0f, side * focusVel.z) * 1.3f;
+                    return new Vector3(Mathf.Clamp(focus.x + backX - 16f, -78f, 78f), 7.5f, Mathf.Clamp(focus.z + backZ + side * 15f, -38f, 30f));
+                }
+                float Off(Vector3 p) => new Vector2(p.x - focus.x, p.z - focus.z).magnitude;
+                // (and when it's up against the glass with the play in its own corner, it goes round to the other side of them)
+                if (cut || focus.x > -60f) closeSide = -1f;
+                if (Off(From(closeSide)) < 11f && Off(From(-closeSide)) > 13f) closeSide = -closeSide;
+                pos = From(closeSide);
                 // (a one-timer from down by the end boards: from up the ice of him, where there's room)
-                float back = Mathf.Lerp(-16f, 16f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-50f, -64f, focus.x)) * withHim);
-                pos = new Vector3(Mathf.Clamp(focus.x + back, -78f, 78f), 7.5f, Mathf.Clamp(focus.z - 15f, -38f, 30f));
+                float back = Mathf.Lerp(-16f, 16f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-50f, -64f, focus.x)));
+                pos = Vector3.Lerp(pos, new Vector3(Mathf.Clamp(focus.x + back, -78f, 78f), 7.5f, Mathf.Clamp(focus.z - 15f, -38f, 30f)), withHim);
                 if (squared > 0f) { var at = focus + Quaternion.Euler(0f, 36f, 0f) * sideOn * 16f; /* (a linesman comes in square to them: not from behind him) */ pos = Vector3.Lerp(pos, new Vector3(Mathf.Clamp(at.x, -86f, 86f), 8.5f, Mathf.Clamp(at.z, -38f, 38f)), Mathf.SmoothStep(0f, 1f, squared)); }
                 target = new Vector3(focus.x, 3f, focus.z);
                 fov = 42f; ease = Mathf.Lerp(0.7f, 0.32f, withHim);

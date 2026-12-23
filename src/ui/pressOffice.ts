@@ -118,7 +118,10 @@ export function afterPress(before: SimSnapshot | null, season: Season) {
     if (!big && !playoffs && day - pr.lastDay < PRESS_GAP && kind !== "mediaday") continue;
     if (!big && playoffs) continue; // in the playoffs only the series get a press conference
     const when = playoffs ? "Playoffs" : season.nextGame === 0 ? "Preseason" : `Day ${day}`;
-    const p = buildPresser(kind, { ...ctx, ...extra }, { id: `${y}-${key}`, year: y, day, when });
+    // the same kind of story again: not within six weeks (unless it's the playoffs), and with different questions
+    const before = [...pr.done, ...pr.pending].filter((x) => x.kind === kind);
+    if (!big && before.some((x) => x.year === y && day - x.day < 42)) continue;
+    const p = buildPresser(kind, { ...ctx, ...extra, again: before.length }, { id: `${y}-${key}`, year: y, day, when });
     if (p) { useGm.getState().callPresser(p, key); break; } // one at a time
   }
 

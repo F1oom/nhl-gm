@@ -49,7 +49,7 @@ export function RealChampions() {
   return (
     <section className="sheet">
       <div className="sheet-head"><h2>Stanley Cup champions</h2><span className="note">Real NHL history, {seasonLabel(years[years.length - 1] - 1)} to {seasonLabel(years[0] - 1)}. No Cup was awarded in 1919 (flu pandemic) or 2005 (lockout).</span></div>
-      <div style={{ padding: "var(--sp-2) var(--sp-4) var(--sp-3)", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: "2px var(--sp-4)" }}>
+      <div style={{ padding: "var(--sp-2) var(--edge) var(--sp-3)", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: "2px var(--sp-4)" }}>
         {years.map((y) => (
           <div key={y} className="small"><span className="faint" style={{ display: "inline-block", width: 64 }}>{seasonLabel(y - 1)}</span>{name(data.champions[y])}</div>
         ))}
@@ -95,7 +95,7 @@ export default function FranchiseHistory({ tri }: { tri: string }) {
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
           <div className="stat"><div className="v">{cups.length + preCups.length}</div><div className="k">Stanley Cup{cups.length + preCups.length === 1 ? "" : "s"}</div></div>
           <div className="stat"><div className="v">{finals}</div><div className="k">Final appearances</div></div>
-          <div className="stat"><div className="v">{playoffs}</div><div className="k">playoff seasons of {rows.length}</div></div>
+          <div className="stat"><div className="v">{playoffs}</div><div className="k">playoff seasons, of {rows.length}</div></div>
           <div className="stat"><div className="v">{tot.w}-{tot.l}{ties ? `-${tot.t}` : ""}-{tot.otl}</div><div className="k">all-time record ({(pct(tot) * 100).toFixed(1)}% of points)</div></div>
         </div>
         <div className="small" style={{ display: "grid", gap: 4 }}>
@@ -123,10 +123,10 @@ export default function FranchiseHistory({ tri }: { tri: string }) {
         </div>
         <div className="tbl-wrap" style={{ maxHeight: 640, overflowY: "auto" }}>
           <table className="tbl compact">
-            <thead><tr><th className="l">Season</th><th>GP</th><th>W</th><th>L</th>{ties && <th>T</th>}<th>OTL</th><th>PTS</th><th>GF</th><th>GA</th><th className="l">Playoffs</th></tr></thead>
+            <thead><tr><th className="l">Season</th><th>GP</th><th>W</th><th>L</th>{ties && <th>T</th>}<th>OTL</th><th>Pts</th><th>GF</th><th>GA</th><th className="l">Playoffs</th></tr></thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={`${r.y}-${r.game ? "g" : "r"}`} className={r.game ? "mine" : undefined}>
+                <tr key={`${r.y}-${r.game ? "g" : "r"}`} className={r.game ? "marked" : undefined}>
                   <td className="l">
                     {label(r.y)}{r.game && <span className="badge accent" style={{ marginLeft: 6 }} title="Played in this league">This league</span>}
                     {r.name !== (teamByTri(tri)?.name ?? "") && <div className="xs faint">{r.name}</div>}

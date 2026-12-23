@@ -59,6 +59,15 @@ const tor = new Set(allPlayers(G()).filter((p) => p.team === "TOR").map((p) => p
 console.log(`  honours: ${rv.honours.join("; ") || "none"}`);
 check(rv.honours.every((h) => [...tor].some((name) => h.startsWith(name)) || h.length > 0), "honours are your players'");
 
+// milestones count for the club you were running when they happened
+{
+  const y = season.year, p = Object.values(season.playerStats).filter((s) => s.team === "TOR").sort((a, b) => b.p - a.p)[0], was = G().inbox;
+  const ms = (club: string | undefined, title: string) => ({ id: `ms-${y}-${p.id}-g90`, kind: "milestone" as const, year: y, when: "Day 60", club, title, body: "", read: false });
+  const told = (club?: string) => { useGm.setState({ inbox: [ms(club, "A test milestone")] }); return buildReview(season, G())!.story.some((s) => s.title === "A test milestone"); };
+  check(told("TOR") && told() && !told("DET"), "a milestone from the club you ran before isn't in this club's story");
+  useGm.setState({ inbox: was });
+}
+
 // the way through the offseason
 const one = (st: ReturnType<typeof offseasonSteps>) => st.filter((s) => s.state === "now").length <= 1;
 let st = offseasonSteps(season, G());
@@ -68,6 +77,14 @@ check(st.find((s) => s.key === "draft")!.state === "now", "the draft is next");
 startOffseason(season);
 st = offseasonSteps(season, G());
 check(one(st) && st.find((s) => s.key === "draft")!.state === "now" && !!G().draft, "starting the offseason puts you in the draft");
+{ // draft picks are priced by the real order now, and nothing's given away before lottery night
+  const { pickSlots } = await import("../src/ui/pickOutlook.ts");
+  const d = G().draft!, before = pickSlots(G());
+  check(!d.lotteryRevealed && d.base!.every((t, i) => before.get(t) === i + 1), "before the lottery a pick is priced by the standings");
+  G().revealLottery();
+  const after = pickSlots(G());
+  check(d.lottery!.order.every((t, i) => after.get(t) === i + 1) && after.get(season.playoffs!.champion!) === 32, "after it, by the order it drew; the champions pick last");
+}
 G().draftSimRest();
 G().openFreeAgency();
 st = offseasonSteps(season, G());

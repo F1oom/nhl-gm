@@ -3,7 +3,7 @@
  * then every story with its headline and a short write-up, filterable by kind
  * (or just your club's).
  */
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useGm, type NewsCat, type NewsItem } from "./store.ts";
 import { playerById, teamByTri } from "./league.ts";
 import { PageHead, Seg, seasonLabel } from "./kit.tsx";
@@ -29,7 +29,7 @@ export default function NewsPage() {
   const markSeen = useGm((s) => s.markNewsSeen);
   const [filter, setFilter] = useState<Filter>("all");
   const [limit, setLimit] = useState(40);
-  // what was new when you opened the page stays marked while you read
+  // where you'd read up to when you opened the page stays marked while you read
   const [newSince] = useState(seen);
   useEffect(() => { markSeen(); }, [news.length, markSeen]);
 
@@ -49,9 +49,12 @@ export default function NewsPage() {
         <section className="sheet"><div className="empty">{news.length ? "No stories of this kind yet." : "The news starts once the puck drops. Sim a few days and stories from around the league will appear here."}</div></section>
       ) : (
         <div className="stack">
-          {lead && <Story n={lead} lead you={you} isNew={newIds.has(lead.id)} seasonYear={seasonYear} />}
+          {lead && <Story n={lead} lead you={you} seasonYear={seasonYear} />}
           <div className="news-list">
-            {rest.map((n) => <Story key={n.id} n={n} you={you} isNew={newIds.has(n.id)} seasonYear={seasonYear} />)}
+            {rest.map((n, i) => <Fragment key={n.id}>
+              {i > 0 && !newIds.has(n.id) && newIds.has(rest[i - 1].id) && <p className="news-seen small muted">You’ve seen the stories below</p>}
+              <Story n={n} you={you} seasonYear={seasonYear} />
+            </Fragment>)}
           </div>
           {shown.length - (lead ? 1 : 0) > limit && <button className="btn" style={{ justifySelf: "center" }} onClick={() => setLimit((l) => l + 40)}>Show more stories</button>}
         </div>
@@ -60,7 +63,7 @@ export default function NewsPage() {
   );
 }
 
-function Story({ n, lead, you, isNew, seasonYear }: { n: NewsItem; lead?: boolean; you: string | null; isNew: boolean; seasonYear: number }) {
+function Story({ n, lead, you, seasonYear }: { n: NewsItem; lead?: boolean; you: string | null; seasonYear: number }) {
   const mine = !!you && n.teams.includes(you);
   return (
     <article className={`sheet sheet-pad news-story${lead ? " lead" : ""}`} style={mine ? { borderColor: "var(--accent-line)" } : undefined}>
@@ -68,7 +71,6 @@ function Story({ n, lead, you, isNew, seasonYear }: { n: NewsItem; lead?: boolea
       <div className="news-kicker">
         <span className={`badge ${n.cat === "injury" || n.cat === "safety" ? "warn" : n.cat === "honour" || n.cat === "milestone" ? "good" : ""}`}>{CAT_LABEL[n.cat]}</span>
         <span className="faint">{n.year !== seasonYear ? `${seasonLabel(n.year)}, ` : ""}{whenLabel(n.when, n.year)}</span>
-        {isNew && <span className="badge accent">New</span>}
       </div>
       <p className="news-body">{n.body}</p>
       {(n.players?.length || n.teams.length) ? (

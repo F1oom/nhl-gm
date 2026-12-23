@@ -74,7 +74,7 @@ export function teamMorale(ctx: MoraleContext): Map<number, Morale> {
     out.set(p.id, computeMorale({
       overall: p.overall,
       age: p.age ?? 27,
-      capHit: p.contract && p.contract.yearsRemaining > 0 ? p.contract.capHit : 0,
+      capHit: p.contract && p.contract.yearsRemaining > 0 ? Math.max(p.contract.capHit, p.contract.extension?.capHit ?? 0) : 0, // (a raise he's signed for settles him now)
       entryLevel: !!p.contract?.entryLevel,
       expected: expected.get(p.id) ?? 3,
       actual: minors.has(p.id) ? 4 : (actual.get(p.id) ?? 3),

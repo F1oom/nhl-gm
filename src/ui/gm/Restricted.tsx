@@ -3,6 +3,7 @@
  * rival clubs' offer sheets for your players, arbitration hearings, and your
  * own offer sheets for other clubs' RFAs.
  */
+import { count } from "../../engine/words.ts";
 import { useState } from "react";
 import { useGm, capUsedFor, currentCap, type YourRfa, type SheetResult } from "../store.ts";
 import { allPlayers, teamByTri } from "../league.ts";
@@ -107,7 +108,7 @@ function SheetDecision({ p, r }: { p: LeaguePlayer; r: YourRfa }) {
   return (
     <div className="callout warn">
       <span>
-        <strong>Offer sheet.</strong> <PlayerLink id={p.id} name={p.name} /> ({p.pos}, {p.overall} overall, age {p.age}) has signed with the <TeamLink tri={sh.team} label={clubName(sh.team)} />: <strong>{formatCap(sh.aav)}</strong> a season for {sh.years} years.
+        <strong>Offer sheet.</strong> <PlayerLink id={p.id} name={p.name} /> ({p.pos}, {p.overall} overall, age {p.age}) has signed with the <TeamLink tri={sh.team} label={clubName(sh.team)} />: <strong>{formatCap(sh.aav)}</strong> a season for {count(sh.years, "year")}.
         {" "}You have {MATCH_DAYS} days to match. Let him go and you get {sh.picks.length ? picksText(sh.picks) : "nothing back"}.
         <span className="muted"> Matching keeps him on exactly those terms; you’ll still need to be under the cap before the season.</span>
       </span>
@@ -146,7 +147,7 @@ function Hearing({ p, r, players }: { p: LeaguePlayer; r: YourRfa; players: Leag
           {comps.length > 0 && (
             <div className="tbl-wrap" style={{ margin: "var(--sp-2) 0" }}>
               <table className="tbl compact">
-                <thead><tr><th className="l">Comparable</th><th className="l">Team</th><th>Age</th><th>OVR</th><th>Cap hit</th></tr></thead>
+                <thead><tr><th className="l">Comparable</th><th className="l">Club</th><th>Age</th><th>OVR</th><th>Cap hit</th></tr></thead>
                 <tbody>{comps.map((c) => <tr key={c.id}><td className="l"><PlayerLink id={c.id} name={c.name} /></td><td className="l dim">{teamByTri(c.team)?.short ?? c.team}</td><td>{c.age}</td><td>{c.overall}</td><td>{formatCap(c.capHit)}</td></tr>)}</tbody>
               </table>
             </div>
@@ -202,7 +203,7 @@ export function OfferSheetMarket({ players, posFilter }: { players: LeaguePlayer
       {open != null && <SheetForm key={open} p={players.find((x) => x.id === open)!} onClose={() => setOpen(null)} />}
       <div className="tbl-wrap" style={{ maxHeight: 560, overflowY: "auto" }}>
         <table className="tbl compact">
-          <thead><tr><th className="l">Player</th><th className="l">Team</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th><th>QO</th><th /></tr></thead>
+          <thead><tr><th className="l">Player</th><th className="l">Club</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th><th>QO</th><th /></tr></thead>
           <tbody>
             {list.map((p) => {
               const e = pool[p.id];

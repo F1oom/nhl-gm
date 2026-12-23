@@ -19,7 +19,7 @@ const { XG_TALLY, XG_COEF, xgModel } = await import("../src/engine/sim/xg.ts");
 const { compactBox, expandTeam } = await import("../src/engine/season/boxscore.ts");
 const { useGm, SEASON_SAVE_KEY } = await import("../src/ui/store.ts");
 const { getSeason, simWith, saveSeason } = await import("../src/ui/season/seasonSession.ts");
-const { simRegularSeason } = await import("../src/engine/season/season.ts");
+const { createSeason, simRegularSeason } = await import("../src/engine/season/season.ts");
 const A = await import("../src/engine/advstats.ts");
 
 let fails = 0;
@@ -100,8 +100,12 @@ const pdoMean = pdos.reduce((t, x) => t + x, 0) / 32;
 check(pdos.every((p) => p >= 94 && p <= 106) && near(pdoMean, 100, 0.6), `PDO sits around 100 (${f1(Math.min(...pdos))} to ${f1(Math.max(...pdos))}, mean ${f1(pdoMean)})`);
 const lg = clubs.reduce((t, [, a]) => ({ gf: t.gf + a.gf, sf: t.sf + a.sf }), { gf: 0, sf: 0 });
 const sh = lg.gf / lg.sf;
-const finAll = clubs.reduce((t, [, a]) => t + (a.g ?? 0) - a.xg, 0) / 32;
-check(Math.abs(finAll) <= 6, `a club's goals beyond its expected goals average out near zero (${f1(finAll)} a club over the season)`);
+// luck alone moves the whole league by three or four goals a club from one season to the next, so this one averages three seasons
+const beyond = (s: typeof season) => Object.values(s.teamAdv ?? {}).reduce((t, a) => t + (a.g ?? 0) - a.xg, 0) / 32;
+const over = [beyond(season)];
+for (const seed of [1, 2]) { const x = createSeason(LEAGUE.players, LEAGUE.teams, 2026, seed); simRegularSeason(x); over.push(beyond(x)); }
+const finAll = over.reduce((t, x) => t + x, 0) / over.length;
+check(Math.abs(finAll) <= 6, `a club's goals beyond its expected goals average out near zero (${f1(finAll)} a club over three seasons: ${over.map(f1).join(", ")})`);
 check(sh >= 0.07 && sh <= 0.095, `league shooting at 5-on-5 about 8%, save percentage about .915 (${(sh * 100).toFixed(1)}%, ${f3(1 - sh)})`);
 
 const ps = Object.values(season.playerStats);

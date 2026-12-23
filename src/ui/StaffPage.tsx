@@ -12,7 +12,7 @@ import { DEFAULT_TACTICS } from "../engine/tactics.ts";
 import { PageHead, Sheet, Seg } from "./kit.tsx";
 
 const money = (n: number) => formatCap(n);
-const STYLE_LABEL = { offensive: "Offensive", balanced: "Balanced", defensive: "Defensive" } as const;
+const STYLE_LABEL = { offensive: "Offensive", balanced: "Balanced", defensive: "Trap" } as const;
 
 export default function StaffPage() {
   const tri = useGm((s) => s.teamTri);

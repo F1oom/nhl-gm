@@ -3,13 +3,15 @@
  * preseason preview (projected points and finish by division, and the pundits'
  * view of your club against its projection).
  */
-import { useState } from "react";
+import { signed } from "./format.ts";
+import { Fragment, useState } from "react";
 import leagueData from "../data/generated/league.json";
 import type { LeagueTeam } from "../engine/roster.ts";
 import { useGm } from "./store.ts";
 import { peekSeason } from "./season/seasonSession.ts";
 import { ord, SEASON_GAMES } from "../engine/rankings.ts";
 import { PageHead, Seg, seasonLabel } from "./kit.tsx";
+import { usePhone } from "./usePhone.ts";
 import TeamLink from "./TeamLink.tsx";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[] };
@@ -17,6 +19,7 @@ const DIVISIONS = ["Atlantic", "Metropolitan", "Central", "Pacific"];
 const nameOf = (tri: string) => LEAGUE.teams.find((t) => t.tri === tri)?.name ?? tri;
 
 export default function PowerRankings() {
+  const phone = usePhone(); // the comment gets a row of its own there
   const rankings = useGm((s) => s.rankings);
   const preview = useGm((s) => s.preview);
   const you = useGm((s) => s.teamTri);
@@ -51,23 +54,26 @@ export default function PowerRankings() {
         <section className="sheet">
           <div className="tbl-wrap">
           <table className="tbl">
-            <thead><tr><th>#</th><th title="Change from the previous week" /><th className="l">Team</th><th>Record</th><th>PTS</th><th>Last 10</th><th>GD</th><th title="Preseason projected points">Proj</th><th className="l">The word</th></tr></thead>
+            <thead><tr><th>#</th><th title="Change from the previous week" /><th className="l">Club</th><th>Record</th><th>Pts</th><th>Last 10</th><th>GD</th><th title="Preseason projected points">Proj</th>{!phone && <th className="l">The word</th>}</tr></thead>
             <tbody>
               {shownWeek.lines.map((l) => {
                 const was = prevRank.get(l.tri);
                 const d = was != null ? was - l.rank : 0;
                 return (
-                  <tr key={l.tri} className={l.tri === you ? "mine" : undefined}>
+                  <Fragment key={l.tri}>
+                  <tr className={`${l.tri === you ? "mine" : ""}${phone ? " has-note" : ""}`.trim() || undefined}>
                     <td className="strong">{l.rank}</td>
                     <td className={`small ${d > 0 ? "good-t" : d < 0 ? "bad-t" : "faint"}`}>{was == null ? "" : d > 0 ? `▲${d}` : d < 0 ? `▼${-d}` : "-"}</td>
                     <td className="l"><TeamLink tri={l.tri} label={nameOf(l.tri)} /></td>
                     <td className="dim">{l.w}-{l.l}-{l.otl}</td>
                     <td className="strong">{l.pts}</td>
                     <td className="dim">{l.last10}</td>
-                    <td className={l.gf - l.ga > 0 ? "good-t" : l.gf - l.ga < 0 ? "bad-t" : "dim"}>{l.gf - l.ga > 0 ? "+" : ""}{l.gf - l.ga}</td>
+                    <td className={l.gf - l.ga > 0 ? "good-t" : l.gf - l.ga < 0 ? "bad-t" : "dim"}>{signed(l.gf - l.ga)}</td>
                     <td className="dim">{Math.round(l.proj)}</td>
-                    <td className="l small" style={{ whiteSpace: "normal", minWidth: 180 }}>{l.blurb}</td>
+                    {!phone && <td className="l small" style={{ whiteSpace: "normal", minWidth: 180 }}>{l.blurb}</td>}
                   </tr>
+                  {phone && <tr className={`note-row ${l.tri === you ? "mine" : ""}`}><td colSpan={8}><div>{l.blurb}</div></td></tr>}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -96,7 +102,7 @@ function Pundits({ you, weeks, proj, gp, pts }: { you: string; weeks: { week: nu
     <div className={`callout ${pace == null ? "" : diff >= 6 ? "good" : diff <= -6 ? "warn" : ""}`} style={{ marginBottom: "var(--sp-4)" }}>
       <span>
         <strong>The pundits</strong> picked the {team.short} as {take}: {Math.round(mine)} points, {ord(divRank)} in the {team.division} and {ord(projRank)} overall.
-        {pace != null && <> They’re on pace for <strong>{pace}</strong> points, {diff === 0 ? "right on the projection" : `${Math.abs(diff)} ${diff > 0 ? "ahead of" : "behind"} the projection`}.</>}
+        {pace != null && <> {gp >= SEASON_GAMES ? "They finished with" : `After ${gp} games they’re on pace for`} <strong>{pace}</strong> points, {diff === 0 ? "right on the projection" : `${Math.abs(diff)} ${diff > 0 ? "ahead of" : "behind"} the projection`}.</>}
         {ranks.length > 1 && <span className="muted"> Power ranking by week: {ranks.join(", ")}.</span>}
       </span>
     </div>

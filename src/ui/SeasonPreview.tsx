@@ -6,6 +6,8 @@
  * projection and who isn't, and once the season's over, whether the
  * favourites won.
  */
+import { an, count } from "../engine/words.ts";
+import { signed } from "./format.ts";
 import { ord } from "../engine/rankings.ts";
 import { useEffect, useState } from "react";
 import { useGm } from "./store.ts";
@@ -38,7 +40,7 @@ export default function SeasonPreview() {
   return (
     <>
       <PageHead title={`${seasonLabel(mag.year)} season preview`} sub={mag.late ? "Our picks (made once the season was under way)." : "Our picks before the puck dropped: kept as they were, so you can see how they hold up."}
-        actions={<Seg label="Section" value={tab} onChange={setTab} options={[{ v: "favourites", label: "The favourites" }, { v: "teams", label: "Team by team" }, { v: "review", label: played ? "How it’s going" : "How it went", disabled: !played, title: played ? undefined : "After the first games" }]} />} />
+        actions={<Seg label="Section" value={tab} onChange={setTab} options={[{ v: "favourites", label: "The favourites" }, { v: "teams", label: "Club by club" }, { v: "review", label: played ? "How it’s going" : "How it went", disabled: !played, title: played ? undefined : "After the first games" }]} />} />
 
       {mine && you && (
         <section className="sheet sheet-pad preview-mine">
@@ -46,7 +48,7 @@ export default function SeasonPreview() {
           <div>
             <h2>{teamByTri(you)?.name}: {mine.verdict.toLowerCase()}</h2>
             <p>{mine.text}</p>
-            <p className="small muted" style={{ marginTop: 4 }}>Cup odds {oddsText(mine.cup)}. A {pct(mine.playoffs)} chance of making the playoffs, by our simulations.</p>
+            <p className="small muted" style={{ marginTop: 4 }}>Cup odds {oddsText(mine.cup)}. {an(mine.playoffs * 100) === "an" ? "An" : "A"} {pct(mine.playoffs)} chance of making the playoffs, by our simulations.</p>
           </div>
         </section>
       )}
@@ -86,7 +88,7 @@ function Favourites({ mag, you }: { mag: Magazine; you: string | null }) {
         <section className="sheet">
           <div className="sheet-head"><h2>Breakout candidates</h2><span className="note">young players with room to grow</span></div>
           <table className="tbl compact"><tbody>{mag.breakouts.map((b) => (
-            <tr key={b.id} className={b.team === you ? "mine" : undefined}><td className="l"><PlayerLink id={b.id} name={b.name} /> <span className="faint small">{b.pos}, {b.age}</span></td><td className="l"><TeamLink tri={b.team} label={teamByTri(b.team)?.short} /></td><td className="small dim">{b.ovr} now, ceiling {b.pot}</td></tr>
+            <tr key={b.id} className={b.team === you ? "mine" : undefined}><td className="l"><PlayerLink id={b.id} name={b.name} /> <span className="faint small">{b.pos}, {b.age}</span></td><td className="l"><TeamLink tri={b.team} label={teamByTri(b.team)?.short} /></td><td className="small dim">{b.ovr} now, potential {b.pot}</td></tr>
           ))}</tbody></table>
         </section>
       </div>
@@ -100,7 +102,7 @@ function Teams({ mag, you }: { mag: Magazine; you: string | null }) {
       {DIVISIONS.map((d) => (
         <section key={d} className="sheet">
           <div className="sheet-head"><h2>{d} Division</h2><span className="note">in predicted order</span></div>
-          <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+          <div className="list" style={{ padding: "0 var(--edge)" }}>
             {LEAGUE.teams.filter((t) => t.division === d).map((t) => mag.teams[t.tri]).sort((a, b) => a.divRank - b.divRank).map((t) => (
               <article key={t.tri} className={`preview-team ${t.tri === you ? "mine" : ""}`}>
                 <div className="row" style={{ gap: "var(--sp-2)" }}>
@@ -136,7 +138,7 @@ function Review({ mag, you }: { mag: Magazine; you: string | null }) {
   const champ = season.playoffs?.champion ?? null;
   const cupRank = (tri: string) => Object.values(mag.teams).sort((a, b) => b.cup - a.cup).findIndex((t) => t.tri === tri) + 1;
   const line = (x: (typeof rows)[number]) => (
-    <tr key={x.tri} className={x.tri === you ? "mine" : undefined}><td className="l"><TeamLink tri={x.tri} label={teamByTri(x.tri)?.short} /></td><td className="dim">{Math.round(x.proj)}</td><td>{done ? x.pts : Math.round(x.pace)}</td><td className={x.diff >= 0 ? "good-t strong" : "bad-t strong"}>{x.diff >= 0 ? "+" : ""}{Math.round(x.diff)}</td></tr>
+    <tr key={x.tri} className={x.tri === you ? "mine" : undefined}><td className="l"><TeamLink tri={x.tri} label={teamByTri(x.tri)?.short} /></td><td className="dim">{Math.round(x.proj)}</td><td>{done ? x.pts : Math.round(x.pace)}</td><td className={x.diff >= 0 ? "good-t strong" : "bad-t strong"}>{signed(x.diff)}</td></tr>
   );
   return (
     <div className="stack">
@@ -157,7 +159,7 @@ function Review({ mag, you }: { mag: Magazine; you: string | null }) {
         </section>
       </div>
       {you && rows.find((x) => x.tri === you) && (() => { const x = rows.find((r) => r.tri === you)!; return (
-        <p className="small muted">Your club: projected for {Math.round(x.proj)} points, {done ? `finished with ${x.pts}` : `on pace for ${Math.round(x.pace)} after ${x.gp} games`} ({x.diff >= 0 ? "+" : ""}{Math.round(x.diff)}).</p>
+        <p className="small muted">Your club: projected for {Math.round(x.proj)} points, {done ? `finished with ${x.pts}` : `on pace for ${Math.round(x.pace)} after ${count(x.gp, "game")}`} ({signed(x.diff)}).</p>
       ); })()}
       {done && awards && (
         <section className="sheet">

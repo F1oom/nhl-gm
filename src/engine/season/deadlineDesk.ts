@@ -20,9 +20,10 @@
  *  - Contenders pay a premium on deadline day (more in the last two hours),
  *    bubble clubs a little.
  */
+import { yearsSigned } from "../contracts.ts";
 import type { LeaguePlayer } from "../roster.ts";
 import type { TeamRecord } from "./types.ts";
-import { valueOfPlayer, playerTradeValue, pickValue, type DraftPickAsset } from "../trades.ts";
+import { valueOfPlayer, playerTradeValue, worthOfPick, picksInPlay, type DraftPickAsset } from "../trades.ts";
 import { retentionCost, BROKER_SHARE } from "../tradeMarket.ts";
 import { Rng } from "../sim/rng.ts";
 
@@ -89,8 +90,8 @@ export function tradeBait(players: LeaguePlayer[], stances: TeamStance[], you: s
     for (const p of ps) {
       if (p.overall < 68 || p.id === starter || !p.contract) continue;
       if (p.pos === "G" && goalies.length <= 2) continue; // a seller keeps two goalies (one may have gone earlier in the season)
-      const expiring = p.contract.yearsRemaining <= 1 && p.contract.expiryStatus === "UFA";
-      const vet = (p.age ?? 27) >= 30 && p.overall >= 74 && p.contract.yearsRemaining <= 3;
+      const expiring = yearsSigned(p.contract) <= 1 && p.contract.expiryStatus === "UFA";
+      const vet = (p.age ?? 27) >= 30 && p.overall >= 74 && yearsSigned(p.contract) <= 3;
       if (!expiring && !vet) continue;
       if (bubble && p.overall >= 85) continue; // a club still in the race keeps its stars
       const star = p.overall >= 90 ? 0.3 : 1; // stars rarely move at the deadline
@@ -176,7 +177,7 @@ function pack(pool: Asset[], target: number): Asset[] | null {
  */
 export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?: { chip?: LeaguePlayer; buyers?: string[]; discount?: number }): DeskDeal | null {
   // a forced deal (a holdout going to one of the clubs he'd accept) or the hottest trade bait
-  const forced = opts?.chip ? [{ p: opts.chip, heat: 1, expiring: (opts.chip.contract?.yearsRemaining ?? 9) <= 1 && opts.chip.contract?.expiryStatus === "UFA" }] : null;
+  const forced = opts?.chip ? [{ p: opts.chip, heat: 1, expiring: !!opts.chip.contract && yearsSigned(opts.chip.contract) <= 1 && opts.chip.contract.expiryStatus === "UFA" }] : null;
   const bait = forced ?? tradeBait(ctx.players.filter((p) => !ctx.moved.has(p.id)), ctx.stances, ctx.you).slice(0, 30);
   if (!bait.length) return null;
   const st = new Map(ctx.stances.map((s) => [s.tri, s]));
@@ -215,7 +216,7 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
         const mid = ctx.stances.filter((s) => s.tri !== seller && s.tri !== b.tri && s.tri !== ctx.you && s.stance !== "buyer" && s.room >= kept && ctx.retainedCount(s.tri) < RETAIN_SLOTS
           && !ctx.done.some((d) => d.broker?.tri === s.tri)).sort((x, y) => y.room - x.room)[0];
         const cost = retentionCost(kept, p.contract!.yearsRemaining);
-        const fee = mid ? ctx.picks.filter((pk) => pk.round >= 2 && pk.round <= 6 && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri && pickValue(pk.round) >= cost).sort((x, y) => pickValue(x.round) - pickValue(y.round))[0] : undefined;
+        const fee = mid ? picksInPlay(ctx.picks, ctx.pickOwner, b.tri, 6).filter((pk) => pk.round >= 2 && worthOfPick(pk) >= cost).sort((x, y) => worthOfPick(x) - worthOfPick(y))[0] : undefined;
         if (mid && fee && kept >= need) {
           broker = { tri: mid.tri, share: BROKER_SHARE, pick: { id: fee.id, label: `${fee.year} ${ROUND[fee.round - 1]}${fee.originalTeam !== b.tri ? ` (from ${fee.originalTeam})` : ""}` } };
           need -= kept;
@@ -234,7 +235,7 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
       const premium = deadlinePremium(b.stance, hour);
       const price = (forced ? valueOfPlayer(p) * 0.8 : deadlinePrice(chip) * premium) * (opts?.discount ?? 1) * (1 + retained * 0.4) - back.reduce((s, a) => s + a.v, 0); // retained salary costs extra
       const pool: Asset[] = [];
-      for (const pk of ctx.picks) if (pk.round <= 5 && pk.id !== broker?.pick?.id && ctx.pickOwner(pk.id, pk.originalTeam) === b.tri) pool.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
+      for (const pk of picksInPlay(ctx.picks, ctx.pickOwner, b.tri, 5)) if (pk.id !== broker?.pick?.id) pool.push({ kind: "pick", pick: pk, v: worthOfPick(pk) });
       const theirPros = ctx.prospects.filter((q) => q.team === b.tri && !ctx.moved.has(q.id)).sort( // rights picked up earlier today aren't flipped
         (x, y) => y.pot - x.pot);
       for (const q of theirPros.slice(1, 8)) pool.push({ kind: "prospect", q, v: prospectPrice(q.ovr, q.age, q.pot) }); // never their best prospect

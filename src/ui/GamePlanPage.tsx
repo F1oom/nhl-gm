@@ -3,9 +3,10 @@
  * plan against them: a different system, line matching, and what each costs.
  * Also how well your players know each system, and how your plans have gone.
  */
+import { signed } from "./format.ts";
 import { useMemo, useState } from "react";
 import { useGm } from "./store.ts";
-import { TEAMS, teamByTri } from "./league.ts";
+import { TEAMS, playerById, teamByTri } from "./league.ts";
 import { getSeason, syncSeason, useSeasonTick } from "./season/seasonSession.ts";
 import { nextGameOf } from "./TopBar.tsx";
 import { fmtDay } from "../engine/season/calendar.ts";
@@ -62,21 +63,23 @@ export default function GamePlanPage() {
         actions={
           <label className="row" style={{ gap: "var(--sp-2)" }}>
             <span className="small muted">Opponent</span>
-            <select value={opp} onChange={(e) => setPick(e.target.value === next?.opp ? null : e.target.value)}>
+            <select className="field" value={opp} onChange={(e) => setPick(e.target.value === next?.opp ? null : e.target.value)}>
               {TEAMS.filter((t) => t.tri !== you).map((t) => <option key={t.tri} value={t.tri}>{t.name}{t.tri === next?.opp ? " (next game)" : ""}{gm.gamePlans[t.tri] ? " • plan" : ""}</option>)}
             </select>
           </label>
         } />
       {tonight && <div style={{ marginBottom: "var(--sp-4)" }}><TonightPanel season={season} game={tonight} you={you} /></div>}
       <div className="cols cols-main">
-        <Scouting season={season} me={me} them={them} you={you} meeting={meeting} />
+        <div className="stack">
+          <Scouting season={season} me={me} them={them} you={you} meeting={meeting} />
+          <Systems season={season} me={me} />
+        </div>
         <PlanEditor season={season} me={me} them={them} home={meeting?.home ?? null} />
       </div>
-      <div className="cols cols-2">
-        <Systems season={season} me={me} />
+      <div className="cols cols-2" style={{ marginTop: "var(--sp-5)" }}>
         <Results log={season.planLog ?? []} />
+        <SavedPlans season={season} you={you} onPick={setPick} />
       </div>
-      <SavedPlans season={season} you={you} onPick={setPick} />
     </>
   );
 }
@@ -85,7 +88,7 @@ function Scouting({ season, me, them, you, meeting }: { season: Season; me: SimT
   const opp = them.id;
   const r = season.records[opp];
   const games = season.schedule.filter((g) => g.result && (g.homeTri === opp || g.awayTri === opp));
-  const last5 = games.slice(-5).map((g) => (g.result!.winner === opp ? "W" : g.result!.endedIn !== "REG" ? "OT" : "L"));
+  const last5 = games.slice(-5).map((g) => (g.result!.winner === opp ? "W" : g.result!.endedIn !== "REG" ? "OTL" : "L"));
   const h2h = games.filter((g) => g.homeTri === you || g.awayTri === you);
   const h2hW = h2h.filter((g) => g.result!.winner === you).length;
   const vsYou = aiCounter(them, me);
@@ -114,7 +117,7 @@ function Scouting({ season, me, them, you, meeting }: { season: Season; me: SimT
         </div>
         <div>
           <h3 className="gp-h">How they play</h3>
-          <p>{TACTIC_LABELS.style[base.style]}, with a {TACTIC_LABELS.forecheck[base.forecheck].toLowerCase()} forecheck. They {base.deployment === "ride" ? "ride their top lines" : base.deployment === "roll" ? "roll four lines" : "lean a little on their top lines"}.</p>
+          <p>{TACTIC_LABELS.style[base.style]}, with {base.forecheck === "aggressive" ? "an" : "a"} {TACTIC_LABELS.forecheck[base.forecheck].toLowerCase()} forecheck. They {base.deployment === "ride" ? "ride their top lines" : base.deployment === "roll" ? "roll four lines" : "lean a little on their top lines"}.</p>
           <p className={changed ? "gp-warn" : "muted small"}>
             {changed
               ? `Against you they’ll ${vsYou.forecheck !== base.forecheck ? `switch to a${vsYou.forecheck === "aggressive" ? "n aggressive" : ` ${vsYou.forecheck}`} forecheck` : ""}${vsYou.forecheck !== base.forecheck && vsYou.style !== base.style ? " and " : ""}${vsYou.style !== base.style ? "sit back in a trap" : ""}: ${vsYou.forecheck === "aggressive" && yourEdges.forecheck >= 0.5 ? "your defence doesn’t move the puck well" : vsYou.style === "defensive" ? "your forwards are fast and they want to slow you down" : "they’re adjusting to your roster"}.`
@@ -135,7 +138,7 @@ function Scouting({ season, me, them, you, meeting }: { season: Season; me: SimT
           </div>
           <div>
             <h3 className="gp-h">In goal</h3>
-            <p>{g ? <><PlayerLink id={g.id} name={g.name} /> <span className="faint small">rated {Math.round(g.goalie)}</span></> : "-"}</p>
+            <p>{g ? <><PlayerLink id={g.id} name={g.name} /> <span className="faint small">rated {playerById(g.id)?.overall ?? Math.round(g.goalie)}</span></> : "-"}</p>
             <h3 className="gp-h">Leading scorers</h3>
             {scorers.length ? <ul className="gp-list">{scorers.map((s) => <li key={s.id}><PlayerLink id={s.id} name={s.name} /> <span className="faint small">{s.g}-{s.a}-{s.p} in {s.gp}</span></li>)}</ul> : <p className="muted small">No games yet.</p>}
           </div>
@@ -204,11 +207,11 @@ function PlanEditor({ season, me, them, home }: { season: Season; me: SimTeam; t
             <Seg label="Defence pair to shadow their top line" value={shadow.def == null ? "off" : String(shadow.def)} onChange={(v) => setShadow({ def: toNum(v) })}
               options={[{ v: "off", label: "Off" }, ...[0, 1, 2].map((i) => ({ v: String(i), label: `Pair ${i + 1}`, title: `Defence ${Math.round(lineDef(me.lineup.defensePairs[i]))}` }))]} />
           </div>
-          <table className="tbl compact" style={{ marginTop: "var(--sp-2)" }}>
+          <table className="tbl compact inset" style={{ marginTop: "var(--sp-2)" }}>
             <thead><tr><th className="l">Your unit</th><th>Defence</th><th>Offence</th></tr></thead>
             <tbody>
-              {me.lineup.forwardLines.map((ln, i) => <tr key={`f${i}`} className={shadow.fwd === i ? "mine" : undefined}><td className="l">Line {i + 1}</td><td>{Math.round(lineDef(ln))}</td><td className="dim">{Math.round(avg(ln.map((id) => (id != null ? me.players.get(id)?.offense ?? 0 : 0))))}</td></tr>)}
-              {me.lineup.defensePairs.map((pr, i) => <tr key={`d${i}`} className={shadow.def === i ? "mine" : undefined}><td className="l">Pair {i + 1}{i === bestPair ? <span className="faint small"> best defensively</span> : null}</td><td>{Math.round(lineDef(pr))}</td><td className="dim">{Math.round(avg(pr.map((id) => (id != null ? me.players.get(id)?.offense ?? 0 : 0))))}</td></tr>)}
+              {me.lineup.forwardLines.map((ln, i) => <tr key={`f${i}`} className={shadow.fwd === i ? "picked" : undefined}><td className="l">Line {i + 1}</td><td>{Math.round(lineDef(ln))}</td><td className="dim">{Math.round(avg(ln.map((id) => (id != null ? me.players.get(id)?.offense ?? 0 : 0))))}</td></tr>)}
+              {me.lineup.defensePairs.map((pr, i) => <tr key={`d${i}`} className={shadow.def === i ? "picked" : undefined}><td className="l">Pair {i + 1}{i === bestPair ? <span className="faint small"> best defensively</span> : null}</td><td>{Math.round(lineDef(pr))}</td><td className="dim">{Math.round(avg(pr.map((id) => (id != null ? me.players.get(id)?.offense ?? 0 : 0))))}</td></tr>)}
             </tbody>
           </table>
           <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
@@ -230,7 +233,7 @@ function Systems({ season, me }: { season: Season; me: SimTeam }) {
       <div className="sheet-head"><h2>Your systems</h2><span className="note">how well the players know each one</span></div>
       <table className="tbl compact">
         <tbody>{rows.map((k) => (
-          <tr key={k} className={k === base ? "mine" : undefined}>
+          <tr key={k} className={k === base ? "picked" : undefined}>
             <td className="l">{sysName(k)}{k === base ? <span className="faint small"> your usual</span> : null}</td>
             <td style={{ width: "40%" }}><div className="meter"><span style={{ width: `${fam[k] ?? 0}%` }} /></div></td>
             <td className="dim" style={{ width: 48 }}>{Math.round(fam[k] ?? 0)}%</td>
@@ -247,7 +250,7 @@ function Results({ log }: { log: PlanGame[] }) {
     if (!gs.length) return null;
     const w = gs.filter((g) => g.res === "W").length, otl = gs.filter((g) => g.res === "OTL").length;
     const gf = gs.reduce((s, g) => s + g.gf, 0), ga = gs.reduce((s, g) => s + g.ga, 0);
-    return <tr key={label}><td className="l">{label}</td><td>{gs.length}</td><td>{w}-{gs.length - w - otl}-{otl}</td><td className={gf - ga >= 0 ? "good-t" : "bad-t"}>{gf - ga >= 0 ? "+" : ""}{gf - ga}</td></tr>;
+    return <tr key={label}><td className="l">{label}</td><td>{gs.length}</td><td>{w}-{gs.length - w - otl}-{otl}</td><td className={gf - ga >= 0 ? "good-t" : "bad-t"}>{signed(gf - ga)}</td></tr>;
   };
   const systems = [...new Set(log.map((g) => g.sys))];
   return (
@@ -281,7 +284,7 @@ function SavedPlans({ season, you, onPick }: { season: Season; you: string; onPi
           <tbody>{plans.map(([tri, p]) => { const n = nextVs(tri); return (
             <tr key={tri}>
               <td className="l"><TeamLink tri={tri} label={teamByTri(tri)?.name} /></td>
-              <td className="l small">{[p.style && (p.style === "defensive" ? "Trap" : TACTIC_LABELS.style[p.style]), p.forecheck && `${TACTIC_LABELS.forecheck[p.forecheck]} forecheck`].filter(Boolean).join(", ") || <span className="faint">Usual</span>}</td>
+              <td className="l small">{[p.style && (TACTIC_LABELS.style[p.style]), p.forecheck && `${TACTIC_LABELS.forecheck[p.forecheck]} forecheck`].filter(Boolean).join(", ") || <span className="faint">Usual</span>}</td>
               <td className="l small">{[p.shadow?.fwd != null && `Line ${p.shadow.fwd + 1}`, p.shadow?.def != null && `Pair ${p.shadow.def + 1}`].filter(Boolean).join(", ") || <span className="faint">None</span>}</td>
               <td className="l small dim">{n ? `${fmtDay(season.year, n.day, true)}, ${n.homeTri === you ? "home" : "away"}` : "-"}</td>
               <td><div className="row" style={{ gap: 6, justifyContent: "flex-end" }}><button className="btn btn-sm" onClick={() => { onPick(tri); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit</button><button className="btn btn-sm" onClick={() => gm.setGamePlan(tri, null)}>Clear</button></div></td>

@@ -107,7 +107,7 @@ for (let i = 0; i < 3; i++) {
   console.log(`  pipeline ${before.size} -> ${after.size}: ${gone.length} left (${pro} turned pro), average growth ${(grew.reduce((a, b) => a + b, 0) / Math.max(1, grew.length)).toFixed(1)}`);
   check(pro > 20, "players turn pro every summer");
   check([...after.values()].every((p) => p.status === "signed" || !p.mustSignBy || p.mustSignBy >= `${year}-09-01`), "no unsigned prospect is past his deadline");
-  check([...after.values()].filter((p) => before.has(p.id)).every((p) => p.history[p.history.length - 1]?.season === `${year - 1}-${String(year % 100).padStart(2, "0")}`), "last season's line goes in the books");
+  check([...after.values()].filter((p) => before.has(p.id)).every((p) => p.history[p.history.length - 1]?.season === `${year - 1}–${String(year % 100).padStart(2, "0")}`), "last season's line goes in the books");
   const msgsNow = G().inbox.filter((m) => m.id.startsWith(`pros-`) && m.year === year).map((m) => m.title);
   console.log(`  inbox: ${msgsNow.join(" | ")}`);
   if (i === 0) {

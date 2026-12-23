@@ -146,3 +146,17 @@ export function tvClub(tri: string): { fill: string; on: string; line: string } 
   }
   return c;
 }
+
+/** How far apart two colours look (OKLab distance: about 0.1 is plainly different). */
+const lab = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0815 * b), m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b), s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.63 * b);
+  return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s];
+};
+const apart = (a: string, b: string) => { const x = lab(a), y = lab(b); return Math.hypot(...x.map((v, i) => v - y[i])); };
+
+/** The visitors' colour beside the home club's: their own, or when the two look alike (Vegas and Boston both come out brown) ink, or grey against a dark club. */
+export function visitorColor(home: string, away: string): string {
+  const h = barColor(home);
+  return [barColor(away), "#11161c", "#7b858f"].find((c) => apart(h, c) >= 0.12) ?? barColor(away);
+}

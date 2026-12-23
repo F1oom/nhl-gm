@@ -7,6 +7,7 @@
  *    and players asking out.
  * Every message id is tied to its event, so posting is idempotent.
  */
+import { count } from "../engine/words.ts";
 import type { Season } from "../engine/season/season.ts";
 import { activeInjuries, currentDay } from "../engine/season/season.ts";
 import { conferenceField, rank } from "../engine/season/standings.ts";
@@ -18,6 +19,8 @@ import { allPlayers, teamByTri } from "./league.ts";
 import { seasonLabel } from "./kit.tsx";
 import { rangeLabel, LTIR_DAYS } from "../engine/medical.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
+import { outFor } from "./medicalOffice.ts";
+import { peekSeason } from "./season/seasonSession.ts";
 
 type Gm = ReturnType<typeof useGm.getState>;
 type Draft = Omit<InboxMessage, "read">;
@@ -61,11 +64,12 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
       for (const o of fresh) {
         const want = o.youSend.map((id) => byId.get(id)?.name ?? "a player");
         const give = o.youReceive.map((id) => byId.get(id)?.name ?? "a player");
+        const hurt = [...o.youReceive, ...o.youSend].flatMap((id) => { const out = outFor(peekSeason(), id); return out ? [`${byId.get(id)?.name} is ${out}.`] : []; }).map((x) => ` ${x}`).join("");
         const picksIn = o.recvPicks.length ? `${give.length ? " plus " : ""}${o.recvPicks.length} draft pick${o.recvPicks.length === 1 ? "" : "s"}` : "";
         const picksOut = o.sendPicks.length ? `${want.length ? " and " : ""}${o.sendPicks.length} of your picks` : "";
         out.push({ id: `offer-${o.id}`, kind: "trade", year: y, when: o.phase === "offseason" ? "Offseason" : `Day ${o.day}`,
           title: o.kind === "cap" ? `${short(o.from)} offer ${give[0]} for your cap room` : o.kind === "sell" ? `${short(o.from)} shopping ${give[0]}` : o.kind === "goalie" ? `${short(o.from)} want your goalie, ${want[0]}` : `${short(o.from)} offer for ${want[0] ?? "your pick"}`,
-          body: want.length || o.sendPicks.length ? `The ${full(o.from)} want ${list(want)}${picksOut}, and would send ${list(give)}${picksIn}. ${o.reason}` : `The ${full(o.from)} would send ${list(give)}${picksIn}. ${o.reason}`,
+          body: want.length || o.sendPicks.length ? `The ${full(o.from)} want ${list(want)}${picksOut}, and would send ${list(give)}${picksIn}. ${o.reason}${hurt}` : `The ${full(o.from)} would send ${list(give)}${picksIn}. ${o.reason}${hurt}`,
           links: [{ label: "Review the offer", view: "trades" }, { label: `${short(o.from)} club page`, club: o.from }] });
       }
     }
@@ -363,9 +367,9 @@ export function afterSim(before: SimSnapshot | null, season: Season) {
     const b = before.stats.get(st.id) ?? { g: 0, p: 0, so: 0, w: 0 };
     const crossed = (marks: number[], was: number, is: number) => marks.filter((m) => was < m && is >= m).pop();
     const g = crossed(GOALS, b.g, st.g), p = crossed(POINTS, b.p, st.p), w = crossed(WINS, b.w, st.gWins);
-    const ms = (key: string, title: string, body: string) => out.push({ id: `ms-${y}-${st.id}-${key}`, kind: "milestone", year: y, when: at, tone: "good", title, body, links: [{ label: "Player profile", playerId: st.id }] });
-    if (g) ms(`g${g}`, `${st.name} hits ${g} goals`, `${st.name} has ${st.g} goals and ${st.p} points in ${st.gp} games this season.`);
-    if (p) ms(`p${p}`, `${st.name} reaches ${p} points`, `${st.name} has ${st.p} points (${st.g} goals, ${st.a} assists) in ${st.gp} games.`);
+    const ms = (key: string, title: string, body: string) => out.push({ id: `ms-${y}-${st.id}-${key}`, kind: "milestone", year: y, when: at, club: you, tone: "good", title, body, links: [{ label: "Player profile", playerId: st.id }] });
+    if (g) ms(`g${g}`, `${st.name} hits ${g} goals`, `${st.name} has ${count(st.g, "goal")} and ${count(st.p, "point")} in ${count(st.gp, "game")} this season.`);
+    if (p) ms(`p${p}`, `${st.name} reaches ${p} points`, `${st.name} has ${count(st.p, "point")} (${count(st.g, "goal")}, ${count(st.a, "assist")}) in ${count(st.gp, "game")}.`);
     if (w) ms(`w${w}`, `${st.name} wins his ${w}th game`, `${st.name} is ${st.gWins}-${st.gLosses}-${st.gOtl} with ${st.shutouts} shutout${st.shutouts === 1 ? "" : "s"} this season.`);
   }
 

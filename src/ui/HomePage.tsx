@@ -5,13 +5,19 @@
  * watches: cap space, the owner's trust, your reputation, trade calls,
  * injuries and the prospect pipeline. Every tile opens its full page.
  */
+import { count } from "../engine/words.ts";
 import { PageTip } from "./Onboarding.tsx";
 import { AssistantTop } from "./AssistantPage.tsx";
 import { useGm, usePlayerPool, capUsedFor, currentCap } from "./store.ts";
 import { minorsSet } from "../engine/minors.ts";
 import { allPlayers, teamByTri, LEAGUE } from "./league.ts";
-import { getSeason, useSeasonTick } from "./season/seasonSession.ts";
+import { canResumeLive, getSeason, simWith, startLivePlayoff, useSeasonTick, type LiveGame as LiveHandle } from "./season/seasonSession.ts";
+import LiveGame from "./season/LiveGame.tsx";
+import { cupOf, SmytheLine } from "./season/PlayoffBracket.tsx";
+import { playoffGamesOf, simPlayoffDay } from "../engine/season/playoffs.ts";
 import { activeInjuries, currentDay } from "../engine/season/season.ts";
+import type { GameResult } from "../engine/season/types.ts";
+import { seasonLabel } from "./kit.tsx";
 import { fmtDay, whenLabel } from "../engine/season/calendar.ts";
 import { formatCap } from "../engine/contracts.ts";
 import { jobStatus } from "../engine/owner.ts";
@@ -20,8 +26,10 @@ import { nextGameOf, lastGameOf } from "./TopBar.tsx";
 import { useNav, type View } from "./nav.ts";
 import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
-import type { ReactNode } from "react";
+import { useReducer, useState, type ReactNode } from "react";
 import TeamLogo from "./TeamLogo.tsx";
+import { usePhone } from "./usePhone.ts";
+import { draftOn, summerLine } from "./offseason.ts";
 
 function Tile({ title, to, open = "Open", note, printed, className = "", children }: { title: string; to?: View; open?: string; note?: string; printed?: boolean; className?: string; children: ReactNode }) {
   const go = useNav((s) => s.go);
@@ -33,9 +41,20 @@ function Tile({ title, to, open = "Open", note, printed, className = "", childre
   );
 }
 
+const ROUNDS = ["first round", "second round", "conference final", "Stanley Cup Final"];
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
+/** A result with your goals first: "5–1", "3–2 in overtime". */
+const scoreOf = (g: { homeTri: string; result?: GameResult }, you: string) => {
+  const r = g.result!, [f, a] = g.homeTri === you ? [r.homeGoals, r.awayGoals] : [r.awayGoals, r.homeGoals];
+  return `${f}–${a}${r.endedIn === "OT" ? " in overtime" : r.endedIn === "SO" ? " in a shootout" : ""}`;
+};
+
+/** One of your games: dated in the season, numbered in the playoffs. */
+interface Meeting { homeTri: string; awayTri: string; result?: GameResult; day?: number; round?: number; game?: number }
+
 export default function HomePage() {
+  const phone = usePhone(); // points right after games in the standings there
   useSeasonTick((t) => t.n);
   const gm = useGm();
   const pool = usePlayerPool();
@@ -46,19 +65,30 @@ export default function HomePage() {
   const season = getSeason(gm.seasonEpoch, gm.seasonYear);
   const players = allPlayers(pool);
   const rec = (t: string) => season.records[t];
-  const next = offseason ? null : nextGameOf(season, you);
-  const last = lastGameOf(season, you);
+  // in the playoffs your games come from your series, which have no dates of their own
+  const po = playoffGamesOf(season, you);
+  const cup = offseason ? null : cupOf(season);
+  const next: Meeting | null = offseason ? null : po.next ?? nextGameOf(season, you);
+  const last: Meeting | null = po.played[po.played.length - 1] ?? lastGameOf(season, you);
+  const whenOf = (g: Meeting) => (g.round != null ? `game ${g.game} of the ${ROUNDS[g.round]}` : fmtDay(season.year, g.day!, true));
+  const [live, setLive] = useState<LiveHandle | null>(null);
+  const [, redraw] = useReducer((x: number) => x + 1, 0);
+  const round = po.next ? season.playoffs!.rounds[po.next.round] : [];
+  const series = round.find((s) => s.high === you || s.low === you);
+  const begun = !!po.next && !!series && canResumeLive(`p${po.next.round}-${round.indexOf(series)}-${po.next.game - 1}`);
+  const wins = series ? (series.high === you ? [series.highWins, series.lowWins] : [series.lowWins, series.highWins]) : [0, 0];
+  const seriesLine = wins[0] === wins[1] ? (wins[0] ? `The series is tied ${wins[0]}–${wins[1]}.` : "The series hasn’t started.") : wins[0] > wins[1] ? `You lead the series ${wins[0]}–${wins[1]}.` : `You trail the series ${wins[0]}–${wins[1]}.`;
 
   // recent form: your last five results, newest last
   const form: { r: "w" | "l" | "o"; label: string }[] = [];
-  for (let i = Math.min(season.nextGame, season.schedule.length) - 1; i >= 0 && form.length < 5; i--) {
-    const g = season.schedule[i];
-    if (!g.result || (g.homeTri !== you && g.awayTri !== you)) continue;
+  const done: Meeting[] = [...season.schedule.slice(0, season.nextGame), ...po.played].filter((g) => g.result && (g.homeTri === you || g.awayTri === you));
+  for (const g of done.slice(-5).reverse()) {
+    if (!g.result) continue;
     const won = g.result.winner === you;
-    form.unshift({ r: won ? "w" : g.result.endedIn === "REG" ? "l" : "o", label: `${won ? "W" : g.result.endedIn === "REG" ? "L" : "OTL"} ${g.homeTri === you ? "vs" : "at"} ${g.homeTri === you ? g.awayTri : g.homeTri}, ${g.result.awayGoals}-${g.result.homeGoals}` });
+    form.unshift({ r: won ? "w" : g.result.endedIn === "REG" ? "l" : "o", label: `${won ? "W" : g.result.endedIn === "REG" ? "L" : "OTL"} ${g.homeTri === you ? "vs" : "at"} ${g.homeTri === you ? g.awayTri : g.homeTri}, ${scoreOf(g, you)}` });
   }
   const coming = [];
-  for (let i = season.nextGame; i < season.schedule.length && coming.length < 5; i++) { const g = season.schedule[i]; if (!g.result && (g.homeTri === you || g.awayTri === you)) coming.push(g); }
+  for (let i = season.nextGame; i < season.schedule.length && coming.length < 5; i++) { const g = season.schedule[i]; if (!g.result && g !== next && (g.homeTri === you || g.awayTri === you)) coming.push(g); }
 
   // your division, by points
   const division = LEAGUE.teams.filter((t) => t.division === team.division).map((t) => ({ t, r: rec(t.tri) })).sort((a, b) => (b.r?.pts ?? 0) - (a.r?.pts ?? 0) || (a.r?.gp ?? 0) - (b.r?.gp ?? 0));
@@ -84,30 +114,40 @@ export default function HomePage() {
   const played = season.schedule.filter((g) => g.result && (g.homeTri === you || g.awayTri === you)).length;
   const total = season.schedule.filter((g) => g.homeTri === you || g.awayTri === you).length;
   const nextOpp = next ? (next.homeTri === you ? next.awayTri : next.homeTri) : null;
-  const dateline = offseason ? (gm.draft ? "The draft is under way." : "Free agency is open.")
+  const dateline = offseason ? summerLine(gm, players)
     : season.phase === "regular" ? `${fmtDay(season.year, today, true)}. ${played} of ${total} games played${nextOpp ? `; the ${teamByTri(nextOpp)?.short ?? nextOpp} are next, ${next!.homeTri === you ? "at home" : "on the road"}` : ""}.`
-    : season.phase === "playoffs" ? `${fmtDay(season.year, today, true)}. The playoffs are on.` : "The season is over.";
+    : season.phase === "playoffs" ? po.next ? `The playoffs are on: ${whenOf(po.next)} is next, ${po.next.homeTri === you ? "at home to" : "on the road against"} the ${teamByTri(po.next.homeTri === you ? po.next.awayTri : po.next.homeTri)?.short}.` : "The playoffs are on." : "The season is over.";
 
   return (
     <div className="home">
       <div className="home-title">
         <div>
-          <h1>{team.name}, {season.year}-{String((season.year + 1) % 100).padStart(2, "0")}</h1>
+          <h1>{team.name}, {seasonLabel(season.year)}</h1>
           <p>{dateline}</p>
         </div>
-        {r0 && r0.gp > 0 && <div className="fact"><b>{r0.w}-{r0.l}-{r0.otl}</b>{r0.pts} points, {ordinal(place)} in the {team.division}</div>}
+        {r0 && r0.gp > 0 && <div className="fact"><b>{r0.w}-{r0.l}-{r0.otl}</b>{count(r0.pts, "point")}, {ordinal(place)} in the {team.division}</div>}
       </div>
       <PageTip view="home" />
+      {cup && (
+        <section className="cup-home">
+          <TeamLogo tri={cup.tri} size={96} />
+          <div>
+            <h2>{cup.tri === you ? `You won the ${cup.year} Stanley Cup` : `The ${cup.name} win the ${cup.year} Stanley Cup`}</h2>
+            <p>{cup.wins}–{cup.losses} over the {teamByTri(cup.loser)?.name}. <SmytheLine cup={cup} />.</p>
+          </div>
+          <button className="btn" onClick={() => go("season")}>See the bracket</button>
+        </section>
+      )}
       <AssistantTop />
 
       <div className="home-main">
         <Tile printed title={`${team.division} Division`} note={season.phase === "regular" && today > 0 ? `Standings to ${fmtDay(season.year, today)}` : undefined} to="season" open="Standings">
           <table className="tbl">
-            <thead><tr><th className="l">Club</th><th>GP</th><th>W</th><th>L</th><th>OTL</th><th>Pts</th></tr></thead>
+            <thead><tr><th className="l">Club</th><th>GP</th>{phone && <th>Pts</th>}<th>W</th><th>L</th><th>OTL</th>{!phone && <th>Pts</th>}</tr></thead>
             <tbody>{division.map(({ t, r }, i) => (
               <tr key={t.tri} className={[t.tri === you ? "mine" : "", i === 2 ? "cut" : ""].join(" ").trim() || undefined}>
-                <td className="l"><span className="dim" style={{ display: "inline-block", width: 22, fontFamily: "var(--mono)", fontSize: 13 }}>{i + 1}</span><TeamLink tri={t.tri} label={t.name} /></td>
-                <td>{r?.gp ?? 0}</td><td>{r?.w ?? 0}</td><td>{r?.l ?? 0}</td><td>{r?.otl ?? 0}</td><td className="strong">{r?.pts ?? 0}</td>
+                <td className="l"><span className="rank">{i + 1}</span><TeamLink tri={t.tri} label={phone ? t.short : t.name} /></td>
+                <td>{r?.gp ?? 0}</td>{phone && <td className="strong">{r?.pts ?? 0}</td>}<td>{r?.w ?? 0}</td><td>{r?.l ?? 0}</td><td>{r?.otl ?? 0}</td>{!phone && <td className="strong">{r?.pts ?? 0}</td>}
               </tr>
             ))}</tbody>
           </table>
@@ -149,24 +189,33 @@ export default function HomePage() {
                     <TeamLogo tri={opp} size={44} />
                     <div className="board-team">
                       <span className="tri">{teamByTri(opp)?.name ?? opp}</span>
-                      <span className="name">{board.homeTri === you ? `at ${team.short}` : `${team.short} at ${teamByTri(opp)?.short ?? opp}`}, {fmtDay(season.year, board.day, true)}</span>
+                      <span className="name">{board.homeTri === you ? `at ${team.short}` : `${team.short} at ${teamByTri(opp)?.short ?? opp}`}, {whenOf(board)}</span>
                     </div>
                     {r ? <span className="board-score" title={r.endedIn !== "REG" ? `Final (${r.endedIn})` : "Final"}>{board.awayTri === you ? r.awayGoals : r.homeGoals}-{board.awayTri === you ? r.homeGoals : r.awayGoals}</span>
                       : <span className="board-team right"><span className="rec">{o ? `${o.w}-${o.l}-${o.otl}` : ""}</span><span className="rec">{o ? `${o.pts} pts` : ""}</span></span>}
                   </div>
                 );
               })()}
-              {form.length > 0 && <div className="row" style={{ marginTop: "var(--sp-3)", gap: "var(--sp-3)" }}><span className="small muted">Your last {form.length}</span><span className="form">{form.map((f, i) => <span key={i} className={f.r} title={f.label}>{f.r === "w" ? "W" : f.r === "l" ? "L" : "OT"}</span>)}</span></div>}
+              {po.next && (
+                <div className="row-wrap" style={{ marginTop: "var(--sp-3)", gap: "var(--sp-2)" }}>
+                  <button className="btn btn-primary" onClick={() => { const g = startLivePlayoff(); redraw(); if (g) setLive(g); }}>{begun ? "Pick up your live game" : `Coach game ${po.next.game} live`}</button>
+                  <button className="btn" onClick={() => { simWith((s) => simPlayoffDay(s)); redraw(); }}>{begun ? "Sim the rest" : "Sim it"}</button>
+                </div>
+              )}
+              {next && last?.result && (
+                <p className="last-game"><span className="muted">Last game</span> <strong className={last.result.winner === you ? "good-t" : last.result.endedIn === "REG" ? "bad-t" : "warn-t"}>{last.result.winner === you ? "Won" : "Lost"} {scoreOf(last, you)}</strong> {last.homeTri === you ? "at home to" : "away to"} <TeamLink tri={last.homeTri === you ? last.awayTri : last.homeTri} label={`the ${teamByTri(last.homeTri === you ? last.awayTri : last.homeTri)?.short}`} bare /></p>
+              )}
+              {form.length > 0 && <div className="row" style={{ marginTop: "var(--sp-3)", gap: "var(--sp-3)" }}><span className="small muted">Your last {form.length}</span><span className="form">{form.map((f, i) => <span key={i} className={f.r} title={f.label}>{f.r === "w" ? "W" : f.r === "l" ? "L" : "OTL"}</span>)}</span></div>}
             </>
-          ) : <p className="muted" style={{ paddingTop: "var(--sp-3)" }}>{gm.draft ? "The draft is under way." : gm.fa ? "Free agency is open: re-sign your own players, then shop the market." : "The season hasn’t started."} <button className="link" onClick={() => go(gm.draft ? "draft" : gm.fa ? "freeagency" : "season")}>{gm.draft ? "Go to the draft" : gm.fa ? "Go to free agency" : "Standings"}</button></p>}
+          ) : <p className="muted" style={{ paddingTop: "var(--sp-3)" }}>{draftOn(gm) ? summerLine(gm, players) : gm.fa ? "Free agency is open: re-sign your own players, then shop the market." : "The season hasn’t started."} <button className="link" onClick={() => go(draftOn(gm) ? "draft" : gm.fa ? "freeagency" : "season")}>{draftOn(gm) ? "Go to the draft" : gm.fa ? "Go to free agency" : "Standings"}</button></p>}
         </Tile>
 
         <Tile title="Coming up" to="schedule" open="Calendar">
-          {coming.length === 0 ? <p className="muted small" style={{ paddingTop: "var(--sp-3)" }}>{season.phase === "regular" ? "No games left." : season.phase === "playoffs" ? "The playoffs are on: see the standings for the bracket." : "The season is over."}</p> : (
-            <table className="tbl compact">
+          {coming.length === 0 ? <p className="muted small" style={{ paddingTop: "var(--sp-3)" }}>{season.phase === "regular" ? (next ? "Nothing after that: the season’s last game." : "No games left.") : season.phase === "playoffs" ? po.next ? `${seriesLine} The first to four wins goes through.` : "Your season is over. The playoffs go on without you." : "The season is over."}</p> : (
+            <table className="tbl compact inset">
               <tbody>{coming.map((g) => {
                 const home = g.homeTri === you, opp = home ? g.awayTri : g.homeTri;
-                return <tr key={g.id}><td className="l dim">{fmtDay(season.year, g.day, true)}</td><td className="l"><span className="row" style={{ gap: 6 }}><span className="dim">{home ? "vs" : "at"}</span><TeamLink tri={opp} label={teamByTri(opp)?.short} /></span></td><td className="dim">{rec(opp) ? `${rec(opp).w}-${rec(opp).l}-${rec(opp).otl}` : ""}</td></tr>;
+                return <tr key={g.id}><td className="l dim">{fmtDay(season.year, g.day, true)}</td><td className="l"><span className="dim">{home ? "vs" : "at"}</span> <TeamLink tri={opp} label={teamByTri(opp)?.short} /></td><td className="dim">{rec(opp) ? `${rec(opp).w}-${rec(opp).l}-${rec(opp).otl}` : ""}</td></tr>;
               })}</tbody>
             </table>
           )}
@@ -198,6 +247,7 @@ export default function HomePage() {
           )}
         </Tile>
       </div>
+      {live && <LiveGame game={live} onClose={() => { setLive(null); redraw(); }} />}
     </div>
   );
 }

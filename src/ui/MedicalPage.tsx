@@ -3,6 +3,7 @@
  * calls a GM makes (rush him back, put him on LTIR, activate him); your
  * medical staff; the season's injury report; and who's hurt around the league.
  */
+import { count } from "../engine/words.ts";
 import { ord } from "../engine/rankings.ts";
 import { useState } from "react";
 import { useGm, currentCap, staffFor } from "./store.ts";
@@ -12,6 +13,7 @@ import { currentDay, type Season } from "../engine/season/season.ts";
 import type { Injury } from "../engine/season/injuries.ts";
 import { ltirLimit, durabilityOf, DURABILITY_LABEL, typeOf, LTIR_DAYS, LTIR_GAMES } from "../engine/medical.ts";
 import { ROLE_LABEL, MEDICAL_ROLES, grade, describeEffect, VACANT } from "../engine/coaches.ts";
+import { onLtir } from "../engine/minors.ts";
 import { ltirCheck, placeOnLtir, activateFromLtir, activationShortfall, rushInfo, rushBack, estimateFromToday } from "./medicalOffice.ts";
 import { PageHead } from "./kit.tsx";
 import PlayerLink from "./PlayerLink.tsx";
@@ -49,13 +51,13 @@ export default function MedicalPage() {
             <tbody>{hurt.map((i) => <InjuredRow key={i.playerId} i={i} season={season} onAct={act} />)}</tbody>
           </table></div>
         )}
-        <div className="sheet-foot small muted">Estimates are your trainer’s, and a good trainer’s are tighter; injuries can suffer setbacks. LTIR needs him expected out at least {LTIR_DAYS} days and {LTIR_GAMES} games. Relief is limited to {fmt(limit)} a player (the previous season’s average salary) unless he’s out for the season, which gives full relief but rules him out of the playoffs. To bring him back you have to fit him under the cap.</div>
+        <div className="sheet-foot small muted">Estimates are your trainer’s, and a good trainer’s are tighter; injuries can suffer setbacks. LTIR needs him expected out at least {LTIR_DAYS} days and {LTIR_GAMES} games. Relief is limited to {fmt(limit)} a player (the previous season’s average salary) unless he’s out for the season, which gives full relief but rules him out of the playoffs. A player out a week or more is on injured reserve and doesn’t take one of your 23 roster spots. To bring one back from LTIR you have to fit him under the cap.</div>
       </section>
       {rushed.length > 0 && (
         <section className="sheet" style={{ marginTop: "var(--sp-4)" }}>
           <div className="sheet-head"><h2>Playing hurt</h2><span className="note">rushed back</span></div>
           <table className="tbl compact"><tbody>{rushed.map(([id, r]) => { const p = byId.get(+id); const info = { left: r.until - today }; return (
-            <tr key={id}><td className="l"><PlayerLink id={+id} name={p?.name ?? `#${id}`} /></td><td className="l small">{r.type}</td><td className="l small warn-t">Playing below his best for about {info.left} more days; every game risks aggravating it</td></tr>
+            <tr key={id}><td className="l"><PlayerLink id={+id} name={p?.name ?? `#${id}`} /></td><td className="l small">{r.type}</td><td className="l small warn-t">Playing below his best for about {count(info.left, "more day")}; every game risks aggravating it</td></tr>
           ); })}</tbody></table>
         </section>
       )}
@@ -78,18 +80,19 @@ function InjuredRow({ i, season, onAct }: { i: Injury; season: Season; onAct: (f
   const gm = useGm();
   const today = currentDay(season);
   const spot = gm.ltir?.[i.playerId];
+  const p = allPlayers(gm).find((x) => x.id === i.playerId);
   const healed = i.returnDay <= today;
   const done = Math.max(0, Math.min(1, (today - i.day) / Math.max(1, i.returnDay - i.day)));
   const lt = ltirCheck(season, i.playerId);
   const rush = rushInfo(season, i.playerId);
-  const short = spot && healed ? activationShortfall(i.playerId) : 0;
+  const short = spot && healed && season.phase === "regular" ? activationShortfall(i.playerId) : 0;
   return (
     <tr>
       <td className="l"><PlayerLink id={i.playerId} name={i.name} /> <span className="faint small">{i.pos}</span></td>
       <td className="l small">{i.type}{i.aggravated ? <span className="bad-t"> (aggravated)</span> : null}{typeOf(i.type)?.seasonEnding ? <span className="bad-t"> season-ending</span> : null}</td>
       <td className="l small">{healed ? "Healed" : estimateFromToday(i, today)}</td>
       <td><div className="meter" title={`${Math.round(done * 100)}% of the way`}><span style={{ width: `${healed ? 100 : Math.round(done * 100)}%` }} /></div></td>
-      <td className="l small">{spot ? <span className="accent-t">LTIR, {fmt(spot.relief)} relief{spot.seasonEnding ? " (season)" : ""}</span> : <span className="dim">Injured reserve</span>}{i.setbackDay && i.setbackDay <= today ? <span className="bad-t"> setback</span> : null}</td>
+      <td className="l small">{spot ? <span className="accent-t">LTIR, {fmt(spot.relief)} relief{spot.seasonEnding ? " (season)" : ""}</span> : <span className="dim">{p && onLtir(p) ? "LTIR since opening night" : p?.injury ? "Injured reserve" : "Day to day"}</span>}{i.setbackDay && i.setbackDay <= today ? <span className="bad-t"> setback</span> : null}</td>
       <td className="l"><div className="row-wrap" style={{ gap: 6 }}>
         {spot && healed && <button className="btn btn-sm btn-primary" disabled={short > 0} title={short > 0 ? `You’d be ${fmt(short)} over the cap` : undefined} onClick={() => onAct(() => activateFromLtir(season, i.playerId), `${i.name} is off LTIR and available.`)}>{short > 0 ? `Activate (need ${fmt(short)})` : "Activate"}</button>}
         {!spot && !healed && <button className="btn btn-sm" disabled={!lt.ok} title={lt.ok ? `Relieves ${fmt(lt.relief)} of his cap hit${lt.seasonEnding ? ", but he can’t play in the playoffs" : ""}` : lt.why} onClick={() => onAct(() => placeOnLtir(season, i.playerId), `${i.name} is on LTIR: ${fmt(lt.relief)} of cap relief.`)}>LTIR{lt.ok ? ` (+${fmt(lt.relief)})` : ""}</button>}

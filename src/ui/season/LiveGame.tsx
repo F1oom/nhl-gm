@@ -16,7 +16,7 @@ import GamePlayback from "../GamePlayback.tsx";
 import { Seg } from "../kit.tsx";
 import { REVIEW_LABEL } from "../../engine/sim/review.ts";
 
-type Ctl = { play: () => void; pause: () => void; running: boolean; clock: number; period: number; periodElapsed: number };
+type Ctl = { play: () => void; pause: () => void; running: boolean; clock: number; period: number; periodElapsed: number; over: boolean };
 const ordinal = (n: number) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
 
 export default function LiveGame({ game, onClose }: { game: Live; onClose: () => void }) {
@@ -77,8 +77,10 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   // late in a close 3rd: stop once for a decision
   // the bench follows the game as you see it (the sim runs a few seconds ahead of the picture)
   const [shownClock, setShownClock] = useState(0);
+  const [over, setOver] = useState(false); // the final horn has gone, as you see it
   const onControls = (c: Ctl) => {
     ctl.current = c;
+    if (c.over !== over) setOver(c.over);
     noteLiveClock(c.clock); // how far you've watched, for a reload
     if (Math.floor(c.clock) !== shownClock) setShownClock(Math.floor(c.clock));
     if (late === "unseen" && c.period === 3 && c.periodElapsed >= 900 && !sim.onBreak) {
@@ -100,15 +102,15 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
           <div className="titles">
             <div className="row" style={{ gap: "var(--sp-3)" }}>
               <h1>{teamByTri(away)?.short} at {teamByTri(home)?.short}</h1>
-              <span className="badge bad">Live</span>
+              {over ? <span className="badge">Final</span> : <span className="badge bad">Live</span>}
             </div>
-            <div className="sub">{game.label}. You’re behind the bench: change the system, the matchups or the goalie, or call your timeout. The game stops at each intermission. Leaving early sims the rest as things stand.</div>
+            <div className="sub">{game.label}. {over ? "It’s in the books." : "You’re behind the bench: change the system, the matchups or the goalie, or call your timeout. The game stops at each intermission. Leaving early sims the rest as things stand."}</div>
           </div>
-          <div className="actions"><button className="btn" onClick={close}>{sim.done ? "Back to the schedule" : "Leave (sim the rest)"}</button></div>
+          <div className="actions"><button className="btn" onClick={close}>{over ? "Back to the schedule" : "Leave (sim the rest)"}</button></div>
         </header>
 
         <GamePlayback live={sim} resumeAt={game.resumeAt} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone season={season}
-          aside={<BenchPanel game={game} redraw={redraw} clock={sim.done ? Infinity : shownClock} />} notice={!sim.done && (breakCard || review || late === "open") ? <>
+          aside={over ? undefined : <BenchPanel game={game} redraw={redraw} clock={sim.done ? Infinity : shownClock} />} notice={!sim.done && (breakCard || review || late === "open") ? <>
         {breakCard && !sim.done && (
           <section className="sheet live-break" aria-live="polite">
             <div className="sheet-head"><h2>{breakName(breakCard.period)}</h2><span className="note">{teamByTri(yourTri)?.short} {you === "home" ? sim.scoreNow.home : sim.scoreNow.away}, {teamByTri(oppTri)?.short} {you === "home" ? sim.scoreNow.away : sim.scoreNow.home}. Shots {sim.bench(you).shots}-{sim.bench(opp).shots}</span></div>

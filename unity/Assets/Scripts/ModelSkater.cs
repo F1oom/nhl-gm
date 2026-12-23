@@ -2811,8 +2811,9 @@ namespace Nhl3D
             if (ax == bx || ay == by)
             {
                 // an axis-aligned stroke: square ends, so the corners fill
-                float dx = Mathf.Max(Mathf.Min(ax, bx) - px, 0, px - Mathf.Max(ax, bx));
-                float dy = Mathf.Max(Mathf.Min(ay, by) - py, 0, py - Mathf.Max(ay, by));
+                // (two at a time: Mathf.Max of three makes an array, and one for every pixel and stroke came to 25 MB a man)
+                float dx = Mathf.Max(0f, Mathf.Max(Mathf.Min(ax, bx) - px, px - Mathf.Max(ax, bx)));
+                float dy = Mathf.Max(0f, Mathf.Max(Mathf.Min(ay, by) - py, py - Mathf.Max(ay, by)));
                 return Mathf.Max(dx, dy);
             }
             float vx = bx - ax, vy = by - ay, wx = px - ax, wy = py - ay;

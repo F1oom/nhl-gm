@@ -20,7 +20,7 @@ export default function Leaders({ stats, title = "Scoring leaders", goalieTitle 
         <tbody>
           {skaters.map((p, i) => (
             <tr key={p.id}>
-              <td className="l"><span className="dim" style={{ display: "inline-block", width: 18 }}>{i + 1}</span><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.team}</span></td>
+              <td className="l"><span className="rank">{i + 1}</span><PlayerLink id={p.id} name={p.name} /> <span className="faint small">{p.team}</span></td>
               <td>{p.g}</td><td>{p.a}</td><td className="strong">{p.p}</td>
             </tr>
           ))}

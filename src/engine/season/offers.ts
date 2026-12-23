@@ -10,7 +10,7 @@
  * always goes through.
  */
 import type { LeaguePlayer } from "../roster.ts";
-import { valueOfPlayer, pickValue, evaluateTrade, type DraftPickAsset } from "../trades.ts";
+import { valueOfPlayer, worthOfPick, picksInPlay, evaluateTrade, type DraftPickAsset } from "../trades.ts";
 import type { TeamRecord } from "./types.ts";
 import { Rng } from "../sim/rng.ts";
 
@@ -46,7 +46,7 @@ export interface OfferContext {
   players: LeaguePlayer[]; // whole composed league
   aiTeams: string[];
   teamNames: Record<string, string>;
-  picks: DraftPickAsset[]; // tradable picks this year
+  picks: DraftPickAsset[]; // the picks on the market: the next draft's and later years'
   pickOwner: (id: string, orig: string) => string;
   capUsed: (tri: string) => number; // current cap total incl. dead cap & buried relief
   capAfter?: (partner: string, youSend: LeaguePlayer[], youReceive: LeaguePlayer[]) => { you: number; partner: number }; // both caps once a deal is done
@@ -191,10 +191,9 @@ export function makeOffer(ctx: OfferContext, rng: Rng, targetId?: number, opts: 
     if (rebuilding && young && rng.chance(0.7)) continue;
     assets.push({ kind: "player", p, v });
   }
-  for (const pk of ctx.picks) {
-    if (pk.round > 4 || ctx.pickOwner(pk.id, pk.originalTeam) !== from) continue;
+  for (const pk of picksInPlay(ctx.picks, ctx.pickOwner, from, 4)) {
     if (rebuilding && pk.round <= 2) continue; // rebuilders hoard high picks
-    assets.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
+    assets.push({ kind: "pick", pick: pk, v: worthOfPick(pk) });
   }
   const pkg = buildPackage(assets, give);
   if (!pkg) return null;
@@ -255,9 +254,10 @@ export function shopPlayer(ctx: OfferContext, playerId: number, seed: number): T
 }
 
 /** Total trade value moving each way in an offer, from your side. */
-export function offerValue(ctx: Pick<OfferContext, "players" | "terms">, o: TradeOffer): { send: number; recv: number } {
+export function offerValue(ctx: Pick<OfferContext, "players" | "terms" | "picks">, o: TradeOffer): { send: number; recv: number } {
   const byId = new Map(ctx.players.map((p) => [p.id, p]));
-  const pv = (id: string) => pickValue(Number(id.split("-R")[1]));
+  const picks = new Map(ctx.picks.map((p) => [p.id, p]));
+  const pv = (id: string) => worthOfPick(picks.get(id) ?? { round: Number(id.split("-R")[1]) });
   return {
     send: o.youSend.reduce((s, id) => s + (byId.get(id) ? worthOf(ctx, byId.get(id)!) : 0), 0) + o.sendPicks.reduce((s, id) => s + pv(id), 0),
     recv: o.youReceive.reduce((s, id) => s + (byId.get(id) ? worthOf(ctx, byId.get(id)!) : 0), 0) + o.recvPicks.reduce((s, id) => s + pv(id), 0),
@@ -281,7 +281,7 @@ export function askingPrice(ctx: OfferContext, targetId: number): AskingPrice {
   const clause = blockOf(ctx, target, ctx.you);
   if (clause) return { offer: null, reason: clause };
   const V = worthOf(ctx, target);
-  if (V < 1) return { offer: null, reason: `The ${name} would give ${target.name} away: his contract costs more than he's worth. Build the deal in the Trade Center.` };
+  if (V < 1) return { offer: null, reason: `The ${name} would give ${target.name} away: his contract costs more than he's worth. Build the deal in the Trade Centre.` };
   const top3 = new Set([...theirs].sort((a, b) => valueOfPlayer(b) - valueOfPlayer(a)).slice(0, 3).map((p) => p.id));
   if (target.pos === "G" && theirs.filter((p) => p.pos === "G").length <= 2) {
     return { offer: null, reason: `The ${name} won't move a goalie without a replacement.` };
@@ -296,8 +296,8 @@ export function askingPrice(ctx: OfferContext, targetId: number): AskingPrice {
     const v = worthOf(ctx, p);
     if (v >= 1) assets.push({ kind: "player", p, v });
   }
-  for (const pk of ctx.picks) {
-    if (pk.round <= 4 && ctx.pickOwner(pk.id, pk.originalTeam) === ctx.you) assets.push({ kind: "pick", pick: pk, v: pickValue(pk.round) });
+  for (const pk of picksInPlay(ctx.picks, ctx.pickOwner, ctx.you, 4)) {
+    assets.push({ kind: "pick", pick: pk, v: worthOfPick(pk) });
   }
 
   const premiums = top3.has(target.id) ? [1.25, 1.35] : [1.1, 1.18, 1.26];

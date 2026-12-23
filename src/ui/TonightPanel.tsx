@@ -9,7 +9,7 @@ import type { ScheduledGame } from "../engine/season/types.ts";
 import { tonightsGoalies, injuredSet } from "../engine/season/season.ts";
 import { restBefore, legsPenalty, goalieFatigue, type Rest, type GoalieCall } from "../engine/season/rest.ts";
 import { setGoalieCall, useSeasonTick } from "./season/seasonSession.ts";
-import { teamByTri } from "./league.ts";
+import { playerById, teamByTri } from "./league.ts";
 import PlayerLink from "./PlayerLink.tsx";
 import { goalieStyle, weakness, NET_LABEL } from "../engine/sim/net.ts";
 import { Seg } from "./kit.tsx";
@@ -21,6 +21,12 @@ function restText(r: Rest): string {
   if (r.lastDay == null) return "first game of the season";
   if (r.b2b) return r.roadB2b ? "played last night, on the road both nights" : "played last night";
   return `${r.daysOff} day${r.daysOff === 1 ? "" : "s"} of rest`;
+}
+
+/** A goalie's rating, as every page has it; what coaching, chemistry and morale make of it tonight is on hover. */
+function Rated({ id, now }: { id: number; now: number }) {
+  const r = playerById(id)?.overall ?? Math.round(now), n = Math.round(now);
+  return <span className="faint small" title={n !== r ? `Coaching, morale and team chemistry have him playing like a ${n}` : undefined}>rated {r}</span>;
 }
 
 export default function TonightPanel({ season, game, you }: { season: Season; game: ScheduledGame; you: string }) {
@@ -65,7 +71,7 @@ export default function TonightPanel({ season, game, you }: { season: Season; ga
               ]} />
           ) : <p className="small muted">Only one healthy goalie: {goalies[0] != null ? nameOf(goalies[0]) : "nobody"} starts.</p>}
           {mine && <p className="small" style={{ marginTop: 6 }}><PlayerLink id={mine.id} name={nameOf(mine.id)} /> starts ({coachSays(mine)}){mine.penalty > 0 ? <span className="warn-t">: {mine.why}, about {svCost(mine.penalty)} off his save percentage</span> : ""}.</p>}
-          <table className="tbl compact" style={{ marginTop: "var(--sp-2)" }}>
+          <table className="tbl compact inset" style={{ marginTop: "var(--sp-2)" }}>
             <thead><tr><th className="l">Goalie</th><th title="Games played this season">GP</th><th title="Starts in the last ten days">Last 10 days</th><th className="l">Tonight</th></tr></thead>
             <tbody>
               {goalies.map((id) => {
@@ -73,7 +79,7 @@ export default function TonightPanel({ season, game, you }: { season: Season; ga
                 const recent = (season.starts?.[id] ?? []).filter((d) => d < game.day && d >= game.day - 10).length;
                 return (
                   <tr key={id}>
-                    <td className="l"><PlayerLink id={id} name={nameOf(id)} /> <span className="faint small">rated {Math.round(me.players.get(id)!.goalie)}</span></td>
+                    <td className="l"><PlayerLink id={id} name={nameOf(id)} /> <Rated id={id} now={me.players.get(id)!.goalie} /></td>
                     <td>{season.playerStats[id]?.gp ?? 0}</td>
                     <td>{recent}</td>
                     <td className="l small">{f.penalty > 0 ? <span className="warn-t">tired ({f.why})</span> : <span className="good-t">fresh</span>}</td>
@@ -86,7 +92,7 @@ export default function TonightPanel({ season, game, you }: { season: Season; ga
 
         <div>
           <h3 className="gp-h">Their goalie</h3>
-          {theirs ? <p className="small"><PlayerLink id={theirs.id} name={them.players.get(theirs.id)?.name ?? `#${theirs.id}`} /> <span className="faint">rated {Math.round(them.players.get(theirs.id)?.goalie ?? 0)}</span> starts ({theirs.reason}){theirs.penalty > 0 ? <span className="good-t">: {theirs.why}, about {svCost(theirs.penalty)} off his save percentage</span> : ""}.</p> : <p className="small muted">Not known yet.</p>}
+          {theirs ? <p className="small"><PlayerLink id={theirs.id} name={them.players.get(theirs.id)?.name ?? `#${theirs.id}`} /> <Rated id={theirs.id} now={them.players.get(theirs.id)?.goalie ?? 0} /> starts ({theirs.reason}){theirs.penalty > 0 ? <span className="good-t">: {theirs.why}, about {svCost(theirs.penalty)} off his save percentage</span> : ""}.</p> : <p className="small muted">Not known yet.</p>}
           {theirs && (() => { const k = them.players.get(theirs.id)?.gk; if (!k) return null; const st = goalieStyle(k); return <p className="small" style={{ marginTop: 4 }}><strong>{st.name}.</strong> <span className="muted">{st.blurb}</span> {weakness(k) >= 1.5 && <span className="faint">(Your snipers aim for his {NET_LABEL[st.weak]} more often.)</span>}</p>; })()}
         </div>
       </div>

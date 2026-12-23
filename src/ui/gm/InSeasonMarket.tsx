@@ -13,6 +13,7 @@ import { injuredSet, currentDay } from "../../engine/season/season.ts";
 import { CONTRACT_LIMIT } from "../../engine/minors.ts";
 import PlayerLink from "../PlayerLink.tsx";
 import Traits from "../Traits.tsx";
+import { usePhone } from "../usePhone.ts";
 import { PageHead, Seg, SortTh, useSort, sortRows } from "../kit.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
@@ -21,6 +22,7 @@ const POS_FILTERS = ["All", "C", "LW", "RW", "D", "G"] as const;
 export default function InSeasonMarket() {
   useSeasonTick((s) => s.n); // the market changes as the days are simmed
   const pool = usePlayerPool();
+  const phone = usePhone(); // position and age go under the name there
   const gm = useGm();
   const you = gm.teamTri;
   const signInSeason = useGm((s) => s.signInSeason);
@@ -80,16 +82,16 @@ export default function InSeasonMarket() {
         {rows.length === 0 ? <div className="empty">Nobody{posFilter === "All" ? "" : ` at ${posFilter}`} is left on the market.</div> : (
           <div className="tbl-wrap">
             <table className="tbl compact">
-              <thead><tr>{([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["ask", "Asking", "", true]] as ["name" | "pos" | "age" | "ovr" | "ask", string, string, boolean][]).map(([k, label, cls, firstDesc]) => <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} />)}<th /></tr></thead>
+              <thead><tr>{([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["ask", "Asking", "", true]] as ["name" | "pos" | "age" | "ovr" | "ask", string, string, boolean][]).filter(([k]) => !phone || (k !== "pos" && k !== "age")).map(([k, label, cls, firstDesc]) => <SortTh key={k} label={label} className={cls} active={sort.key === k} desc={sort.desc} onSort={() => toggleSort(k, firstDesc)} />)}<th /></tr></thead>
               <tbody>
                 {rows.map((p) => {
                   const ask = inSeasonAsk(p, gm.seasonYear, left).capHit;
                   const fits = capUsed + ask <= cap && held < CONTRACT_LIMIT;
                   return (
                     <tr key={p.id}>
-                      <td className="l"><PlayerLink id={p.id} name={p.name} /> <Traits p={p} /></td>
-                      <td className="l">{p.pos}</td>
-                      <td>{p.age ?? "-"}</td>
+                      <td className="l"><PlayerLink id={p.id} name={p.name} /> {phone && <span className="faint small">{p.pos}, {p.age}</span>} <Traits p={p} /></td>
+                      {!phone && <td className="l">{p.pos}</td>}
+                      {!phone && <td>{p.age ?? "-"}</td>}
                       <td className="strong">{p.overall}</td>
                       <td>{formatCap(ask)}</td>
                       <td><button className="btn btn-sm" disabled={!fits} title={fits ? "A one-year deal for the rest of the season, at his asking price" : held >= CONTRACT_LIMIT ? `You’re at the ${CONTRACT_LIMIT}-contract limit` : "Not enough cap space"} onClick={() => sign(p.id, p.name)}>Sign</button></td>

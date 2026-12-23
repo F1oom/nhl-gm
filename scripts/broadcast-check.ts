@@ -12,7 +12,7 @@ import { simulateGame } from "../src/engine/sim/engine.ts";
 import type { GameEvent } from "../src/engine/sim/events.ts";
 import { PS, REPLAY, brawlAt, deadBefore, highlightsBefore, penaltyShotAt, replayLength, stopCause } from "../src/engine/choreo/choreo.ts";
 import type { Stoppage } from "../src/ui/useMatchPlayback.ts";
-import { byPeriod, goalTitle, graphicNow, manpower, penaltyRows, periodWords, tally, whistleNow, type GoalEvent, type Graphic, type Moment, type PenaltyEvent, type ScoreBug, type Sent } from "../src/ui/tvGraphics.ts";
+import { byPeriod, goalTitle, graphicNow, manpower, reviewNow, penaltyRows, periodWords, tally, whistleNow, type GoalEvent, type Graphic, type Moment, type PenaltyEvent, type ScoreBug, type Sent } from "../src/ui/tvGraphics.ts";
 
 let failed = 0;
 const check = (what: string, ok: boolean, note = "") => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}${note ? `  (${note})` : ""}`); if (!ok) failed++; };
@@ -55,7 +55,7 @@ function watch(events: GameEvent[]) {
 }
 
 console.log("Whole games at 1×");
-let goals = 0, withScorer = 0, withAssists = 0, pens = 0, penShown = 0, breaks = 0, boards = 0, over = 0, starts = 0, short: string[] = [];
+let reviews = 0, reviewed = 0, goals = 0, withScorer = 0, withAssists = 0, pens = 0, penShown = 0, breaks = 0, boards = 0, over = 0, starts = 0, short: string[] = [];
 const tabs = new Set<string>(), GAMES = 24;
 for (let seed = 1; seed <= GAMES; seed++) {
   const E = simulateGame(home, away, seed * 7919).events, w = watch(E);
@@ -66,6 +66,7 @@ for (let seed = 1; seed <= GAMES; seed++) {
   for (const g of G) { const u = w.ups.filter((x) => x.g.kind === "goal" && x.g.goal === g); if (u.some((x) => x.g.kind === "goal" && !x.g.assists)) withScorer++; if (u.some((x) => x.g.kind === "goal" && x.g.assists)) withAssists++; }
   const P = new Set(E.filter((e) => e.type === "penalty" && e.kind !== "ps" && e.kind !== "awarded" && stopped(e) && !E.some((o) => (o.type === "goal" || o.type === "periodStart" || (o.type === "penalty" && o.kind === "ps")) && o.clock === e.clock)).map((e) => e.clock)); pens += P.size;
   penShown += [...P].filter((c) => w.ups.some((x) => x.key === `pen-${c}`)).length;
+  const R = E.filter((e) => e.type === "review" && stopped(e)); reviews += R.length; reviewed += R.filter((e) => w.ups.some((x) => x.key === `review-${e.clock}` && x.to - x.from >= 3)).length;
   const B = E.filter((e) => e.type === "periodStart" && e.period > 1 && e.period < 5 && stopped(e)); breaks += B.length;
   boards += B.filter((e) => w.ups.some((x) => x.g.kind === "board" && x.g.after === e.period - 1)).length;
   for (const u of w.ups) if (u.to - u.from < 3 && u.g.kind !== "shot" && u.g.kind !== "words") short.push(`${u.key} ${(u.to - u.from).toFixed(1)}s`);
@@ -73,6 +74,7 @@ for (let seed = 1; seed <= GAMES; seed++) {
 check("every game opens with the matchup", starts === GAMES, `${starts} of ${GAMES}`);
 check("every goal names the scorer, then the assists after the replay", withScorer === goals && withAssists === goals, `${goals} goals, ${withScorer} and ${withAssists}`);
 check("every penalty has its graphic", penShown === pens && pens > 20, `${penShown} of ${pens}`);
+check("every video review says how it went", reviewed === reviews && reviews > 0, `${reviewed} of ${reviews}`);
 check("every period break has its board", boards === breaks, `${boards} of ${breaks}`);
 check("nothing covers a replay", over === 0);
 check("each stays up at least three seconds", short.length === 0, short.slice(0, 4).join(", "));
@@ -98,6 +100,12 @@ check("an overtime winner shows before the final", kind({ done: true, stoppage: 
 check("a game waiting at an intermission shows the board", [1, 45].every((speed) => kind({ goal: null, stoppage: null, speed, revealed: [g1, { type: "periodEnd", label: "", clock: 1200, period: 1 }] }) === "board"));
 
 console.log("The words and the totals");
+{
+  const rev = { type: "review", team: AWAY, scorer: 10, kind: "offside", by: "coach", ...at } as const, delay = { ...pen, team: AWAY, kind: "bench", infraction: "Delay of game (unsuccessful challenge)" } as PenaltyEvent;
+  const words = (revealed: GameEvent[]) => { const g = reviewNow({ ...m0, revealed }); return g ? `${g.title}: ${g.text}. ${g.line}` : ""; };
+  const lost = words([g1, { ...rev, overturned: false } as GameEvent, delay]), won = words([{ ...rev, overturned: true } as GameEvent]);
+  check("a failed challenge says what it cost, a good one that the goal's gone", /^The goal stands: .* Delay of game, 2 minutes$/.test(lost) && /^No goal: .*doesn’t count$/.test(won) && words([g1]) === "", `${lost}; ${won}`);
+}
 const all = [g1, g2, g3, g4], season = { playoffs: false, records: {}, players: { 10: { g: 12, a: 20 } }, goalies: {} };
 check("a scorer's total is his season's before tonight and tonight's up to this one", tally(all, g2, 10, "g", season).season === 14 && tally(all, g2, 10, "g").season === undefined && tally(all, g2, 10, "g").tonight === 2);
 check("an assist counts on its own", tally(all, g4, 10, "a", season).season === 21);

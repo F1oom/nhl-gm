@@ -5,6 +5,7 @@
  * it isn't. Shortlist players, send scouts, and open any player's profile or
  * his club's trade talks.
  */
+import { count } from "../engine/words.ts";
 import { useMemo, useState } from "react";
 import { useGm, usePlayerPool, FRESH_PRO_SCOUT, capUsedFor, currentCap } from "./store.ts";
 import { allPlayers, TEAMS, teamByTri } from "./league.ts";
@@ -86,7 +87,7 @@ export default function PlayerDatabase() {
 
   return (
     <>
-      <PageHead title="Player database" sub={`${rows.length.toLocaleString()} players match. Ability is public for NHL regulars; ceilings, and minor-leaguers' ratings, show as ranges until your scouts file a full report.`} />
+      <PageHead title="Player database" sub={`${rows.length.toLocaleString()} players match. Overall ratings are public for NHL regulars; potential, and minor-leaguers' ratings, show as ranges until your scouts file a full report.`} />
       <section className="sheet" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="db-filters">
           <input className="field" type="search" placeholder="Search by name" aria-label="Search by name" value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} />
@@ -99,8 +100,8 @@ export default function PlayerDatabase() {
             <option value="any">Any status</option><option value="available">Available now</option><option value="fa">Free agents</option><option value="bait">Trade bait</option>
             <option value="ufa">Pending UFAs</option><option value="rfa">Pending RFAs</option><option value="shortlist">Your shortlist</option><option value="scouted">Full reports</option>
           </select>
-          <select className="field" aria-label="Minimum ability" value={minOvr} onChange={(e) => setMinOvr(Number(e.target.value))}>
-            <option value={0}>Any ability</option>{[60, 70, 75, 80, 85, 90].map((v) => <option key={v} value={v}>{v}+ ability</option>)}
+          <select className="field" aria-label="Minimum overall" value={minOvr} onChange={(e) => setMinOvr(Number(e.target.value))}>
+            <option value={0}>Any overall</option>{[60, 70, 75, 80, 85, 90].map((v) => <option key={v} value={v}>{v}+ overall</option>)}
           </select>
           <select className="field" aria-label="Maximum age" value={maxAge} onChange={(e) => setMaxAge(Number(e.target.value))}>
             <option value={99}>Any age</option>{[21, 23, 25, 28, 31].map((v) => <option key={v} value={v}>{v} or younger</option>)}
@@ -117,8 +118,8 @@ export default function PlayerDatabase() {
               <SortTh label="Player" className="l" active={sort.key === "name"} desc={sort.desc} onSort={() => toggle("name", false)} />
               <th className="l">Nation</th><th className="l">Club</th><th className="l">Pos</th>
               <SortTh label="Age" active={sort.key === "age"} desc={sort.desc} onSort={() => toggle("age", false)} />
-              <SortTh label="Ability" active={sort.key === "ovr"} desc={sort.desc} onSort={() => toggle("ovr")} title="Exact if known; otherwise your scouts' range" />
-              <SortTh label="Ceiling" active={sort.key === "pot"} desc={sort.desc} onSort={() => toggle("pot")} />
+              <SortTh label="OVR" active={sort.key === "ovr"} desc={sort.desc} onSort={() => toggle("ovr")} title="Exact if known; otherwise your scouts' range" />
+              <SortTh label="POT" active={sort.key === "pot"} desc={sort.desc} onSort={() => toggle("pot")} />
               <SortTh label="P" active={sort.key === "p"} desc={sort.desc} onSort={() => toggle("p")} title="Points this season (games played on hover)" />
               <SortTh label="Contract" active={sort.key === "cap"} desc={sort.desc} onSort={() => toggle("cap")} />
               <th className="l">Status</th><th className="l">Knowledge</th><th />
@@ -140,14 +141,14 @@ export default function PlayerDatabase() {
                     <td>{p.age}</td>
                     <td>{known.ovrExact ? <span className="strong">{r.ovr}</span> : <span className="range">{rangeText(r.ovrLo, r.ovrHi)}</span>}</td>
                     <td>{r.potLo === r.potHi ? <span className={r.pot > r.ovr ? "good-t" : "dim"}>{r.pot}</span> : <span className="range">{rangeText(r.potLo, r.potHi)}</span>}</td>
-                    <td title={st ? `${st.gp} games` : undefined}>{st && st.gp ? (p.pos === "G" ? <span className="dim">{st.shotsAgainst ? (st.saves / st.shotsAgainst).toFixed(3).replace(/^0/, "") : "-"}</span> : st.p) : <span className="faint">-</span>}</td>
+                    <td title={st ? `${count(st.gp, "game")}` : undefined}>{st && st.gp ? (p.pos === "G" ? <span className="dim">{st.shotsAgainst ? (st.saves / st.shotsAgainst).toFixed(3).replace(/^0/, "") : "-"}</span> : st.p) : <span className="faint">-</span>}</td>
                     <td className="small">{p.contract && !p.contract.unsigned ? <>{formatCap(p.contract.capHit)} <span className="faint">× {p.contract.yearsRemaining}</span></> : <span className="faint">-</span>}</td>
                     <td className="l">{a && <span className={`badge ${a.tone}`} title={a.tip}>{a.label}</span>}</td>
-                    <td className="l small">{queued && known.level < 3 ? <span className="accent-t" title="On your scouting list">{KNOWLEDGE_LABEL[known.level]}, watching</span> : <span className={(ps.known[p.id] ?? 0) >= 3 ? "good-t" : known.level === 0 ? "faint" : "muted"} title={(ps.known[p.id] ?? 0) >= 3 ? "Your scouts filed a full report" : known.level >= 3 ? "A veteran: his ability is on the record and he’s reached his ceiling" : "Your pro scouts build this up as they watch him; put him on your scouting list to have them watch him first"}>{(ps.known[p.id] ?? 0) >= 3 ? "Full report" : known.level >= 3 ? "Well known" : KNOWLEDGE_LABEL[known.level]}</span>}</td>
+                    <td className="l small">{queued && known.level < 3 ? <span className="accent-t" title="On your scouting list">{KNOWLEDGE_LABEL[known.level]}, watching</span> : <span className={(ps.known[p.id] ?? 0) >= 3 ? "good-t" : known.level === 0 ? "faint" : "muted"} title={(ps.known[p.id] ?? 0) >= 3 ? "Your scouts filed a full report" : known.level >= 3 ? "A veteran: his rating is on the record and he’s reached his potential" : "Your pro scouts build this up as they watch him; put him on your scouting list to have them watch him first"}>{(ps.known[p.id] ?? 0) >= 3 ? "Full report" : known.level >= 3 ? "Well known" : KNOWLEDGE_LABEL[known.level]}</span>}</td>
                     <td>
                       <span className="row row-actions" style={{ justifyContent: "flex-end", gap: 2 }}>
                         {known.level < 3 && <button className="btn btn-sm btn-quiet" aria-pressed={queued} onClick={() => scout(p.id)}>{queued ? "Unwatch" : "Watch"}</button>}
-                        {p.team && p.team !== "FA" && p.team !== you && <button className="btn btn-sm btn-quiet" onClick={() => tradeWith(p.team)}>Trade talks</button>}
+                        {p.team && p.team !== "FA" && p.team !== you && <button className="btn btn-sm btn-quiet" onClick={() => tradeWith(p.team, p.id)}>Trade talks</button>}
                       </span>
                       {note?.id === p.id && <div className="xs muted">{note.text}</div>}
                     </td>

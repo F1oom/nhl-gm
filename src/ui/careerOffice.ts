@@ -5,6 +5,7 @@
  * deal is up and the owner's happy, you're extended; and if you've built a
  * name, other clubs may ask permission to interview you.
  */
+import { yearsSigned } from "../engine/contracts.ts";
 import { teamStrength } from "../engine/aiCoach.ts";
 import { reputation, interest, mandateFor, type CareerSeason, type Opening, type Tier, type Reputation } from "../engine/career.ts";
 import { FIRED_BELOW } from "../engine/owner.ts";
@@ -49,7 +50,7 @@ export function describeOpening(gm: Gm, tri: string, why: string, players = pool
   const rng = new Rng((tri.charCodeAt(0) * 131 + tri.charCodeAt(2) * 7 + gm.seasonYear * 17) >>> 0);
   return {
     tri, tier, mandate: mandateFor(tier, rng), rank, capRoom, coachRating: staffFor(gm, tri).head?.rating ?? 60,
-    star: best && best.overall >= 85 ? { id: best.id, name: best.name, expiring: (best.contract?.yearsRemaining ?? 9) <= 1 } : undefined,
+    star: best && best.overall >= 85 ? { id: best.id, name: best.name, expiring: !!best.contract && yearsSigned(best.contract) <= 1 } : undefined,
     capTight: capRoom < 3_000_000, pipelineRank: pipes.findIndex((x) => x.tri === tri) + 1, why,
   };
 }
@@ -59,11 +60,14 @@ export function describeOpening(gm: Gm, tri: string, why: string, players = pool
  * man is only keeping the chair warm), the clubs whose GMs are under fire
  * after a season worse than their roster, and the league's weakest clubs.
  */
+export const REHIRE_YEARS = 5;
 export function findOpenings(gm: Gm, exclude: string | null, n = 5, standings?: Record<string, { pts: number }>): Opening[] {
   const players = poolOf(gm);
   const year = gm.seasonYear;
   const out: { tri: string; why: string }[] = [];
-  const add = (tri: string, why: string) => { if (tri !== exclude && !out.some((x) => x.tri === tri)) out.push({ tri, why }); };
+  // a club that fired you isn't calling again for a while
+  const burned = new Set((gm.career?.departures ?? []).filter((d) => d.how === "fired" && year - d.year < REHIRE_YEARS).map((d) => d.team));
+  const add = (tri: string, why: string) => { if (tri !== exclude && !burned.has(tri) && !out.some((x) => x.tri === tri)) out.push({ tri, why }); };
   for (const m of gm.frontOffice?.moves ?? []) if (m.kind === "gm" && m.year >= year - 1 && m.in !== "You" && m.out !== "You") add(m.tri, `${m.out} was let go (${m.reason}); ${m.in} has been running things on an interim basis`);
   const last = standings ?? (gm.history.find((h) => h.year === year) ?? gm.history[gm.history.length - 1])?.teams;
   if (last) {

@@ -47,7 +47,7 @@ export default function History() {
       ) : (
         <section className="sheet">
           <div className="tbl-wrap">
-            <table className="tbl" style={{ minWidth: 1100 }}>
+            <table className="tbl compact awards-tbl">
               <thead>
                 <tr>
                   <th className="l">Season</th><th className="l">Stanley Cup</th><th className="l">Presidents' Trophy</th>
@@ -57,7 +57,7 @@ export default function History() {
               </thead>
               <tbody>
                 {seasons.map((s) => (
-                  <tr key={s.year} className={s.champion === s.userTeam ? "mine" : undefined} style={{ verticalAlign: "top" }}>
+                  <tr key={s.year} className={s.champion === s.userTeam ? "marked" : undefined} style={{ verticalAlign: "top" }}>
                     <td className="l strong">{seasonLabel(s.year)}</td>
                     <td className="l strong"><TeamLink tri={s.champion} label={shortName(s.champion)} /></td>
                     <td className="l"><TeamLink tri={s.awards.presidentsTeam} label={shortName(s.awards.presidentsTeam)} /><div className="xs faint">{s.awards.presidentsDetail}</div></td>

@@ -14,7 +14,7 @@ const mem = new Map<string, string>();
 const { useGm } = await import("../src/ui/store.ts");
 const { getSeason, simWith, myTeamMorale, playPlayoffNight } = await import("../src/ui/season/seasonSession.ts");
 const { simDay } = await import("../src/engine/season/season.ts");
-const { buildPresser } = await import("../src/engine/press.ts");
+const { buildPresser, promiseStakes } = await import("../src/engine/press.ts");
 
 const G = () => useGm.getState();
 const team = process.argv[2] ?? "TOR";
@@ -77,5 +77,7 @@ if (review) {
   for (const o of review.outcomes) console.log(`  ${o.met ? "met   " : "missed"} ${o.text} (${o.detail}) ${o.delta > 0 ? "+" : ""}${o.delta}`);
   check(review.outcomes.some((o) => o.text === "Keep the fans on side"), "the fans count at the review");
   check(review.outcomes.some((o) => o.text.startsWith("Make the playoffs, as you guaranteed")), "the media-day promise is judged");
+  const judged = review.outcomes.find((o) => o.text.startsWith("Make the playoffs, as you guaranteed")), shown = promiseStakes("playoffs");
+  check(!!judged && judged.delta === (judged.met ? shown.win : shown.loss), `and moves trust by what the Owner page showed (${judged?.delta})`);
 }
 console.log(fails ? `\n${fails} FAILED` : "\nall checks passed");

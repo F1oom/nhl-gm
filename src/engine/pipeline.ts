@@ -114,6 +114,11 @@ export function ageIn(born: string, seasonYear: number): number {
   if (m > 9 || (m === 9 && d > 15)) age--;
   return age;
 }
+/** Age on draft day, late in June. */
+export function ageAtDraft(born: string, draftYear: number): number {
+  const [y, m, d] = born.split("-").map(Number);
+  return draftYear - y - (m > 6 || (m === 6 && d > 26) ? 1 : 0);
+}
 /** Age on December 31 of the season's first year (the CHL/AHL rule's age). */
 export function ageDec31(born: string, seasonYear: number): number { return seasonYear - Number(born.slice(0, 4)); }
 
@@ -175,7 +180,7 @@ export function leaguePace(ovr: number, pos: Position, league: string): number {
   return Math.min(pos === "D" ? 1.4 : 2.4, nhlPace(ovr, pos) / leagueOf(league).factor);
 }
 
-const seasonLabel = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+const seasonLabel = (y: number) => `${y}–${String((y + 1) % 100).padStart(2, "0")}`;
 const gamesSeed = (id: number, year: number) => ((id * 2654435761) ^ (year * 40503)) >>> 0 || 1;
 
 /** His line in his league this season, as of `date`. */

@@ -28,6 +28,8 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 /** What the page does after a switch: unseal, and read the save into the store again. */
 const reload = async () => { sealSave(false); await useGm.persist.rehydrate(); };
 const club = () => useGm.getState().teamTri;
+/** A page that opens on an empty save has no club (rehydrating over a live store keeps the old one). */
+const emptyPage = async () => { await reload(); useGm.setState({ teamTri: null, history: [] }); };
 
 console.log("Careers:");
 useGm.setState({ teamTri: "WPG", seasonYear: 2026 });
@@ -35,7 +37,7 @@ saveStorage.setItem("nhl-gm-rink-dim", "3d");
 saveStorage.setItem("nhl-gm-season-v1", "wpg-season");
 const wpgMain = saveStorage.getItem(MAIN_KEY);
 let c = await C.readCareers();
-check(c.list.length === 1 && c.list[0].tri === "WPG" && c.list[0].season === "2026-27", "the career being played is listed, with its club and season");
+check(c.list.length === 1 && c.list[0].tri === "WPG" && c.list[0].season === "2026–27", "the career being played is listed, with its club and season");
 const wpg = c.active;
 
 await C.startNewCareer();
@@ -90,6 +92,24 @@ check((await C.readCareers()).list.length === 2, "the career being played can't 
 await C.deleteCareer(fla);
 c = await C.readCareers();
 check(c.list.length === 1 && !(await shelfGet(`career:${fla}`)) && !(await shelfGet(`copy:${fla}:2026`)), "deleting one takes its season copies with it");
+console.log("Changing your mind:");
+const before = saveStorage.getItem(MAIN_KEY), wasOn = c.active;
+await C.startNewCareer(); await emptyPage();
+c = await C.readCareers();
+check(C.wayBack(c)?.id === wasOn, "at the club picker, the career you left is the way back");
+await C.cancelNewCareer(); await reload();
+c = await C.readCareers();
+check(club() === "WPG" && c.active === wasOn && saveStorage.getItem(MAIN_KEY) === before, "and going back brings it back exactly");
+check(c.list.length === 1, "without leaving the empty new career behind");
+check(C.wayBack(c) == null, "a career with a club has nothing to go back from");
+useGm.setState({ teamTri: null, history: [{ year: 2026 }] as never });
+check(C.wayBack(await C.readCareers()) == null, "nor does a league that's been played in without a club (nothing is dropped)");
+await C.startNewCareer(); await emptyPage();
+c = await C.readCareers();
+check(c.list.some((e) => e.id === wasOn && e.club == null && e.season != null), "that league is put away under its season, not lost, when you start a new career");
+await C.switchCareer(wasOn); await reload();
+await C.deleteCareer(c.active);
+useGm.setState({ teamTri: "WPG", history: [] });
 const file = C.packCareer(saveStorage);
 await C.startNewCareer(file);
 await reload();

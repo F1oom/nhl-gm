@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
-import { periodClock, periodLabel } from "./format.ts";
+import { periodLabel, toi } from "./format.ts";
 import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim/shotLoc.ts";
 import { NET_LABEL } from "../engine/sim/net.ts";
 import { penaltyText } from "./penaltyText.ts";
@@ -17,11 +17,11 @@ interface Props {
   otLength?: number;
 }
 
-/** Clock label for an event using its period's start time. */
+/** When an event happened: time into its period, as a scoresheet has it (and the box score). */
 function stamp(e: GameEvent, periodStartClocks: Map<number, number>, otLength = 300): string {
   if (e.type === "shootout") return "SO"; // after overtime, off the clock
   const start = periodStartClocks.get(e.period) ?? (e.period >= 4 ? 3600 + (e.period - 4) * otLength : (e.period - 1) * 1200);
-  return `${periodLabel(e.period)} ${periodClock(e.clock - start, e.period, otLength)}`;
+  return `${periodLabel(e.period)} ${toi(e.clock - start)}`;
 }
 
 const SHOTS_KEY = "nhl-gm-pbp-shots";
@@ -43,7 +43,7 @@ export default function PlayByPlay({ revealed, periodStartClocks, nameOf, homeTr
         <h3>Play by play</h3>
         <label className="small row" style={{ gap: 4, marginLeft: "auto" }}><input type="checkbox" checked={shots} onChange={(e) => setShots(e.target.checked)} /> Every shot</label>
       </div>
-      <div style={{ overflowY: "auto", padding: "0 var(--sp-4)" }}>
+      <div style={{ overflowY: "auto", padding: "0 var(--edge)" }}>
         {rows.length === 0 && <div className="empty" style={{ padding: "var(--sp-3) 0" }}>Press play to start the game.</div>}
         <div className="list">
           {rows.map((e, i) => {

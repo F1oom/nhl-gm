@@ -14,7 +14,7 @@
  * when on the show's clock to play each one (engine/choreo REPLAY).
  * The camera can be the broadcast view, the director's cuts or ice level.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { Stoppage } from "./useMatchPlayback.ts";
 import { Choreographer, REPLAY, deadBefore, highlightsBefore, replayLength, stopCause, type Frame, type Role } from "../engine/choreo/choreo.ts";
@@ -28,6 +28,7 @@ import { realRetired } from "./legacyOffice.ts";
 import historyData from "../data/generated/history.json";
 import { saveStorage } from "./saveStore.ts";
 import Broadcast from "./Broadcast.tsx";
+import { No3D, putAway3D, show3D, type UnityInstance } from "./engine3d.ts";
 import { mmss, periodName, type GoalEvent, type ScoreBug, type SeasonSoFar, type Sent } from "./tvGraphics.ts";
 
 /** A club's banners: its Stanley Cups (the real ones, then any won in this league) and its retired numbers. */
@@ -43,9 +44,6 @@ function bannersFor(tri: string) {
     ...numbers.filter((n) => !seen.has(n.number) && seen.add(n.number)).map((n) => ({ kind: "number", top: n.name.split(" ").slice(-1)[0], big: String(n.number) })),
   ].slice(0, 48);
 }
-
-interface UnityInstance { SendMessage: (obj: string, method: string, arg?: string | number) => void; Quit: () => Promise<void> }
-declare global { interface Window { createUnityInstance?: (canvas: HTMLCanvasElement, config: Record<string, unknown>, onProgress?: (p: number) => void) => Promise<UnityInstance> } }
 
 const BASE = import.meta.env.BASE_URL;
 /**
@@ -65,22 +63,6 @@ const AHEAD = 30; // show-seconds of timeline kept ahead of the clock
 export type Camera3D = "broadcast" | "director" | "ice" | "close";
 const CAMS: { v: Camera3D; label: string }[] = [{ v: "broadcast", label: "Broadcast" }, { v: "director", label: "Director" }, { v: "ice", label: "Ice level" }, { v: "close", label: "Close-up" }];
 
-const scripts = new Map<string, Promise<void>>();
-/** Load a script once (the same promise for every caller, so a second mount waits for the first load). */
-function loadScript(src: string): Promise<void> {
-  let p = scripts.get(src);
-  if (!p) {
-    p = new Promise<void>((res, rej) => {
-      const s = document.createElement("script");
-      s.src = src; s.async = true; s.dataset.unity = src;
-      s.onload = () => res(); s.onerror = () => { scripts.delete(src); rej(new Error(`Couldn’t load ${src}`)); };
-      document.body.appendChild(s);
-    });
-    scripts.set(src, p);
-  }
-  return p;
-}
-
 const info = (id: number) => {
   const p = playerById(id);
   if (!p) return undefined;
@@ -91,15 +73,11 @@ const info = (id: number) => {
 /** How far through the period play is (0 to 1): the ice is flooded before each one and cut up by its end (only shovelled before overtime). */
 const iceUse = (b: ScoreBug) => Math.min(1, b.period <= 3 ? 1 - b.remaining / 1200 : 0.45 + 0.1 * (b.period - 3));
 
-/** One engine at a time: two on the same canvas (the clubs changed while the first was still loading) crash each other. */
-let engine: Promise<unknown> = Promise.resolve();
-const quit = (u: UnityInstance) => Promise.race([u.Quit().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
-
 export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf }: {
   events: readonly GameEvent[]; homeTri: string; awayTri: string; show: number; speed: number; running: boolean; held: boolean; stoppage: Stoppage | null; homeGoals: number; awayGoals: number; bug: ScoreBug;
   clock: number; goal: GoalEvent | null; goalCard: ReactNode /* the 2D rink's, for while there's no picture to put the graphics on */; revealed: readonly GameEvent[]; season?: SeasonSoFar; nameOf: (id: number) => string;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const view = useRef<HTMLDivElement>(null); // the engine's canvas goes in here
   const inst = useRef<UnityInstance | null>(null);
   const choreo = useRef<Choreographer | null>(null);
   // the events as of this render: Unity loads for a few seconds, and a new game may have begun meanwhile
@@ -121,43 +99,23 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   const look = (id: number) => { const s = skinOf(id, homeTri); return { skin: s.tone, body: s.body ?? "" }; };
   const roleJson = (r: Role) => ({ id: r.id, team: r.team === "REF" ? "ref" : r.team === homeTri ? "home" : "away", kind: r.kind, number: r.number ?? -1, name: r.name, ...look(r.id) });
 
-  // load the build, then the match
-  useEffect(() => {
+  // bring the engine in (the first time, it has to load), then the match; put it away as the view closes, while its canvas is still in the page
+  useLayoutEffect(() => {
+    const el = view.current!;
     let dead = false;
-    const before = engine;
-    engine = (async () => {
-      // a mount torn down at once (React's development double mount) shouldn't boot a second engine on the same canvas
-      await new Promise((r) => setTimeout(r, 40));
-      if (dead) return;
-      await before; // (the last one is still loading, or closing)
-      if (dead) return;
-      let manifest: { loader: string; data: string; framework: string; wasm: string; built?: string };
+    setStatus("loading");
+    (async () => {
       try {
-        let r: Response;
-        try { r = await fetch(`${BASE}unity/build.json`, { cache: "no-store" }); }
-        catch { if (!dead) setStatus("offline"); return; } // no answer at all: offline, or the server's down (a missing file is a 404)
-        if (!r.ok) throw new Error("no build");
-        manifest = await r.json();
-      } catch { if (!dead) setStatus("missing"); return; }
-      try {
-        const dir = `${BASE}unity/Build/`;
-        const v = `?v=${encodeURIComponent(manifest.built ?? "")}`; // a new build gets new addresses: no stale copy from the browser's cache
-        await loadScript(dir + manifest.loader + v);
-        if (!window.createUnityInstance || !canvas.current) throw new Error("no loader");
-        const ready = new Promise<void>((res) => window.addEventListener("nhl3d-ready", () => res(), { once: true }));
-        const u = await window.createUnityInstance(canvas.current, {
-          dataUrl: dir + manifest.data + v, frameworkUrl: dir + manifest.framework + v, codeUrl: dir + manifest.wasm + v,
-          companyName: "NHL GM", productName: "NHL GM 3D", productVersion: "1", devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
-        }, (p) => setProgress(p));
-        await ready;
-        await prepLogos([homeTri, awayTri]);
-        if (dead) { await quit(u); return; }
+        const [u] = await Promise.all([show3D(el, `3D view of the game at ${arenaFor(homeTri).name}`, (p) => { if (!dead) setProgress(p); }), prepLogos([homeTri, awayTri])]);
+        if (dead) return;
         inst.current = u;
         start(u);
-        setStatus("ready");
-      } catch (e) { console.error(e); if (!dead) setStatus("error"); }
+        // two frames, so the cover comes off this arena and not the last one
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        if (!dead) setStatus("ready");
+      } catch (e) { if (!(e instanceof No3D)) console.error(e); if (!dead) setStatus(e instanceof No3D ? e.why : "error"); }
     })();
-    return () => { dead = true; const u = inst.current; inst.current = null; if (u) engine = Promise.all([engine, quit(u)]); };
+    return () => { dead = true; inst.current = null; putAway3D(el); };
   }, [homeTri, awayTri]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Build the arena and clubs, and start the timeline from the top. */
@@ -293,7 +251,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
 
   return (
     <div className="match3d">
-      <canvas ref={canvas} id="nhl3d-canvas" className="match3d-canvas" tabIndex={-1} aria-label={`3D view of the game at ${arenaFor(homeTri).name}`} />
+      <div ref={view} className="match3d-canvas" />
       {status !== "ready" && (
         <div className="match3d-cover">
           {status === "loading" && <span>Loading the arena{progress > 0 ? ` (${Math.round(progress * 100)}%)` : ""}…</span>}

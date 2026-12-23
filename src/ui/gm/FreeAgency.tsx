@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { signed } from "../format.ts";
+import { useEffect, useRef, useState } from "react";
 import { useGm, usePlayerPool, capUsedFor, withPrice, talkFor, askMultFor } from "../store.ts";
 import Negotiation from "./Negotiation.tsx";
 import { QualifyingOffers, RfaDecisions, OfferSheetMarket } from "./Restricted.tsx";
 import Traits from "../Traits.tsx";
+import { usePhone } from "../usePhone.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
-import { moralePriceMult, type Mood } from "../../engine/morale.ts";
+import { moralePriceMult, moodTone } from "../../engine/morale.ts";
 import { allPlayers, rosterOf } from "../league.ts";
 import { capForYear, formatCap } from "../../engine/contracts.ts";
 import { faAsk, FA_TEAM, MAX_TERM_NEW, maxExtensionYears } from "../../engine/offseason/freeagency.ts";
@@ -13,13 +15,16 @@ import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { View } from "../../App.tsx";
 import PlayerLink from "../PlayerLink.tsx";
 import InSeasonMarket from "./InSeasonMarket.tsx";
+import Confirm from "../Confirm.tsx";
+import { MISSED, walkingFrom } from "../offseason.ts";
+import { START_SEASON } from "../TopBar.tsx";
 import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "../kit.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
 const POS_FILTERS = ["All", "C", "LW", "RW", "D", "G"] as const;
-const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good", Happy: "good", Content: "", Unhappy: "warn", Furious: "bad" };
 
 export default function FreeAgency({ go }: { go?: (v: View) => void }) {
+  const phone = usePhone(); // the name, the rating, the price and the button there: position and age go under the name
   const fa = useGm((s) => s.fa);
   const you = useGm((s) => s.teamTri);
   const pool = usePlayerPool();
@@ -32,6 +37,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   const assignments = useGm((s) => s.assignments);
   const SALARY_CAP = capForYear(fa?.year ?? 2026); // next season's cap applies to this market
   const [posFilter, setPosFilter] = useState<(typeof POS_FILTERS)[number]>("All");
+  const [leaving, setLeaving] = useState(false); // asking about your unsigned players before the season starts
   const [marketTab, setMarketTab] = useState<"ufa" | "rfa">("ufa");
   const [mSort, toggleMSort] = useSort<"name" | "pos" | "age" | "ovr" | "pot" | "ask">({ key: "ovr", desc: true });
 
@@ -39,6 +45,10 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   useEffect(() => {
     if (fa && !fa.trimmed) openFreeAgency();
   }, [fa, openFreeAgency]);
+
+  // the top bar's "Start the season" does what the button here does; if something's in the way, the top of the page says what
+  const start = useRef<() => void>(() => {});
+  useEffect(() => { const f = () => start.current(); window.addEventListener(START_SEASON, f); return () => window.removeEventListener(START_SEASON, f); }, []);
 
   if (!fa) return <InSeasonMarket />; // the season is on (or the market is closed)
 
@@ -67,7 +77,9 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     : rfaOpen.some((r) => r.sheet) ? "Answer the offer sheet for your player"
     : rfaOpen.some((r) => r.filed) ? "Settle or hold your arbitration hearings"
     : over ? "Get under next season’s cap" : null;
-  const unsigned = expiring.filter((p) => !rfa[p.id] || rfa[p.id].done || !rfa[p.id].qualified).length;
+  const walking = walkingFrom({ fa }, everyone);
+  const unsigned = walking.length, missed = walking.filter((p) => p.overall >= MISSED);
+  start.current = () => (blocker ? window.scrollTo(0, 0) : missed.length ? setLeaving(true) : finish());
   const onQo = expiring.filter((p) => rfa[p.id]?.qualified && !rfa[p.id].done).length;
 
   // Your own players' asks depend on their mood: discount if happy, premium if not, no deal if furious.
@@ -79,7 +91,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     return { mo, mult, ask: mult == null ? null : withPrice(faAsk(p, fa.year), mult * awardPremium(gmState.history, p.id, fa.year).mult * (askMultFor(gmState, p, "resign") ?? 1)) }; // (the price talks open at)
   };
 
-  const playerCells = (p: LeaguePlayer) => <>
+  const playerCells = (p: LeaguePlayer) => phone ? <td className="strong">{p.overall}</td> : <>
     <td className="l dim">{p.pos}</td>
     <td>{p.age ?? "-"}</td>
     <td className="strong">{p.overall}</td>
@@ -90,9 +102,19 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     <>
       <PageHead
         title={`${fa.year} free agency`}
-        sub="Teams are cut down to 30 contracts (23 NHL plus the minors). Re-sign your own players, then shop the open market."
-        actions={<button className="btn btn-primary" disabled={!!blocker} onClick={finish} title={blocker ? `${blocker} before the season can start` : undefined}>Start the {seasonLabel(fa.year)} season</button>}
+        sub="A club can hold up to 50 contracts: 23 in the NHL, plus the minors. Re-sign your own players, then shop the open market."
+        actions={<button className="btn btn-primary" disabled={!!blocker} onClick={() => start.current()} title={blocker ? `${blocker} before the season can start` : undefined}>Start the {seasonLabel(fa.year)} season</button>}
       />
+      {leaving && (
+        <Confirm title={missed.length === 1 ? `Start the season without ${missed[0].name}?` : `Start the season without these ${missed.length} players?`} yes="Start the season" no="Go back" onYes={finish} onNo={() => setLeaving(false)}>
+          <p>{missed.length === 1 ? "He hasn’t signed a new deal, so he" : "They haven’t signed new deals, so they"}’ll leave for free agency and you get nothing for {missed.length === 1 ? "him" : "them"}.</p>
+          <table className="tbl compact" style={{ marginTop: "var(--sp-3)" }}>
+            <thead><tr><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th></tr></thead>
+            <tbody>{missed.map((p) => <tr key={p.id}><td className="l">{p.name}</td><td className="l dim">{p.pos}</td><td>{p.age}</td><td className="strong">{p.overall}</td></tr>)}</tbody>
+          </table>
+          {unsigned > missed.length && <p className="small muted" style={{ marginTop: "var(--sp-3)" }}>{unsigned - missed.length} other{unsigned - missed.length === 1 ? "" : "s"} rated under {MISSED} will leave too.</p>}
+        </Confirm>
+      )}
       {blocker && !over && <p className="small warn-t" style={{ marginTop: "calc(-1 * var(--sp-2))", marginBottom: "var(--sp-3)" }}>{blocker} before the season can start.</p>}
       {(unsigned > 0 || onQo > 0) && !blocker && (
         <p className="small muted" style={{ marginTop: "calc(-1 * var(--sp-2))", marginBottom: "var(--sp-3)" }}>
@@ -103,7 +125,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
       {you && (
         <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)" }}>
           <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
-            <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of next season’s {formatCap(SALARY_CAP)} cap</div></div>
+            <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">payroll, of next season’s {formatCap(SALARY_CAP)} cap</div></div>
             <div className="stat"><div className={`v ${space >= 0 ? "" : "bad-t"}`}>{formatCap(Math.abs(space))}</div><div className="k">{space >= 0 ? "cap space" : "over the cap"}</div></div>
             <div className="stat"><div className="v">{roster.length}</div><div className="k">players under contract</div></div>
           </div>
@@ -121,13 +143,13 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
           onClose={() => setTalking(null)} />
       )}
 
-      <div className="cols cols-wide">
+      <div className="cols cols-market">
         <section className="sheet">
           <div className="sheet-head"><h2>Your expiring contracts</h2><span className="note">{expiring.length}</span></div>
           {expiring.length === 0 ? <div className="empty">No expiring contracts. Your core is locked up.</div> : (
             <div className="tbl-wrap">
               <table className="tbl compact">
-                <thead><tr><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th><th>Asking</th><th /></tr></thead>
+                <thead><tr><th className="l">Player</th>{!phone && <><th className="l">Pos</th><th>Age</th></>}<th>OVR</th>{!phone && <th>POT</th>}<th>Asking</th><th /></tr></thead>
                 <tbody>
                   {expiring.map((p) => {
                     const { mo, mult, ask: rawAsk } = resignAsk(p);
@@ -139,11 +161,11 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                     return (
                       <tr key={p.id}>
                         <td className="l">
-                          <PlayerLink id={p.id} name={p.name} /> <Traits p={p} />
+                          <PlayerLink id={p.id} name={p.name} />{phone && <span className="faint small"> {p.pos}, {p.age}</span>} <Traits p={p} />
                           <span className={`badge ${r ? "accent" : ""}`} style={{ marginLeft: 6 }} title={r ? `Restricted: qualifying offer ${formatCap(r.qo)}${r.arb ? ", arbitration eligible" : ""}` : "Unrestricted"}>{r ? "RFA" : "UFA"}</span>
                           {r?.filed && !r.done && <span className="badge warn" style={{ marginLeft: 4 }}>Arbitration</span>}
                           {r?.sheet && !r.done && <span className="badge warn" style={{ marginLeft: 4 }}>Offer sheet</span>}
-                          {mo && MOOD_TONE[mo.mood] && <span className={`badge ${MOOD_TONE[mo.mood]}`} style={{ marginLeft: 6 }} title={mo.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta}  ${f.label}`).join("\n") || "No complaints"}>{mo.mood}</span>}
+                          {mo && mo.mood !== "Content" && <span className={`badge ${moodTone(mo.score)}`} style={{ marginLeft: 6 }} title={mo.factors.map((f) => `${signed(f.delta)}  ${f.label}`).join("\n") || "No complaints"}>{mo.mood}</span>}
                         </td>
                         {playerCells(p)}
                         <td>{ask ? <>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></> : <span className="bad-t small">won’t negotiate</span>}</td>
@@ -174,7 +196,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
           {marketTab === "rfa" ? <OfferSheetMarket players={everyone} posFilter={posFilter} /> : market.length === 0 ? <div className="empty">No free agents left at this position.</div> : (
             <div className="tbl-wrap" style={{ maxHeight: 620, overflowY: "auto" }}>
               <table className="tbl compact">
-                <thead><tr>{([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true], ["ask", "Asking", "", true]] as ["name" | "pos" | "age" | "ovr" | "pot" | "ask", string, string, boolean][]).map(([k, label, cls, firstDesc]) => <SortTh key={k} label={label} className={cls} active={mSort.key === k} desc={mSort.desc} onSort={() => toggleMSort(k, firstDesc)} />)}<th /></tr></thead>
+                <thead><tr>{([["name", "Player", "l", false], ["pos", "Pos", "l", false], ["age", "Age", "", false], ["ovr", "OVR", "", true], ["pot", "POT", "", true], ["ask", "Asking", "", true]] as ["name" | "pos" | "age" | "ovr" | "pot" | "ask", string, string, boolean][]).filter(([k]) => !phone || !["pos", "age", "pot"].includes(k)).map(([k, label, cls, firstDesc]) => <SortTh key={k} label={label} className={cls} active={mSort.key === k} desc={mSort.desc} onSort={() => toggleMSort(k, firstDesc)} />)}<th /></tr></thead>
                 <tbody>
                   {market.map((p) => {
                     // the term a new club can offer (talks cap it the same way); once you're talking, his agent's live ask
@@ -186,7 +208,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                     const closed = !!t && t.status !== "open";
                     return (
                       <tr key={p.id}>
-                        <td className="l"><PlayerLink id={p.id} name={p.name} /> <Traits p={p} /></td>
+                        <td className="l"><PlayerLink id={p.id} name={p.name} />{phone && <span className="faint small"> {p.pos}, {p.age}</span>} <Traits p={p} /></td>
                         {playerCells(p)}
                         <td>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></td>
                         <td>{closed ? <span className="small faint">Not talking</span>

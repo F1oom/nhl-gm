@@ -29,7 +29,7 @@ export default function Rafters({ tri }: { tri: string }) {
     <section className="sheet">
       <div className="sheet-head"><h3>In the rafters</h3><span className="note">{banners.length ? `${banners.length} retired number${banners.length === 1 ? "" : "s"}` : "no retired numbers yet"}</span></div>
       {banners.length > 0 && (
-        <div className="rafters" style={{ padding: "var(--sp-3)" }}>
+        <div className="rafters" style={{ padding: "var(--sp-3) var(--edge)" }}>
           {banners.map((b) => (
             <div key={b.key} className="banner" style={{ background: color.primary, color: ink, borderColor: color.secondary }} title={`${b.name}${b.hof ? ", Hall of Fame" : ""}${b.mine ? ", retired in this league" : ""}${b.honour ? " (an honour, not a player)" : ""}`}>
               <div className="banner-num">{b.number}</div>

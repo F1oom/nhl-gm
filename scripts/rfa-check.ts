@@ -43,6 +43,18 @@ console.log(`\n${team}: ${fa().yourExpiring.length} expiring, ${rfaIds.length} R
 for (const id of rfaIds) { const p = byId(id), r = fa().rfa![id]; console.log(`  ${p.name} ${p.pos} ${p.overall} age ${p.age}: QO ${m(r.qo)}, worth ${m(marketAav(p.overall, p.age ?? 25, fa().year))}, arbitration ${r.arb ? "eligible" : "no"}`); }
 check(G().startTalks(rfaIds[0], "resign", 1) === "Submit your qualifying offers first.", "talks wait for qualifying offers");
 
+// a player whose contract has run out can't be traded, whichever screen the deal comes from
+{
+  const { tradeTerms } = await import("../src/ui/tradeOffice.ts");
+  const id = fa().yourExpiring[0], him = byId(id), other = teams.find((t) => t !== team)!;
+  const under = pool().find((p) => p.team === team && (p.contract?.clause ?? "none") === "none" && !fa().yourExpiring.includes(p.id))!;
+  const terms = tradeTerms(G(), null);
+  check(/contract has run out/.test(terms.block(him, other) ?? "") && terms.block(under, other) === null, `${him.name} can't be traded with his contract run out, and ${under.name}, under contract, can`);
+  G().executeTrade({ you: team, partner: other, sendPlayers: [id], recvPlayers: [], sendPicks: [], recvPicks: [] });
+  const done = G().executeOffer({ id: "x", from: other, youSend: [id], youReceive: [], sendPicks: [], recvPicks: [], reason: "", year: G().seasonYear, phase: "offseason", day: 0 });
+  check(!done && byId(id).team === team && fa().yourExpiring.includes(id), "and a deal that includes him doesn't go through");
+}
+
 // qualify all but the weakest
 const sorted = [...rfaIds].sort((a, b) => byId(b).overall - byId(a).overall);
 const dropped = sorted.length > 1 ? sorted[sorted.length - 1] : null;

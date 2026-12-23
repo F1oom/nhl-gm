@@ -124,7 +124,7 @@ export function buildMagazine(o: PreviewInput): Magazine {
   const norris = fav(skaters.filter((s) => s.p.pos === "D").map((s) => ({ x: { ...s, detail: `${s.p.overall} rated, about ${fmt(s.xp)} points` }, score: s.p.overall * 1.4 + s.xp * 0.5 })), 4);
   const starters = o.teams.map((t) => ({ t: t.tri, g: (o.nhl[t.tri] ?? []).filter((p) => p.pos === "G").sort((a, b) => b.overall - a.overall)[0] })).filter((x) => x.g);
   const vezina = fav(starters.map(({ t, g }) => ({ x: { p: g!, team: t, detail: `${g!.overall} rated, behind a ${fmt(o.proj[t])}-point club` }, score: g!.overall * 2 + (o.proj[t] - 92) * 0.25 })), 4);
-  const calder = fav(all.filter(({ p }) => o.rookie(p)).map(({ p, team }) => ({ x: { p, team, detail: `${p.overall} rated at ${p.age}, ceiling ${p.potential ?? p.overall}` }, score: p.overall + ((p.potential ?? p.overall) - p.overall) * 0.3 + (p.pos === "G" ? -4 : 0) })), 3);
+  const calder = fav(all.filter(({ p }) => o.rookie(p)).map(({ p, team }) => ({ x: { p, team, detail: `${p.overall} rated at ${p.age}, potential ${p.potential ?? p.overall}` }, score: p.overall + ((p.potential ?? p.overall) - p.overall) * 0.3 + (p.pos === "G" ? -4 : 0) })), 3);
 
   const breakouts = all.filter(({ p }) => (p.age ?? 30) <= 23 && (p.potential ?? p.overall) - p.overall >= 5 && p.overall >= 70)
     .sort((a, b) => ((b.p.potential ?? 0) - b.p.overall) * 2 + b.p.overall * 0.2 - (((a.p.potential ?? 0) - a.p.overall) * 2 + a.p.overall * 0.2)).slice(0, 8)

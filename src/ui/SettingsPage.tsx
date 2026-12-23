@@ -28,7 +28,7 @@ export default function SettingsPage() {
 
       <section className="sheet">
         <div className="sheet-head"><h2>Difficulty</h2><span className="note">change any of these whenever you like; they take effect at once</span></div>
-        <table className="tbl">
+        <table className="tbl difficulty">
           <tbody>
             {(Object.keys(DIFFICULTY_TEXT) as (keyof Difficulty)[]).map((k) => {
               const t = DIFFICULTY_TEXT[k];

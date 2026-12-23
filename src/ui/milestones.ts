@@ -25,7 +25,7 @@ export interface Milestone {
 interface Ctx { gm: Gm; seasons: CareerSeason[] }
 
 const club = (tri: string) => teamByTri(tri)?.name ?? tri;
-const seasonLabel = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+const seasonLabel = (y: number) => `${y}–${String((y + 1) % 100).padStart(2, "0")}`;
 const awardsOf = (gm: Gm, year: number) => gm.history.find((h) => h.year === year)?.awards;
 
 /** The first of your seasons that does it. */

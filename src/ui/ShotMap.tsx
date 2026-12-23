@@ -10,7 +10,7 @@
 import { useState } from "react";
 import type { MapShot } from "../engine/season/boxscore.ts";
 import { SHOT_ZONES, ZONE_NAME, SHOT_TYPE_LABEL, shotDistance, zoneOf, type ShotZone } from "../engine/sim/shotLoc.ts";
-import { barColor } from "./teamColors.ts";
+import { barColor, visitorColor } from "./teamColors.ts";
 import type { Season } from "../engine/season/season.ts";
 import { NET_SPOTS, NET_LABEL, type NetSpot } from "../engine/sim/net.ts";
 import { periodLabel } from "./format.ts";
@@ -19,7 +19,7 @@ import { periodLabel } from "./format.ts";
 const toRink = (x: number, y: number, right: boolean) => (right ? [100 + x, 42.5 - y] : [100 - x, 42.5 + y]);
 
 /** The rink's markings in feet: boards, lines, circles, creases and nets. */
-function Markings({ id }: { id: string }) {
+export function Markings({ id }: { id: string }) {
   const circles: [number, number][] = [[31, 20.5], [31, 64.5], [169, 20.5], [169, 64.5]];
   const dots: [number, number][] = [[80, 20.5], [80, 64.5], [120, 20.5], [120, 64.5]];
   return (
@@ -63,7 +63,7 @@ export function GameShotMap({ homeTri, awayTri, home, away, nameOf }: { homeTri:
   const [blocked, setBlocked] = useState(false);
   const periods = [...new Set([...home, ...away].map((s) => s.period))].sort((a, b) => a - b);
   const keep = (s: MapShot) => (!period || s.period === period) && (blocked || s.result !== "block");
-  const hc = barColor(homeTri), ac = barColor(awayTri);
+  const hc = barColor(homeTri), ac = visitorColor(homeTri, awayTri);
   const title = (tri: string, s: MapShot) => `${periodLabel(s.period)}: ${tri} ${nameOf(s.shooter)}, ${s.rebound ? "rebound, " : s.rush ? "off the rush, " : ""}${SHOT_TYPE_LABEL[s.type]} from ${Math.round(shotDistance(s))} ft, ${s.emptyNet ? "into an empty net" : RESULT_LABEL[s.result]}`;
   const line = (tri: string, xs: MapShot[]) => {
     const ys = xs.filter((s) => !period || s.period === period);

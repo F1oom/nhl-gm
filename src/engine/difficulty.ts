@@ -47,9 +47,12 @@ export const DIFFICULTY_TEXT: Record<keyof Difficulty, { title: string; about: s
 /**
  * How far below even a deal can be for the other club and still be accepted (on the
  * trade-value scale). `theyGive` is what they give up, so the margin grows with the deal.
+ * `forNothing`: you give nothing at all, so there's no margin. `onlyPicks`: they give only draft picks, and the
+ * margin is at most a quarter of what those are worth (late rounds aren't free for the asking).
  */
-export function tradeTolerance(level: Level, theyGive: number): number {
-  return level === "easier" ? 3 + theyGive * 0.1 : level === "harder" ? -Math.max(2, theyGive * 0.06) : 3;
+export function tradeTolerance(level: Level, theyGive: number, deal: { forNothing?: boolean; onlyPicks?: boolean } = {}): number {
+  const margin = level === "easier" ? 3 + theyGive * 0.1 : level === "harder" ? -Math.max(2, theyGive * 0.06) : 3;
+  return deal.forNothing ? Math.min(0, margin) : deal.onlyPicks ? Math.min(theyGive * 0.25, margin) : margin;
 }
 
 /** What a missed owner goal costs, as a multiple of its normal cost. */

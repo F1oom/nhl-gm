@@ -4,8 +4,10 @@
  * reports they bring back, your scouting list, the scouting director who can
  * run it all for you, and each player's availability as the league sees it.
  */
+import { yearsSigned } from "../engine/contracts.ts";
 import type { Season } from "../engine/season/season.ts";
 import { currentDay } from "../engine/season/season.ts";
+import { fmtDay } from "../engine/season/calendar.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import { minorsSet } from "../engine/minors.ts";
 import { knowledgeOf, proReport, rangeText, type Known } from "../engine/proScouting.ts";
@@ -13,6 +15,7 @@ import { scoutReport, perceivedValue, consensusValue, type ScoutReport } from ".
 import { generateProspectClass } from "../engine/offseason/prospects.ts";
 import { REGION, REGIONS, TRIP_DAYS, makeScouts, scoutDays, autoRegion, prospectRegion, proRegion, type RegionId, type Scout, type Target } from "../engine/scoutTrips.ts";
 import { nationOf } from "../engine/intl.ts";
+import { ageAtDraft, prospectFromDraft } from "../engine/pipeline.ts";
 import nationsTable from "../data/generated/nations.json";
 import { valueOfPlayer } from "../engine/trades.ts";
 import { useGm, FRESH_PRO_SCOUT, FRESH_SCOUT_DESK, draftClassYear, type ScoutDesk, type ScoutLog } from "./store.ts";
@@ -47,7 +50,11 @@ export function draftClass(gm: Gm): LeaguePlayer[] {
   if (classCache?.year !== year) classCache = { year, players: generateProspectClass(year, 240, year) };
   return classCache.players;
 }
-export const prospectRegionOf = (p: LeaguePlayer): RegionId => prospectRegion(p.id, nationOf(p.id, NATIONS));
+/** A draft prospect's birthday and amateur club: the ones he'll carry once he's drafted. */
+export const prospectHome = (p: LeaguePlayer, year: number) => prospectFromDraft(p, "", year, 1, nationOf(p.id, NATIONS));
+/** His age on the day of his draft. */
+export const draftAge = (p: LeaguePlayer, year: number) => ageAtDraft(prospectHome(p, year).born, year);
+export const prospectRegionOf = (p: LeaguePlayer): RegionId => prospectRegion(prospectHome(p, 2000).league, nationOf(p.id, NATIONS)); // (the year only dates his birthday)
 const conferenceOf = (tri: string) => LEAGUE.teams.find((t) => t.tri === tri)?.conference ?? null;
 const minorsOf = (gm: Gm, players: LeaguePlayer[]) => { const m = new Set<number>(); for (const t of LEAGUE.teams) for (const id of minorsSet(players, gm.assignments, t.tri)) m.add(id); return m; };
 export const proRegionOf = (p: LeaguePlayer, minors: Set<number>): RegionId => proRegion(p.team && p.team !== "FA" ? conferenceOf(p.team) : null, minors.has(p.id) || !p.team || p.team === "FA");
@@ -117,7 +124,7 @@ function clockOf(gm: Gm, season: Season | null): { day: number | null; window: s
 
 /** Whether a scout can go out right now, and why not. */
 export function canSend(s: Scout, gm: Gm = useGm.getState()): string | null {
-  if (s.trip) return `He’s in ${REGION[s.trip.region].name} until ${s.trip.instant ? "his report’s written" : `day ${s.trip.until}`}.`;
+  if (s.trip) return `He’s in ${REGION[s.trip.region].name} until ${s.trip.instant ? "his report’s written" : fmtDay(s.trip.year, s.trip.until)}.`;
   const c = clockOf(gm, peekSeason());
   if (c.day == null && deskOf(gm).windows[s.id] === c.window) return "He’s made his trip for this stretch of the offseason.";
   return null;
@@ -235,7 +242,7 @@ function reportFor(s: Scout, byId: Map<number, LeaguePlayer>, when: string): Sco
     const lv = (id: number) => Math.floor((gm.scouting.year === year ? gm.scouting.levels[id] ?? 0 : 0) + 1e-9);
     const cons = new Map([...cls].sort((a, b) => consensusValue(b) - consensusValue(a)).map((p, i) => [p.id, i + 1]));
     const mine = new Map([...cls].sort((a, b) => perceivedValue(b, scoutReport(b, lv(b.id))) - perceivedValue(a, scoutReport(a, lv(a.id)))).map((p, i) => [p.id, i + 1]));
-    const line = (p: LeaguePlayer) => { const rp = scoutReport(p, lv(p.id)); return `${p.name} (${p.pos}, ${p.age})`.concat(rp.exact ? `: ${rp.ovr} now, ceiling ${rp.pot}` : `: about ${rp.ovr} now, ceiling ${rangeText(rp.potLo, rp.potHi)}`); };
+    const line = (p: LeaguePlayer) => { const rp = scoutReport(p, lv(p.id)); return `${p.name} (${p.pos}, ${p.age})`.concat(rp.exact ? `: ${rp.ovr} now, potential ${rp.pot}` : `: about ${rp.ovr} now, potential ${rangeText(rp.potLo, rp.potHi)}`); };
     const full = seen.filter((id) => lv(id) >= 3).map((id) => byId.get(id)!);
     const sleepers = seen.map((id) => byId.get(id)!).filter((p) => lv(p.id) >= 1 && (cons.get(p.id)! - mine.get(p.id)!) >= 15).sort((a, b) => (cons.get(b.id)! - mine.get(b.id)!) - (cons.get(a.id)! - mine.get(a.id)!)).slice(0, 3);
     const doubts = seen.map((id) => byId.get(id)!).filter((p) => lv(p.id) >= 1 && cons.get(p.id)! <= 40 && mine.get(p.id)! - cons.get(p.id)! >= 20).slice(0, 2);
@@ -249,7 +256,7 @@ function reportFor(s: Scout, byId: Map<number, LeaguePlayer>, when: string): Sco
     const full = seenP.filter((x) => x.full);
     const best = [...seenP].sort((a, b) => b.rp.pot - a.rp.pot).slice(0, 3);
     if (full.length) body += ` Full reports on ${full.slice(0, 5).map((x) => x.p.name).join(", ")}${full.length > 5 ? ` and ${full.length - 5} more` : ""}.`;
-    if (best.length) body += ` The most upside: ${best.map(({ p, rp }) => `${p.name} (${p.pos}, ${p.age}, ${teamByTri(p.team)?.short ?? "free agent"}): ${rp.ovrLo === rp.ovrHi ? rp.ovr : `about ${rp.ovr}`} now, ceiling ${rangeText(rp.potLo, rp.potHi)}`).join("; ")}.`;
+    if (best.length) body += ` The most upside: ${best.map(({ p, rp }) => `${p.name} (${p.pos}, ${p.age}, ${teamByTri(p.team)?.short ?? "free agent"}): ${rp.ovrLo === rp.ovrHi ? rp.ovr : `about ${rp.ovr}`} now, potential ${rangeText(rp.potLo, rp.potHi)}`).join("; ")}.`;
   }
   return { year: gm.seasonYear, when, scout: s.name, region: trip.region, title: `${s.name} is back from ${r.name}`, body };
 }
@@ -271,7 +278,7 @@ export function availabilityOf(p: LeaguePlayer, o: { you: string | null; holdout
   if (o.holdout) return { label: "Wants out", tone: "good", tip: "Holding out for a trade: his club has to move him" };
   if (o.bait.has(p.id)) return { label: "Trade bait", tone: "good", tip: "His club is listening on him" };
   if (o.core.has(p.id)) return { label: "Untouchable", tone: "bad", tip: "One of his club’s cornerstones: it would take a huge offer" };
-  if (p.contract && p.contract.yearsRemaining <= 1) return { label: `Pending ${p.contract.expiryStatus}`, tone: p.contract.expiryStatus === "UFA" ? "warn" : "", tip: p.contract.expiryStatus === "UFA" ? "In the last year of his deal: free to leave in the summer" : "In the last year of his deal: a restricted free agent in the summer" };
+  if (p.contract && yearsSigned(p.contract) <= 1) return { label: `Pending ${p.contract.expiryStatus}`, tone: p.contract.expiryStatus === "UFA" ? "warn" : "", tip: p.contract.expiryStatus === "UFA" ? "In the last year of his deal: free to leave in the summer" : "In the last year of his deal: a restricted free agent in the summer" };
   return null;
 }
 

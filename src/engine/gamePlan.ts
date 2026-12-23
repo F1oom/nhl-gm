@@ -95,7 +95,7 @@ export function edgeNotes(e: { forecheck: number; trap: number }): { forecheck: 
   const fc = e.forecheck >= 0.5 ? "Their defence struggles to move the puck: an aggressive forecheck should force turnovers."
     : e.forecheck <= -0.5 ? "Their defence moves the puck well: an aggressive forecheck risks getting caught up ice."
     : "Their defence moves the puck about as well as most: the forecheck is a wash.";
-  const tr = e.trap >= 0.5 ? "Their forwards are fast: a defensive trap would take away their speed through the neutral zone."
+  const tr = e.trap >= 0.5 ? "Their forwards are fast: a trap would take away their speed through the neutral zone."
     : e.trap <= -0.5 ? "Their forwards aren't quick: a trap won't take much away from them."
     : "Their forwards have average speed: a trap helps a little.";
   return { forecheck: fc, trap: tr };

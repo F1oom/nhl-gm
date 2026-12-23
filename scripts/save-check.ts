@@ -108,7 +108,7 @@ check(G().inbox.filter((x) => x.kind === "milestone").length === 1, "and only on
 useGm.setState({ yourTrades: [...G().yourTrades, ...Array.from({ length: 6 }, (_, i) => ({ year: 2029, offseason: true, partner: "VAN", sent: [`c${i}`], received: [`d${i}`], picksSent: 0, picksReceived: 0 }))] });
 ensureMilestones();
 const deal = G().inbox.find((x) => x.id === "milestone-deals");
-check(!!deal && deal.title === "Milestone: Deal maker" && deal.body.includes("2029-30") && deal.body.includes("Vancouver"), `a new one is announced on its own ("${deal?.body}")`);
+check(!!deal && deal.title === "Milestone: Deal maker" && deal.body.includes("2029–30") && deal.body.includes("Vancouver"), `a new one is announced on its own ("${deal?.body}")`);
 ensureMilestones();
 check(G().inbox.filter((x) => x.kind === "milestone").length === 2, "once");
 

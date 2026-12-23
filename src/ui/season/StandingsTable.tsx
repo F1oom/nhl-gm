@@ -1,5 +1,7 @@
+import { signed } from "../format.ts";
 import type { TeamRecord } from "../../engine/season/types.ts";
 import TeamLink from "../TeamLink.tsx";
+import { usePhone } from "../usePhone.ts";
 
 interface Props {
   title: string;
@@ -11,6 +13,7 @@ interface Props {
 }
 
 export default function StandingsTable({ title, rows, nameOf, clinch, wildcard, mine }: Props) {
+  const phone = usePhone(); // points right after games there, before the row runs off the side
   return (
     <section className="sheet">
       <div className="sheet-head"><h3>{title}</h3></div>
@@ -18,7 +21,7 @@ export default function StandingsTable({ title, rows, nameOf, clinch, wildcard, 
       <table className="tbl compact">
         <thead>
           <tr>
-            <th className="l">Team</th><th>GP</th><th>W</th><th>L</th><th>OT</th><th>PTS</th><th title="Goal differential">Diff</th><th>Streak</th>
+            <th className="l">Club</th><th>GP</th>{phone && <th>Pts</th>}<th>W</th><th>L</th><th>OTL</th>{!phone && <th>Pts</th>}<th title="Goal differential">Diff</th><th>Streak</th>
           </tr>
         </thead>
         <tbody>
@@ -29,14 +32,14 @@ export default function StandingsTable({ title, rows, nameOf, clinch, wildcard, 
               <tr key={r.tri} className={r.tri === mine ? "mine" : undefined}>
                 <td className="l">
                   <span className="row" style={{ gap: 0 }}>
-                    <span className="dim" style={{ width: 16 }}>{i + 1}</span>
+                    <span className="rank">{i + 1}</span>
                     <TeamLink tri={r.tri} label={nameOf(r.tri)} />
                     {spot && <span className={`badge ${spot === "division" ? "good" : "warn"}`} style={{ marginLeft: 6 }} title={spot === "division" ? "In a division playoff spot" : "In a wild-card spot"}>{spot === "division" ? "x" : "wc"}</span>}
                   </span>
                 </td>
-                <td>{r.gp}</td><td>{r.w}</td><td>{r.l}</td><td>{r.otl}</td>
-                <td className="strong">{r.pts}</td>
-                <td className={diff > 0 ? "good-t" : diff < 0 ? "bad-t" : "dim"}>{diff > 0 ? "+" : ""}{diff}</td>
+                <td>{r.gp}</td>{phone && <td className="strong">{r.pts}</td>}<td>{r.w}</td><td>{r.l}</td><td>{r.otl}</td>
+                {!phone && <td className="strong">{r.pts}</td>}
+                <td className={diff > 0 ? "good-t" : diff < 0 ? "bad-t" : "dim"}>{signed(diff)}</td>
                 <td className="dim">{r.streak > 0 ? `W${r.streak}` : r.streak < 0 ? `L${-r.streak}` : "-"}</td>
               </tr>
             );

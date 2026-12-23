@@ -19,7 +19,7 @@ export const FA_TEAM = "FA";
 
 /** A contract whose term has run out — the player is now a free agent. */
 export function lapsedContract(c: Contract): Contract {
-  return { ...c, capHit: 0, yearsTotal: 0, yearsRemaining: 0 };
+  return { ...c, capHit: 0, yearsTotal: 0, yearsRemaining: 0, extension: undefined };
 }
 
 export function isExpired(c: Contract | undefined): boolean {

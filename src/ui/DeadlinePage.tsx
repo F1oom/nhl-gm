@@ -5,6 +5,8 @@
  * hour at a time, with the calls on your line. Afterwards, the recap: every
  * deal, winners and losers.
  */
+import { count } from "../engine/words.ts";
+import { signed } from "./format.ts";
 import { useMemo, useState } from "react";
 import { useGm, usePlayerPool } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
@@ -59,7 +61,7 @@ export default function DeadlinePage() {
       {isDay && season && (
         <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--warn)" }}>
           <div className="row" style={{ gap: "var(--sp-3)", flexWrap: "wrap", alignItems: "center" }}>
-            <div className="stat"><div className="v">{hourLabel(desk.hour)}</div><div className="k">{CLOSE_HOUR - desk.hour} hour{CLOSE_HOUR - desk.hour === 1 ? "" : "s"} to the buzzer</div></div>
+            <div className="stat"><div className="v">{hourLabel(desk.hour)}</div><div className="k">now, {CLOSE_HOUR - desk.hour} hour{CLOSE_HOUR - desk.hour === 1 ? "" : "s"} to the buzzer</div></div>
             <div className="stat"><div className="v">{dayDeals.length}</div><div className="k">trades so far today</div></div>
             <span className="spacer" />
             <button className="btn btn-primary" onClick={() => { advanceDeadlineHour(season); bump((x) => x + 1); }}>Run the clock to {hourLabel(desk.hour + 1)}</button>
@@ -67,14 +69,14 @@ export default function DeadlinePage() {
             <button className="btn btn-quiet" onClick={() => go("trades")}>Make a trade</button>
           </div>
           <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
-            {mine ? `You’re ${mine.stance === "buyer" ? "a buyer" : mine.stance === "seller" ? "a seller" : "on the bubble"}: ${mine.back <= 0 ? `${-mine.back} points clear of the last playoff spot` : `${mine.back} points out`}, with ${formatCap(Math.max(0, mine.room))} in cap space and the biggest need ${GROUP_WORDS[mine.need]}.` : ""} Calls come in as the hours pass, and each comes off the table at the time shown. You can retain up to half of a player’s salary when you trade him (three retained contracts at a time).
+            {mine ? `You’re ${mine.stance === "buyer" ? "a buyer" : mine.stance === "seller" ? "a seller" : "on the bubble"}: ${mine.back <= 0 ? `${count(-mine.back, "point")} clear of the last playoff spot` : `${count(mine.back, "point")} out`}, with ${formatCap(Math.max(0, mine.room))} in cap space and the biggest need ${GROUP_WORDS[mine.need]}.` : ""} Calls come in as the hours pass, and each comes off the table at the time shown. You can retain up to half of a player’s salary when you trade him (three retained contracts at a time).
           </p>
         </section>
       )}
       {isDay && <OffersPanel />}
 
       {tab === "feed" ? (
-        <div className="cols cols-wide">
+        <div className="stack">
           <section className="sheet">
             <div className="sheet-head"><h2>{passed ? "Every deal" : "Deals"}</h2><span className="note">{desk.deals.length} in all{dayDeals.length ? `, ${dayDeals.length} on deadline day` : ""}</span></div>
             {passed && (grades.winners.length > 0 || grades.losers.length > 0) && (
@@ -89,8 +91,8 @@ export default function DeadlinePage() {
                   {deals.map((d) => (
                     <tr key={d.id} className={d.buyer === you || d.seller === you ? "mine" : undefined}>
                       <td className="l small dim" style={{ whiteSpace: "nowrap", verticalAlign: "top" }}>{when(d)}</td>
-                      <td className="l small">
-                        <span className="row" style={{ gap: 6, marginBottom: 2 }}><TeamLink tri={d.buyer} /> <span className="faint">from</span> <TeamLink tri={d.seller} />
+                      <td className="l small wrap">
+                        <span className="row-wrap" style={{ gap: "2px 6px", marginBottom: 2 }}><TeamLink tri={d.buyer} /> <span className="faint">from</span> <TeamLink tri={d.seller} />
                           {d.player.expiring && <span className="badge">rental</span>}{d.retained > 0 && <span className="badge accent">{Math.round(d.retained * 100)}% retained</span>}{d.broker && <span className="badge" title={`The ${d.broker.tri} keep another ${Math.round(d.broker.share * 100)}% of his salary${d.broker.pick ? ` for a ${d.broker.pick.label}-round pick` : ""}`}>three-way</span>}</span>
                         {dealLine(d, full)}
                       </td>
@@ -103,7 +105,7 @@ export default function DeadlinePage() {
           <section className="sheet">
             <div className="sheet-head"><h2>The rumour mill</h2><span className="note">league insiders</span></div>
             {desk.rumours.length === 0 ? <div className="empty">{day != null && dl - day > DESK_WINDOW ? "Quiet for now. The rumours start three weeks before the deadline." : "Nothing yet."}</div> : (
-              <div className="list" style={{ padding: "0 var(--sp-4)" }}>
+              <div className="list two-up">
                 {[...desk.rumours].reverse().slice(0, 30).map((r) => {
                   const done = r.playerId != null && desk.deals.some((d) => d.player.id === r.playerId);
                   return (
@@ -126,7 +128,7 @@ export default function DeadlinePage() {
                   <thead><tr><th className="l">Club</th><th title="Points back of the last playoff spot (negative: clear of it)">Back</th><th>Space</th><th className="l">Need</th></tr></thead>
                   <tbody>
                     {stances.filter((s) => s.stance === k).sort((a, b) => a.back - b.back).map((s) => (
-                      <tr key={s.tri} className={s.tri === you ? "mine" : undefined}><td className="l"><TeamLink tri={s.tri} /></td><td>{s.back > 0 ? `+${s.back}` : s.back}</td><td className="dim">{s.room > 0 ? formatCap(s.room) : "none"}</td><td className="l small">{GROUP_WORDS[s.need].replace(/^an? /, "")}</td></tr>
+                      <tr key={s.tri} className={s.tri === you ? "mine" : undefined}><td className="l"><TeamLink tri={s.tri} /></td><td>{signed(s.back)}</td><td className="dim">{s.room > 0 ? formatCap(s.room) : "none"}</td><td className="l small">{GROUP_WORDS[s.need].replace(/^an? /, "")}</td></tr>
                     ))}
                   </tbody>
                 </table>

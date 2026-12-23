@@ -92,7 +92,7 @@ export default function ProspectsPage() {
                       const junior = backToJunior(p, startYear);
                       return (
                         <Fragment key={p.id}>
-                          <tr className={isOpen ? "mine" : undefined}>
+                          <tr className={isOpen ? "picked" : undefined}>
                             <td className="l"><button className="link strong" onClick={() => setOpen(isOpen ? null : p.id)} aria-expanded={isOpen}>{p.name}</button>{p.wjc?.length ? <span className="badge accent" style={{ marginLeft: 6 }} title={p.wjc.join(", ")}>WJC</span> : null}</td>
                             <td className="l dim">{p.pos}</td>
                             <td>{ageIn(p.born, year)}</td>
@@ -119,7 +119,7 @@ export default function ProspectsPage() {
                                   <thead><tr><th className="l">Season</th><th className="l">League</th><th className="l">Club</th><th>GP</th><th>{p.pos === "G" ? "SV%" : "G-A"}</th><th>{p.pos === "G" ? "GAA" : "P"}</th></tr></thead>
                                   <tbody>
                                     {[...p.history, ...(l && l.gp ? [l] : [])].map((h, i) => (
-                                      <tr key={i}><td className="l">{h.season}</td><td className="l dim">{leagueOf(h.league).name === h.league ? h.league : leagueName(h.league)}</td><td className="l">{h.club}</td>{lineCells(h, p.pos)}</tr>
+                                      <tr key={i}><td className="l">{h.season.replace("-", "–")}</td><td className="l dim">{leagueOf(h.league).name === h.league ? h.league : leagueName(h.league)}</td><td className="l">{h.club}</td>{lineCells(h, p.pos)}</tr>
                                     ))}
                                   </tbody>
                                 </table>
@@ -186,7 +186,7 @@ function LeagueBoard({ all, lines, you, year }: { all: Prospect[]; lines: Map<nu
   return (
     <section className="sheet">
       <div className="sheet-head">
-        <h2>Top prospects</h2><span className="note">by ceiling; your pipeline ranks {ordinal(rank)} of {depth.length} (its best five)</span>
+        <h2>Top prospects</h2><span className="note">by potential; your pipeline ranks {ordinal(rank)} of {depth.length} (its best five)</span>
         <div className="tools">
           <select className="field" aria-label="Club" value={club} onChange={(e) => setClub(e.target.value)}>
             <option value="all">Every club</option>

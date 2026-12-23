@@ -31,7 +31,7 @@ export const FOCUS_ATTRS: Record<Focus, string[]> = {
 };
 
 export const FOCUS_LABEL: Record<Focus, string> = {
-  balanced: "Balanced", skating: "Skating", shooting: "Shooting", playmaking: "Playmaking", defense: "Defense", physical: "Physical",
+  balanced: "Balanced", skating: "Skating", shooting: "Shooting", playmaking: "Playmaking", defense: "Defence", physical: "Physical",
   reflexes: "Reflexes", positioning: "Positioning",
 };
 

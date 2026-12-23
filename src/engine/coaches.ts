@@ -171,13 +171,14 @@ export function grade(rating: number): string {
 export function describeEffect(staff: Staff, role: StaffRole, style?: Style): string {
   const r = ratingOf(staff, role);
   const sign = (n: number, d = 1) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(d)}`;
+  const more = (n: number, up: string, down: string) => `${Math.abs(n).toFixed(0)}% ${n >= 0 ? up : down}`;
   if (role === "head") {
     const base = rel(r) * HEAD_MAX, fit = systemFit(staff, style) * SYSTEM_FIT;
     return `${sign(base + fit)} rating for every player on the ice${fit ? ` (${fit > 0 ? "includes" : "after"} ${sign(fit)} for system fit)` : ""}`;
   }
   if (role === "assistant") return `Power play and penalty kill ${sign(specialTeams(staff) * 100, 0)}%`;
   if (role === "goalie") return `${sign(rel(r) * GOALIE_MAX)} rating for your goalies; ${sign(rel(r) * 45, 0)}% chance young goalies grow an extra point`;
-  if (role === "trainer") return `Injured players back ${sign(rel(r) * 12, 0)}% sooner; ${sign(-rel(r) * 30, 0)}% risk when rushing one back`;
-  if (role === "strength") return `${sign(-rel(r) * 16, 0)}% injuries`;
+  if (role === "trainer") return `Injured players back ${more(rel(r) * 12, "sooner", "later")}; ${more(-rel(r) * 30, "more risk", "less risk")} when rushing one back`;
+  if (role === "strength") return more(-rel(r) * 16, "more injuries", "fewer injuries");
   return `${sign(rel(r) * 45, 0)}% chance each skater 25 and under grows an extra point each summer`;
 }

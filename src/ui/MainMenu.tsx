@@ -1,7 +1,7 @@
 /**
  * The main menu: what the game opens on, and where "Main menu" in the top bar
  * comes back to. Dark, like the broadcast of the 3D view. The choices sit on the
- * left; the panel beside them shows what the one you're on opens: your career as
+ * left, your club's crest stands large like the cover of a program; the panel beside them shows what the one you're on opens: your career as
  * you left it (record, cap space, unread mail, the next game), the clubs you could
  * take over, your other careers. Arrow keys move, Enter picks, Escape goes back to
  * the career you're playing.
@@ -12,14 +12,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
 import pkg from "../../package.json";
 import { useNav } from "./nav.ts";
+import { dayTime } from "./CareersPanel.tsx";
 import { useGm, usePlayerPool, capUsedFor, currentCap } from "./store.ts";
 import { allPlayers, teamByTri, LEAGUE } from "./league.ts";
-import { getSeason } from "./season/seasonSession.ts";
+import { getSeason, leagueUnderway } from "./season/seasonSession.ts";
 import { currentDay } from "../engine/season/season.ts";
 import { fmtDay } from "../engine/season/calendar.ts";
 import { formatCap } from "../engine/contracts.ts";
 import { nextGameOf } from "./TopBar.tsx";
 import TeamLogo from "./TeamLogo.tsx";
+import { summerLine } from "./offseason.ts";
 import { desktopApp } from "./pwa.ts";
 import { shelfKept } from "./saveStore.ts";
 import { readCareers, switchCareer, startNewCareer, replaceCareer, seasonLabel, type CareerEntry } from "./careers.ts";
@@ -84,7 +86,7 @@ export default function MainMenu() {
     if (busy) return;
     if (id === "continue") leave();
     else if (id === "new") {
-      if (!hasCareer) leave("home"); // no career yet: the club picker is the first page
+      if (!hasCareer && !(shelfKept() && leagueUnderway())) leave("home"); // no career yet: the club picker is the first page (a league someone has played in is put away first, so a new career always gets its own)
       else if (shelfKept()) void run("Starting a new career", () => startNewCareer());
       else intoPane(); // one career only here: the panel asks first
     } else if (id === "load") intoPane();
@@ -194,15 +196,15 @@ function ContinuePane() {
   const next = offseason ? null : nextGameOf(season, you);
   const opp = next ? (next.homeTri === you ? next.awayTri : next.homeTri) : null;
   const when = gm.owner.fired ? "Out of a job"
-    : gm.draft ? "The draft is under way" : gm.fa ? "Free agency is open"
+    : offseason ? summerLine(gm, allPlayers(pool))
     : season.phase === "complete" ? "The season is over"
     : `${season.phase === "playoffs" ? "The playoffs, " : ""}${fmtDay(season.year, currentDay(season), true)}`;
 
   return (
     <>
       <div className="mm-club">
-        <TeamLogo tri={you} size={112} />
         <div><h2>{team.name}</h2><p>{when}</p></div>
+        <TeamLogo tri={you} size={288} />
       </div>
       <dl className="mm-facts">
         <div><dt>{r && r.gp > 0 ? `${ordinal(place)} in the ${team.division}` : "No games played yet"}</dt><dd>{r ? `${r.w}-${r.l}-${r.otl}` : "0-0-0"}</dd></div>
@@ -284,7 +286,7 @@ function LoadPane({ others, run, setError }: { others: CareerEntry[] | null; run
               <button onClick={() => run("Opening the career", () => switchCareer(e.id))}>
                 {e.tri ? <TeamLogo tri={e.tri} size={36} /> : <span className="mm-nologo" />}
                 <b>{e.club ?? "No club picked yet"}</b>
-                <span>{e.season ?? "Not started"}, played {day(e.savedAt)}</span>
+                <span>{e.season?.replace("-", "–") ?? "Not started"}{e.record ? `, ${e.record}` : ""}, played {dayTime(e.savedAt)}</span>
               </button>
             </li>
           ))}

@@ -35,10 +35,6 @@ export const TRAIT_TIP: Record<Trait, string> = {
   mercenary: "Wants top dollar: asks for more, and rival offers push his price up.",
 };
 
-export const TRAIT_TONE: Record<Trait, "good" | "warn" | "bad" | ""> = {
-  leader: "good", professional: "good", volatile: "bad", competitor: "", loyal: "good", mercenary: "warn",
-};
-
 /** Traits that can't go together. */
 export const CLASH: Partial<Record<Trait, Trait>> = { professional: "volatile", volatile: "professional", loyal: "mercenary", mercenary: "loyal" };
 

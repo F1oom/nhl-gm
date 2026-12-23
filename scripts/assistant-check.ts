@@ -87,6 +87,7 @@ function wrong(a: Advice): string | null {
     case "cap": return no(room() < 0 && near(money(a.title)[0], -room()), `room ${room()}`);
     case "ltir": case "ltirBack": return no(season.phase === "regular" && named(a).length > 0, "nobody named");
     case "rfa": return no(G().holdouts[Number(a.id.split(":")[1])]?.kind === "rfa", "not holding out");
+    case "holdout": { const h = G().holdouts[Number(a.id.split(":")[1])]; return no(!!h && (h.kind === "refuses" || h.kind === "suspended") && a.why.includes(`${pool().find((p) => p.id === h.id)!.overall} overall`), "he's playing"); }
     case "leaving": return no(!G().tradeDeadline.passed && named(a).length > 0 && named(a).every((p) => !!G().demands[p.id] || G().talks[p.id]?.status === "walked"), "he hasn't said so");
     case "expiring": return no(named(a).length > 0 && named(a).every((p) => lastYearUfa(p) && !G().demands[p.id] && mood(p.id) >= 32), "a deal with longer to run, or he won't talk");
     case "upset": return no(named(a).filter((p) => a.id.includes(String(p.id))).length > 0 && a.id.split(":")[1].split("-").every((id) => { const p = mine().find((x) => x.id === Number(id)); return !!p && lastYearUfa(p) && mood(p.id) < 32; }), "he would talk");

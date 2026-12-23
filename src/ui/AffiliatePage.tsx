@@ -3,6 +3,8 @@
  * call-up button for your players; the four division standings; league
  * leaders; and the Calder Cup playoffs with past champions.
  */
+import { count } from "../engine/words.ts";
+import { signed } from "./format.ts";
 import { useMemo, useState } from "react";
 import { useGm } from "./store.ts";
 import { useRosterMove } from "./RosterMove.tsx";
@@ -67,12 +69,12 @@ function Club({ ahl, clubId, setClubId, mineId }: { ahl: AhlSeason; clubId: stri
         <TeamLogo tri={c.nhl} size={52} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2>{c.name}</h2>
-          <p className="small muted">{teamByTri(c.nhl)?.name} affiliate, {c.div} Division. {r.gp ? `${r.w}-${r.l}-${r.otl}-${r.sol}, ${r.pts} points, ${ord(place)} in the division.` : "The season hasn’t started."}</p>
+          <p className="small muted">{teamByTri(c.nhl)?.name} affiliate, {c.div} Division. {r.gp ? `${r.w}-${r.l}-${r.otl}-${r.sol}, ${count(r.pts, "point")}, ${ord(place)} in the division.` : "The season hasn’t started."}</p>
           {r.last10.length > 0 && <p className="small" style={{ marginTop: 4 }}>Last 10: {r.last10.join(" ")}{r.streak ? `. ${r.streak > 0 ? `Won ${r.streak}` : `Lost ${-r.streak}`} straight.` : ""}</p>}
         </div>
         <label className="row" style={{ gap: 6 }}>
           <span className="small muted">Club</span>
-          <select value={clubId} onChange={(e) => setClubId(e.target.value)}>
+          <select className="field" value={clubId} onChange={(e) => setClubId(e.target.value)}>
             {AHL_DIVS.map((d) => <optgroup key={d} label={d}>{AHL_CLUBS.filter((x) => x.div === d).map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === mineId ? " (yours)" : ""}</option>)}</optgroup>)}
           </select>
         </label>
@@ -90,7 +92,7 @@ function Club({ ahl, clubId, setClubId, mineId }: { ahl: AhlSeason; clubId: stri
         </section>
       </div>
       <section className="sheet">
-        <div className="sheet-head"><h2>Roster</h2><span className="note">{yours ? "Your players can be called up to the NHL club from here" : `${roster.length} players`}</span></div>
+        <div className="sheet-head"><h2>Roster</h2><span className="note">{yours ? "Your players can be called up to the NHL club from here" : `${count(roster.length, "player")}`}</span></div>
         <div className="tbl-wrap"><table className="tbl compact">
           <thead><tr><th className="l">Skater</th><th>Age</th><th>OVR</th><th className="l">Deal</th><th>GP</th><th>G</th><th>A</th><th>P</th><th>+/-</th><th>PIM</th><th title="Points in his last ten games">Last 10</th>{yours && <th />}</tr></thead>
           <tbody>{skaters.map((p) => { const s = st(p.id); return (
@@ -118,7 +120,7 @@ function Club({ ahl, clubId, setClubId, mineId }: { ahl: AhlSeason; clubId: stri
 }
 
 function Line({ s }: { s?: AhlStat }) {
-  return <><td>{s?.gp ?? 0}</td><td>{s?.g ?? 0}</td><td>{s?.a ?? 0}</td><td className="strong">{s?.p ?? 0}</td><td>{s ? (s.pm > 0 ? `+${s.pm}` : s.pm) : 0}</td><td className="dim">{s?.pim ?? 0}</td></>;
+  return <><td>{s?.gp ?? 0}</td><td>{s?.g ?? 0}</td><td>{s?.a ?? 0}</td><td className="strong">{s?.p ?? 0}</td><td>{signed(s?.pm ?? 0)}</td><td className="dim">{s?.pim ?? 0}</td></>;
 }
 
 function Standings({ ahl, mineId, onPick }: { ahl: AhlSeason; mineId?: string; onPick: (id: string) => void }) {
@@ -131,7 +133,7 @@ function Standings({ ahl, mineId, onPick }: { ahl: AhlSeason; mineId?: string; o
           <section key={d} className="sheet">
             <div className="sheet-head"><h2>{d} Division</h2><span className="note">top {spots} make the playoffs, top {byes === 1 ? "seed gets" : `${byes} get`} a bye</span></div>
             <div className="tbl-wrap"><table className="tbl compact">
-              <thead><tr><th className="l">Club</th><th>GP</th><th>W</th><th>L</th><th title="Overtime losses">OTL</th><th title="Shootout losses">SOL</th><th>PTS</th><th title="Points percentage">PCT</th><th title="Regulation wins">RW</th><th>GF</th><th>GA</th><th>L10</th></tr></thead>
+              <thead><tr><th className="l">Club</th><th>GP</th><th>W</th><th>L</th><th title="Overtime losses">OTL</th><th title="Shootout losses">SOL</th><th>Pts</th><th title="Points percentage">PCT</th><th title="Regulation wins">RW</th><th>GF</th><th>GA</th><th>L10</th></tr></thead>
               <tbody>{rankAhl(ids, ahl.records).map((id, i) => { const r = ahl.records[id] ?? freshRecord(id); const c = ahlClub(id)!; return (
                 <tr key={id} className={`${id === mineId ? "mine" : ""} ${i === spots - 1 ? "cut" : ""}`}>
                   <td className="l"><button className="linkish" onClick={() => onPick(id)}>{c.short}</button> <span className="faint small">{c.nhl}</span>{i < byes && r.gp ? <span className="faint small"> bye</span> : null}</td>

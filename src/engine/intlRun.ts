@@ -5,6 +5,7 @@
  * tournament runs on a simple scoring model, with the skills competition the
  * night before.
  */
+import { count } from "./words.ts";
 import type { LeaguePlayer, LeagueTeam } from "./roster.ts";
 import { buildSimTeam } from "./roster.ts";
 import { simulateGame, PLAYOFF_OT, type SimTeam, type OvertimeRules } from "./sim/engine.ts";
@@ -173,12 +174,12 @@ export function playBreak(rec: BreakRecord, players: LeaguePlayer[], nationFor: 
   const nameOf = (id: number) => byId.get(id)?.name ?? `#${id}`;
   const skaterLines = Object.entries(stats).map(([id, l]) => ({ id: Number(id), l })).filter((x) => byId.get(x.id)?.pos !== "G");
   const top = skaterLines.sort((a, b) => (b.l[1] + b.l[2]) - (a.l[1] + a.l[2]) || b.l[1] - a.l[1] || (nationOfId.get(b.id) === podium[0] ? 1 : 0) - (nationOfId.get(a.id) === podium[0] ? 1 : 0))[0];
-  const mvp = top ? { id: top.id, name: nameOf(top.id), nation: nationOfId.get(top.id) ?? "", detail: `${top.l[1]}G ${top.l[2]}A in ${top.l[0]} games` } : undefined;
+  const mvp = top ? { id: top.id, name: nameOf(top.id), nation: nationOfId.get(top.id) ?? "", detail: `${top.l[1]}G ${top.l[2]}A in ${count(top.l[0], "game")}` } : undefined;
   let goalie: BreakRecord["goalie"];
   if (rec.kind !== "allstar") {
     const gl = Object.entries(stats).map(([id, l]) => ({ id: Number(id), l })).filter((x) => byId.get(x.id)?.pos === "G" && x.l[0] >= 2 && x.l[3] > 0)
       .sort((a, b) => b.l[4] / b.l[3] - a.l[4] / a.l[3])[0];
-    if (gl) goalie = { id: gl.id, name: nameOf(gl.id), nation: nationOfId.get(gl.id) ?? "", detail: `${(gl.l[4] / gl.l[3]).toFixed(3).replace(/^0/, "")} SV% in ${gl.l[0]} games` };
+    if (gl) goalie = { id: gl.id, name: nameOf(gl.id), nation: nationOfId.get(gl.id) ?? "", detail: `${(gl.l[4] / gl.l[3]).toFixed(3).replace(/^0/, "")} SV% in ${count(gl.l[0], "game")}` };
   }
   return { ...rec, played: true, games, groups, stats, podium, mvp, goalie, skills };
 }

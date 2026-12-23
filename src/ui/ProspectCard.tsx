@@ -18,10 +18,10 @@ import { scoutReport, consensusValue, MAX_SCOUT_LEVEL, SCOUT_LEVEL_LABEL } from 
 import { REGION } from "../engine/scoutTrips.ts";
 import { nationOf, nationName } from "../engine/intl.ts";
 import nationsTable from "../data/generated/nations.json";
-import { prospectFromDraft, leagueName } from "../engine/pipeline.ts";
+import { ageAtDraft, prospectFromDraft, leagueName } from "../engine/pipeline.ts";
 import { projection, eta } from "../engine/farmReport.ts";
 import { curveDelta, arcOf } from "../engine/arcs.ts";
-import { traitsOf, TRAIT_LABEL, TRAIT_TIP, TRAIT_TONE } from "../engine/personality.ts";
+import { traitsOf, TRAIT_LABEL, TRAIT_TIP } from "../engine/personality.ts";
 import { combineClass, combineResults, showResult, testField, rankIn, TESTS, SKATER_TESTS, GOALIE_TESTS } from "../engine/offseason/combine.ts";
 import { combineHeld } from "./combineOffice.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
@@ -92,8 +92,8 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
 
   return (
     <Modal open onClose={close} title={`${p.name}, prospect profile`}>
-      <div className="dialog-head" style={{ alignItems: "stretch" }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="dialog-head">
+        <div className="dialog-title">
           <h2 style={{ fontSize: "var(--fs-xl)" }}>{p.name}</h2>
           <div className="muted" style={{ marginTop: 2 }}>
             {POS_NAME[p.pos] ? POS_NAME[p.pos][0].toUpperCase() + POS_NAME[p.pos].slice(1) : p.pos}, {p.pos === "G" ? `catches ${shot}` : `shoots ${shot}`}. {home.club}, {leagueName(home.league)}.
@@ -105,44 +105,43 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
         </div>
         <div className="stats" style={{ gap: "var(--sp-5)", alignItems: "center" }}>
           <div className="stat"><div className="v">{r.exact ? p.overall : `${r.ovrLo}-${r.ovrHi}`}</div><div className="k">overall now</div></div>
-          <div className="stat"><div className={`v${r.exact ? " good-t" : ""}`}>{r.exact ? (p.potential ?? p.overall) : `${r.potLo}-${r.potHi}`}</div><div className="k">ceiling{r.exact ? "" : ", scouts’ range"}</div></div>
+          <div className="stat"><div className={`v${r.exact ? " good-t" : ""}`}>{r.exact ? (p.potential ?? p.overall) : `${r.potLo}-${r.potHi}`}</div><div className="k">potential{r.exact ? "" : ", scouts’ range"}</div></div>
         </div>
         <div style={{ display: "grid", gap: 4, alignSelf: "center" }}>
           {canDraft && <button className="btn btn-sm btn-primary" onClick={() => { gm.draftSelect(p.id); close(); }}>Draft him</button>}
           {!r.exact && !pick && <button className="btn btn-sm" aria-pressed={watched} onClick={() => gm.toggleWatch(p.id)} title="Your amateur scouts watch the players on your scouting list first whenever they’re in his region">{watched ? "On scouting list" : "Add to scouting list"}</button>}
         </div>
-        <button className="btn btn-quiet" onClick={close} aria-label="Close profile" style={{ alignSelf: "center" }}>Close</button>
+        <button className="btn btn-quiet dialog-x" onClick={close} aria-label="Close profile">Close</button>
       </div>
 
       <div className="dialog-body">
         <div className="figures prospect-bio" style={{ marginBottom: "var(--sp-4)" }}>
-          <div className="figure static"><span className="k">Born</span><span className="v">{MONTHS[bm - 1]} {bd}</span><span className="s">{by}, age {p.age}</span></div>
+          <div className="figure static"><span className="k">Born</span><span className="v">{MONTHS[bm - 1]} {bd}</span><span className="s">{by}, {ageAtDraft(home.born, year)} on draft day</span></div>
           <div className="figure static"><span className="k">From</span><span className="v">{nationName(nation)}</span><span className="s">scouted in {REGION[prospectRegionOf(p)].name}</span></div>
           <div className="figure static"><span className="k">Size</span><span className="v">{feet(size.inches)}</span><span className="s">{size.pounds} lb</span></div>
         </div>
 
+        <section style={{ marginBottom: "var(--sp-4)" }}>
+          <h3 className="gp-h">Stats</h3>
+          <div className="tbl-wrap bleed"><table className="tbl compact">
+            <thead><tr><th className="l">Season</th><th className="l">Club</th><th className="l">League</th><th>GP</th>{isG ? <><th>SV%</th><th>GAA</th></> : <><th>G</th><th>A</th><th>P</th><th>P/GP</th></>}</tr></thead>
+            <tbody>
+              {lines.map(({ s: x, l, live }) => (
+                <tr key={x.seasonYear}>
+                  <td className="l">{l.season.replace("-", "–")}{x.draftYear && <span className="faint small">{live ? ", draft year so far" : ", draft year"}</span>}</td>
+                  <td className="l">{l.club}</td>
+                  <td className="l dim">{x.league === "U20EURO" ? "U20" : x.league}</td>
+                  <td>{l.gp}</td>
+                  {isG ? <><td>{l.svp != null ? l.svp.toFixed(3).replace(/^0/, "") : "-"}</td><td>{l.gaa != null ? l.gaa.toFixed(2) : "-"}</td></>
+                    : <><td>{l.g}</td><td>{l.a}</td><td className="strong">{l.p}</td><td className="dim">{l.gp ? (l.p / l.gp).toFixed(2) : "-"}</td></>}
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+          {lines.some((x) => x.s.draftYear && x.l.gp === 0) && <p className="small faint" style={{ marginTop: 4 }}>His {leagueName(home.league)} season hasn’t started yet.</p>}
+        </section>
         <div className="cols cols-wide">
           <div className="stack" style={{ gap: "var(--sp-4)" }}>
-            <section>
-              <h3 className="gp-h">Stats</h3>
-              <table className="tbl compact prospect-stats">
-                <thead><tr><th className="l">Season</th><th className="l">Club</th><th className="l">League</th><th>GP</th>{isG ? <><th>SV%</th><th>GAA</th></> : <><th>G</th><th>A</th><th>P</th><th>P/GP</th></>}</tr></thead>
-                <tbody>
-                  {lines.map(({ s: x, l, live }) => (
-                    <tr key={x.seasonYear}>
-                      <td className="l">{l.season}{x.draftYear && <span className="faint small">{live ? ", draft year so far" : ", draft year"}</span>}</td>
-                      <td className="l">{l.club}</td>
-                      <td className="l dim">{x.league === "U20EURO" ? "U20" : x.league}</td>
-                      <td>{l.gp}</td>
-                      {isG ? <><td>{l.svp != null ? l.svp.toFixed(3).replace(/^0/, "") : "-"}</td><td>{l.gaa != null ? l.gaa.toFixed(2) : "-"}</td></>
-                        : <><td>{l.g}</td><td>{l.a}</td><td className="strong">{l.p}</td><td className="dim">{l.gp ? (l.p / l.gp).toFixed(2) : "-"}</td></>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {lines.some((x) => x.s.draftYear && x.l.gp === 0) && <p className="small faint" style={{ marginTop: 4 }}>His {leagueName(home.league)} season hasn’t started yet.</p>}
-            </section>
-
             <section>
               <h3 className="gp-h">Your scouts’ read</h3>
               {level === 0 ? (
@@ -154,7 +153,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
                     {level >= 2 && read.worst.length > 0 && <> The knock on him: {read.worst.join(", and ")}.</>}
                   </p>
                   <p className="small" style={{ marginTop: "var(--sp-2)" }}>
-                    Your scouts see {projection(p.pos, ceiling)} at his ceiling, {when.text}.
+                    Your scouts see {projection(p.pos, ceiling)} at his best, {when.text}.
                     {like && <> His game reminds them of <strong>{like.name}</strong>{teamByTri(like.team) ? ` (${teamByTri(like.team)!.short})` : ""}, in style if not yet in polish.</>}
                   </p>
                   {level >= 2 && (
@@ -183,7 +182,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
               <h3 style={{ marginBottom: "var(--sp-2)" }}>Personality</h3>
               {traits == null ? <p className="small muted">Nobody has sat down with him yet. The combine interviews (the top {100} on the public board) or a full report would tell you.</p>
                 : traits.length === 0 ? <p className="small muted">Nothing stood out in the interviews: a steady kid.</p>
-                : traits.map((t) => <div key={t} className="small" style={{ marginBottom: 4 }}><span className={`badge ${TRAIT_TONE[t]}`}>{TRAIT_LABEL[t]}</span> <span className="muted">{TRAIT_TIP[t]}</span></div>)}
+                : traits.map((t) => <div key={t} className="small" style={{ marginBottom: 4 }}><span className={"badge"}>{TRAIT_LABEL[t]}</span> <span className="muted">{TRAIT_TIP[t]}</span></div>)}
             </section>
             <section className="sheet sheet-pad">
               <h3 style={{ marginBottom: "var(--sp-2)" }}>Draft combine</h3>

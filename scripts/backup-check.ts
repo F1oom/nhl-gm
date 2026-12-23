@@ -33,8 +33,8 @@ console.log("  backed up:", keys.join(", "));
 check(keys.includes(MAIN_KEY) && keys.includes("nhl-gm-season-v1") && keys.includes("nhl-gm-rink-dim"), "a backup has the front office, the season and the view settings");
 check(!keys.includes("some-other-site") && !keys.includes(BACKUP_AT_KEY), "and nothing that isn't the game's save");
 const s = summarize(b);
-check(s.club === "Winnipeg Jets" && s.season === `${G().seasonYear}-${String((G().seasonYear + 1) % 100).padStart(2, "0")}`, `it says what's in it: ${s.club}, ${s.season}`);
-check(backupFileName(b) === `nhl-gm-WPG-${s.season}-2026-12-15.json`, `and is named for it: ${backupFileName(b)}`);
+check(s.club === "Winnipeg Jets" && s.season === `${G().seasonYear}–${String((G().seasonYear + 1) % 100).padStart(2, "0")}`, `it says what's in it: ${s.club}, ${s.season}`);
+check(backupFileName(b) === `nhl-gm-WPG-${s.season?.replace("–", "-")}-2026-12-15.json`, `and is named for it: ${backupFileName(b)}`);
 
 // bad files are turned away, each with a reason
 const text = JSON.stringify(b);

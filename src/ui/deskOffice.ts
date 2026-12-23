@@ -11,7 +11,7 @@ import { currentDay } from "../engine/season/season.ts";
 import { seasonCalendar } from "../engine/season/calendar.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
 import { minorsSet } from "../engine/minors.ts";
-import { generatePicks, pickValue, evaluateTrade } from "../engine/trades.ts";
+import { worthOfPick, picksInPlay, evaluateTrade } from "../engine/trades.ts";
 import { makeOffers, type TradeOffer } from "../engine/season/offers.ts";
 import type { DeadlineDeal } from "../engine/season/deadline.ts";
 import { ageIn } from "../engine/pipeline.ts";
@@ -20,7 +20,7 @@ import {
   teamStances, tradeBait, makeDeadlineDeal, prospectPrice, retainShare, rumoursFor, dealLine, deadlineDayPlan, earlyDealDays, deadlinePrice, hourLabel,
   DESK_WINDOW, OPEN_HOUR, CLOSE_HOUR, RETAIN_SLOTS, type DeskDeal, type DealContext, type TeamStance,
 } from "../engine/season/deadlineDesk.ts";
-import { useGm, capUsedFor, currentCap, tradablePickYear, offerContext, retainedCount, type NewsItem, type DeskState } from "./store.ts";
+import { useGm, capUsedFor, currentCap, tradablePicks, offerContext, retainedCount, type NewsItem, type DeskState } from "./store.ts";
 import { tradeTerms } from "./tradeOffice.ts";
 import { allPlayers, LEAGUE, teamByTri } from "./league.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
@@ -59,7 +59,7 @@ function context(gm: Gm, season: Season, day: number, moved: Set<number>, done: 
   const ctx: DealContext = {
     players, minors, moved, done, you: gm.teamTri, year, day,
     prospects: Object.values(gm.pipeline?.players ?? {}).filter((p) => p.status === "unsigned").map((p) => ({ id: p.id, name: p.name, pos: p.pos, team: p.team, ovr: p.ovr, pot: p.pot, age: ageIn(p.born, year) })),
-    picks: generatePicks(LEAGUE.teams.map((t) => t.tri), tradablePickYear(gm)),
+    picks: tradablePicks(gm, season.records),
     pickOwner: (id, orig) => gm.pickOwners[id] ?? orig,
     capUsed: (tri) => capUsedFor(tri, players, gm.assignments, gm.teamTri, gm.deadCap),
     capAfter: (tri, add, remove) => {
@@ -171,8 +171,7 @@ function deskOffers(season: Season, hour: number): TradeOffer[] {
     const chip = bait[rng.int(0, Math.max(0, bait.length - 1))];
     if (chip) {
       const p = chip.p, seller = p.team;
-      const pickYear = tradablePickYear(gm);
-      const myPicks = generatePicks([you], pickYear).filter((pk) => (gm.pickOwners[pk.id] ?? pk.originalTeam) === you && pk.round <= 4);
+      const myPicks = picksInPlay(tradablePicks(gm, season.records), (id, orig) => gm.pickOwners[id] ?? orig, you, 4);
       const minors = minorsSet(players, gm.assignments, you);
       const myKids = players.filter((x) => x.team === you && minors.has(x.id) && (x.age ?? 30) <= 24);
       const room = currentCap(gm) - capUsedFor(you, players, gm.assignments, you, gm.deadCap);
@@ -180,7 +179,7 @@ function deskOffers(season: Season, hour: number): TradeOffer[] {
       const pct = hit > room ? retainShare((hit - room) / hit) : 0;
       if (hit * (1 - pct) <= room + 1 && (pct === 0 || retainedCount(gm.deadCap[seller]) < RETAIN_SLOTS)) {
         const price = deadlinePrice(chip) * (1 + pct * 0.4);
-        const pool = [...myPicks.map((pk) => ({ id: pk.id, v: pickValue(pk.round), pick: true })), ...myKids.map((k) => ({ id: String(k.id), v: prospectPrice(k.overall, k.age ?? 22, k.potential ?? k.overall), pick: false }))];
+        const pool = [...myPicks.map((pk) => ({ id: pk.id, v: worthOfPick(pk), pick: true })), ...myKids.map((k) => ({ id: String(k.id), v: prospectPrice(k.overall, k.age ?? 22, k.potential ?? k.overall), pick: false }))];
         const picked: typeof pool = [];
         let left = price * (0.98 + rng.next() * 0.12);
         for (let i = 0; i < 3 && left > price * 0.1; i++) {

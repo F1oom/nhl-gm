@@ -5,13 +5,13 @@
  * offers the next sensible step: a day, a week, to the next stop, through the
  * playoffs, or on to the offseason.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useNav, type View } from "./nav.ts";
-import { useGm, capUsedFor, currentCap } from "./store.ts";
+import { useGm, capUsedFor, currentCap, type DraftState } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
-import { getSeason, simWith, useSeasonTick, peekSeason } from "./season/seasonSession.ts";
-import { currentDay, simDay, simRegularSeason, type Season } from "../engine/season/season.ts";
-import { simPlayoffDay, simPlayoffRound, simPlayoffs } from "../engine/season/playoffs.ts";
+import { getSeason, inSlices, simLong, simWith, toDay, toTheCup, useSeasonTick, peekSeason, type SimStep } from "./season/seasonSession.ts";
+import { currentDay, simDay, type Season } from "../engine/season/season.ts";
+import { simPlayoffDay, simPlayoffRound } from "../engine/season/playoffs.ts";
 import { fmtDay } from "../engine/season/calendar.ts";
 import { breakStop, breakInfo } from "./breakOffice.ts";
 import { deadlineStop } from "./deskOffice.ts";
@@ -19,7 +19,10 @@ import { capForYear, DATA_SEASON, OPENING_GRACE } from "../engine/contracts.ts";
 import { jobStatus } from "../engine/owner.ts";
 import { barColor } from "./teamColors.ts";
 import TeamLogo from "./TeamLogo.tsx";
-import { tasksFor, simAllTasks } from "./tasks.ts";
+import { tasksFor, simAllTasks, SIM_ALL } from "./tasks.ts";
+import { draftOn } from "./offseason.ts";
+import { startOffseason } from "./reviewOffice.ts";
+import { showOnPage } from "./showOnPage.ts";
 
 export interface NavItem { v: View; label: string }
 export interface NavSection { id: string; label: string; items: NavItem[] }
@@ -30,12 +33,13 @@ export const SECTIONS: NavSection[] = [
   { id: "office", label: "Office", items: [{ v: "inbox", label: "Inbox" }, { v: "assistant", label: "Assistant GM" }, { v: "players", label: "Player database" }, { v: "trades", label: "Trades" }, { v: "deadline", label: "Deadline desk" }, { v: "freeagency", label: "Free agency" }, { v: "scouting", label: "Scouting" }, { v: "draft", label: "Draft" }, { v: "press", label: "Press room" }, { v: "settings", label: "Settings" }] },
   { id: "league", label: "League", items: [{ v: "season", label: "Standings" }, { v: "review", label: "Season review" }, { v: "preview", label: "Season preview" }, { v: "schedule", label: "Schedule" }, { v: "stats", label: "League stats" }, { v: "rankings", label: "Power rankings" }, { v: "news", label: "Around the league" }, { v: "wjc", label: "World Juniors" }, { v: "break", label: "Midseason break" }, { v: "hall", label: "Hall of Fame" }, { v: "history", label: "Record book" }, { v: "match", label: "Exhibition game" }] },
 ];
-export const sectionOf = (v: View) => SECTIONS.find((s) => s.items.some((i) => i.v === v)) ?? (v === "club" ? SECTIONS[3] : SECTIONS[0]);
+export const sectionOf = (v: View) => SECTIONS.find((s) => s.items.some((i) => i.v === v)) ?? (v === "club" ? SECTIONS[3] : v === "home" ? SECTIONS[0] : null); // (Help and the like belong to none)
 
 /** Which pages show right now (some only exist part of the year), and their badges. */
 function useNavState() {
   const view = useNav((s) => s.view);
-  const unread = useGm((s) => s.inbox.reduce((n, m) => n + (m.read ? 0 : 1), 0));
+  // only the messages that need you: the owner's, and warnings and bad news about your club. (Offers and press conferences count on their own pages; the rest is there to read when you like.)
+  const unread = useGm((s) => s.inbox.reduce((n, m) => n + (!m.read && m.year === s.seasonYear && (m.kind === "owner" || m.tone === "warn" || m.tone === "bad") ? 1 : 0), 0));
   const offerCount = useGm((s) => s.tradeOffers.length);
   const pressWaiting = useGm((s) => s.press?.pending.length ?? 0);
   const draftActive = useGm((s) => !!s.draft);
@@ -44,12 +48,10 @@ function useNavState() {
   const hasWjc = useGm((s) => Object.keys(s.wjc ?? {}).length > 0);
   // the desk leaves the menu once the deadline has passed (its recap is still a link away in the inbox)
   const deskOn = useGm((s) => s.desk?.year === s.seasonYear && !s.draft && !s.fa && !(s.tradeDeadline.passed && s.tradeDeadline.year === s.seasonYear));
-  const newsUnread = useGm((s) => { const i = (s.news ?? []).findIndex((n) => n.id === s.newsSeen); return i < 0 ? (s.news ?? []).length : i; });
   useSeasonTick((t) => t.n);
   const reviewable = draftActive || faActive || peekSeason()?.phase === "complete";
   const shown = (v: View) => (v !== "review" || reviewable || view === "review") && (v !== "break" || breakHappened || view === "break") && (v !== "wjc" || hasWjc || view === "wjc") && (v !== "deadline" || deskOn || view === "deadline");
   const badge = (v: View): { n?: number; dot?: boolean } | null => {
-    if (v === "news" && newsUnread) return { n: newsUnread };
     if (v === "press" && pressWaiting) return { n: pressWaiting };
     if (v === "inbox" && unread) return { n: unread };
     if (v === "trades" && offerCount) return { n: offerCount };
@@ -64,6 +66,27 @@ function Badge({ b, label }: { b: { n?: number; dot?: boolean } | null; label: s
   if (b.dot) return <span className="dot" aria-label="open now" />;
   return <span className="count" aria-label={`${b.n} ${label}`}>{b.n! > 99 ? "99+" : b.n}</span>;
 }
+
+/**
+ * A menu's keys, on the box holding its button and its list: Down or Up opens it and moves through it, Home and End
+ * jump to its ends, and Escape closes it and puts you back on the button.
+ */
+const menuKeys = (open: boolean, setOpen: (o: boolean) => void) => (e: ReactKeyboardEvent<HTMLElement>) => {
+  const box = e.currentTarget;
+  const items = () => [...box.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
+  if (e.key === "Escape" && open) { setOpen(false); box.querySelector<HTMLElement>("[aria-haspopup]")?.focus(); return; }
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+  const onButton = (e.target as HTMLElement).hasAttribute("aria-haspopup");
+  if (!open && (!onButton || e.key === "Home" || e.key === "End")) return;
+  e.preventDefault();
+  const to = (at: number) => { const all = items(); all[(at + all.length) % all.length]?.focus(); };
+  if (!open) { setOpen(true); requestAnimationFrame(() => to(e.key === "ArrowUp" ? -1 : 0)); return; }
+  const at = items().indexOf(document.activeElement as HTMLElement);
+  to(e.key === "Home" ? 0 : e.key === "End" ? -1 : e.key === "ArrowDown" ? at + 1 : at < 0 ? -1 : at - 1);
+};
+
+/** For the keyboard: straight past the bar and its tabs to the page. Shows only when you Tab to it. */
+const SkipLink = () => <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); const m = document.getElementById("main"); m?.focus(); m?.scrollIntoView(); }}>Skip to content</a>;
 
 export default function TopBar({ onSearch }: { onSearch: () => void }) {
   const go = useNav((s) => s.go);
@@ -86,6 +109,13 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
     return () => { document.removeEventListener("mousedown", click); document.removeEventListener("keydown", key); };
   }, [open]);
 
+  // the current page's tab, brought into view when the row is too long for the screen
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = tabs.current, tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (row && tab && row.scrollWidth > row.clientWidth) row.scrollTo({ left: tab.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2 });
+  }, [view]);
+
   const team = teamTri ? teamByTri(teamTri) : null;
   const current = sectionOf(view);
   const job = jobStatus(trust);
@@ -94,6 +124,7 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
 
   return (
     <header className="topbar" ref={barRef}>
+      <SkipLink />
       <div className="topbar-main">
         <button className="club-mark" onClick={() => (team ? pick("home") : useNav.getState().openMenu())} title={team ? `${team.name}: home` : "Main menu"}>
           <span className="stripe" />
@@ -105,10 +136,10 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
           <nav className="sections" aria-label="Main navigation">
             {SECTIONS.map((s) => {
               const n = sectionBadge(s);
-              if (s.id === "home") return <div key={s.id} className="section"><button className="section-btn" aria-current={current.id === "home" ? "true" : undefined} onClick={() => pick("home")}>Home</button></div>;
+              if (s.id === "home") return <div key={s.id} className="section"><button className="section-btn" aria-current={current?.id === "home" ? "true" : undefined} onClick={() => pick("home")}>Home</button></div>;
               return (
-                <div key={s.id} className="section">
-                  <button className="section-btn" aria-current={current.id === s.id ? "true" : undefined} aria-expanded={open === s.id} aria-haspopup="menu"
+                <div key={s.id} className="section" onKeyDown={menuKeys(open === s.id, (o) => setOpen(o ? s.id : null))}>
+                  <button className="section-btn" aria-current={current?.id === s.id ? "true" : undefined} aria-expanded={open === s.id} aria-haspopup="menu"
                     onClick={() => setOpen(open === s.id ? null : s.id)}>
                     {s.label}{n > 0 && <span className="count" aria-label={`${n} new`}>{n > 99 ? "99+" : n}</span>}<span className="caret" aria-hidden>▾</span>
                   </button>
@@ -126,14 +157,14 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
           </nav>
         )}
         <div className="topbar-tools">
-          {!fired && <button className="top-search" onClick={onSearch} aria-keyshortcuts="Control+K"><span aria-hidden>⌕</span><span className="label">Search</span><kbd>Ctrl K</kbd></button>}
+          {!fired && <button className="top-search" onClick={onSearch} aria-keyshortcuts="Control+K"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><circle cx="6.75" cy="6.75" r="4.75" /><path d="M10.5 10.5 14 14" /></svg><span className="label">Search</span><kbd>Ctrl K</kbd></button>}
           {!fired && <button className="top-help" onClick={() => useNav.getState().go("help")} aria-label="Help" title="Help: every page and every term">?</button>}
           {team && !fired && <Scoreboard you={team.tri} />}
           {team && !fired && <SimControl you={team.tri} open={open === "sim"} setOpen={(o) => setOpen(o ? "sim" : null)} />}
         </div>
       </div>
-      {team && !fired && current.id !== "home" && (
-        <nav className="subnav" aria-label={`${current.label} pages`}>
+      {team && !fired && current && current.id !== "home" && (
+        <nav className="subnav" ref={tabs} aria-label={`${current.label} pages`}>
           {current.items.filter((i) => shown(i.v)).map((i) => (
             <button key={i.v} aria-current={view === i.v ? "page" : undefined} onClick={() => pick(i.v)}>{i.label}<Badge b={badge(i.v)} label="new" /></button>
           ))}
@@ -194,24 +225,39 @@ export function lastGameOf(season: Season, you: string) {
   return null;
 }
 
-interface Step { label: string; sub?: string; run?: (s: Season) => void; to?: View; act?: () => void }
+interface Step { label: string; sub?: string; run?: (s: Season) => void; steps?: { step: SimStep; end?: number }; to?: View; act?: () => void }
 
 /** Sim day by day (each a full day: the press, the room, the wire) until something needs you, or up to a day. */
 function simUntilTask(until: number) {
-  for (let i = 0; i < 120; i++) {
+  const at = peekSeason();
+  if (!at) return;
+  void inSlices(() => {
     const s = peekSeason();
-    if (!s || s.phase !== "regular" || currentDay(s) >= until) return;
-    simWith(simDay);
-    if (tasksFor(useGm.getState()).length) return;
-  }
+    if (!s || s.phase !== "regular" || currentDay(s) >= until) return false;
+    simWith(simDay, true);
+    return !tasksFor(useGm.getState()).length;
+  }, () => ({ label: fmtDay(at.year, currentDay(peekSeason() ?? at), true), pct: null }));
 }
 
-/** The next sensible steps for the season as it stands. */
-export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, you: string): { main: Step; more: Step[]; blocked?: string } {
-  if (gm.draft) return { main: { label: gm.draft.onClock < gm.draft.order.length ? "Go to the draft" : "Free agency", to: gm.draft.onClock < gm.draft.order.length ? "draft" : "freeagency" }, more: [] };
-  if (gm.fa) return { main: { label: "Free agency", to: "freeagency" }, more: [] };
-  if (season.phase === "complete") return { main: { label: "Season review", sub: "Your year, awards, then the offseason", to: "review" }, more: [] };
-  if (season.phase === "playoffs") return { main: { label: "Sim a game", sub: "One game in every series", run: (s) => simPlayoffDay(s) }, more: [{ label: "Sim the round", run: simPlayoffRound }, { label: "Sim to the Cup", run: simPlayoffs }] };
+/** The draft's next step: to its page, and once you're there, on with it. */
+function draftStep(draft: DraftState, you: string, onPage: boolean): Step {
+  const left = draft.order.slice(draft.onClock);
+  if (draft.lottery && !draft.lotteryRevealed) return onPage ? { label: "On to the draft", sub: "Shows the whole lottery and opens the draft", act: () => useGm.getState().revealLottery() } : { label: "Draft lottery", to: "draft" };
+  if (left[0] === you) return { label: "You’re on the clock", sub: "Pick a prospect from the board", act: () => { useNav.getState().go("draft"); requestAnimationFrame(() => showOnPage(document.getElementById("draft-board"))); } };
+  if (!onPage) return { label: "Go to the draft", to: "draft" };
+  return left.includes(you) ? { label: "Skip to my pick", sub: `${left.indexOf(you)} selection${left.indexOf(you) === 1 ? "" : "s"} from now`, act: () => useGm.getState().draftAutoTo(you) }
+    : { label: "Finish the draft", sub: "You have no picks left", act: () => useGm.getState().draftSimRest() };
+}
+
+/** Pressed in free agency: the page (FreeAgency.tsx) starts the season, as its own button does, or shows what's in the way. */
+export const START_SEASON = "nhl-gm:start-season";
+
+/** The next sensible steps for the season as it stands. On the page a step would take you to, it's that page's own next step. */
+export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, you: string, view?: View): { main: Step; more: Step[]; blocked?: string } {
+  if (draftOn(gm)) return { main: draftStep(gm.draft!, you, view === "draft"), more: [] };
+  if (gm.draft || gm.fa) return { main: view === "freeagency" ? { label: "Start the season", sub: "When you’re done signing players", act: () => window.dispatchEvent(new Event(START_SEASON)) } : { label: "Free agency", to: "freeagency" }, more: [] };
+  if (season.phase === "complete") return { main: view === "review" ? { label: "Start the offseason", sub: "The draft, then free agency", act: () => { startOffseason(season); useNav.getState().go("draft"); } } : { label: "Season review", sub: "Your year, awards, then the offseason", to: "review" }, more: [] };
+  if (season.phase === "playoffs") return { main: { label: "Sim a game", sub: "One game in every series", run: (s) => simPlayoffDay(s) }, more: [{ label: "Sim the round", run: simPlayoffRound }, { label: "Sim to the Cup", steps: { step: toTheCup } }] };
   const day = currentDay(season);
   // opening night needs a cap-compliant roster (real rosters get a little leeway in the data season)
   const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir });
@@ -221,12 +267,12 @@ export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, 
   const dl = deadlineStop(season), br = breakStop(season);
   const stop = Math.min(after(dl), after(br));
   const toStop: Step = stop === Infinity
-    ? { label: "Sim to the playoffs", run: (s) => simRegularSeason(s) }
-    : { label: stop === dl ? "Sim to the deadline" : "Sim to the break", sub: stop === dl ? `Trade deadline, ${fmtDay(season.year, dl, true)}` : `${breakInfo(season.year).title}, ${fmtDay(season.year, br, true)}`, run: (s) => { while (s.phase === "regular" && currentDay(s) < stop) simDay(s); } };
-  const week: Step = { label: "Sim a week", sub: "Stops at the deadline and the break", run: (s) => { const end = Math.min(stop, currentDay(s) + 7); while (s.phase === "regular" && currentDay(s) < end) simDay(s); } };
+    ? { label: "Sim to the playoffs", steps: { step: toDay(Infinity) } }
+    : { label: stop === dl ? "Sim to the deadline" : "Sim to the break", sub: stop === dl ? `Trade deadline, ${fmtDay(season.year, dl, true)}` : `${breakInfo(season.year).title}, ${fmtDay(season.year, br, true)}`, steps: { step: toDay(stop), end: stop } };
+  const week: Step = { label: "Sim a week", sub: "Stops at the deadline and the break", steps: { step: toDay(Math.min(stop, day + 7)), end: Math.min(stop, day + 7) } };
   // on until something needs you: a press conference, a trade offer, or the morning of your next game
   const untilEnd = Math.min(stop, mineFromDay(season, you, day + 1)?.day ?? stop);
-  const untilTask: Step = { label: "Sim until a task", sub: "Stops for a press conference, a trade offer or your next game", act: () => simUntilTask(untilEnd) };
+  const untilTask: Step = { label: "Sim until a task", sub: "Stops for anything waiting on you, or your next game", act: () => simUntilTask(untilEnd) };
   // to your next game: stop on the morning of it, so you can watch it or sim it (if you play today, that's today's game and on to the next one)
   let nextGame: Step | null = null;
   const mineFrom = (fromDay: number) => season.schedule.find((g, i) => i >= season.nextGame && !g.result && g.day >= fromDay && (g.homeTri === you || g.awayTri === you));
@@ -237,7 +283,7 @@ export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, 
     const playsToday = mineFrom(day)?.day === day;
     nextGame = { label: "Sim to next game",
       sub: end < target.day ? `Stops at the ${end === dl ? "deadline" : "break"} first` : `${playsToday ? "Plays today’s game, then stops" : "Stops"} before ${target.homeTri === you ? "hosting" : "visiting"} ${teamByTri(opp)?.short ?? opp}, ${fmtDay(season.year, target.day, true)}`,
-      run: (s) => { while (s.phase === "regular" && currentDay(s) < end) simDay(s); } };
+      steps: { step: toDay(end), end } };
   }
   const more = (...steps: (Step | null)[]) => [...steps.filter((x): x is Step => !!x), untilTask];
   if (day === dl && !(gm.tradeDeadline.passed && gm.tradeDeadline.year === season.year))
@@ -253,20 +299,20 @@ function SimControl({ you, open, setOpen }: { you: string; open: boolean; setOpe
   const go = useNav((s) => s.go);
   const gm = useGm();
   const season = getSeason(gm.seasonEpoch, gm.seasonYear);
-  const steps = stepsFor(season, gm, you);
+  const steps = stepsFor(season, gm, you, useNav((s) => s.view));
   const { blocked } = steps;
   let { main, more } = steps;
   // tasks waiting on you hold the sim, as in a football manager: deal with them, or sim them and go on
   const tasks = main.run && !gm.draft && !gm.fa ? tasksFor(gm) : [];
   if (tasks.length) {
     const first = main;
-    more = [{ label: `Sim the task${tasks.length === 1 ? "" : "s"}, then ${first.label.toLowerCase().replace(/^sim /, "")}`, sub: tasks.length === 1 ? tasks[0].simLabel : "Press conferences go to your assistant; offers are turned down", act: () => { simAllTasks(); if (first.run) simWith(first.run); } }, first, ...more.filter((s) => s.label !== "Sim until a task")];
+    more = [{ label: `Sim the task${tasks.length === 1 ? "" : "s"}, then ${first.label.toLowerCase().replace(/^sim /, "")}`, sub: tasks.length === 1 ? tasks[0].simLabel : SIM_ALL, act: () => { simAllTasks(); if (first.run) simWith(first.run); } }, first, ...more.filter((s) => s.label !== "Sim until a task")];
     main = { label: tasks.length === 1 ? "1 task waiting" : `${tasks.length} tasks waiting`, sub: tasks[0].title, to: "inbox" };
   }
-  const doStep = (s: Step) => { setOpen(false); if (s.to) go(s.to); else if (s.act) s.act(); else if (s.run) simWith(s.run); };
-  const item = (s: Step): ReactNode => <button key={s.label} role="menuitem" disabled={!!blocked && !!(s.run || s.act)} onClick={() => doStep(s)}><span>{s.label}{s.sub && <span className="sub">{s.sub}</span>}</span></button>;
+  const doStep = (s: Step) => { setOpen(false); if (s.to) go(s.to); else if (s.act) s.act(); else if (s.steps) void simLong(s.steps.step, s.steps.end); else if (s.run) simWith(s.run); };
+  const item = (s: Step): ReactNode => <button key={s.label} role="menuitem" disabled={!!blocked && !!(s.run || s.act || s.steps)} onClick={() => doStep(s)}><span>{s.label}{s.sub && <span className="sub">{s.sub}</span>}</span></button>;
   return (
-    <div className="sim-wrap">
+    <div className="sim-wrap" onKeyDown={menuKeys(open, setOpen)}>
       <button className={`btn-go${tasks.length ? " tasks" : ""}`} disabled={!!blocked && !!main.run} title={blocked ?? main.sub} onClick={() => doStep(main)}>{main.label}</button>
       {more.length > 0 && <button className="btn-more" aria-label="More ways to sim" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>▾</button>}
       {open && <div className="menu" role="menu">{more.map(item)}</div>}

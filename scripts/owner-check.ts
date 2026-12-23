@@ -19,7 +19,7 @@ const { runOwnerCheckIn, ensureOwnerGoals, floorShortfall, payrollOf, strengthRa
 const { tasksFor, simTask } = await import("../src/ui/tasks.ts");
 const { askMultFor } = await import("../src/ui/store.ts");
 const { faAsk, lapsedContract } = await import("../src/engine/offseason/freeagency.ts");
-const { splitRoster } = await import("../src/engine/minors.ts");
+const { splitRoster, activeCount } = await import("../src/engine/minors.ts");
 const { capFloorForYear } = await import("../src/engine/contracts.ts");
 const { allPlayers } = await import("../src/ui/league.ts");
 
@@ -37,6 +37,9 @@ check(awful.delta <= -14 && good.delta > 0 && good.delta <= 3, "a collapse costs
 const cup = promiseVerdict("cup", { madePlayoffs: true, champion: false });
 check(cup.trust <= -10 && promiseVerdict("cup", { madePlayoffs: false, champion: false }).trust <= -15, `a broken Cup promise costs ${cup.trust} even with a playoff run`);
 const pay = goals.goals.find((g) => g.kind === "payroll")!;
+const pts = { kind: "points" as const, points: 70, text: "Earn at least 70 points" };
+const got = (points: number) => judge(pts, { points, gamesPlayed: 84, madePlayoffs: false, roundsWon: 0, champion: false, payroll: 80e6, youthWithGames: 0 }).delta;
+check(got(70) === 14 && got(69) === -2 && got(65) === -10 && got(60) === -20 && got(40) === -20, `a near miss of the points goal costs a little, a big one 20 (69: ${got(69)}, 65: ${got(65)}, 40: ${got(40)})`);
 const under = judge(pay, { points: 90, gamesPlayed: 84, madePlayoffs: true, roundsWon: 0, champion: false, payroll: 58.5e6, youthWithGames: 0 });
 check(!under.met && under.delta < 0 && /floor/.test(under.detail), `the payroll goal fails under the floor: "${pay.text}" → ${under.detail}`);
 
@@ -108,7 +111,7 @@ check(G().inbox.some((m) => m.id === `floor-${G().seasonYear}-CHI` && /salary fl
   useGm.setState(preSim);
   const rs = { ...G().rosters }, cs = { ...G().contracts }, as = { ...G().assignments };
   const template = pool().find((p) => p.team === "CHI" && p.contract)!.contract!;
-  const nhlNow = () => splitRoster(pool().filter((p) => p.team === "CHI"), as).nhl.length;
+  const nhlNow = () => activeCount(splitRoster(pool().filter((p) => p.team === "CHI"), as).nhl);
   // as Pittsburgh's was (beta review B-66): a full NHL roster with two $4M depth deals at the bottom, and minor-leaguers
   // left to the coach, who move up when a spot opens
   let n4 = 0, extra = 0;

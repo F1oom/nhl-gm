@@ -13,7 +13,7 @@
  *    of a contract, and no more than three at a time.
  */
 import type { LeaguePlayer } from "./roster.ts";
-import { valueOfPlayer, pickValue } from "./trades.ts";
+import { valueOfPlayer, pickValue, planPickFactor } from "./trades.ts";
 import { marketAav } from "./offseason/freeagency.ts";
 import { approvedList } from "./agents.ts";
 
@@ -74,14 +74,14 @@ export function marketValue(plan: Plan, p: LeaguePlayer, demand: number, side: "
 /**
  * Why a player's clause blocks a trade to `to`, or null: a no-move or no-trade
  * clause means he has to agree, and he agrees only to the clubs on his list
- * (mostly contenders). `approved` overrides the list (a holdout's own demands).
+ * (mostly contenders). `approved` overrides the list (a holdout's own demands); `you` is your club, to say it right.
  */
-export function clauseBlock(p: LeaguePlayer, to: string, contenders: string[], all: string[], approved?: string[]): string | null {
+export function clauseBlock(p: LeaguePlayer, to: string, contenders: string[], all: string[], approved?: string[], you?: string | null): string | null {
   const clause = p.contract?.clause ?? "none";
   if (clause === "none") return null;
   const ok = approved ?? approvedList(p.id, clause, contenders, all, p.team);
   if (ok.includes(to)) return null;
-  return `${p.name} won’t waive his ${clause === "NMC" ? "no-move" : "no-trade"} clause to go there.`;
+  return `${p.name} won’t waive his ${clause === "NMC" ? "no-move" : "no-trade"} clause to ${to === you ? "join you" : "go there"}.`;
 }
 
 /** What a draft pick is worth to a club with this plan (contenders spend theirs more freely as the deadline nears). */
@@ -97,8 +97,8 @@ export function packageWorth(values: number[], fullCount: number): number {
   return good.reduce((s, v, i) => s + v * (i < keep ? 1 : DEPTH_WEIGHTS[Math.min(i - keep, DEPTH_WEIGHTS.length - 1)]), 0) + bad.reduce((s, v) => s + v, 0);
 }
 
-export function pickMarket(plan: Plan, round: number, demand: number): number {
-  return pickValue(round) * (plan === "rebuilding" ? 1.3 : plan === "contender" ? 0.8 * (1 - 0.15 * demand) : 1);
+export function pickMarket(plan: Plan, round: number, demand: number, slot?: number, away = 0): number {
+  return pickValue(round, slot, away) * planPickFactor(plan, away, demand);
 }
 
 /** What retaining salary costs the club that keeps it, in trade value: a dollar a season kept, for the seasons it's kept. */

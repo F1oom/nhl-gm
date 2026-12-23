@@ -29,7 +29,7 @@ export default function MarqueePanel({ season, you, onBox }: { season: Season; y
         {events.length > 0 && <span className="note">{season.marqueeFrom != null ? `Added to this season from ${fmtDay(season.year, season.marqueeFrom)}; earlier ones aren’t included` : `${events.length} games this season`}</span>}
       </div>
       {events.length === 0 ? (
-        <div className="empty" style={{ padding: "var(--sp-3) var(--sp-4)" }}>This season was too far along when the outdoor games were added. They’ll be on the schedule from next season.</div>
+        <div className="empty" style={{ padding: "var(--sp-3) var(--edge)" }}>This season was too far along when the outdoor games were added. They’ll be on the schedule from next season.</div>
       ) : (
         <div className="tbl-wrap">
           <table className="tbl compact">

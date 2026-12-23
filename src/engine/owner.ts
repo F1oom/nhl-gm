@@ -5,6 +5,7 @@
  * goals met build trust, goals missed spend it, and a GM who runs out of trust
  * is fired.
  */
+import { count } from "./words.ts";
 
 export type OwnerGoal =
   | { kind: "playoffRounds"; rounds: number; text: string } // win N playoff rounds (0 = make the playoffs)
@@ -29,7 +30,7 @@ export function midSeasonGoals(g: OwnerGoals, gp: number, pts: number): OwnerGoa
     if (x.kind === "points" || x.kind === "playoffRounds") {
       const full = x.kind === "points" ? x.points : 90 + 4 * x.rounds;
       const points = Math.max(1, Math.round(full * share * 0.9));
-      return { kind: "points", points, text: `Earn at least ${points} points in your ${left} games` };
+      return { kind: "points", points, text: `Earn at least ${points} points in your ${count(left, "game")}` };
     }
     if (x.kind === "youth") {
       const games = Math.max(5, Math.round(x.games * share));
@@ -125,6 +126,8 @@ export function judge(g: OwnerGoal, r: SeasonResult): GoalOutcome {
     met = r.points >= g.points;
     detail = `${r.points} points`;
     if (met) return { text: g.text, met, detail, delta: win + (r.madePlayoffs ? 8 : 0) };
+    // a near miss costs a little, and ten points short costs the lot
+    return { text: g.text, met, detail: `${detail}, ${g.points - r.points} short`, delta: Math.max(loss, -2 * (g.points - r.points)) };
   } else if (g.kind === "payroll") {
     met = r.payroll <= g.max && r.payroll >= (g.min ?? 0);
     detail = r.payroll < (g.min ?? 0) ? `Payroll ${money(r.payroll)}, under the ${money(g.min!)} floor` : `Payroll ${money(r.payroll)}`;
@@ -230,8 +233,8 @@ export function jobStatus(trust: number): { label: string; tone: "good" | "warn"
   return { label: "Hot seat", tone: "bad" };
 }
 
-/** What a goal is worth when met and when missed, for display. */
-export function goalStakes(g: OwnerGoal, lossScale = 1): { win: number; loss: number } {
+/** What a goal is worth when met and when missed, for display. `upTo`: a near miss costs less than that. */
+export function goalStakes(g: OwnerGoal, lossScale = 1): { win: number; loss: number; upTo: boolean } {
   const [win, loss] = weight(g);
-  return { win, loss: lossScale === 1 ? loss : Math.round(loss * lossScale) };
+  return { win, loss: lossScale === 1 ? loss : Math.round(loss * lossScale), upTo: g.kind === "points" || (g.kind === "playoffRounds" && g.rounds > 0) };
 }

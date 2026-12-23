@@ -77,7 +77,7 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
         <Command.Input className="palette-input" placeholder="Search players, teams, pages…" value={q} onValueChange={setQ} autoFocus />
         <Command.List className="palette-list">
           <Command.Empty className="palette-empty">Nothing matches "{q}".</Command.Empty>
-          <Command.Group heading="Teams">
+          <Command.Group heading="Clubs">
             {TEAMS.map((t) => (
               <Command.Item key={t.tri} value={t.name} keywords={[t.name, t.short, t.tri]} onSelect={() => pick(() => openClub(t.tri))}>
                 <span className="palette-main">{t.name}</span><span className="palette-meta">{t.division}</span>
