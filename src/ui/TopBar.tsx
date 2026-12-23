@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNav, type View } from "./nav.ts";
-import { useGm, capUsedFor, currentCap } from "./store.ts";
+import { useGm, capUsedFor, currentCap, type DraftState } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
 import { getSeason, simWith, useSeasonTick, peekSeason } from "./season/seasonSession.ts";
 import { currentDay, simDay, simRegularSeason, type Season } from "../engine/season/season.ts";
@@ -20,6 +20,9 @@ import { jobStatus } from "../engine/owner.ts";
 import { barColor } from "./teamColors.ts";
 import TeamLogo from "./TeamLogo.tsx";
 import { tasksFor, simAllTasks } from "./tasks.ts";
+import { draftOn } from "./offseason.ts";
+import { startOffseason } from "./reviewOffice.ts";
+import { showOnPage } from "./showOnPage.ts";
 
 export interface NavItem { v: View; label: string }
 export interface NavSection { id: string; label: string; items: NavItem[] }
@@ -206,11 +209,24 @@ function simUntilTask(until: number) {
   }
 }
 
-/** The next sensible steps for the season as it stands. */
-export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, you: string): { main: Step; more: Step[]; blocked?: string } {
-  if (gm.draft) return { main: { label: gm.draft.onClock < gm.draft.order.length ? "Go to the draft" : "Free agency", to: gm.draft.onClock < gm.draft.order.length ? "draft" : "freeagency" }, more: [] };
-  if (gm.fa) return { main: { label: "Free agency", to: "freeagency" }, more: [] };
-  if (season.phase === "complete") return { main: { label: "Season review", sub: "Your year, awards, then the offseason", to: "review" }, more: [] };
+/** The draft's next step: to its page, and once you're there, on with it. */
+function draftStep(draft: DraftState, you: string, onPage: boolean): Step {
+  const left = draft.order.slice(draft.onClock);
+  if (draft.lottery && !draft.lotteryRevealed) return onPage ? { label: "On to the draft", sub: "Shows the whole lottery and opens the draft", act: () => useGm.getState().revealLottery() } : { label: "Draft lottery", to: "draft" };
+  if (left[0] === you) return { label: "You’re on the clock", sub: "Pick a prospect from the board", act: () => { useNav.getState().go("draft"); requestAnimationFrame(() => showOnPage(document.getElementById("draft-board"))); } };
+  if (!onPage) return { label: "Go to the draft", to: "draft" };
+  return left.includes(you) ? { label: "Skip to my pick", sub: `${left.indexOf(you)} selection${left.indexOf(you) === 1 ? "" : "s"} from now`, act: () => useGm.getState().draftAutoTo(you) }
+    : { label: "Finish the draft", sub: "You have no picks left", act: () => useGm.getState().draftSimRest() };
+}
+
+/** Pressed in free agency: the page (FreeAgency.tsx) starts the season, as its own button does, or shows what's in the way. */
+export const START_SEASON = "nhl-gm:start-season";
+
+/** The next sensible steps for the season as it stands. On the page a step would take you to, it's that page's own next step. */
+export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, you: string, view?: View): { main: Step; more: Step[]; blocked?: string } {
+  if (draftOn(gm)) return { main: draftStep(gm.draft!, you, view === "draft"), more: [] };
+  if (gm.draft || gm.fa) return { main: view === "freeagency" ? { label: "Start the season", sub: "When you’re done signing players", act: () => window.dispatchEvent(new Event(START_SEASON)) } : { label: "Free agency", to: "freeagency" }, more: [] };
+  if (season.phase === "complete") return { main: view === "review" ? { label: "Start the offseason", sub: "The draft, then free agency", act: () => { startOffseason(season); useNav.getState().go("draft"); } } : { label: "Season review", sub: "Your year, awards, then the offseason", to: "review" }, more: [] };
   if (season.phase === "playoffs") return { main: { label: "Sim a game", sub: "One game in every series", run: (s) => simPlayoffDay(s) }, more: [{ label: "Sim the round", run: simPlayoffRound }, { label: "Sim to the Cup", run: simPlayoffs }] };
   const day = currentDay(season);
   // opening night needs a cap-compliant roster (real rosters get a little leeway in the data season)
@@ -253,7 +269,7 @@ function SimControl({ you, open, setOpen }: { you: string; open: boolean; setOpe
   const go = useNav((s) => s.go);
   const gm = useGm();
   const season = getSeason(gm.seasonEpoch, gm.seasonYear);
-  const steps = stepsFor(season, gm, you);
+  const steps = stepsFor(season, gm, you, useNav((s) => s.view));
   const { blocked } = steps;
   let { main, more } = steps;
   // tasks waiting on you hold the sim, as in a football manager: deal with them, or sim them and go on

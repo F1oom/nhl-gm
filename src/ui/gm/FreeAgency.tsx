@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGm, usePlayerPool, capUsedFor, withPrice, talkFor, askMultFor } from "../store.ts";
 import Negotiation from "./Negotiation.tsx";
 import { QualifyingOffers, RfaDecisions, OfferSheetMarket } from "./Restricted.tsx";
@@ -15,6 +15,7 @@ import PlayerLink from "../PlayerLink.tsx";
 import InSeasonMarket from "./InSeasonMarket.tsx";
 import Confirm from "../Confirm.tsx";
 import { MISSED, walkingFrom } from "../offseason.ts";
+import { START_SEASON } from "../TopBar.tsx";
 import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "../kit.tsx";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
@@ -42,6 +43,10 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   useEffect(() => {
     if (fa && !fa.trimmed) openFreeAgency();
   }, [fa, openFreeAgency]);
+
+  // the top bar's "Start the season" does what the button here does; if something's in the way, the top of the page says what
+  const start = useRef<() => void>(() => {});
+  useEffect(() => { const f = () => start.current(); window.addEventListener(START_SEASON, f); return () => window.removeEventListener(START_SEASON, f); }, []);
 
   if (!fa) return <InSeasonMarket />; // the season is on (or the market is closed)
 
@@ -72,6 +77,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
     : over ? "Get under next season’s cap" : null;
   const walking = walkingFrom({ fa }, everyone);
   const unsigned = walking.length, missed = walking.filter((p) => p.overall >= MISSED);
+  start.current = () => (blocker ? window.scrollTo(0, 0) : missed.length ? setLeaving(true) : finish());
   const onQo = expiring.filter((p) => rfa[p.id]?.qualified && !rfa[p.id].done).length;
 
   // Your own players' asks depend on their mood: discount if happy, premium if not, no deal if furious.
@@ -95,7 +101,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
       <PageHead
         title={`${fa.year} free agency`}
         sub="Teams are cut down to 30 contracts (23 NHL plus the minors). Re-sign your own players, then shop the open market."
-        actions={<button className="btn btn-primary" disabled={!!blocker} onClick={() => (missed.length ? setLeaving(true) : finish())} title={blocker ? `${blocker} before the season can start` : undefined}>Start the {seasonLabel(fa.year)} season</button>}
+        actions={<button className="btn btn-primary" disabled={!!blocker} onClick={() => start.current()} title={blocker ? `${blocker} before the season can start` : undefined}>Start the {seasonLabel(fa.year)} season</button>}
       />
       {leaving && (
         <Confirm title={missed.length === 1 ? `Start the season without ${missed[0].name}?` : `Start the season without these ${missed.length} players?`} yes="Start the season" no="Go back" onYes={finish} onNo={() => setLeaving(false)}>

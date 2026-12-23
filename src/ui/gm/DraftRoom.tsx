@@ -84,7 +84,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
   );
 
   return (
-    <section className="sheet">
+    <section id="draft-board" className="sheet">
       <div className="sheet-head" style={{ flexWrap: "wrap", alignItems: "center" }}>
         <h2>{title}</h2>
         <Seg label="Order" value={sortBy} onChange={setSortBy} options={[{ v: "consensus", label: "Consensus rank" }, { v: "mine", label: "My board" }]} />
