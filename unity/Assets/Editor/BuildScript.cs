@@ -22,7 +22,7 @@ namespace Nhl3D
         public static void WebGL()
         {
             MakeScene();
-            IncludeShaders("NHL/Lit", "NHL/Glass", "NHL/Unlit", "NHL/Crowd", "NHL/CrowdFar", "Hidden/NHL/CrowdShot", "NHL/Kit", "NHL/Contact", "NHL/Ice", "NHL/Boards", "NHL/Parts", "NHL/Pane", "NHL/Mesh", "NHL/House", "NHL/Seat", "NHL/Suite", "NHL/Screen", "NHL/Beam", "NHL/Beacon", "NHL/Twinkle", "NHL/Snow", "Hidden/NHL/Paint", "Hidden/NHL/PostFX"); // (the text shader ships with the player's built-in resources)
+            IncludeShaders("NHL/Lit", "NHL/Glass", "NHL/Unlit", "NHL/Crowd", "NHL/CrowdFar", "Hidden/NHL/CrowdShot", "NHL/Kit", "NHL/Contact", "NHL/Ice", "NHL/Boards", "NHL/Parts", "NHL/Pane", "NHL/Mesh", "NHL/House", "NHL/Seat", "NHL/Suite", "NHL/Screen", "NHL/Beam", "NHL/Beacon", "NHL/Twinkle", "NHL/Snow", "NHL/Silver", "NHL/Confetti", "Hidden/NHL/Paint", "Hidden/NHL/PostFX"); // (the text shader ships with the player's built-in resources)
             PlayerSettings.productName = "NHL GM 3D";
             PlayerSettings.companyName = "NHL GM";
             PlayerSettings.runInBackground = true;

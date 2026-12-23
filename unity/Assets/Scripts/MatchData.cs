@@ -117,6 +117,7 @@ namespace Nhl3D
         public bool cut;
         public bool n; // the puck's in the net for a goal
         public int c = -1; // the role carrying the puck, -1 when nobody has it
+        public int k; // the Stanley Cup (StanleyCup.cs): 0 not here, 1 on the ice, 2 on its table, or the role who has it + 3
         public int[] b = new int[0], g = new int[0]; // the roles sat in a penalty box, and the ones thrown out of the game
     }
 
@@ -153,6 +154,8 @@ namespace Nhl3D
     public static class Act
     {
         public const int Glide = 0, Skate = 1, Shoot = 2, Pass = 3, Check = 4, Save = 5, Faceoff = 6, Bench = 7, Celebrate = 8, Box = 9, Fight = 10, Down = 11, Slap = 12, Tip = 13, Poke = 14, Lineup = 15, Hit = 16, Beaten = 17,
-            SigGoal = 18, SigArm = 19, SigIcing = 20, SigOffside = 21, SigWashout = 22, SigTrip = 23, SigHook = 24, SigSlash = 25, SigHigh = 26, SigHold = 27, SigInterfere = 28, SigRough = 29, SigCross = 30, SigBoard = 31, SigElbow = 32, SigBox = 33, Backhand = 34, Deke = 35, DekeR = 36, Scrum = 37, Shove = 38, Part = 39; // (the officials' signals)
+            SigGoal = 18, SigArm = 19, SigIcing = 20, SigOffside = 21, SigWashout = 22, SigTrip = 23, SigHook = 24, SigSlash = 25, SigHigh = 26, SigHold = 27, SigInterfere = 28, SigRough = 29, SigCross = 30, SigBoard = 31, SigElbow = 32, SigBox = 33, Backhand = 34, Deke = 35, DekeR = 36, Scrum = 37, Shove = 38, Part = 39,
+            // the Stanley Cup's been won (src/engine/choreo/cup.ts): celebrating, shaking hands, holding it up, beaten, and for the picture, stood or down on a knee
+            Party = 40, Shake = 41, Lift = 42, Slump = 43, Pose = 44, Kneel = 45; // (the officials' signals)
     }
 }

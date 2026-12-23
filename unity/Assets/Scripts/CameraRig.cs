@@ -31,6 +31,7 @@ namespace Nhl3D
         public readonly List<Man> men = new List<Man>(); // everybody on the ice
         public readonly Director director = new Director(); public readonly Fade fade = new Fade();
         public Vector3 lead; public float deep; // where the pan should be, and how far into a zone play is for a while (0 to 1)
+        public Vector3 cupAt; // where the Stanley Cup is, once it's out
         public float clock; public int carrier = -1; public bool fight, party; public float withHim; /* (0 to 1: staying with the man about to hit a one-timer) */ // the show's clock; a fight or a celebration on: `play` is the middle of it
         Vector3 pan, panVel; float span = 118f, spanVel, spanTo = 118f; // the game camera's, kept going while another is on
         float began; // when it was cut to, on the show's clock
@@ -122,6 +123,11 @@ namespace Nhl3D
             // which camera is on
             bool live = replayCam == ""; if (live && director.Timeout(clock, out float bench)) { play = lead = new Vector3(bench, 0f, 34f); puck = new Vector3(bench * 0.4f, 0f, 24f); } Director.Shot shot = default; string now = mode;
             if (!live) now = "replay " + replayCam;
+            else if (director.CupNow(clock, out shot))
+            {
+                if (shot.kind == "man") { int k = Find(shot.id); if (k < 0 || Mathf.Abs(men[k].pos.y) > ArenaBuilder.HW - 1.5f) shot.kind = "crowd"; }
+                now = shot.kind.StartsWith("wide") ? "broadcast" : $"{shot.kind} {shot.from:F1}"; if (shot.kind == "wide lap") play = lead = new Vector3(cupAt.x * 0.6f, 0f, cupAt.z * 0.6f);
+            }
             else if (mode == "director")
             {
                 now = "broadcast";
@@ -261,6 +267,7 @@ namespace Nhl3D
                 float cx = (shot.seed % 4) switch { 0 => -58f, 1 => 40f, 2 => -38f, _ => 60f }, e = into / 3f;
                 pos = new Vector3(cx * 0.72f + 2.5f * e, 15f, 8f); target = new Vector3(cx + 1.5f * e, 14f, ArenaBuilder.HW + 22f); fov = 21f - 1.5f * e; rigid = true;
             }
+            else if (now.StartsWith("cup ")) { CupView(shot, into, cut, out pos, out target, out fov); ease = 0.3f; rigid = shot.kind != "cup lap" && shot.kind != "cup mob" && shot.kind != "cup pile"; }
             else if (shot.kind == "building")
             {
                 float e = into / 3.6f, s = shot.seed % 2 == 0 ? 1f : -1f;
@@ -290,6 +297,46 @@ namespace Nhl3D
             QualitySettings.shadowDistance = Mathf.Clamp(Vector3.Distance(transform.position, look) + 60f, 80f, 260f);
             Shader.SetGlobalFloat("_Through", now == "broadcast" || now == "replay side" ? 1 : 0); // (the fans in front of the ice aren't drawn: Crowd.cginc)
             Clear(transform.position.y > 14f, dt, subject, cut, now == "fight" || shot.kind == "man" ? new Vector2(look.x, look.z) : (Vector2?)null);
+        }
+
+        Vector3 lapWay = Vector3.right;
+        /// The shots of the celebration, and the handshakes, and the Cup.
+        void CupView(Director.Shot shot, float into, bool cut, out Vector3 pos, out Vector3 target, out float fov)
+        {
+            float e = into / Mathf.Max(0.1f, shot.to - shot.from);
+            switch (shot.kind)
+            {
+                case "cup mob":
+                {
+                    // low, going slowly round the pile of them
+                    int k = Find(shot.id); if (cut || k >= 0) spot = k >= 0 ? new Vector3(men[k].pos.x, 0f, men[k].pos.y) : new Vector3(pan.x, 0f, pan.z);
+                    float a = (-100f + 34f * e + (spot.x > 0f ? -30f : 30f)) * Mathf.Deg2Rad; var p = Director.Inside(new Vector2(spot.x + Mathf.Cos(a) * 25f, spot.z + Mathf.Sin(a) * 25f), 3f);
+                    pos = new Vector3(p.x, 5.2f, p.y); target = spot + Vector3.up * 3.9f; fov = Lens(11.5f, Vector3.Distance(pos, target)); return;
+                }
+                case "cup pile":
+                {
+                    // from over their heads, down into the middle of it
+                    int k = Find(shot.id); if (cut || k >= 0) spot = k >= 0 ? new Vector3(men[k].pos.x, 0f, men[k].pos.y) : new Vector3(pan.x, 0f, pan.z);
+                    float a = (spot.x > 0f ? 205f : -25f) + 26f * e; pos = spot + new Vector3(Mathf.Cos(a * Mathf.Deg2Rad) * 15f, 15.5f - 1.5f * e, Mathf.Sin(a * Mathf.Deg2Rad) * 15f); { var p = Director.Inside(new Vector2(pos.x, pos.z), 1.5f); pos.x = p.x; pos.z = p.y; } target = spot + Vector3.up * 4f; fov = Lens(9f, Vector3.Distance(pos, target)); return;
+                }
+                case "cup line high": pos = new Vector3(-34f + 10f * e, 19f - 3f * e, -36f); target = new Vector3(2f, 2f, 0f); fov = 40f - 4f * e; return;
+                case "cup line": pos = new Vector3(-13f + 7f * e, 5.6f, -13.5f); target = new Vector3(2.5f + 2f * e, 4f, 0.4f); fov = 32f; return;
+                case "cup line low": pos = new Vector3(15f - 6f * e, 4.4f, -14.5f); target = new Vector3(-3f, 3.9f, 0.2f); fov = 33f; return;
+                case "cup table": pos = StanleyCup.Table + new Vector3(3.4f - 2.2f * e, 4.2f, -11.5f + 1.6f * e); target = StanleyCup.Table + Vector3.up * 3.75f; fov = Lens(4.8f - 0.7f * e, Vector3.Distance(pos, target)); return;
+                case "cup lift": pos = new Vector3(4.2f - 2.4f * e, 3.6f, -20f + 1.2f * e); target = new Vector3(0f, 4.6f + 0.8f * Mathf.SmoothStep(0f, 1f, e * 1.6f), -1.2f); fov = Lens(9.4f, Vector3.Distance(pos, target)); return;
+                case "cup lap":
+                {
+                    // going on ahead of him, looking back at him with it, the crowd behind him
+                    int k = Find(shot.id); var at = k >= 0 ? new Vector3(men[k].pos.x, 0f, men[k].pos.y) : new Vector3(cupAt.x, 0f, cupAt.z); if (k < 0 && cupAt.y < -5f) at = Vector3.zero;
+                    var v = k >= 0 ? new Vector3(men[k].vel.x, 0f, men[k].vel.y) : Vector3.zero; if (cut) lapWay = v.magnitude > 3f ? v.normalized : new Vector3(0.75f, 0f, -0.66f);
+                    // (stood still with it: from in front of him; and always a little to the inside of the ice)
+                    var to = v.magnitude > 4f ? v.normalized : new Vector3(0.25f, 0f, -0.97f); lapWay = Vector3.Slerp(lapWay, to, 1f - Mathf.Exp(-Time.deltaTime * 1.6f)).normalized;
+                    var in_ = (new Vector3(0f, 0f, -12f) - at); in_.y = 0f; pos = at + lapWay * 16.5f + in_.normalized * 5f; { var p = Director.Inside(new Vector2(pos.x, pos.z), 4f); pos.x = p.x; pos.z = p.y; }
+                    pos.y = 4.2f; target = at + Vector3.up * 4.9f; fov = Mathf.Clamp(Lens(10.2f, Vector3.Distance(pos, target)), 18f, 50f); return;
+                }
+                default: // the picture: square on to them, closing in
+                    e = Mathf.SmoothStep(0f, 1f, into / 9f); pos = new Vector3(0f, 7.4f - 1.6f * e, -39f + 9f * e); target = new Vector3(0f, 3.4f, -3f); fov = Lens(15f - 2.6f * e, Vector3.Distance(pos, target)); return;
+            }
         }
 
         /// How many of a side's players are at the bench.

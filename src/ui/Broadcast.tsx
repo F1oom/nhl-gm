@@ -85,9 +85,9 @@ function Row({ tri, id, name, title, children, stat, statLabel }: { tri: string;
 
 const howScored = (g: GoalEvent) => g.awarded ? "Hauled down with the goalie pulled" : g.emptyNet ? "Into the empty net" : g.x != null && g.shotType ? `${SHOT_TYPE_LABEL[g.shotType].replace(/^./, (c) => c.toUpperCase())} from ${ZONE_LABEL[zoneOf({ x: g.x, y: g.y ?? 0 })]}, ${Math.round(shotDistance({ x: g.x, y: g.y ?? 0 }))} ft${g.rebound ? ", off a rebound" : g.rush ? ", off the rush" : ""}` : "";
 
-export default function Broadcast({ home, away, goals, bug, show, clock, speed, stoppage, goal, revealed, sent, season, nameOf }: {
+export default function Broadcast({ home, away, goals, bug, show, clock, speed, stoppage, goal, revealed, sent, season, nameOf, cup = null }: {
   home: string; away: string; goals: { home: number; away: number }; bug: ScoreBug; show: number; clock: number; speed: number;
-  stoppage: Stoppage | null; goal: GoalEvent | null; revealed: readonly GameEvent[]; sent: readonly Sent[]; season?: SeasonSoFar; nameOf: (id: number) => string;
+  stoppage: Stoppage | null; goal: GoalEvent | null; revealed: readonly GameEvent[]; sent: readonly Sent[]; season?: SeasonSoFar; nameOf: (id: number) => string; cup?: Moment["cup"];
 }) {
   const name = (id: number) => playerById(id)?.name ?? nameOf(id);
   // when things began, on the show's clock: this stoppage, the last goal, and the game (as the picture came up)
@@ -98,7 +98,7 @@ export default function Broadcast({ home, away, goals, bug, show, clock, speed, 
   if (s.stop !== stoppage) { s.stop = stoppage; s.stopAt = show; }
   if (goal && s.last?.goal !== goal) s.last = { goal, at: show };
 
-  const m: Moment = { show, speed, period: bug.period, clock, done: bug.done, revealed, stoppage, stopAt: s.stopAt, goal, last: s.last, introAt: s.introAt, sent, so: bug.so ?? null, home, away, short, name };
+  const m: Moment = { show, speed, period: bug.period, clock, done: bug.done, revealed, stoppage, stopAt: s.stopAt, goal, last: s.last, introAt: s.introAt, sent, so: bug.so ?? null, cup, home, away, short, full: (tri) => teamByTri(tri)?.name ?? tri, name };
   const g = graphicNow(m), r = replayNow(sent, show);
 
   const draw = (g: Graphic): ReactNode => {

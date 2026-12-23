@@ -101,11 +101,13 @@ namespace Nhl3D
         /// Everyone's pose at time t, by role index (roles not on the ice are absent), and who has the puck.
         /// Whether the puck's in the net for a goal at the moment last sampled (nothing else that gets near it counts).
         public bool Goal { get; private set; }
+        /// Where the Stanley Cup is then (FrameData.k).
+        public int Cup { get; private set; }
 
         public void Sample(float t, Pose[] into, out Vector3 puck, out bool cut, out int carrier)
         {
             for (int i = 0; i < into.Length; i++) into[i].present = false;
-            puck = Vector3.zero; cut = false; carrier = -1; Goal = false;
+            puck = Vector3.zero; cut = false; carrier = -1; Goal = false; Cup = 0;
             if (frames.Count == 0) return;
             int i1 = IndexAt(t);
             var a = frames[i1];
@@ -116,7 +118,7 @@ namespace Nhl3D
             float span = Mathf.Max(1e-4f, b.t - a.t);
             float k = b.t > a.t ? Mathf.Clamp01((t - a.t) / span) : 0f;
             if (b.cut) { k = 0f; b = a; b1 = a; }
-            cut = a.cut; Goal = a.n || b.n;
+            cut = a.cut; Goal = a.n || b.n; Cup = a.k;
             carrier = k > 0.5f ? b.c : a.c;
             // the puck moves too fast for a curve to help: straight between frames
             puck = Vector3.Lerp(new Vector3(a.puck[0], a.puck[2], a.puck[1]), new Vector3(b.puck[0], b.puck[2], b.puck[1]), k);

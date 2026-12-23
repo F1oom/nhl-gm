@@ -7,7 +7,8 @@
  *  - a goal under review: whether it counts, and what a failed challenge costs;
  *  - a period break and the end: goals by period, and shots;
  *  - a penalty shot and a shootout: who's shooting on whom, then how it went (nothing while he's on his way in);
- *  - a timeout: whose.
+ *  - a timeout: whose;
+ *  - the Cup won: the final, the champions, and the name of each man who has it over his head.
  *
  * Times are on the show's clock (useMatchPlayback), so a pause holds a graphic and 1× (real time) gives each one its seconds.
  * Faster than that, the stoppages go by quickly: a goal's graphic then stays as long as play is held on it, and
@@ -16,6 +17,7 @@
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { ShootoutView, Stoppage } from "./useMatchPlayback.ts";
 import { DEAD, PS, SHOOTOUT } from "../engine/choreo/choreo.ts";
+import { CUP } from "../engine/choreo/cup.ts";
 import { REVIEW_LABEL } from "../engine/sim/review.ts";
 
 export type GoalEvent = Extract<GameEvent, { type: "goal" }>;
@@ -45,7 +47,8 @@ export interface Moment {
   last: { goal: GoalEvent; at: number } | null; // the last goal, and when it counted
   introAt: number | null; // when the picture first came up for this game (null: joined part-way)
   sent: readonly Sent[]; so: ShootoutView | null;
-  home: string; away: string; short: (tri: string) => string; name: (id: number) => string;
+  cup?: { winner: string; at: number /* seconds since the horn */; hands: readonly number[] } | null; // the Cup's just been won: whose hands it goes to
+  home: string; away: string; short: (tri: string) => string; full?: (tri: string) => string; name: (id: number) => string;
 }
 
 export const periodName = (p: number) => (p === 1 ? "1st" : p === 2 ? "2nd" : p === 3 ? "3rd" : p === 4 ? "OT" : `${p - 3}OT`);
@@ -92,6 +95,19 @@ export function graphicNow(m: Moment): Graphic | null {
     if (c && c.scored != null && c.at > SHOOTOUT.release + 5) return null;
     if (c) return { kind: "shot", key: `so-${c.round}-${c.team}-${c.scored ?? "n"}`, title: `Shootout, round ${c.round}`, team: c.team, shooter: c.shooter, line: c.scored == null ? `On ${m.name(c.goalie)}` : c.scored ? "Scores" : `Stopped by ${m.name(c.goalie)}` };
     return null;
+  }
+  if (m.cup) {
+    const { winner: team, at, hands } = m.cup, laps = CUP.laps;
+    if (m.goal) return goalUp(m.goal, true); // (won in overtime)
+    if (at < 1) return null;
+    const champions = (key: string): Graphic => ({ kind: "words", key, title: "Stanley Cup champions", team, text: m.full?.(team) ?? m.short(team) });
+    if (at < 8.5) return { kind: "board", key: "final", after: m.period, final: true };
+    if (at >= 9.5 && at < CUP.line - 0.5) return champions("cup-won");
+    const has = (k: number, title: string, line: string): Graphic | null => (hands[k] == null ? null : { kind: "shot", key: `cup-${k}`, title, team, shooter: hands[k], line });
+    if (at >= CUP.lift + 1.4 && at < laps[0] + 3) return has(0, "Stanley Cup champions", "First to lift it");
+    if (at >= laps[1] + 1.2 && at < laps[1] + 6.5) return has(1, "The Stanley Cup", `Handed on by ${m.name(hands[0])}`);
+    if (at >= laps[2] + 1.2 && at < laps[2] + 6.5) return has(2, "The Stanley Cup", `Handed on by ${m.name(hands[1])}`);
+    return at >= CUP.posed + 1 ? champions("cup-photo") : null;
   }
   if (replayNow(sent, show)) return null; // its own label says what it is
 
@@ -163,7 +179,7 @@ export function whistleNow(m: Moment): string | null {
     case "out": return "Puck out of play";
     case "penalty": return `Penalty${who}`;
     case "period": return m.period === 1 ? "Opening faceoff" : m.period <= 3 ? `Start of the ${periodName(m.period)}` : `Start of ${periodWords(m.period)}`;
-    case "goal": case "shootout": case "penaltyShot": return null; // the big graphic says it
+    case "goal": case "shootout": case "penaltyShot": case "cup": return null; // the big graphic says it
   }
   for (let j = m.revealed.length - 1; j >= 0 && m.revealed[j].clock >= m.clock; j--) { const e = m.revealed[j]; if (e.type === "review" && e.overturned) return `No goal: ${REVIEW_LABEL[e.kind]}`; }
   return "Whistle";

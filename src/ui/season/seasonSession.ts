@@ -9,6 +9,7 @@
  * playoff bracket.
  */
 import type { SeasonSoFar } from "../tvGraphics.ts";
+import type { CupNight } from "../../engine/choreo/cup.ts";
 import { carryOver } from "../../engine/season/safety.ts";
 import { afterFarm } from "../farmOffice.ts";
 import { afterMarquee, eventsFor } from "../marqueeOffice.ts";
@@ -539,6 +540,22 @@ export function seasonBefore(g: LiveGame): SeasonSoFar | undefined {
     if (p.pos === "G" && p.gWins + p.gLosses + p.gOtl > 0) out.goalies[p.id] = g.playoff ? `${p.gWins}-${p.gLosses + p.gOtl}` : `${p.gWins}-${p.gLosses}-${p.gOtl}`;
   }
   return out;
+}
+
+/** What it would take tonight to win the Cup: whoever's a win away from it in the final, and whose hands it'd go to (the captain; the oldest man in the room; whoever's carried them this spring). */
+export function cupNight(g: Pick<LiveGame, "home" | "away" | "playoff">): CupNight | undefined {
+  const s = peekSeason(), final = g.playoff ? s?.playoffs?.rounds[3]?.[0] : undefined;
+  if (!s || !final || final.winner || ![final.high, final.low].includes(g.home) || ![final.high, final.low].includes(g.away)) return undefined;
+  const wins = [final.high, final.low].filter((t) => (t === final.high ? final.highWins : final.lowWins) === 3);
+  if (!wins.length) return undefined;
+  const gm = useGm.getState(), everyone = effectivePlayers(gm), hands: Record<string, number[]> = {};
+  for (const tri of [g.home, g.away]) {
+    const room = everyone.filter((p) => p.team === tri), c = captaincyFor(gm, tri, room);
+    const oldest = room.filter((p) => p.pos !== "G").sort((a, b) => (b.age ?? 0) - (a.age ?? 0)).slice(0, 3).map((p) => p.id);
+    const carried = Object.values(s.playoffStats ?? {}).filter((p) => p.team === tri).sort((a, b) => b.p - a.p).slice(0, 4).map((p) => p.id);
+    hands[tri] = [...new Set([...(c.captain != null ? [c.captain] : c.alternates), ...oldest.slice(0, 1), ...carried, ...c.alternates, ...oldest])];
+  }
+  return { wins, hands };
 }
 
 /** Coach tonight's playoff game live (the other series play their games first). */

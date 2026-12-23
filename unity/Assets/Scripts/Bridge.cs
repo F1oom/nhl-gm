@@ -46,13 +46,13 @@ namespace Nhl3D
         int homeGoals, awayGoals;
         float homeCheerUntil, awayCheerUntil; // real time: the building after a goal
         float fightUntil; // real time: the whole building on its feet for a fight
-        GoalMoment moment; Snow snow; Twine twine; float puckWas; int shooter = -1; readonly List<(float from, int id)> goals = new List<(float, int)>(); // the lights and the show for a goal, the snow off the skates, the nets' give
+        GoalMoment moment; StanleyCup cup; Snow snow; Twine twine; float puckWas; int shooter = -1; readonly List<(float from, int id)> goals = new List<(float, int)>(); // the lights and the show for a goal, the snow off the skates, the nets' give
         readonly Dictionary<int, Vector2> going = new Dictionary<int, Vector2>(); // how fast each man was going a moment ago
         readonly Benches benches = new Benches(); // everybody who isn't on the ice
         readonly Boxes boxes = new Boxes(); readonly HashSet<int> boxed = new HashSet<int>(), sat = new HashSet<int>(), gone = new HashSet<int>(); // the penalty boxes, and who's there or on his way; who the timeline has sat there; who's been thrown out
         float[] due = new float[0]; Vector2[] door = new Vector2[0]; Benches.Spot[] spots = new Benches.Spot[0];
         readonly List<(ReplayClip c, Timeline tl)> replays = new List<(ReplayClip, Timeline)>();
-        bool wasReplay;
+        bool wasReplay; int cupWas;
         // the puck carrier's name tag (drawn on screen under his skates) and a ring on the ice around him
         readonly Dictionary<int, Texture2D> tags = new Dictionary<int, Texture2D>();
         int tagRole = -1; float tagAlpha; Vector3 tagFeet;
@@ -97,7 +97,7 @@ namespace Nhl3D
             new GameObject("Contacts").AddComponent<Contact>().transform.SetParent(world, false);
             rig.camHeight = setup.arena.camHeight; rig.camBack = setup.arena.camBack;
             snow = Snow.Make(world); twine = new Twine(arena.rink.twine); going.Clear(); goals.Clear(); shooter = -1;
-            moment = GoalMoment.Make(world, arena, snow, homeC, homeC2);
+            moment = GoalMoment.Make(world, arena, snow, homeC, homeC2); cup = StanleyCup.Make(world, homeC, homeC2); ModelSkater.Ceremony = ModelSkater.CupOut = ModelSkater.CupStands = false;
             ringMat = Mats.Unlit(Plates.Ring(), Color.white);
             ring = MeshKit.Prim(PrimitiveType.Quad, "CarrierRing", world, new Vector3(0, 0.06f, 0), new Vector3(5.2f, 5.2f, 1f), ringMat, Quaternion.Euler(90, 0, 0)).transform;
             ring.gameObject.SetActive(false);
@@ -435,7 +435,9 @@ namespace Nhl3D
             (inReplay ? rtl : timeline).Ahead(t, carrier, soon);
             float rate = inReplay ? view.speed : 1f; // game time per show second
             bool goal = (inReplay ? rtl : timeline).Goal;
-            var puckRaw = new Vector3(pk.x, 0.08f + pk.y, pk.z);
+            // the Stanley Cup's been won: nobody's playing now, and all their eyes are on it, not on a puck
+            float since = inReplay ? -1f : rig.director.CupSince(clock); int where = since >= 0f ? timeline.Cup : 0; ModelSkater.Ceremony = since >= 1.9f; ModelSkater.CupOut = where != 0; ModelSkater.CupStands = where == StanleyCup.OnTable || cupWas == StanleyCup.OnTable; cupWas = where;
+            var puckRaw = new Vector3(pk.x, 0.08f + pk.y, pk.z); if (ModelSkater.Ceremony && (cup.Out || since > 15f)) puckRaw = cup.Out ? cup.At : new Vector3(0f, 5f, 0f);
             float puckDt = gameDtPeek(clock) * rate;
             float gameDt = Mathf.Max(0f, clock - prevClock) * rate; // the game time that passed this frame (slower in a replay)
             prevClock = clock; snow.Step(gameDt);
@@ -494,12 +496,15 @@ namespace Nhl3D
                 if (!inReplay) arena.rink.wear.Skate(i, bodies[i].pos);
                 Cuts(i, bodies[i].pos, p.vel, gameDt);
                 s.Pose(bodies[i].pos, p.heading, p.act, hasPuck, i == carrier ? puck.position : puckRaw, Mathf.Max(gameDt, 1e-4f));
-                if (p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
+                if (p.act == Act.Party && since < 11f || p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
                 if (roles[i].team == "home" && !inReplay && (scorer >= 0 ? roles[i].id == scorer : p.act == Act.Shoot || p.act == Act.Slap || p.act == Act.Tip)) shooter = i;
                 if (p.act == Act.Fight && !inReplay) fightUntil = Time.time + 2.5f;
                 if ((p.act == Act.Shoot || p.act == Act.Slap || p.act == Act.Backhand) && rig.mode == "director" && !inReplay) rig.Cue("shot", new Vector3(p.pos.x, 0, p.pos.y), p.pos.x >= 0 ? 1f : -1f); // behind the net he's shooting at
                 if (p.act == Act.Celebrate && !inReplay) rig.Cue("goal", new Vector3(p.pos.x, 0, p.pos.y), Mathf.Sign(p.pos.x) >= 0 ? 1f : -1f);
             }
+            cup.Step(where, players, clock, since, rig.director.CupHome); if (cup.Out) rig.cupAt = cup.At; mood.Cup(since, rig.director.CupHome);
+            bool lit = homeCheer && since < 11f || since >= 56.6f && since < 61f && rig.director.CupHome; // (the house lights: for the horn, and as it goes up)
+            if (puck.gameObject.activeSelf != since < 15f) puck.gameObject.SetActive(since < 15f);
             // the puck, on the blade of the man who has it
             var has = carrier >= 0 && carrier < players.Length && poses[carrier].present ? players[carrier] as ModelSkater : null;
             if (!has) for (int i = 0; i < players.Length; i++) if (players[i] is ModelSkater g && (g.Holding || g.Caught) && poses[i].present) { has = g; break; } // (or in the goalie's glove, or just got to a man's stick)
@@ -513,7 +518,7 @@ namespace Nhl3D
             if (puckSpeed > 50f && puckSpeed < 400f && puckWas < 38f && puckRaw.y < 0.6f && Mathf.Abs(pk.x) < 88f) snow.Chip(puckRaw, (puck.position - lastPuck).normalized, 16);
             puckWas = puckSpeed; lastPuck = puck.position;
             CarrierTag(carrier, dt);
-            moment.Step(clock, rate, puckRaw, goal, inReplay, homeCheer, shooter >= 0 && shooter < poses.Length && poses[shooter].present ? new Vector3(poses[shooter].pos.x, 0, poses[shooter].pos.y) : puckRaw, speed, rig.Cam.transform.position);
+            moment.Step(clock, rate, puckRaw, goal, inReplay, lit, since > 50f ? cup.At : shooter >= 0 && shooter < poses.Length && poses[shooter].present ? new Vector3(poses[shooter].pos.x, 0, poses[shooter].pos.y) : puckRaw, speed, rig.Cam.transform.position);
             // the building's mood: the home fans up for a home goal, the visitors' fans for theirs, and all the rest (CrowdMood)
             if (homeCheer) homeCheerUntil = Time.time + 4.5f;
             if (awayCheer) awayCheerUntil = Time.time + 4.5f;
@@ -541,7 +546,7 @@ namespace Nhl3D
             for (int i = 0; i < players.Length; i++)
             {
                 var pp = poses[i]; if (!pp.present) continue;
-                if (pp.act == Act.Celebrate) { nCel++; cel += new Vector3(pp.pos.x, 0, pp.pos.y); }
+                if (pp.act == Act.Celebrate || pp.act == Act.Party) { nCel++; cel += new Vector3(pp.pos.x, 0, pp.pos.y); }
                 bool scrum = pp.act == Act.Scrum || pp.act == Act.Shove;
                 if (pp.act == Act.Fight || scrum) { nPunch++; if (one < 0) one = i; else if (roles[i].team != roles[one].team && (two < 0 || (pp.pos - poses[one].pos).sqrMagnitude < (poses[two].pos - poses[one].pos).sqrMagnitude)) two = i; }
                 if (pp.act == Act.Fight || pp.act == Act.Down || scrum) { nFight++; fc += new Vector3(pp.pos.x, 0, pp.pos.y); }

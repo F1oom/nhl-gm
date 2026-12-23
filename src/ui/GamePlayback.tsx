@@ -3,6 +3,7 @@
  * play-by-play, and the box score. Used by Watch a Game and by watching your
  * own scheduled games live.
  */
+import type { CupNight } from "../engine/choreo/cup.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GameSim } from "../engine/sim/engine.ts";
 import type { SimResult } from "../engine/sim/events.ts";
@@ -27,7 +28,7 @@ import { lockScroll } from "./scrollLock.ts";
 import type { Jerseys } from "./kitRoom.ts";
 
 
-export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false, season, jerseys }: {
+export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false, season, jerseys, cupNight }: {
   result?: SimResult;
   live?: GameSim; // a game being coached: simmed as it's watched
   resumeAt?: number; // picked up after a reload: the game clock to start from
@@ -42,15 +43,16 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   hideBoxUntilDone?: boolean; // no peeking at the final while a live game plays
   season?: SeasonSoFar; // the season before this game, for the 3D view's graphics (a game that counts)
   jerseys?: Jerseys; // what the clubs wear in the 3D view (left out: the usual home and road ones)
+  cupNight?: CupNight; // a win tonight wins the Stanley Cup: the 3D view plays on through the celebration
 }) {
   const [tab, setTab] = useState<"watch" | "box">("watch");
   // the 2D rink or the 3D view (remembered in this browser); national teams have no arena, so 2D only
   const [dim, setDimState] = useState<"2d" | "3d">(() => { try { return saveStorage.getItem("nhl-gm-rink-dim") === "3d" ? "3d" : "2d"; } catch { return "2d"; } });
   const setDim = (d: "2d" | "3d") => { setDimState(d); try { saveStorage.setItem("nhl-gm-rink-dim", d); } catch { /* not saved: fine */ } };
   const clubs = !!teamByTri(homeTri) && !!teamByTri(awayTri); // (the break's tournaments are between nations)
-  const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}), startAt: resumeAt } : undefined, dim === "3d" && clubs ? "3d" : "2d");
+  const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}), startAt: resumeAt } : undefined, dim === "3d" && clubs ? "3d" : "2d", cupNight);
   useEffect(() => { if (autoplay && !resumeAt) controls.play(); }, [result, live]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { onControls?.({ play: controls.play, pause: controls.pause, running: state.running, clock: state.clock, period: state.period, periodElapsed: state.periodElapsed, over: state.done && !state.running }); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onControls?.({ play: controls.play, pause: controls.pause, running: state.running, clock: state.clock, period: state.period, periodElapsed: state.periodElapsed, over: state.done && (!state.running || !!state.cup) }); }); // eslint-disable-line react-hooks/exhaustive-deps
   const events = live ? live.liveEvents : result?.events ?? [];
   const final = live ? live.result : result ?? null;
   const otLength = live ? live.otLength : result?.otLength;
@@ -128,7 +130,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   useEffect(() => { if (theatre && !theatreOn) exitTheatre(); }, [theatre, theatreOn]); // eslint-disable-line react-hooks/exhaustive-deps
   // a card that asks for your changes (an intermission) brings the bench back if you'd hidden it
   useEffect(() => { if (notice && aside) setPanel(true); }, [!!notice]); // eslint-disable-line react-hooks/exhaustive-deps
-  const arenaSound = useArenaSound({ revealed: state.revealed, running: state.running, done: state.done, speed: state.speed }, homeTri, sound && view === "watch");
+  const arenaSound = useArenaSound({ revealed: state.revealed, running: state.running, done: state.done, speed: state.speed, won: state.cup?.winner }, homeTri, sound && view === "watch");
 
   // who scored, over the rink while play is held on a goal (the 3D view has its own graphic, once it's loaded)
   const goalCard = state.goal && (() => {
@@ -163,7 +165,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
           {SPEEDS.map((v) => <button key={v} type="button" role="radio" aria-checked={state.speed === v} aria-label={v === 1 ? "1×, real time" : `${v}×`} title={speedTitle(v)} onClick={() => controls.setSpeed(v)}>{v === 1 ? "1× real time" : `${v}×`}</button>)}
         </div>
         {left && <span className="gp-left" title="An estimate for the rest of regulation, with a usual number of stoppages and goals">{left}</span>}
-        <button className="btn btn-quiet" onClick={controls.skipToEnd} disabled={state.done} title={live ? "Plays out the rest of the game with things as they are" : undefined}>{live ? "Sim to the end" : "Skip to the end"}</button>
+        <button className="btn btn-quiet" onClick={controls.skipToEnd} disabled={state.done && !state.cup} title={state.cup ? undefined : live ? "Plays out the rest of the game with things as they are" : undefined}>{state.cup ? "Skip the celebration" : live ? "Sim to the end" : "Skip to the end"}</button>
         <span className="spacer" />
         <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => setSound(!sound)} title="The goal horn, the whistle, the shots and the hits">{sound ? "Sound on" : "Sound off"}</button>
         {theatreOn && <button type="button" className="btn btn-quiet" aria-pressed={panel} onClick={() => setPanel(!panel)}>{aside ? (panel ? "Hide the bench" : "Show the bench") : (panel ? "Hide play by play" : "Play by play")}</button>}
@@ -184,7 +186,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
               <div className="rink-wrap">
                 {dim === "3d" && clubs
                   ? <Match3D events={events} homeTri={homeTri} awayTri={awayTri} show={state.show} speed={state.speed} running={state.running} held={!!state.goal && !state.stoppage} stoppage={state.stoppage} homeGoals={state.homeGoals} awayGoals={state.awayGoals} bug={bug}
-                      clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} sound={arenaSound} jerseys={jerseys} />
+                      clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} sound={arenaSound} jerseys={jerseys} cupNight={cupNight} cup={state.cup} />
                   : <Rink recentShots={state.recentShots} events={events} clock={state.clock} speed={state.speed} homeTri={homeTri} homeColor={hc} awayColor={ac} nameOf={nameOf} />}
                 {!(dim === "3d" && clubs) && goalCard}
               </div>

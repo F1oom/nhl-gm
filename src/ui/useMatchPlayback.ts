@@ -3,6 +3,7 @@ import { boxAt } from "../engine/sim/penaltyBox.ts";
 import type { SimResult, GameEvent } from "../engine/sim/events.ts";
 import type { GameSim } from "../engine/sim/engine.ts";
 import { PS, SHOOTOUT, brawlAt, deadBefore, timeoutAt, timeoutFrom, penaltyShotAt, penaltyShotTimes, shootoutDecided, shootoutOver, shootoutPlan, totalDead } from "../engine/choreo/choreo.ts";
+import { CUP, cupWonBy, type CupNight } from "../engine/choreo/cup.ts";
 import { GOAL_HOLD_MS, GOAL_LAG, savedSpeed, saveSpeed, type PlaybackView } from "./playbackSpeed.ts";
 
 /** How far a live game is simmed ahead of what you see, in game seconds: your calls land about a shift later. */
@@ -14,7 +15,7 @@ export const shotLife = (speed: number, goal: boolean) => Math.min(goal ? 180 : 
 export interface ActivePenalty { team: string; offender: number; endsAt: number }
 /** Play is dead: why (a whistle's reason, a goal, a period about to start, a fight or scrum, a penalty shot) and the club responsible for a whistle. */
 export interface Stoppage {
-  cause: "frozen" | "icing" | "offside" | "out" | "penalty" | "goal" | "period" | "shootout" | "fight" | "scrum" | "penaltyShot" | "other";
+  cause: "frozen" | "icing" | "offside" | "out" | "penalty" | "goal" | "period" | "shootout" | "fight" | "scrum" | "penaltyShot" | "cup" | "other";
   team?: string; who?: number[] /* a fight's or a scrum's two */;
   /** A timeout taken at it: whose, and when it gets going on the show's clock. */
   timeout?: { team: string; from: number };
@@ -47,6 +48,7 @@ export interface PlaybackState {
   show: number;
   stoppage: Stoppage | null; // play is dead (the game clock is stopped) until the faceoff
   penalties: { home: ActivePenalty[]; away: ActivePenalty[] };
+  cup: { winner: string; at: number } | null; // the Cup's just been won, and it's being celebrated: by whom, and how many seconds since the horn
   shootout: ShootoutView | null; // under way or over (null before it, and in games without one)
   skaters: { home: number; away: number }; // on the ice now (each club's last change): 3-on-3 in overtime, an extra attacker for a pulled goalie
 }
@@ -83,6 +85,7 @@ export function useMatchPlayback(
   awayTri: string,
   live?: { sim: GameSim; onBreak: () => void; startAt?: number },
   view: PlaybackView = "2d", // each view keeps its own speed
+  cupNight?: CupNight, // a win tonight wins the Cup: the 3D view plays on through the celebration
 ): [PlaybackState, PlaybackControls] {
   const [clock, setClock] = useState(0);
   const [running, setRunning] = useState(false);
@@ -102,11 +105,12 @@ export function useMatchPlayback(
   const deadDone = useRef(0);
   const stopRef = useRef<{ dead: number; elapsed: number } | null>(null);
   const soPlayed = useRef(false); // the shootout's dead time has begun
+  const cupAt = useRef<number | null>(null); // when the Cup was won, on the show's clock
   const psGoal = useRef<{ g: Extract<GameEvent, { type: "goal" }>; at: number } | null>(null); // a penalty shot that goes in: the show time it's shot at
   const [show, setShow] = useState(0);
   const [stoppage, setStoppage] = useState<Stoppage | null>(null);
   const moveTo = (c: number) => { clockRef.current = c; setClock(c); };
-  const resetStops = (dead = 0, idx = -1) => { stopIdx.current = idx; deadDone.current = dead; stopRef.current = null; setStoppage(null); goalUntil.current = 0; soPlayed.current = false; psGoal.current = null; };
+  const resetStops = (dead = 0, idx = -1) => { stopIdx.current = idx; deadDone.current = dead; stopRef.current = null; setStoppage(null); goalUntil.current = 0; soPlayed.current = false; psGoal.current = null; cupAt.current = null; };
 
   const sim = live?.sim;
   const events = sim ? sim.liveEvents : result?.events ?? [];
@@ -149,7 +153,7 @@ export function useMatchPlayback(
       // play is dead: the show runs through the stoppage while the game clock waits
       if (stopRef.current) {
         const st = stopRef.current;
-        st.elapsed = Math.min(st.dead, st.elapsed + dt * speed);
+        st.elapsed = cupAt.current != null && view === "2d" ? st.dead : Math.min(st.dead, st.elapsed + dt * speed); // (the 2D rink has no celebration)
         const at = clockRef.current + deadDone.current + st.elapsed;
         setShow(at);
         // a penalty shot that goes in: the goal's on once he shoots
@@ -184,6 +188,7 @@ export function useMatchPlayback(
         const plan = shootoutPlan(evs);
         if (plan) { soPlayed.current = true; stop = false; stopRef.current = { dead: plan.length, elapsed: 0 }; setStoppage({ cause: "shootout" }); moveTo(nc); return; }
       }
+      const over = stop && (!sim || sim.done);
       // a goal in this step: stop the clock on it and show who scored
       const g = evs.find((e): e is Extract<GameEvent, { type: "goal" }> => e.type === "goal" && !e.penaltyShot && e.clock >= c && e.clock <= nc && e.clock > lastHeld.current); // (>= c: a goal let stand after a challenge lands at the clock we stopped on; a penalty shot's waits for the attempt)
       // a faceoff in this step: play is dead before it
@@ -196,7 +201,7 @@ export function useMatchPlayback(
         goalUntil.current = now + GOAL_HOLD_MS + GOAL_LAG * 1000;
         goalShow.current = nc + deadDone.current;
         setGoal(g);
-        if (fc !== gc) holdUntil.current = now + GOAL_HOLD_MS; // no faceoff after it (the game's over): just stop on it
+        if (fc !== gc && !(view === "3d" && cupWonBy(evs, cupNight)) /* (it's won: straight on into the celebration) */) holdUntil.current = now + GOAL_HOLD_MS; // no faceoff after it (the game's over): just stop on it
       }
       if (fi >= 0 && fc <= gc) {
         nc = fc; stop = false;
@@ -222,13 +227,19 @@ export function useMatchPlayback(
         if (called) why.timeout = { team: called, from: nc + deadDone.current + timeoutFrom(stopRef.current.dead) };
         setStoppage(why);
       }
+      // the Cup's won: the celebration runs on the show's clock (3D only; the 2D rink has nothing to show of it)
+      if (over && stop && view === "3d" && cupAt.current == null && cupWonBy(evs, cupNight)) {
+        stop = false; cupAt.current = nc + deadDone.current;
+        stopRef.current = { dead: CUP.length, elapsed: 0 }; setStoppage({ cause: "cup" });
+        if (speed > 1) setSpeeds((s) => ({ ...s, [view]: 1 })); // in real time, however fast the game was watched (not remembered: the next game's back at yours)
+      }
       moveTo(nc);
       if (!stopRef.current) setShow(nc + deadDone.current);
       if (stop) setRunning(false);
     };
     raf.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf.current);
-  }, [running, speed, maxClock, result, sim]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [running, speed, maxClock, result, sim, view, cupNight]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the shootout, if there was one: its attempts, and when it starts on the show's clock
   const so = useMemo(() => {
@@ -293,7 +304,9 @@ export function useMatchPlayback(
       shootout = sv;
     }
 
+    const won = cupAt.current != null && stoppage?.cause === "cup" ? cupWonBy(events, cupNight) : null;
     return {
+      cup: won ? { winner: won, at: show - cupAt.current! } : null,
       clock, period, running, speed,
       done: (sim ? sim.done && clock >= maxClock : clock >= maxClock && maxClock > 0) && (!so || soT >= so.plan.length - 1e-6),
       homeGoals, awayGoals, periodElapsed: clock - periodStartClock,
@@ -310,7 +323,7 @@ export function useMatchPlayback(
       if (sim) { while (!sim.done) { sim.resume(); sim.advance(Infinity); } }
       const evs = sim ? sim.liveEvents : result?.events ?? [];
       const end = sim ? evs.at(-1)?.clock ?? 0 : maxClock;
-      const dead = totalDead(evs) + (shootoutPlan(evs)?.length ?? 0);
+      const dead = totalDead(evs) + (shootoutPlan(evs)?.length ?? 0) + (cupWonBy(evs, cupNight) ? CUP.length : 0);
       resetStops(dead, evs.length - 1); soPlayed.current = true; setShow(end + dead);
       lastHeld.current = end; moveTo(end); setRunning(false);
     },
