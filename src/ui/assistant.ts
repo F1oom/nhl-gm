@@ -26,7 +26,7 @@ import { ROLES, ROLE_LABEL } from "../engine/coaches.ts";
 import { canSignNow } from "../engine/pipeline.ts";
 import { liveState } from "./ownerOffice.ts";
 import { myTeamMorale } from "./season/seasonSession.ts";
-import { ltirCheck, ltirOut, activationShortfall } from "./medicalOffice.ts";
+import { ltirCheck, ltirOut, activationShortfall, backSoon } from "./medicalOffice.ts";
 import { deadlineDay, stancesNow } from "./deskOffice.ts";
 import { rfaDeadline } from "./agentOffice.ts";
 import { prospectDate } from "./prospectOffice.ts";
@@ -130,6 +130,7 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
       const over = activationShortfall(+id), p = byId.get(+id);
       if (over > 0 && p) add("ltirBack", id, 84, `${p.name} is healthy but stuck on LTIR`, `Bringing him back would put you ${formatCap(over)} over the cap. He can’t play until it fits.`, canTrade ? "trades" : "team", canTrade ? "Move salary" : "See the roster");
     }
+    for (const x of backSoon(season!)) add("ltirBack", x.id, 80, `${x.name} is nearly back from LTIR`, `His cap relief ends when he’s healthy, and you’d be ${formatCap(x.over)} over. Make room before then, or he can’t play.`, canTrade ? "trades" : "team", canTrade ? "Move salary" : "See the roster");
     if (space < 3e6) {
       const best = Object.values(season!.injuries).filter((i) => i.returnDay > today && byId.get(i.playerId)?.team === you && !gm.ltir?.[i.playerId])
         .map((i) => ({ i, c: ltirCheck(season!, i.playerId) })).filter((x) => x.c.ok && x.c.relief >= 1e6).sort((a, b) => b.c.relief - a.c.relief)[0];

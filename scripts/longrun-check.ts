@@ -18,7 +18,7 @@ const { getSeason, simWith } = await import("../src/ui/season/seasonSession.ts")
 const { simRegularSeason } = await import("../src/engine/season/season.ts");
 const { simPlayoffs } = await import("../src/engine/season/playoffs.ts");
 const { allPlayers, LEAGUE } = await import("../src/ui/league.ts");
-const { splitRoster, aiAssignments, CONTRACT_LIMIT } = await import("../src/engine/minors.ts");
+const { splitRoster, activeCount, aiAssignments, CONTRACT_LIMIT } = await import("../src/engine/minors.ts");
 const { capForYear, OPENING_GRACE } = await import("../src/engine/contracts.ts");
 const { startOffseason } = await import("../src/ui/reviewOffice.ts");
 const { peekAhl } = await import("../src/ui/ahlSession.ts");
@@ -43,7 +43,7 @@ const snapshot = (year: number, extra: Partial<Row>): Row => {
   for (const tri of tris) {
     const r = players.filter((p) => p.team === tri);
     const sp = splitRoster(r, aiAssignments(r));
-    nhlSizes.push(sp.nhl.length);
+    nhlSizes.push(activeCount(sp.nhl));
     goalies.push(sp.nhl.filter((p) => p.pos === "G").length);
     contracts.push(r.filter((p) => p.contract && p.contract.yearsRemaining > 0).length);
     const top = [...sp.nhl.filter((p) => p.pos !== "G").sort((a, b) => b.overall - a.overall).slice(0, 18), ...sp.nhl.filter((p) => p.pos === "G").sort((a, b) => b.overall - a.overall).slice(0, 1)];

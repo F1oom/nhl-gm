@@ -19,7 +19,7 @@ const { runOwnerCheckIn, ensureOwnerGoals, floorShortfall, payrollOf, strengthRa
 const { tasksFor, simTask } = await import("../src/ui/tasks.ts");
 const { askMultFor } = await import("../src/ui/store.ts");
 const { faAsk, lapsedContract } = await import("../src/engine/offseason/freeagency.ts");
-const { splitRoster } = await import("../src/engine/minors.ts");
+const { splitRoster, activeCount } = await import("../src/engine/minors.ts");
 const { capFloorForYear } = await import("../src/engine/contracts.ts");
 const { allPlayers } = await import("../src/ui/league.ts");
 
@@ -108,7 +108,7 @@ check(G().inbox.some((m) => m.id === `floor-${G().seasonYear}-CHI` && /salary fl
   useGm.setState(preSim);
   const rs = { ...G().rosters }, cs = { ...G().contracts }, as = { ...G().assignments };
   const template = pool().find((p) => p.team === "CHI" && p.contract)!.contract!;
-  const nhlNow = () => splitRoster(pool().filter((p) => p.team === "CHI"), as).nhl.length;
+  const nhlNow = () => activeCount(splitRoster(pool().filter((p) => p.team === "CHI"), as).nhl);
   // as Pittsburgh's was (beta review B-66): a full NHL roster with two $4M depth deals at the bottom, and minor-leaguers
   // left to the coach, who move up when a spot opens
   let n4 = 0, extra = 0;

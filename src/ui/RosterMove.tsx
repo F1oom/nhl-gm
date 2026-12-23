@@ -13,7 +13,7 @@ import { useGm, usePlayerPool, waiverStatusFor, recallsLeft } from "./store.ts";
 import { allPlayers } from "./league.ts";
 import { peekSeason } from "./season/seasonSession.ts";
 import { currentDay, injuredSet } from "../engine/season/season.ts";
-import { splitRoster, NHL_ROSTER_MAX } from "../engine/minors.ts";
+import { splitRoster, activeCount, NHL_ROSTER_MAX } from "../engine/minors.ts";
 import { isDepthPlayer } from "../engine/ahl.ts";
 import { DEADLINE_RECALLS, NHL_ROSTER_MIN, type WaiverStatus } from "../engine/waivers.ts";
 import { formatCap } from "../engine/contracts.ts";
@@ -59,6 +59,7 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
 
   const split = splitRoster(mine, gm.assignments);
   const nhl = split.nhl;
+  const active = activeCount(nhl); // of the 23: injured reserve doesn't count
   const goalies = nhl.filter((p) => p.pos === "G").length;
   const healthy = (g: string) => nhl.filter((p) => groupOf(p.pos) === g && !hurt.has(p.id)).length;
   const emergency = waiversOn && (healthy("F") < 12 || healthy("D") < 6 || healthy("G") < 2);
@@ -86,18 +87,18 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
     }
     return null;
   };
-  const after = nhl.length + (mode === "up" ? 1 : -1);
+  const after = active + (mode === "up" ? 1 : -1);
   const nobodyOk = mode === "up"
-    ? nhl.length < NHL_ROSTER_MAX
+    ? active < NHL_ROSTER_MAX
     : !(subject.pos === "G" && goalies <= 2) && (!waiversOn || after >= NHL_ROSTER_MIN);
   const nobodyLabel = mode === "up"
-    ? `Nobody: there’s an open spot (${nhl.length} of ${NHL_ROSTER_MAX} now)`
+    ? `Nobody: there’s an open spot (${active} of ${NHL_ROSTER_MAX} now)`
     : waiversOn ? `Nobody: carry ${after}` : "Let the coach fill the spot";
 
   // an injured player can't be assigned to the minors (the CBA), any more than he can come up
   const hurtUp = hurt.has(subject.id) || (mode === "down" && subject.contract?.clause === "NMC");
   const confirm = () => {
-    if (hurtUp) { setErr(hurt.has(subject.id) ? (mode === "down" ? `${subject.name} is injured: an injured player can’t be sent to the minors. Put him on injured reserve in the medical room instead.` : `${subject.name} is injured. Call him up once he’s healthy.`) : `${subject.name} has a no-move clause: he can’t be sent to the minors or put on waivers.`); return; }
+    if (hurtUp) { setErr(hurt.has(subject.id) ? (mode === "down" ? `${subject.name} is injured: an injured player can’t be sent to the minors. Out a week or more, he’s on injured reserve and doesn’t take a roster spot.` : `${subject.name} is injured. Call him up once he’s healthy.`) : `${subject.name} has a no-move clause: he can’t be sent to the minors or put on waivers.`); return; }
     if (pick === undefined) { setErr(mode === "up" ? "Pick who goes down, or nobody if there’s room." : "Pick who comes up, or nobody."); return; }
     const why = gm.rosterMove({ up: up?.id ?? null, down: down?.id ?? null, day, waivers: waiversOn, downNeedsWaivers: !!downWaives, emergency });
     if (why) setErr(why); else close();
@@ -111,7 +112,7 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
       <div className="dialog-head">
         <div>
           <h2 style={{ fontSize: "var(--fs-xl)" }}>{mode === "up" ? `Call up ${subject.name}` : `Send down ${subject.name}`}</h2>
-          <div className="dim small">{subject.pos}, age {subject.age}, {subject.overall} overall{subject.contract ? `, ${formatCap(subject.contract.capHit)}` : ""}. NHL roster: {nhl.length} of {NHL_ROSTER_MAX}.</div>
+          <div className="dim small">{subject.pos}, age {subject.age}, {subject.overall} overall{subject.contract ? `, ${formatCap(subject.contract.capHit)}` : ""}. NHL roster: {active} of {NHL_ROSTER_MAX}.</div>
         </div>
         <ModalClose label="Close">Close</ModalClose>
       </div>

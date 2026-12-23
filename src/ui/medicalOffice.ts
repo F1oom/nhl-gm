@@ -1,16 +1,21 @@
 /**
- * The medical room: rushing a player back, long-term injured reserve, and what
- * happens around each sim (AI clubs use LTIR too, players come back, setbacks
- * come to light).
+ * The medical room: rushing a player back, injured reserve, and what happens
+ * around each sim (AI clubs use LTIR too, players come back, setbacks come to
+ * light). A player out a week or more goes on IR by himself and stops counting
+ * toward the 23; LTIR also takes his cap hit off the books, until he's healed.
+ * He comes back once his club fits him under the cap: until then he sits.
  */
-import { useGm, capUsedFor, currentCap } from "./store.ts";
+import { useGm, currentCap } from "./store.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
-import { allPlayers } from "./league.ts";
+import { allPlayers, teamByTri } from "./league.ts";
 import { currentDay, type Season } from "../engine/season/season.ts";
 import type { Injury } from "../engine/season/injuries.ts";
 import { canRush, aggravationChance, hurtPenalty, ltirLimit, ltirRelief, rangeLabel, typeOf, LTIR_DAYS, LTIR_GAMES, type LtirSpot } from "../engine/medical.ts";
 import { saveSeason } from "./season/seasonSession.ts";
-import { onLtir } from "../engine/minors.ts";
+import { onLtir, minorsSet } from "../engine/minors.ts";
+import { shortfallWith } from "./rosterRoom.ts";
+import { stancesNow, tradeAway } from "./deskOffice.ts";
+import { valueOfPlayer } from "../engine/trades.ts";
 
 const fmt = (n: number) => `$${(n / 1e6).toFixed(2)}M`;
 const active = (season: Season, id: number): Injury | undefined => { const i = season.injuries[id]; return i && i.returnDay > currentDay(season) ? i : undefined; };
@@ -49,13 +54,78 @@ export function placeOnLtir(season: Season, id: number): string | null {
 }
 
 /** Cap room he'd need to come off LTIR (0 if he fits). */
-export function activationShortfall(id: number): number {
-  const gm = useGm.getState();
-  const spot = gm.ltir?.[id];
-  if (!spot) return 0;
-  const without = { ...gm.ltir }; delete without[id];
-  const players = allPlayers({ ...gm, ltir: without });
-  return Math.max(0, capUsedFor(spot.team, players, gm.assignments, gm.teamTri, gm.deadCap) - currentCap(gm));
+export const activationShortfall = (id: number): number => shortfallWith(useGm.getState(), id);
+
+const IR_DAYS = 7; // out a week or more: injured reserve
+const nameOf = (tri: string) => teamByTri(tri)?.name ?? tri;
+
+/** An AI club makes cap room for a healed player: it trades away the least of its contracts that covers it. */
+function tradeForRoom(season: Season, tri: string, back: { id: number; name: string }): boolean {
+  const gm = useGm.getState(), today = currentDay(season);
+  if (season.phase !== "regular" || (gm.tradeDeadline.passed && gm.tradeDeadline.year === season.year)) return false;
+  const need = shortfallWith(gm, back.id), rooms = stancesNow(gm, season).filter((s) => s.tri !== tri && s.tri !== gm.teamTri);
+  const chips = allPlayers(gm).filter((p) => p.team === tri && p.id !== back.id && p.pos !== "G" && !p.injury && p.ltirRelief == null && !active(season, p.id) && !gm.holdouts?.[p.id]
+    && p.contract && !p.contract.unsigned && p.contract.clause !== "NMC" && p.contract.capHit >= need + 1_000_000) // (someone cheap comes up in his place)
+    .sort((a, b) => Number(a.contract!.capHit > need + 3_000_000) - Number(b.contract!.capHit > need + 3_000_000) || valueOfPlayer(a) - valueOfPlayer(b)).slice(0, 4); // no more salary than it has to
+  for (const p of chips) {
+    const buyers = rooms.filter((s) => s.room >= p.contract!.capHit + 500_000).map((s) => s.tri);
+    const d = buyers.length ? tradeAway(season, p.id, buyers) : null;
+    if (!d) continue;
+    useGm.getState().postNews([{ id: `n-caproom-${season.year}-${p.id}-${today}`, year: season.year, when: `Day ${today}`, cat: "move", weight: 2, teams: [d.buyer, d.seller], players: [p.id],
+      title: `${nameOf(d.seller)} send ${p.name} to the ${nameOf(d.buyer)}`, body: `With ${back.name} healthy again, the ${nameOf(d.seller)} had to clear cap room. ${p.name} (${fmt(p.contract!.capHit)}) goes to the ${nameOf(d.buyer)}.` }]);
+    if (activationShortfall(back.id) <= 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Bring the injured reserve lists up to date (before and after every sim): new long absences go on, healed players come
+ * off, LTIR players only once they fit under the cap (in the playoffs there's none to fit under). Returns your players
+ * back from LTIR, and those healed with no room for them.
+ */
+export function syncReserve(season: Season): { back: { id: number; relief: number }[]; stuck: number[] } {
+  const back: { id: number; relief: number }[] = [], stuck: number[] = [];
+  let gm = useGm.getState();
+  const you = gm.teamTri, today = currentDay(season), regular = season.phase === "regular";
+  if (season.year !== gm.seasonYear || season.phase === "complete" || gm.draft || gm.fa) return { back, stuck };
+  const players = allPlayers(gm), byId = new Map(players.map((p) => [p.id, p]));
+  for (const p of players) {
+    if (!p.injury || active(season, p.id) || (p.injury === "OUT" && !regular)) continue;
+    // hurt when the league began, on LTIR since: the same rules as anyone placed there later
+    if (onLtir(p) && !gm.ltir?.[p.id] && p.team && p.team !== "FA") gm.setLtir(p.id, { team: p.team, year: season.year, since: 0, relief: p.contract?.capHit ?? 0, seasonEnding: false });
+    gm.setReserve(p.id, false);
+  }
+  for (const [key, spot] of Object.entries(useGm.getState().ltir ?? {})) {
+    const id = +key, p = byId.get(id);
+    if (spot.year !== season.year || !p?.team || p.team === "FA") { gm.setLtir(id, null); continue; }
+    if (spot.team !== p.team) gm.setLtir(id, { ...spot, team: p.team }); // traded while he was out
+    if (active(season, id) || (spot.seasonEnding && !regular)) continue;
+    let fits = !regular || activationShortfall(id) <= 0;
+    if (!fits && p.team !== you && (spot.tried == null || today - spot.tried >= 7)) {
+      gm.setLtir(id, { ...spot, team: p.team, tried: today });
+      fits = tradeForRoom(season, p.team, p);
+    }
+    if (fits) { gm.setLtir(id, null); if (p.team === you) back.push({ id, relief: spot.relief }); }
+    else if (p.team === you) stuck.push(id);
+  }
+  gm = useGm.getState();
+  const fresh = Object.values(season.injuries).filter((i) => { const p = byId.get(i.playerId); return i.returnDay > today && !!p?.team && p.team !== "FA" && !p.injury && (i.est?.[1] ?? i.returnDay - i.day) >= IR_DAYS; });
+  if (fresh.length) {
+    const minors = minorsSet(players, gm.assignments, you);
+    for (const i of fresh) if (!minors.has(i.playerId)) gm.setReserve(i.playerId, true);
+  }
+  return { back, stuck };
+}
+
+/** Your LTIR players due back within a week with no cap room for them. */
+export function backSoon(season: Season): { id: number; name: string; over: number; days: number }[] {
+  const gm = useGm.getState(), today = currentDay(season);
+  if (season.phase !== "regular") return [];
+  return allPlayers(gm).filter((p) => p.team === gm.teamTri && (onLtir(p) || p.ltirRelief != null)).flatMap((p) => {
+    const i = active(season, p.id), days = i ? i.returnDay - today : 0;
+    const over = i && days <= 7 ? activationShortfall(p.id) : 0;
+    return over > 0 ? [{ id: p.id, name: p.name, over, days }] : [];
+  });
 }
 
 /** Bring him off LTIR (he has to be healed, and you have to fit him under the cap). */
@@ -65,7 +135,7 @@ export function activateFromLtir(season: Season, id: number): string | null {
   if (!spot) return "He isn’t on LTIR.";
   if (active(season, id)) return "He isn’t healed yet.";
   if (spot.seasonEnding && season.phase !== "regular") return "A season-ending LTIR placement rules him out of the playoffs.";
-  const short = activationShortfall(id);
+  const short = season.phase === "regular" ? activationShortfall(id) : 0;
   if (short > 0) return `You’d be ${fmt(short)} over the cap. Make room first.`;
   gm.setLtir(id, null);
   return null;
@@ -96,6 +166,7 @@ export function rushBack(season: Season, id: number): string | null {
   const today = currentDay(season);
   (season.rushed ??= {})[id] = { since: today, until: i.returnDay, type: i.type, total: i.returnDay - i.day };
   season.injuries[id] = { ...i, returnDay: today };
+  if (useGm.getState().playerMods[id]?.ir) useGm.getState().setReserve(id, false);
   saveSeason();
   return null;
 }
@@ -109,29 +180,24 @@ export function afterMedical(season: Season) {
   const byId = new Map(players.map((p) => [p.id, p]));
   const msgs: InboxMessage[] = [];
   const at = season.phase === "regular" ? `Day ${today}` : "Playoffs";
-  // stale placements from another season
-  for (const [id, s] of Object.entries(gm.ltir ?? {})) if (s.year !== season.year) gm.setLtir(+id, null);
-  // AI clubs: long injuries to real contracts go on LTIR; healed players come off
+  // healed players come off injured reserve, new long absences go on it
+  const { back, stuck } = syncReserve(season);
+  // AI clubs: long injuries to real contracts go on LTIR
   if (season.phase === "regular") {
     for (const i of Object.values(season.injuries)) {
       const team = byId.get(i.playerId)?.team;
-      if (!team || team === "FA" || team === you || i.returnDay <= today || useGm.getState().ltir?.[i.playerId]) continue;
+      if (!team || team === "FA" || team === you || onLtir(byId.get(i.playerId)!) || i.returnDay <= today || useGm.getState().ltir?.[i.playerId]) continue;
       if ((byId.get(i.playerId)?.contract?.capHit ?? 0) < 1_500_000) continue;
       if (ltirCheck(season, i.playerId).ok) placeOnLtir(season, i.playerId);
     }
   }
-  for (const [id, s] of Object.entries(useGm.getState().ltir ?? {})) {
-    if (s.team === you || active(season, +id) || (s.seasonEnding && season.phase !== "regular")) continue;
-    gm.setLtir(+id, null);
-  }
   // yours: back from LTIR when healed, if he fits under the cap
-  for (const [id, s] of Object.entries(useGm.getState().ltir ?? {})) {
-    if (s.team !== you || active(season, +id) || (s.seasonEnding && season.phase !== "regular")) continue;
-    const p = byId.get(+id);
-    const err = activateFromLtir(season, +id);
-    if (!err) msgs.push({ id: `ltir-back-${season.year}-${id}`, kind: "injury", year: season.year, when: at, tone: "good", read: false, title: `${p?.name ?? "A player"} comes off LTIR`, body: `He’s healed and back on the cap. His ${fmt(s.relief)} of relief is gone.`, links: [{ label: "Medical room", view: "medical" }] });
-    else msgs.push({ id: `ltir-stuck-${season.year}-${id}`, kind: "injury", year: season.year, when: at, tone: "warn", read: false, title: `${p?.name ?? "A player"} is healed but can’t come off LTIR`, body: `${err} Until then he sits, and his cap relief stays.`, links: [{ label: "Medical room", view: "medical" }, { label: "Roster", view: "team" }] });
-  }
+  const links = [{ label: "Medical room", view: "medical" as const }, { label: "Roster", view: "team" as const }];
+  for (const { id, relief } of back) { const p = byId.get(id); msgs.push({ id: `ltir-back-${season.year}-${id}`, kind: "injury", year: season.year, when: at, tone: "good", read: false, title: `${p?.name ?? "A player"} comes off LTIR`, body: `He’s healed and back on the cap. His ${fmt(relief)} of relief is gone.`, links: [{ label: "Medical room", view: "medical" }] }); }
+  for (const id of stuck) { const p = byId.get(id); msgs.push({ id: `ltir-stuck-${season.year}-${id}`, kind: "injury", year: season.year, when: at, tone: "warn", read: false, title: `${p?.name ?? "A player"} is healed but can’t come off LTIR`, body: `You’d be ${fmt(activationShortfall(id))} over the cap with him back. Make room for him: until then he sits, and his cap relief stays.`, links }); }
+  // and a week's notice before it comes to that
+  for (const x of backSoon(season)) msgs.push({ id: `ltir-soon-${season.year}-${x.id}`, kind: "injury", year: season.year, when: at, tone: "warn", read: false, title: `${x.name} is nearly back, and you have no room for him`,
+    body: `He should be healthy in about ${x.days <= 1 ? "a day" : x.days === 7 ? "a week" : `${x.days} days`}. His cap relief ends then, and you’d be ${fmt(x.over)} over. Make room now, or he stays on LTIR and can’t play.`, links });
   // setbacks to your players come to light when he'd have been back
   for (const i of Object.values(season.injuries)) {
     if (byId.get(i.playerId)?.team !== you || !i.setbackDay || i.setbackDay > today || i.returnDay <= today) continue;

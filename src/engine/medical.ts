@@ -125,6 +125,6 @@ export function ltirLimit(year: number, cap: number, cap2026 = 104_000_000): num
 }
 export const LTIR_DAYS = 24;
 export const LTIR_GAMES = 10;
-export interface LtirSpot { team: string; year: number; since: number; relief: number; seasonEnding: boolean }
+export interface LtirSpot { team: string; year: number; since: number; relief: number; seasonEnding: boolean; tried?: number /* healed but over the cap: the day his club last tried to make room */; quiet?: number /* yours: not a task again until this day */ }
 /** Cap relief from putting him on LTIR: capped at the limit, unless he's out for the season. */
 export const ltirRelief = (capHit: number, limit: number, seasonEnding: boolean) => (seasonEnding ? capHit : Math.min(capHit, limit));

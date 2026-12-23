@@ -16,7 +16,7 @@ import { askingPrice } from "../engine/season/offers.ts";
 import Deal from "./gm/Deal.tsx";
 import TradeConfirm, { tradeResult } from "./gm/TradeConfirm.tsx";
 import { allPlayers, teamByTri } from "./league.ts";
-import { splitRoster, aiAssignments, minorsSet, capCharge } from "../engine/minors.ts";
+import { splitRoster, activeCount, aiAssignments, minorsSet, capCharge } from "../engine/minors.ts";
 import { aiTacticsMap } from "../engine/aiCoach.ts";
 import { TACTIC_LABELS, DEFAULT_TACTICS } from "../engine/tactics.ts";
 import { rank } from "../engine/season/standings.ts";
@@ -157,7 +157,7 @@ function Club({ tri }: { tri: string }) {
           {played && <div className="stat"><div className={`v ${rec.gf - rec.ga > 0 ? "good-t" : rec.gf - rec.ga < 0 ? "bad-t" : ""}`}>{rec.gf - rec.ga > 0 ? "+" : ""}{rec.gf - rec.ga}</div><div className="k">goal differential ({rec.gf} for, {rec.ga} against)</div></div>}
           <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of {formatCap(cap)} cap</div></div>
           <div className="stat"><div className={`v ${cap - capUsed < 0 ? "bad-t" : ""}`}>{formatCap(Math.abs(cap - capUsed))}</div><div className="k">{cap - capUsed >= 0 ? "cap space" : "over the cap"}</div></div>
-          <div className="stat"><div className="v">{nhl.length}<span className="faint" style={{ fontSize: "var(--fs-md)" }}> + {minors.length}</span></div><div className="k">NHL roster + minors</div></div>
+          <div className="stat"><div className="v">{activeCount(nhl)}<span className="faint" style={{ fontSize: "var(--fs-md)" }}> + {minors.length}</span></div><div className="k">NHL roster + minors</div></div>
         </div>
         <Meter pct={(capUsed / cap) * 100} over={capUsed > cap} />
       </section>
@@ -193,7 +193,7 @@ function Club({ tri }: { tri: string }) {
                 <tr><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>POT</th><th>Cap hit</th><th>Years</th><th className="l">{seasonLabel(season.year)}</th>{canAsk && <th />}</tr>
               </thead>
               <tbody>
-                <tr className="group"><td colSpan={canAsk ? 9 : 8}>NHL roster, {nhl.length}</td></tr>
+                <tr className="group"><td colSpan={canAsk ? 9 : 8}>NHL roster, {activeCount(nhl)}{nhl.length > activeCount(nhl) ? ` and ${nhl.length - activeCount(nhl)} on injured reserve` : ""}</td></tr>
                 {nhl.map(row)}
                 {minors.length > 0 && <tr className="group"><td colSpan={canAsk ? 9 : 8}>Minor-league affiliate, {minors.length}</td></tr>}
                 {minors.map(row)}

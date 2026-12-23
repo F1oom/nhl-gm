@@ -9,7 +9,7 @@ import { peekSeason, myTeamMorale, freshLeague, leagueUnderway } from "../season
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
 import { useNav, type TeamTab } from "../nav.ts";
 import { showOnPage } from "../showOnPage.ts";
-import { splitRoster, dressedSet, capCharge, teamCapCharge, onLtir, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
+import { splitRoster, activeCount, onReserve, dressedSet, capCharge, teamCapCharge, onLtir, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
 import { ahlLine, ahlForm } from "../ahlSession.ts";
 import { TEAMS, LEAGUE, rosterOf, teamByTri, allPlayers } from "../league.ts";
 import { formatCap, buyoutTerms } from "../../engine/contracts.ts";
@@ -228,7 +228,7 @@ export default function TeamPage() {
     const moodTip = mo ? `${mo.mood} (${mo.score})\n` + (mo.factors.length ? mo.factors.map((f) => `${f.delta > 0 ? "+" : ""}${f.delta}  ${f.label}`).join("\n") : "No complaints") : "";
     return (
       <tr key={p.id}>
-        <td className="l role-cell">{(() => { const r = roles.get(p.id); if (hurtIds.has(p.id)) return <span className="bad-t">Injured</span>; if (banned.has(p.id)) { const left = seasonNow?.suspensions?.find((x) => x.playerId === p.id && x.left > 0)?.left ?? 0; return <span className="bad-t" title={`Suspended by the Department of Player Safety: ${left} more game${left === 1 ? "" : "s"}`}>Suspended ({left})</span>; } if (inMinors) return <span className="faint">Minors</span>; if (!r) return <span className="warn-t" title="Healthy scratch: not in your lineup">Scratch</span>; return <>{r.label}{r.special.length > 0 && <span className="faint"> {r.special.join(" ")}</span>}</>; })()}</td>
+        <td className="l role-cell">{(() => { const r = roles.get(p.id); if (hurtIds.has(p.id)) return <span className="bad-t" title={onReserve(p) ? "On injured reserve: he doesn’t take one of the 23 roster spots" : undefined}>{p.ltirRelief != null || onLtir(p) ? "On LTIR" : p.injury ? "On IR" : "Injured"}</span>; if (banned.has(p.id)) { const left = seasonNow?.suspensions?.find((x) => x.playerId === p.id && x.left > 0)?.left ?? 0; return <span className="bad-t" title={`Suspended by the Department of Player Safety: ${left} more game${left === 1 ? "" : "s"}`}>Suspended ({left})</span>; } if (inMinors) return <span className="faint">Minors</span>; if (!r) return <span className="warn-t" title="Healthy scratch: not in your lineup">Scratch</span>; return <>{r.label}{r.special.length > 0 && <span className="faint"> {r.special.join(" ")}</span>}</>; })()}</td>
         <td className="l">
           <span className="row" style={{ gap: 6 }}>
             <PlayerLink id={p.id} name={p.name} />
@@ -374,7 +374,7 @@ export default function TeamPage() {
               <span className="s">{space < 0 ? "over" : "under"} the {formatCap(SALARY_CAP)} cap, {formatCap(capUsed)} used</span>
               <Meter pct={(capUsed / SALARY_CAP) * 100} over={capUsed > SALARY_CAP} />
             </div>
-            <div className="figure static"><span className="k">NHL roster</span><span className="v">{nhlRoster.length}<span className="faint" style={{ fontSize: 18 }}>/{NHL_ROSTER_MAX}</span></span><span className="s">{minorsRoster.length} in the minors</span></div>
+            <div className="figure static"><span className="k">NHL roster</span><span className={`v ${activeCount(nhlRoster) > NHL_ROSTER_MAX ? "bad-t" : ""}`}>{activeCount(nhlRoster)}<span className="faint" style={{ fontSize: 18 }}>/{NHL_ROSTER_MAX}</span></span><span className="s">{nhlRoster.length > activeCount(nhlRoster) ? `and ${nhlRoster.length - activeCount(nhlRoster)} on injured reserve, ` : ""}{minorsRoster.length} in the minors</span></div>
             <div className="figure static" title={unhappy ? "Hover a player’s morale for the reasons" : undefined}><span className="k">Room morale</span><span className="v">{avgMood ?? "-"}</span><span className="s">{unhappy ? `${unhappy} unhappy` : "no complaints"}</span></div>
             <div className="figure static" title="See Lines & Tactics for what’s driving it"><span className="k">Chemistry</span><span className="v">{Math.round(chemValue)}</span><span className="s">{chemistryLabel(chemValue)}</span></div>
             <div className="figure static"><span className="k">Injuries</span><span className={`v ${hurt.length >= 3 ? "warn-t" : ""}`}>{hurt.length}</span><span className="s">{hurt.length ? hurt.slice(0, 3).map((i) => i.name.split(" ").slice(-1)[0]).join(", ") : "everyone’s healthy"}</span></div>

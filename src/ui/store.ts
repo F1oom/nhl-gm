@@ -59,7 +59,7 @@ import { generateDeadlineTrades, type DeadlineDeal } from "../engine/season/dead
 import { awardPremium, type SeasonAwards } from "../engine/season/awards.ts";
 import type { TeamRecord, SeasonPlayerStat } from "../engine/season/types.ts";
 import { capForYear, capFloorForYear, salaryScale, buyoutTerms, LEAGUE_MIN, formatCap, DATA_SEASON } from "../engine/contracts.ts";
-import { minorsSet, splitRoster, aiAssignments, dressedSet, playingTimeDev, teamCapCharge, CONTRACT_LIMIT, NHL_ROSTER_MAX, type Assignment } from "../engine/minors.ts";
+import { minorsSet, splitRoster, activeCount, onReserve, fullStrength, aiAssignments, dressedSet, playingTimeDev, teamCapCharge, CONTRACT_LIMIT, NHL_ROSTER_MAX, type Assignment } from "../engine/minors.ts";
 
 /** The season whose cap currently applies: next season's once the offseason (draft / free agency) is under way. */
 export function capYear(s: Pick<GmState, "draft" | "fa" | "seasonYear">): number {
@@ -389,7 +389,7 @@ const FA_POOL_CAP = 140;
 import { Rng } from "../engine/sim/rng.ts";
 import { saveStorage, persistStorage } from "./saveStore.ts";
 
-export interface PlayerMod { ageDelta: number; ovrDelta: number; attr?: Record<string, number>; potDelta?: number }
+export interface PlayerMod { ageDelta: number; ovrDelta: number; attr?: Record<string, number>; potDelta?: number; ir?: "IR" | null }
 /** Development arcs: every turn so far, each player's overall by season (index = year - ARC_BASE), and mid-season checkpoints done. */
 export interface ArcState { log: ArcEvent[]; history: Record<number, number[]>; mid: { year: number; done: number } }
 export const ARC_BASE = 2026;
@@ -703,6 +703,7 @@ export interface GmState {
   setDesk: (desk: DeskState) => void;
   setCareer: (patch: Partial<CareerState>) => void;
   setHoldout: (h: Holdout | null, id?: number) => void;
+  setReserve: (id: number, on: boolean) => void;
   scoutPro: (id: number, due: number | null, year: number) => string | null;
   completeScouting: (day: number, year: number, all?: boolean) => number[];
   toggleShortlist: (id: number) => void;
@@ -1481,9 +1482,9 @@ export const useGm = create<GmState>()(
         if (up && nhl.has(up.id)) return `${up.name} is already on the NHL roster.`;
         if (down && !nhl.has(down.id)) return `${down.name} is already in the minors.`;
         if (down && down.contract?.clause === "NMC") return `${down.name} has a no-move clause: he can’t be sent to the minors or put on waivers.`;
-        const after = split.nhl.length + (up ? 1 : 0) - (down ? 1 : 0);
-        if (after > NHL_ROSTER_MAX) return `That makes ${after} on the NHL roster; the limit is ${NHL_ROSTER_MAX}. Pick someone to send down.`;
-        if (m.waivers && after < NHL_ROSTER_MIN) return `You must carry at least ${NHL_ROSTER_MIN} on the NHL roster.`;
+        const now = activeCount(split.nhl), after = now + (up ? 1 : 0) - (down && !onReserve(down) ? 1 : 0); // (injured reserve doesn't count)
+        if (after > NHL_ROSTER_MAX && after > now) return `That makes ${after} on the NHL roster; the limit is ${NHL_ROSTER_MAX}. Pick someone to send down.`;
+        if (m.waivers && after < NHL_ROSTER_MIN && after < now) return `You must carry at least ${NHL_ROSTER_MIN} on the NHL roster.`;
         const goalies = split.nhl.filter((p) => p.pos === "G").length + (up?.pos === "G" ? 1 : 0) - (down?.pos === "G" ? 1 : 0);
         if (goalies < 2) return "You need two goalies on the NHL roster.";
         const left = recallsLeft(s);
@@ -1560,7 +1561,7 @@ export const useGm = create<GmState>()(
           for (const tri in byTeam) {
             if (tri === w.from || tri === s.teamTri) continue;
             const roster = byTeam[tri];
-            const nhl = splitRoster(roster, aiAssignments(roster)).nhl;
+            const whole = fullStrength(roster), nhl = splitRoster(whole, aiAssignments(whole)).nhl;
             const room = cap - capUsedFor(tri, players, s.assignments, s.teamTri, s.deadCap);
             if (rng.chance(claimChance(p, nhl, room, roster.length, CONTRACT_LIMIT))) claimants.push(tri);
           }
@@ -1575,7 +1576,7 @@ export const useGm = create<GmState>()(
             delete assignments[p.id];
             if (to === s.teamTri) {
               // a claimed player joins the NHL roster
-              const pinnedUp = players.filter((x) => x.team === to && assignments[x.id] === "NHL").length;
+              const pinnedUp = players.filter((x) => x.team === to && assignments[x.id] === "NHL" && !onReserve(x)).length;
               if (pinnedUp < NHL_ROSTER_MAX) assignments[p.id] = "NHL";
             }
             delete lineups[w.from]; delete lineups[to];
@@ -1600,7 +1601,7 @@ export const useGm = create<GmState>()(
           for (const tri in byTeam) {
             if (tri === s.teamTri || !rng.chance(chance)) continue;
             const roster = byTeam[tri];
-            const minors = splitRoster(roster, aiAssignments(roster)).minors;
+            const whole = fullStrength(roster), minors = splitRoster(whole, aiAssignments(whole)).minors; // (someone up only while others are hurt has to clear to go back down)
             const pick = aiWaiverCandidate(minors, (x) => exemptOf(s, x), (id) => !!clearMarkOf(cleared[id], year) || onWire.has(id) || claimedBy.get(id) === tri);
             if (!pick) continue;
             still.push({ playerId: pick.id, from: tri, year, placed: day, resolves: day + AI_WAIVER_DAYS, userClaim: false });
@@ -1663,6 +1664,15 @@ export const useGm = create<GmState>()(
         const o = s.onboarding ?? FRESH_ONBOARDING;
         if ((step && o.done.includes(step)) || (tip && o.tipsSeen.includes(tip))) { if (!Object.keys(patch).length) return {}; }
         return { onboarding: { ...o, ...patch, done: step && !o.done.includes(step) ? [...o.done, step] : patch.done ?? o.done, tipsSeen: tip && !o.tipsSeen.includes(tip) ? [...o.tipsSeen, tip] : patch.tipsSeen ?? o.tipsSeen } };
+      }),
+      setReserve: (id, on) => set((s) => {
+        const playerMods = { ...s.playerMods }, { ir: _, ...mod } = playerMods[id] ?? { ageDelta: 0, ovrDelta: 0 };
+        void _;
+        const opened = mod.ageDelta === 0 && LEAGUE.players.some((p) => p.id === id && p.injury); // hurt when the league began: say he's back
+        if (on || opened) playerMods[id] = { ...mod, ir: on ? "IR" : null };
+        else if (mod.ageDelta || mod.ovrDelta || mod.potDelta || mod.attr) playerMods[id] = mod;
+        else delete playerMods[id];
+        return { playerMods };
       }),
       setLtir: (id, spot) => set((s) => {
         const ltir = { ...(s.ltir ?? {}) };
@@ -1767,11 +1777,11 @@ export const useGm = create<GmState>()(
           // (left to the coach, the weakest forward, defenceman or goalie he hasn't placed drops to the minors by himself;
           // naming who goes instead can keep a bigger deal on the roster, so with the roster full both are weighed)
           const nhlWith = splitRoster(trial.filter((p) => p.team === tri), withHim).nhl;
-          if (nhlWith.length <= NHL_ROSTER_MAX) options.push({ down: null, base: capUsedFor(tri, trial, withHim, tri, s.deadCap) });
-          if (splitRoster(mine, assignments).nhl.length >= NHL_ROSTER_MAX) for (const p of nhlWith) {
+          if (activeCount(nhlWith) <= NHL_ROSTER_MAX) options.push({ down: null, base: capUsedFor(tri, trial, withHim, tri, s.deadCap) });
+          if (activeCount(splitRoster(mine, assignments).nhl) >= NHL_ROSTER_MAX) for (const p of nhlWith) {
             if (p.id === cand.id || fresh.has(p.id) || job(p.pos) !== job(cand.pos) || p.overall > cand.overall) continue;
             const as2 = { ...withHim, [p.id]: "AHL" as Assignment };
-            if (splitRoster(trial.filter((x) => x.team === tri), as2).nhl.length > NHL_ROSTER_MAX) continue;
+            if (activeCount(splitRoster(trial.filter((x) => x.team === tri), as2).nhl) > NHL_ROSTER_MAX) continue;
             options.push({ down: p, base: capUsedFor(tri, trial, as2, tri, s.deadCap) });
           }
           const opt = options.sort((x, y) => y.base - x.base || (x.down?.overall ?? 0) - (y.down?.overall ?? 0))[0];
@@ -1835,7 +1845,7 @@ export const useGm = create<GmState>()(
           // can't pin more than a full NHL roster
           const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
           const mine = players.filter((p) => p.team === s.teamTri);
-          if (mine.filter((p) => assignments[p.id] === "NHL").length > NHL_ROSTER_MAX) return {};
+          if (mine.filter((p) => assignments[p.id] === "NHL" && !onReserve(p)).length > NHL_ROSTER_MAX) return {};
         }
         return { assignments };
       }),
@@ -2461,7 +2471,7 @@ export const useGm = create<GmState>()(
         const mine = players.filter((x) => x.team === s.teamTri);
         if (mine.filter((x) => x.contract && x.contract.yearsRemaining > 0).length >= CONTRACT_LIMIT) return `You’re at the ${CONTRACT_LIMIT}-contract limit.`;
         if (capUsedFor(s.teamTri, players, s.assignments, s.teamTri, s.deadCap) + deal.capHit > currentCap(s)) return "He doesn’t fit under the cap.";
-        const nhl = splitRoster(mine, s.assignments).nhl.length;
+        const nhl = activeCount(splitRoster(mine, s.assignments).nhl);
         const lineups = { ...s.lineups }; delete lineups[s.teamTri];
         set({
           rosters: { ...s.rosters, [playerId]: s.teamTri },

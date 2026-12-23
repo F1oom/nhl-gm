@@ -47,7 +47,7 @@ import { afterScouting } from "../scoutingOffice.ts";
 import { afterArcs } from "../arcOffice.ts";
 import { afterAhl } from "../ahlOffice.ts";
 import { closeSeason } from "../reviewOffice.ts";
-import { afterMedical, ltirOut } from "../medicalOffice.ts";
+import { afterMedical, syncReserve, ltirOut } from "../medicalOffice.ts";
 import { afterRoom, roomExtras, publicRequests } from "../roomOffice.ts";
 import { medicalOf, durabilityOf, hurtPenalty } from "../../engine/medical.ts";
 import { VACANT } from "../../engine/coaches.ts";
@@ -583,6 +583,7 @@ export function simWith(fn: (s: Season) => void) {
   if (!season) return;
   if (live) finishLiveGame(); // a game left open counts before anything else is played
   ensureOwnerGoals(); // the owner's expectations are set before the first puck drops
+  syncReserve(season); // healed players you've made room for are back tonight
   syncSeason(season);
   const before = snapshot(season);
   const wasRegular = season.phase === "regular";
