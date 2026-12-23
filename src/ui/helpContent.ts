@@ -8,7 +8,7 @@ import type { View } from "./nav.ts";
 export interface PageHelp { title: string; what: string; tips: string[] }
 
 export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
-  home: { title: "Home", what: "Your club at a glance: the next game, cap space, the owner’s trust, injuries, prospects, the latest messages and stories.", tips: ["The button at the top right plays the season forward: a day, to your next game, or further.", "Every tile opens the page behind it."] },
+  home: { title: "Home", what: "Your club at a glance: the next game, cap space, the owner’s trust, injuries, prospects, the latest messages and stories.", tips: ["The button at the top right plays the season forward: a day, to your next game, or further. On the day of your game, “Play next game” beside it takes you straight to the bench.", "Every tile opens the page behind it."] },
   team: { title: "Roster & Lines", what: "Your players, your lines and how you play. The squad view shows each player’s role, form and contract; the lines tab sets your forward lines, defence pairs, goalies, special teams and tactics.", tips: ["Players outside your top 23 play for your AHL affiliate. Call someone up and you pick who goes down; send someone down and you pick who comes up.", "From the first game, players who aren’t exempt have to clear waivers to go down. Training camp is free.", "A player buried in a role below his talent gets unhappy: check the mood column."] },
   gameplan: { title: "Game plan", what: "A scouting report on your next opponent (or any club) and a plan just for them: a different style or forecheck, and line matching against their top line.", tips: ["An aggressive forecheck pays off against a defence that can’t move the puck; a trap works against fast forwards.", "A system your players haven’t run costs a little until they learn it."] },
   locker: { title: "Locker room", what: "How your room feels. Unhappy players get frustrated, then ask for a trade privately, then go public if you ignore them.", tips: ["Meet with a frustrated player: promise a bigger role, a trade or an extension, or tell him to earn it.", "Keep your promises. Breaking one costs you the whole room’s trust."] },
@@ -50,7 +50,7 @@ export const FIRST_WEEK: OnboardStep[] = [
   { key: "visit:team", label: "Meet your roster", detail: "See who you have, their roles, contracts and moods, and how your lines are set.", view: "team" },
   { key: "visit:owner", label: "Read the owner’s goals", detail: "What he expects this season, and what happens if you miss.", view: "owner" },
   { key: "visit:inbox", label: "Check your inbox", detail: "Your owner, agents and other GMs will be in touch here.", view: "inbox" },
-  { key: "played", label: "Play your first game", detail: "Use the button at the top right: sim a day, or to your next game.", view: "schedule" },
+  { key: "played", label: "Play your first game", detail: "Use the button at the top right: sim a day, or to your next game, then “Play next game” to coach it yourself.", view: "schedule" },
   { key: "live", label: "Coach a game live", detail: "From the schedule: watch it on the rink and make the calls from the bench.", view: "schedule" },
   { key: "visit:trades", label: "Look at the trade market", detail: "Offers from other GMs land here, and you can call any club yourself.", view: "trades" },
 ];

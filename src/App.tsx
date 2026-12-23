@@ -55,11 +55,12 @@ startInbox(); // events (offers, injuries, the owner...) become inbox messages
 startNews(); // league-wide events from the inbox also make the news
 import { useNav } from "./ui/nav.ts";
 import { useGm } from "./ui/store.ts";
-import { refreshTradeOffers, useSeasonTick } from "./ui/season/seasonSession.ts";
+import { refreshTradeOffers, useSeasonTick, type LiveGame as LiveHandle } from "./ui/season/seasonSession.ts";
 import { clubAccent, darkAccent } from "./ui/teamColors.ts";
 import { setScoutFog } from "./engine/offseason/scouting.ts";
 import { scoutFog } from "./engine/difficulty.ts";
 import TopBar from "./ui/TopBar.tsx";
+import LiveGame from "./ui/season/LiveGame.tsx";
 import SimProgress from "./ui/SimProgress.tsx";
 import HomePage from "./ui/HomePage.tsx";
 import MainMenu from "./ui/MainMenu.tsx";
@@ -72,6 +73,8 @@ export default function App() {
   const setView = useNav((s) => s.go);
   const club = useNav((s) => s.club);
   const menu = useNav((s) => s.menu);
+  const [live, setLive] = useState<LiveHandle | null>(null); // your game, when the top bar's button opened it
+  useEffect(() => { setLive(null); }, [view, club, menu]); // off to another page (the browser's Back, the search): the game's put by, to pick up
   const teamTri = useGm((s) => s.teamTri);
   const draftActive = useGm((s) => !!s.draft);
   const faActive = useGm((s) => !!s.fa);
@@ -105,7 +108,8 @@ export default function App() {
 
   return (
     <div className="shell">
-      <TopBar onSearch={() => setSearchOpen(true)} />
+      <TopBar onSearch={() => setSearchOpen(true)} onPlay={setLive} />
+      {live && <ErrorBoundary resetKey={live.label}><LiveGame game={live} onClose={() => { setLive(null); useSeasonTick.setState((t) => ({ n: t.n + 1 })); }} /></ErrorBoundary>}
       <main className="main" id="main" tabIndex={-1}>
         <div className="page">
           <SaveNotice />

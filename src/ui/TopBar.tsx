@@ -3,13 +3,14 @@
  * the current section's pages as tabs underneath), search, the scoreboard
  * (your next game, or your last result) and the sim control, which always
  * offers the next sensible step: a day, a week, to the next stop, through the
- * playoffs, or on to the offseason.
+ * playoffs, or on to the offseason. On the day of one of your games there's a
+ * button to play it, too.
  */
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useNav, type View } from "./nav.ts";
 import { useGm, capUsedFor, openingAllowance, currentCap, type DraftState } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
-import { getSeason, inSlices, simLong, simWith, toDay, toTheCup, useSeasonTick, peekSeason, type SimStep } from "./season/seasonSession.ts";
+import { gameDayOf, getSeason, inSlices, simLong, simWith, toDay, toTheCup, useSeasonTick, peekSeason, type LiveGame as LiveHandle, type SimStep } from "./season/seasonSession.ts";
 import { currentDay, simDay, type Season } from "../engine/season/season.ts";
 import { simPlayoffDay, simPlayoffRound } from "../engine/season/playoffs.ts";
 import { fmtDay } from "../engine/season/calendar.ts";
@@ -88,7 +89,7 @@ const menuKeys = (open: boolean, setOpen: (o: boolean) => void) => (e: ReactKeyb
 /** For the keyboard: straight past the bar and its tabs to the page. Shows only when you Tab to it. */
 const SkipLink = () => <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); const m = document.getElementById("main"); m?.focus(); m?.scrollIntoView(); }}>Skip to content</a>;
 
-export default function TopBar({ onSearch }: { onSearch: () => void }) {
+export default function TopBar({ onSearch, onPlay }: { onSearch: () => void; onPlay: (g: LiveHandle) => void }) {
   const go = useNav((s) => s.go);
   const teamTri = useGm((s) => s.teamTri);
   const fired = useGm((s) => !!s.owner.fired);
@@ -160,6 +161,7 @@ export default function TopBar({ onSearch }: { onSearch: () => void }) {
           {!fired && <button className="top-search" onClick={onSearch} aria-keyshortcuts="Control+K"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><circle cx="6.75" cy="6.75" r="4.75" /><path d="M10.5 10.5 14 14" /></svg><span className="label">Search</span><kbd>Ctrl K</kbd></button>}
           {!fired && <button className="top-help" onClick={() => useNav.getState().go("help")} aria-label="Help" title="Help: every page and every term">?</button>}
           {team && !fired && <Scoreboard you={team.tri} />}
+          {team && !fired && <PlayGame you={team.tri} onPlay={(g) => { setOpen(null); onPlay(g); }} />}
           {team && !fired && <SimControl you={team.tri} open={open === "sim"} setOpen={(o) => setOpen(o ? "sim" : null)} />}
         </div>
       </div>
@@ -293,6 +295,19 @@ export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, 
 
 function mineFromDay(season: Season, you: string, fromDay: number) {
   return season.schedule.find((g, i) => i >= season.nextGame && !g.result && g.day >= fromDay && (g.homeTri === you || g.awayTri === you));
+}
+
+/** The day of one of your games: straight to it (the jerseys, then the bench), without looking for it on the schedule. */
+function PlayGame({ you, onPlay }: { you: string; onPlay: (g: LiveHandle) => void }) {
+  const gm = useGm();
+  if (gm.draft || gm.fa) return null;
+  const season = getSeason(gm.seasonEpoch, gm.seasonYear), g = gameDayOf(season, you);
+  if (!g) return null;
+  const { blocked } = stepsFor(season, gm, you);
+  return (
+    <button className="btn-play" disabled={!!blocked} title={blocked ?? `${g.what}, ${g.home ? "hosting" : "visiting"} the ${teamByTri(g.opp)?.short ?? g.opp}. Pick the jerseys and coach it live.`}
+      onClick={() => { const l = g.start(); if (l) onPlay(l); }}>{g.begun ? "Pick up your game" : "Play next game"}</button>
+  );
 }
 
 function SimControl({ you, open, setOpen }: { you: string; open: boolean; setOpen: (o: boolean) => void }) {
