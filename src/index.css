@@ -376,12 +376,13 @@ select option { background: var(--sheet); color: var(--ink); }
 .link:hover { text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
 .link:active { color: var(--accent); }
 
-.seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--ink-3); border-radius: var(--r-ctl); overflow: hidden; background: var(--sheet); }
+.seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--ink-3); border-radius: var(--r-ctl); overflow: hidden; background: var(--sheet-2); }
 .seg button { border: 0; border-right: 1px solid var(--rule-desk); background: transparent; padding: 6px 12px; cursor: pointer; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .seg button:last-child { border-right: 0; }
-.seg button:hover { color: var(--ink); background: var(--sheet-2); }
+.seg button:hover { color: var(--ink); background: var(--sheet); }
 .seg button:active { background: var(--accent-wash); }
-.seg button[aria-checked="true"], .seg button[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); }
+/* the one you're on: bold on the sheet over a line in your club's colour, so a solid fill always means "press me" */
+.seg button[aria-checked="true"], .seg button[aria-pressed="true"] { background: linear-gradient(var(--accent), var(--accent)) bottom / 100% 3px no-repeat var(--sheet); color: var(--ink); font-weight: 600; }
 .seg button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .field, select.field, input.field {
@@ -1164,6 +1165,7 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .match3d-cams.seg, .match3d-cams .seg { border-color: var(--tv-ring); background: var(--tv-panel-soft); }
 .match3d-cams button { color: var(--tv-ink-2); border-right-color: var(--tv-line); }
 .match3d-cams button:hover { color: var(--tv-ink); background: var(--tv-line); }
+.match3d-cams button:is([aria-checked="true"], [aria-pressed="true"]) { background: linear-gradient(var(--accent-tv), var(--accent-tv)) bottom / 100% 3px no-repeat var(--tv-line); color: var(--tv-ink); font-weight: 600; }
 /* full screen for the 3D view (GamePlayback): the picture, the playback controls under it, and the bench (or the
    play-by-play) in a panel beside it that you can hide; a card to answer (an intermission, a challenge) over the picture */
 .gp-notice:empty { display: none; }
@@ -1183,7 +1185,7 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .gp-theatre .gp-controls .seg { border-color: var(--tv-ring); background: var(--tv-panel-soft); }
 .gp-theatre .gp-controls .seg button { color: var(--tv-ink-2); border-right-color: var(--tv-line); }
 .gp-theatre .gp-controls .seg button:hover { color: var(--tv-ink); background: var(--tv-line); }
-.gp-theatre .gp-controls .seg button[aria-checked="true"] { background: var(--accent-fill); color: var(--on-accent); }
+.gp-theatre .gp-controls .seg button[aria-checked="true"] { background: linear-gradient(var(--accent-tv), var(--accent-tv)) bottom / 100% 3px no-repeat var(--tv-line); color: var(--tv-ink); }
 .gp-theatre .gp-aside { grid-column: 2; grid-row: 1 / span 2; width: min(380px, 40vw); overflow-y: auto; background: var(--desk); border-left: 1px solid var(--tv-line); }
 .gp-theatre .gp-notice { position: absolute; z-index: 2; top: 64px; left: var(--sp-4); width: min(560px, calc(100% - 2 * var(--sp-4))); max-height: 70vh; overflow-y: auto; }
 .gp-theatre .gp-notice .live-break { margin-bottom: 0; }
