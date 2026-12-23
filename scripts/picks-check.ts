@@ -1,7 +1,7 @@
 /**
  * Trading later years' draft picks: the next draft's and the three after it are on the market,
  * priced for the wait and with less said about where they'll fall; general managers don't
- * mortgage the future; late rounds aren't free; and a pick traded on draft day is used by the
+ * mortgage the future; a new career starts with the picks clubs have really traded; late rounds aren't free; and a pick traded on draft day is used by the
  * club that got it, this summer and in the summers to come.
  *
  * Run:  node --import tsx scripts/picks-check.ts
@@ -15,6 +15,7 @@ const { pickValue, picksInPlay, picksAhead, planPickFactor, PICK_YEARS_AHEAD } =
 const { tradeTolerance } = await import("../src/engine/difficulty.ts");
 const { useGm, tradablePicks } = await import("../src/ui/store.ts");
 const { LEAGUE } = await import("../src/ui/league.ts");
+const { REAL_PICKS } = await import("../src/ui/realPicks.ts");
 const { usedPicks } = await import("../src/ui/pickOutlook.ts");
 
 let fails = 0;
@@ -41,6 +42,23 @@ console.log("What general managers bring up");
   check(left.every((p) => p.round !== 1) && left.length === 8, "with two of its own firsts gone, a club won't offer another");
 }
 
+console.log("A new career");
+{
+  const real = Object.entries(REAL_PICKS), firsts = real.filter(([id]) => id.endsWith("-R1"));
+  check(real.length > 80 && real.every(([id, tri]) => /^[A-Z]{3}-20(2[7-9]|3[01])-R[1-7]$/.test(id) && tris.includes(id.slice(0, 3)) && tris.includes(tri) && !id.startsWith(tri)), `${real.length} picks have really changed hands (${firsts.length} firsts)`);
+  check(real.every(([id, tri]) => G().pickOwners[id] === tri) && Object.keys(G().pickOwners).length === real.length, "it starts with them");
+  // two the news made plain: Toronto's 2027 first (Scott Laughton) and Edmonton's
+  check(G().pickOwners["TOR-2027-R1"] === "PHI" && G().pickOwners["EDM-2027-R1"] === "CHI", "Philadelphia hold Toronto's 2027 first, and Chicago Edmonton's");
+  const own = (id: string, orig: string) => G().pickOwners[id] ?? orig;
+  check(picksInPlay(tradablePicks(G()), own, "TOR", 7).every((p) => p.round > 1 || p.originalTeam !== "TOR"), "Toronto, two firsts down already, won't offer another");
+  useGm.setState({ pickOwners: {}, teamTri: "MTL" });
+  await new Promise((r) => setTimeout(r, 50));
+  await useGm.persist.rehydrate();
+  check(G().teamTri === "MTL" && Object.keys(G().pickOwners).length === 0, "a career already under way keeps the picks it has");
+  G().resetFranchise();
+  check(Object.keys(G().pickOwners).length === real.length, "starting over brings the real ones back");
+}
+
 console.log("On the market");
 G().setTeam("BOS");
 const y = G().seasonYear;
@@ -52,6 +70,7 @@ check(G().pickOwners[`BOS-${y + 4}-R1`] === "TOR" && G().pickOwners[`TOR-${y + 2
 console.log("At the draft");
 const base = [...tris];
 G().enterOffseason(base, 16);
+check(G().draft!.order.filter((t, i) => i >= 32 && t !== base[i % 32]).length === Object.keys(REAL_PICKS).filter((id) => id.includes(`-${y + 1}-`) && !id.endsWith("R1")).length, "the clubs that hold traded picks make them");
 const d0 = G().draft!, at = (id: string) => { const [tri, , r] = id.split("-"), n = Number(r.slice(1)); return (n === 1 ? [...(d0.lottery?.order ?? []), ...base.slice(d0.lottery?.order.length ?? 0)] : base).indexOf(tri) + (n - 1) * 32; };
 check(d0.year === y + 1 && years() === [1, 2, 3, 4].map((k) => y + k).join(", "), "on draft day this summer's picks are still on the market");
 const theirs = tris.find((t) => t !== "BOS" && t !== "TOR" && at(`${t}-${y + 1}-R1`) > 5)!, want = `${theirs}-${y + 1}-R1`;

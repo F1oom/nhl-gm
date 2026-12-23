@@ -34,6 +34,7 @@ const team = process.argv[2] ?? (() => {
   return Object.entries(c).sort((a, b) => b[1] - a[1])[0][0];
 })();
 G().setTeam(team);
+useGm.setState({ pickOwners: {} }); // every club with its own picks to pay for a sheet (the real Rangers have traded two firsts)
 G().enterOffseason(teams);
 G().draftSimRest();
 G().openFreeAgency();
