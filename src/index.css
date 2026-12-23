@@ -989,6 +989,7 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .tv-clock small { font-size: 0.86em; line-height: 1.1; color: var(--tv-ink-2); }
 .tv-clock b { font-size: 1.35em; font-weight: 600; line-height: 1; }
 .tv-clock .tv-word { font-size: 1.15em; font-weight: 700; }
+@container (max-width: 345px) { .tv-club .tv-crest { display: none; } .tv-bar { left: 0.5em; } } /* a very small picture: the clock matters more than the crests */
 /* under a club: its power play, the empty net, or its shootout attempts */
 .tv-under { position: absolute; top: 100%; left: 0; right: 0; height: 1.75em; display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding: 0 0.6em; background: var(--club); color: var(--on); border-top: 0.14em solid var(--line); font-weight: 700; white-space: nowrap; animation: tv-drop 260ms ease-out; }
 .tv-marks { justify-content: flex-start; background: var(--tv-bg); border-top-color: var(--tv-stripe); }
@@ -1193,15 +1194,18 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 /* the game scoreboard: on a phone, club abbreviations and no logos, so the clock never runs into the names */
 .gsb .gsb-tri { display: none; }
 .gsb .gsb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 480px) {
+@media (max-width: 560px) {
   .gsb { gap: var(--sp-2) !important; }
   .gsb .gsb-full, .gsb .gsb-logo { display: none; }
   .gsb .gsb-tri { display: inline; }
+  .gsb .gsb-name { overflow: visible; }
+  .gsb-mid { min-width: 0 !important; }
   .gsb .gsb-goals { font-size: 36px !important; }
 }
 
-/* the 3D view on a phone: the camera buttons scroll sideways rather than run off the edge */
+/* the 3D view on a phone: edge to edge, so the score bar's clock fits; the camera buttons scroll sideways rather than run off the edge */
 @media (max-width: 560px) {
+  .match3d { width: calc(100% + 2 * var(--edge)); margin: 0 calc(-1 * var(--edge)); }
   .match3d-cams { right: var(--sp-3); max-width: calc(100% - 2 * var(--sp-3)); overflow-x: auto; flex-wrap: nowrap; }
   .match3d-cams button { flex: none; padding-inline: 8px; white-space: nowrap; }
 }
