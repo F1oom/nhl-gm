@@ -114,7 +114,7 @@ All of these are size S except 4.17, 4.18 and 4.20, which are M.
 | ✅ | 4.5 | Backup goalie and power-play men tagged "Scratch". | In the code. The tag ignores the lines you set. | Use your real lineup. | Polish low |
 | ✅ | 4.6 | No prompt when your only backup goalie is hurt. | Partly. The assistant does warn about "Only 1 healthy goalie", but the lineup only says "Empty". | Add a "Call one up" button at the empty spot. | Polish low |
 | ✅ | 4.7 | Ratings differ between pages (Tarasov 75 and 76). | Happened. Roster said 75 and Game plan said 76 in my game too. | Find out why, then show one number or label the second one. | Polish low |
-| ☐ | 4.8 | Two copies of a career look the same in the list. | In the code | Add the record and the time it was saved. | Polish low |
+| ✅ | 4.8 | Two copies of a career look the same in the list. | In the code | Add the record and the time it was saved. | Polish low |
 | ☐ | 4.9 | "Teams are cut down to 30 contracts." The game's limit is 50. | Happened | Correct the sentence to match the rule. | Polish low |
 | ☐ | 4.10 | A prospect's age and birthday don't match, and an Ontario player is "scouted in Czechia". | In the code. His region comes from his nationality, not where he plays. | Work out age from the birthday on draft day, and region from his league. | Polish low |
 | ☐ | 4.11 | "Wants security" beside a one-year ask. | In the code. Everyone 30 or older gets it. | Show it only when he wants a long deal. | Polish low |

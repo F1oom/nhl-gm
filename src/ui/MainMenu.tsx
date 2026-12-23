@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
 import pkg from "../../package.json";
 import { useNav } from "./nav.ts";
+import { dayTime } from "./CareersPanel.tsx";
 import { useGm, usePlayerPool, capUsedFor, currentCap } from "./store.ts";
 import { allPlayers, teamByTri, LEAGUE } from "./league.ts";
 import { getSeason, leagueUnderway } from "./season/seasonSession.ts";
@@ -285,7 +286,7 @@ function LoadPane({ others, run, setError }: { others: CareerEntry[] | null; run
               <button onClick={() => run("Opening the career", () => switchCareer(e.id))}>
                 {e.tri ? <TeamLogo tri={e.tri} size={36} /> : <span className="mm-nologo" />}
                 <b>{e.club ?? "No club picked yet"}</b>
-                <span>{e.season ?? "Not started"}, played {day(e.savedAt)}</span>
+                <span>{e.season?.replace("-", "–") ?? "Not started"}{e.record ? `, ${e.record}` : ""}, played {dayTime(e.savedAt)}</span>
               </button>
             </li>
           ))}

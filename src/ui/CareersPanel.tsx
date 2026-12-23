@@ -10,6 +10,12 @@ const day = (iso: string) => {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 
+/** With the time, to tell two copies of a career apart. */
+export const dayTime = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+};
+
 type Ask = { kind: "delete"; id: string; name: string } | { kind: "restore"; year: number };
 
 export default function CareersPanel() {
@@ -50,7 +56,7 @@ export default function CareersPanel() {
       <section className="sheet">
         <div className="sheet-head"><h2>Your careers</h2><span className="note">{c.list.length === 1 ? "one career in this browser" : `${c.list.length} careers in this browser`}</span></div>
         <table className="tbl">
-          <thead><tr><th className="l">Club</th><th className="l">Season</th><th className="l">Last played</th><th className="l"><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th className="l">Club</th><th className="l">Season</th><th>Record</th><th className="l">Last played</th><th className="l"><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((e) => {
               const now = e.id === c.active;
@@ -59,7 +65,8 @@ export default function CareersPanel() {
                 <tr key={e.id} className={now ? "marked" : undefined}>
                   <td className="l"><span className="row-wrap" style={{ gap: "var(--sp-2)" }}>{e.tri && <TeamLogo tri={e.tri} size={20} />}<strong>{name}</strong></span></td>
                   <td className="l">{e.season ?? "Not started"}</td>
-                  <td className="l">{now ? "Playing now" : day(e.savedAt)}</td>
+                  <td className={e.record ? undefined : "dim"}>{e.record ?? "-"}</td>
+                  <td className="l">{now ? "Playing now" : dayTime(e.savedAt)}</td>
                   <td className="l">
                     {!now && (
                       <span className="row-wrap" style={{ gap: "var(--sp-2)" }}>

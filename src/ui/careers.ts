@@ -14,7 +14,7 @@
  * speed) belong to you, not a career, so they stay put.
  */
 import { useGm } from "./store.ts";
-import { saveSeason, leagueUnderway } from "./season/seasonSession.ts";
+import { saveSeason, leagueUnderway, peekSeason } from "./season/seasonSession.ts";
 import { teamByTri } from "./league.ts";
 import { saveStorage, flushSave, sealSave, shelfGet, shelfPut, shelfDelete } from "./saveStore.ts";
 import { PREFIX, summarize, type BackupFile, type Store } from "./backup.ts";
@@ -31,6 +31,8 @@ export interface CareerEntry {
   tri: string | null;
   club: string | null;
   season: string | null;
+  /** His club's record, as it was then. */
+  record?: string | null;
   /** When it was last played (put away), or started. */
   savedAt: string;
   copies: SeasonCopy[];
@@ -41,7 +43,7 @@ const INDEX = "careers";
 const careerKey = (id: string) => `career:${id}`;
 const copyKey = (id: string, year: number) => `copy:${id}:${year}`;
 const newId = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36);
-export const seasonLabel = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+export const seasonLabel = (y: number) => `${y}–${String((y + 1) % 100).padStart(2, "0")}`;
 
 /** The keys that make up a career (everything of the game's but your view settings). */
 export function careerKeys(st: Store): string[] {
@@ -63,8 +65,9 @@ export function unpackCareer(st: Store, b: BackupFile): void {
 /** The career being played, as it stands. */
 function describeActive(id: string, old?: CareerEntry): CareerEntry {
   const s = useGm.getState();
+  const sn = peekSeason(), r = s.teamTri && sn && sn.year === s.seasonYear ? sn.records[s.teamTri] : undefined;
   return {
-    id, tri: s.teamTri ?? null, club: s.teamTri ? teamByTri(s.teamTri)?.name ?? s.teamTri : null,
+    id, record: r ? `${r.w}-${r.l}-${r.otl}` : null, tri: s.teamTri ?? null, club: s.teamTri ? teamByTri(s.teamTri)?.name ?? s.teamTri : null,
     season: s.teamTri || leagueUnderway() ? seasonLabel(s.seasonYear) : null, savedAt: new Date().toISOString(), copies: old?.copies ?? [],
   };
 }

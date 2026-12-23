@@ -37,7 +37,7 @@ saveStorage.setItem("nhl-gm-rink-dim", "3d");
 saveStorage.setItem("nhl-gm-season-v1", "wpg-season");
 const wpgMain = saveStorage.getItem(MAIN_KEY);
 let c = await C.readCareers();
-check(c.list.length === 1 && c.list[0].tri === "WPG" && c.list[0].season === "2026-27", "the career being played is listed, with its club and season");
+check(c.list.length === 1 && c.list[0].tri === "WPG" && c.list[0].season === "2026–27", "the career being played is listed, with its club and season");
 const wpg = c.active;
 
 await C.startNewCareer();
