@@ -5,6 +5,7 @@ import type { TradeOffer } from "../../engine/season/offers.ts";
 import { valueOfPlayer, pickValue } from "../../engine/trades.ts";
 import { formatCap, termText } from "../../engine/contracts.ts";
 import PlayerLink from "../PlayerLink.tsx";
+import HurtTag from "../HurtTag.tsx";
 
 export const pickLabel = (id: string) => {
   const [team, year, r] = id.split("-");
@@ -24,7 +25,7 @@ export default function Deal({ offer, byId, header, actions, worth = valueOfPlay
   const capDelta = recv.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0) - send.reduce((s, p) => s + (p.contract?.capHit ?? 0), 0);
   const line = (p: LeaguePlayer) => (
     <div key={p.id} style={{ padding: "2px 0" }}>
-      <PlayerLink id={p.id} name={p.name} bold />{" "}
+      <PlayerLink id={p.id} name={p.name} bold /><HurtTag id={p.id} />{" "}
       <span className="muted small">
         {p.pos}, {p.overall} overall{(p.potential ?? 0) > p.overall ? ` (ceiling ${p.potential})` : ""}, age {p.age}, {p.contract ? `${formatCap(p.contract.capHit)} for ${termText(p.contract)}` : "unsigned"}
       </span>

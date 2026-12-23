@@ -18,6 +18,8 @@ import { allPlayers, teamByTri } from "./league.ts";
 import { seasonLabel } from "./kit.tsx";
 import { rangeLabel, LTIR_DAYS } from "../engine/medical.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
+import { outFor } from "./medicalOffice.ts";
+import { peekSeason } from "./season/seasonSession.ts";
 
 type Gm = ReturnType<typeof useGm.getState>;
 type Draft = Omit<InboxMessage, "read">;
@@ -61,11 +63,12 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
       for (const o of fresh) {
         const want = o.youSend.map((id) => byId.get(id)?.name ?? "a player");
         const give = o.youReceive.map((id) => byId.get(id)?.name ?? "a player");
+        const hurt = [...o.youReceive, ...o.youSend].flatMap((id) => { const out = outFor(peekSeason(), id); return out ? [`${byId.get(id)?.name} is ${out}.`] : []; }).map((x) => ` ${x}`).join("");
         const picksIn = o.recvPicks.length ? `${give.length ? " plus " : ""}${o.recvPicks.length} draft pick${o.recvPicks.length === 1 ? "" : "s"}` : "";
         const picksOut = o.sendPicks.length ? `${want.length ? " and " : ""}${o.sendPicks.length} of your picks` : "";
         out.push({ id: `offer-${o.id}`, kind: "trade", year: y, when: o.phase === "offseason" ? "Offseason" : `Day ${o.day}`,
           title: o.kind === "cap" ? `${short(o.from)} offer ${give[0]} for your cap room` : o.kind === "sell" ? `${short(o.from)} shopping ${give[0]}` : o.kind === "goalie" ? `${short(o.from)} want your goalie, ${want[0]}` : `${short(o.from)} offer for ${want[0] ?? "your pick"}`,
-          body: want.length || o.sendPicks.length ? `The ${full(o.from)} want ${list(want)}${picksOut}, and would send ${list(give)}${picksIn}. ${o.reason}` : `The ${full(o.from)} would send ${list(give)}${picksIn}. ${o.reason}`,
+          body: want.length || o.sendPicks.length ? `The ${full(o.from)} want ${list(want)}${picksOut}, and would send ${list(give)}${picksIn}. ${o.reason}${hurt}` : `The ${full(o.from)} would send ${list(give)}${picksIn}. ${o.reason}${hurt}`,
           links: [{ label: "Review the offer", view: "trades" }, { label: `${short(o.from)} club page`, club: o.from }] });
       }
     }

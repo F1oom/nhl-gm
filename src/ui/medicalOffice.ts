@@ -214,4 +214,12 @@ export function estimateFromToday(i: Injury, today: number): string {
   const lo = Math.max(1, i.day + i.est[0] - today), hi = Math.max(lo + 1, i.day + i.est[1] - today);
   return rangeLabel([lo, hi]);
 }
+/** How long he's out, to go beside his name ("out 8 to 9 weeks"), or null if he's healthy or the season's over. */
+export function outFor(season: Season | null, id: number): string | null {
+  const gm = useGm.getState(), i = season && season.year === gm.seasonYear && season.phase !== "complete" && !gm.draft && !gm.fa ? active(season, id) : undefined;
+  if (!i) return null;
+  if (i.severity === "season-ending" || typeOf(i.type)?.seasonEnding) return "out for the season";
+  const est = estimateFromToday(i, currentDay(season!));
+  return est === "Day-to-day" ? "hurt, day to day" : `out ${est.replace(/(\d)-(\d)/, "$1 to $2").replace(/^A/, "a")}`;
+}
 export type { LtirSpot };

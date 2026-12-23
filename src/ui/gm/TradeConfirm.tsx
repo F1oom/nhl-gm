@@ -4,6 +4,7 @@ import type { TradeOffer } from "../../engine/season/offers.ts";
 import { formatCap } from "../../engine/contracts.ts";
 import { teamByTri } from "../league.ts";
 import Confirm from "../Confirm.tsx";
+import HurtTag from "../HurtTag.tsx";
 import { pickLabel } from "./Deal.tsx";
 
 type ById = Map<number, LeaguePlayer>;
@@ -25,7 +26,8 @@ export default function TradeConfirm({ offer: o, byId, onYes, onNo }: { offer: T
   const side = (label: string, ids: number[], picks: string[]) => (
     <div>
       <div className="small muted">{label}</div>
-      {names(ids, picks, byId).map((n) => <div key={n}><strong>{n}</strong></div>)}
+      {ids.map((id) => <div key={id}><strong>{names([id], [], byId)[0]}</strong><HurtTag id={id} /></div>)}
+      {names([], picks, byId).map((n) => <div key={n}><strong>{n}</strong></div>)}
       {!ids.length && !picks.length && <div className="muted">Nothing</div>}
     </div>
   );

@@ -9,6 +9,7 @@ import TeamLink from "../TeamLink.tsx";
 import { hourLabel } from "../../engine/season/deadlineDesk.ts";
 import { tradeTerms } from "../tradeOffice.ts";
 import { peekSeason } from "../season/seasonSession.ts";
+import HurtTag from "../HurtTag.tsx";
 import TradeConfirm, { tradeResult } from "./TradeConfirm.tsx";
 
 const pickLabel = (id: string) => {
@@ -41,7 +42,7 @@ export default function OffersPanel() {
   const worth = (p: LeaguePlayer | undefined) => (p ? terms.worth(p) : 0);
   const line = (p: LeaguePlayer | undefined) => p && (
     <div key={p.id} style={{ padding: "2px 0" }}>
-      <PlayerLink id={p.id} name={p.name} bold />{" "}
+      <PlayerLink id={p.id} name={p.name} bold /><HurtTag id={p.id} />{" "}
       <span className="muted small">
         {p.pos}, {p.overall} overall{(p.potential ?? 0) > p.overall ? ` (ceiling ${p.potential})` : ""}, age {p.age}, {p.contract ? `${formatCap(p.contract.capHit)} for ${termText(p.contract)}` : "unsigned"}
       </span>
