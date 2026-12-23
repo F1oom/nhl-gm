@@ -56,7 +56,7 @@ export default function CareersPanel() {
               const now = e.id === c.active;
               const name = e.club ?? "No club picked yet";
               return (
-                <tr key={e.id} className={now ? "mine" : undefined}>
+                <tr key={e.id} className={now ? "marked" : undefined}>
                   <td className="l"><span className="row-wrap" style={{ gap: "var(--sp-2)" }}>{e.tri && <TeamLogo tri={e.tri} size={20} />}<strong>{name}</strong></span></td>
                   <td className="l">{e.season ?? "Not started"}</td>
                   <td className="l">{now ? "Playing now" : day(e.savedAt)}</td>

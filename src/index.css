@@ -13,7 +13,8 @@
  * read, figures included: they're all one width, so columns line up. IBM Plex Mono
  * is kept for clocks, scores and keyboard keys. One colour, your club's primary,
  * marks what's yours and what's selected: the colour itself as a fill (set at
- * runtime as --accent-fill), darkened to read as text (--accent). Green, amber and red mean good, caution and bad.
+ * runtime as --accent-fill), darkened to read as text (--accent). Your
+ * club's rows get a stripe of it and stay in ink, so it never looks like a status. Green, amber and red mean good, caution and bad.
  *
  * The 3D match view stays a dark broadcast: its colours are the --tv tokens.
  */
@@ -39,6 +40,7 @@
   --on-accent: oklch(97% 0.006 245);
   --accent: oklch(32% 0.07 255);
   --accent-wash: color-mix(in oklab, var(--accent-fill) 16%, var(--sheet));
+  --stripe: inset 4px 0 0 var(--accent-fill), inset 5px 0 0 var(--accent);
   --accent-line: color-mix(in oklab, var(--accent) 55%, var(--sheet));
   --team: var(--accent-fill);
   --focus: oklch(46% 0.15 255);
@@ -155,8 +157,8 @@ select option { background: var(--sheet); color: var(--ink); }
 .menu button { width: 100%; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 0; background: none; color: var(--ink); font-family: var(--display); font-weight: 500; font-size: 15px; text-align: left; cursor: pointer; }
 .menu button:hover, .menu button:focus-visible { background: var(--sheet-2); }
 .menu button:active { background: var(--accent-wash); }
-.menu button[aria-current="page"] { background: var(--accent-wash); color: var(--accent); }
-.count { margin-left: auto; min-width: 0; padding: 0; background: none; color: var(--accent); font-family: var(--body); font-size: var(--fs-sm); font-weight: 600; line-height: 1; text-align: right; }
+.menu button[aria-current="page"] { background: var(--accent-wash); }
+.count { margin-left: auto; min-width: 0; padding: 0; background: none; color: var(--ink); font-family: var(--body); font-size: var(--fs-sm); font-weight: 600; line-height: 1; text-align: right; }
 .dot { margin-left: auto; width: 6px; height: 6px; background: var(--accent-fill); }
 .topbar-tools { margin-left: auto; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .top-search { display: flex; align-items: center; gap: var(--sp-2); height: 34px; padding: 0 10px; border: 1px solid var(--ink-3); border-radius: var(--r-ctl); background: var(--sheet); color: var(--ink-3); font-family: var(--body); font-size: var(--fs-sm); cursor: pointer; }
@@ -351,15 +353,18 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .tbl td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; font-family: var(--body); font-size: 16px; line-height: 1.4; color: var(--ink); }
 .tbl td.l, .tbl td.c, .tbl td.role-cell, .tbl td .plink, .tbl td .linkish, .tbl td .role-cell { font-family: var(--body); font-size: 15px; }
 .tbl tbody tr:hover td { background: var(--sheet-2); }
-.tbl tbody tr.mine:hover td { background: color-mix(in oklab, var(--accent-fill) 22%, var(--sheet)); }
+.tbl tbody tr.picked:hover td { background: color-mix(in oklab, var(--accent-fill) 22%, var(--sheet)); }
 .tbl tr:last-child td { border-bottom: 0; }
 .tbl .l { text-align: left; }
 .tbl td.wrap { white-space: normal; min-width: 16ch; }
 .tbl .c { text-align: center; }
 .tbl .dim { color: var(--ink-3); }
 .tbl .strong { font-weight: 600; }
-.tbl tr.mine td { background: var(--accent-wash); color: var(--accent); font-weight: 500; }
-.tbl tr.mine td .plink, .tbl tr.mine td a { color: var(--accent); }
+/* your club's row: a stripe of its colour, with a darker edge so a pale one still shows; the words stay ink */
+.tbl tr.mine > td { font-weight: 600; }
+.tbl tr.mine > td:first-child { box-shadow: var(--stripe); }
+.tbl tr.picked td { background: var(--accent-wash); } /* the one you've selected or opened */
+.tbl tr.marked td { background: var(--sheet-2); } /* the current one, or a milestone */
 .tbl tr.group td { background: var(--sheet-2); font-family: var(--display); font-weight: 600; color: var(--ink); font-size: var(--fs-sm); text-align: left; padding: 8px var(--side); border-bottom: 1px solid var(--rule-strong); }
 .tbl th.sortable { user-select: none; }
 .th-sort { all: unset; cursor: pointer; display: inline-flex; gap: 3px; align-items: baseline; }
@@ -392,7 +397,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .badge.good { background: var(--good-wash); color: var(--good); border-color: transparent; }
 .badge.warn { background: var(--warn-wash); color: var(--warn); border-color: transparent; }
 .badge.bad { background: var(--bad-wash); color: var(--bad); border-color: transparent; }
-.badge.accent { background: var(--accent-wash); color: var(--accent); border-color: transparent; }
+.badge.accent { color: var(--ink); border-color: var(--ink-3); }
 .chip-team { display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: 0; flex: none; box-shadow: 0 0 0 1px var(--rule-desk); }
 .muted { color: var(--ink-2); }
 .faint { color: var(--ink-3); }
@@ -401,7 +406,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .good-t { color: var(--good); }
 .warn-t { color: var(--warn); }
 .bad-t { color: var(--bad); }
-.accent-t { color: var(--accent); }
+.accent-t { color: var(--ink); font-weight: 600; }
 .num { font-variant-numeric: tabular-nums; }
 .row { display: flex; align-items: center; gap: var(--sp-2); }
 .row-wrap { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
@@ -592,7 +597,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .role-cell { font-size: var(--fs-sm); color: var(--ink-2); font-weight: 500; }
 .ovr { display: inline-block; min-width: 32px; padding: 1px 0; border-radius: var(--r-chip); text-align: center; font-family: var(--body); font-weight: 600; font-size: 15px; }
 .ovr.elite { background: var(--accent-fill); color: var(--on-accent); }
-.ovr.top { background: var(--accent-wash); color: var(--accent); }
+.ovr.top { background: var(--accent-wash); color: var(--ink); }
 .ovr.reg { background: var(--sheet-2); color: var(--ink); }
 .ovr.depth { background: transparent; color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--rule-desk); }
 .squad-figures { margin-top: var(--sp-5); }
@@ -632,7 +637,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .preview-mine p { max-width: 75ch; }
 .preview-team { display: grid; gap: 4px; }
 .preview-team p { max-width: 75ch; }
-.preview-team.mine { background: var(--accent-wash); padding: var(--sp-2); }
+.list > .preview-team.mine { box-shadow: var(--stripe); margin: 0 calc(-1 * var(--edge)); padding-left: var(--edge); padding-right: var(--edge); }
 
 /* game plan */
 .gp-figs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 2px solid var(--rule-strong); }

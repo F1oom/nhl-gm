@@ -72,7 +72,7 @@ You already chose the serif numbers, the club stripe and the hockey card (D1 to 
 |---|---|---|---|---|---|---|
 | ✅ | 3.1 | **Tables don't line up with their headings.** | Happened, 18 px off. | One 24 px edge for all tables, 16 px on phones. | S | UI T1 |
 | ✅ | 3.2 | **Serif numbers** (your choice). | Not a bug | As specified in D1, with true minus signs. | M | UI D1, F1, F2 |
-| ☐ | 3.3 | **Club-color stripe** (your choice). | Not a bug | As specified in D2, with "selected" and "current" rows given their own look. | M | UI D2, C1 |
+| ✅ | 3.3 | **Club-color stripe** (your choice). | Not a bug | As specified in D2, with "selected" and "current" rows given their own look. | M | UI D2, C1 |
 | ☐ | 3.4 | **Hockey-card player card** (your choice). | Not a bug | As specified in D3, except commas in the facts line. See [Where the reports disagree](#where-the-reports-disagree). | M | UI D3, S2, part of C3 |
 | ☐ | 3.5 | **Phone: three dialogs break.** | Happened for the box score and roster move, where text prints over text. Report's picture for the prospect card. | Let the heading wrap, pin Close to the corner and stack the content. | S | UI P1 |
 | ☐ | 3.6 | **Phone: tables hide the key columns.** | Happened. Home standings hide points, and League stats hides games, goals and points. | Keep the name in place, put the key columns first and fade the edge when there's more. | M | UI P2 |

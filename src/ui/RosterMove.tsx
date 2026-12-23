@@ -136,7 +136,7 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
           <thead><tr><th /><th className="l">Player</th><th className="l">Pos</th><th>Age</th><th>OVR</th><th>Cap hit</th><th className="l">Waivers</th></tr></thead>
           <tbody>
             {nobodyOk && (
-              <tr className={pick === null ? "mine" : undefined} onClick={() => { setPick(null); setErr(null); }}>
+              <tr className={pick === null ? "picked" : undefined} onClick={() => { setPick(null); setErr(null); }}>
                 <td><input type="radio" name="pick" checked={pick === null} onChange={() => setPick(null)} aria-label={nobodyLabel} /></td>
                 <td className="l" colSpan={6}>{nobodyLabel}</td>
               </tr>
@@ -145,7 +145,7 @@ function Picker({ mode, id, close }: { mode: Mode; id: number; close: () => void
               const no = blocked(p);
               const st = status(p);
               return (
-                <tr key={p.id} className={pick === p.id ? "mine" : no ? "faint" : undefined} onClick={() => { if (!no) { setPick(p.id); setErr(null); } }} title={no ?? undefined}>
+                <tr key={p.id} className={pick === p.id ? "picked" : no ? "faint" : undefined} onClick={() => { if (!no) { setPick(p.id); setErr(null); } }} title={no ?? undefined}>
                   <td><input type="radio" name="pick" disabled={!!no} checked={pick === p.id} onChange={() => setPick(p.id)} aria-label={p.name} /></td>
                   <td className="l">{p.name}{hurt.has(p.id) && <span className="bad-t xs"> injured</span>}</td>
                   <td className="l dim">{p.pos}</td>

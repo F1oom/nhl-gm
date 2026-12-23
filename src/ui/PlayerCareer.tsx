@@ -100,7 +100,7 @@ export default function PlayerCareer({ id, isG, league, ahl = [] }: { id: number
             </thead>
             <tbody>
               {rows.map((x, i) => (
-                <tr key={i} className={x.game ? "mine" : undefined}>
+                <tr key={i} className={x.game ? "marked" : undefined}>
                   <td className="l">{label(x.r[0])}{x.game && <span className="badge accent" style={{ marginLeft: 6 }}>{x.live ? "In progress" : "This league"}</span>}</td>
                   <td className="l">{x.r[2]}</td>
                   {showLeague && <td className="l dim">{x.r[1]}</td>}

@@ -67,7 +67,7 @@ export default function TradeCenter() {
     requestAnimationFrame(() => {
       showOnPage(builder.current);
       // each list scrolls on its own: his row too
-      builder.current?.querySelectorAll<HTMLElement>("tr.mine").forEach((tr) => { const box = tr.closest<HTMLElement>(".tbl-wrap"); if (box) box.scrollTop = tr.offsetTop - box.clientHeight / 2; });
+      builder.current?.querySelectorAll<HTMLElement>("tr.picked").forEach((tr) => { const box = tr.closest<HTMLElement>(".tbl-wrap"); if (box) box.scrollTop = tr.offsetTop - box.clientHeight / 2; });
     });
   }, [start]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -177,7 +177,7 @@ export default function TradeCenter() {
             {players.map((p) => {
               const on = pset.has(p.id);
               return (
-                <tr key={p.id} className={on ? "mine" : undefined} onClick={() => tog(p.id)} style={{ cursor: "pointer" }}>
+                <tr key={p.id} className={on ? "picked" : undefined} onClick={() => tog(p.id)} style={{ cursor: "pointer" }}>
                   <td className="c"><input type="checkbox" readOnly checked={on} aria-label={`Include ${p.name}`} /></td>
                   <td className="l"><PlayerLink id={p.id} name={p.name} />{missOf(p) > 0 && <span className="bad-t xs" title={`Injured: out for about ${Math.round(missOf(p) * 100)}% of what's left of the season. The time he misses is priced into his value.`}> injured</span>}</td>
                   <td className="l dim">{p.pos}</td>
@@ -194,7 +194,7 @@ export default function TradeCenter() {
             {picks.map((p) => {
               const on = pkset.has(p.id);
               return (
-                <tr key={p.id} className={on ? "mine" : undefined} onClick={() => togPk(p.id)} style={{ cursor: "pointer" }}>
+                <tr key={p.id} className={on ? "picked" : undefined} onClick={() => togPk(p.id)} style={{ cursor: "pointer" }}>
                   <td className="c"><input type="checkbox" readOnly checked={on} aria-label={`Include round ${p.round} pick`} /></td>
                   <td className="l" colSpan={4}>Round {p.round}{p.round === 1 && <span className="faint">, {slotText(useGm.getState(), peekSeason(), p.originalTeam)}</span>}{p.originalTeam !== (pset === sendP ? you : partner) ? <span className="faint"> (from {p.originalTeam})</span> : null}</td>
                   <td>{pickWorth(p).toFixed(0)}</td>
@@ -233,7 +233,7 @@ export default function TradeCenter() {
           <div className="stat"><div className="v">{sendValue.toFixed(0)}</div><div className="k">value you give, {formatCap(sendCap)} in salary{sentPlayers.length > Math.max(1, recvdPlayers.length) && <span title="Quantity doesn’t buy quality: past as many players as they send back, each extra one is a roster spot they have to clear, so it counts for less with them.">. Extra players count for less with them</span>}</div></div>
           <div className="stat"><div className="v">{estimated ? "~" : ""}{recvShown.toFixed(0)}</div><div className="k">value you get{estimated ? " (your scouts' estimate)" : ""}, {formatCap(recvCap)} in salary</div></div>
           <div className="stat">
-            <div className={`v ${Math.abs(balance) < 4 ? "good-t" : balance > 0 ? "warn-t" : "accent-t"}`}>{Math.abs(balance) < 4 ? "Even" : balance > 0 ? `−${balance.toFixed(0)}` : `+${(-balance).toFixed(0)}`}</div>
+            <div className={`v ${Math.abs(balance) < 4 ? "good-t" : balance > 0 ? "warn-t" : "good-t"}`}>{Math.abs(balance) < 4 ? "Even" : balance > 0 ? `−${balance.toFixed(0)}` : `+${(-balance).toFixed(0)}`}</div>
             <div className="k">{Math.abs(balance) < 4 ? "a fair deal" : balance > 0 ? "you overpay" : "in your favor"}</div>
           </div>
         </div>

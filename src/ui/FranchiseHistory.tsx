@@ -126,7 +126,7 @@ export default function FranchiseHistory({ tri }: { tri: string }) {
             <thead><tr><th className="l">Season</th><th>GP</th><th>W</th><th>L</th>{ties && <th>T</th>}<th>OTL</th><th>PTS</th><th>GF</th><th>GA</th><th className="l">Playoffs</th></tr></thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={`${r.y}-${r.game ? "g" : "r"}`} className={r.game ? "mine" : undefined}>
+                <tr key={`${r.y}-${r.game ? "g" : "r"}`} className={r.game ? "marked" : undefined}>
                   <td className="l">
                     {label(r.y)}{r.game && <span className="badge accent" style={{ marginLeft: 6 }} title="Played in this league">This league</span>}
                     {r.name !== (teamByTri(tri)?.name ?? "") && <div className="xs faint">{r.name}</div>}

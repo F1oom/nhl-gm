@@ -57,7 +57,7 @@ export default function History() {
               </thead>
               <tbody>
                 {seasons.map((s) => (
-                  <tr key={s.year} className={s.champion === s.userTeam ? "mine" : undefined} style={{ verticalAlign: "top" }}>
+                  <tr key={s.year} className={s.champion === s.userTeam ? "marked" : undefined} style={{ verticalAlign: "top" }}>
                     <td className="l strong">{seasonLabel(s.year)}</td>
                     <td className="l strong"><TeamLink tri={s.champion} label={shortName(s.champion)} /></td>
                     <td className="l"><TeamLink tri={s.awards.presidentsTeam} label={shortName(s.awards.presidentsTeam)} /><div className="xs faint">{s.awards.presidentsDetail}</div></td>

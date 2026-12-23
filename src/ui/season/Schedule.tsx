@@ -243,7 +243,7 @@ export default function Schedule() {
     const opp = homeGame ? r.away : r.home;
     const isNext = nextGame?.key === r.key;
     return (
-      <tr key={r.key} className={isNext ? "mine" : undefined}>
+      <tr key={r.key} className={isNext ? "marked" : undefined}>
         <td className="l dim" style={{ width: 36 }}>{r.label}</td>
         {r.day !== undefined && <td className="l dim" style={{ width: 90 }}>{fmtDay(season.year, r.day, true)}</td>}
         <td className="l"><span className="faint" style={{ display: "inline-block", width: 22 }}>{homeGame ? "vs" : "at"}</span><TeamLink tri={opp} label={teamByTri(opp)?.name ?? opp} />{mqOf(r) && <span className="badge accent" style={{ marginLeft: 6 }} title={`${mqOf(r)!.event.venue}, ${mqOf(r)!.event.city}`}>{mqOf(r)!.event.name}</span>}</td>

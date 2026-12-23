@@ -92,7 +92,7 @@ export default function ProspectsPage() {
                       const junior = backToJunior(p, startYear);
                       return (
                         <Fragment key={p.id}>
-                          <tr className={isOpen ? "mine" : undefined}>
+                          <tr className={isOpen ? "picked" : undefined}>
                             <td className="l"><button className="link strong" onClick={() => setOpen(isOpen ? null : p.id)} aria-expanded={isOpen}>{p.name}</button>{p.wjc?.length ? <span className="badge accent" style={{ marginLeft: 6 }} title={p.wjc.join(", ")}>WJC</span> : null}</td>
                             <td className="l dim">{p.pos}</td>
                             <td>{ageIn(p.born, year)}</td>
