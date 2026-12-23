@@ -10,7 +10,7 @@
 import { useState } from "react";
 import type { MapShot } from "../engine/season/boxscore.ts";
 import { SHOT_ZONES, ZONE_NAME, SHOT_TYPE_LABEL, shotDistance, zoneOf, type ShotZone } from "../engine/sim/shotLoc.ts";
-import { barColor } from "./teamColors.ts";
+import { barColor, visitorColor } from "./teamColors.ts";
 import type { Season } from "../engine/season/season.ts";
 import { NET_SPOTS, NET_LABEL, type NetSpot } from "../engine/sim/net.ts";
 import { periodLabel } from "./format.ts";
@@ -63,7 +63,7 @@ export function GameShotMap({ homeTri, awayTri, home, away, nameOf }: { homeTri:
   const [blocked, setBlocked] = useState(false);
   const periods = [...new Set([...home, ...away].map((s) => s.period))].sort((a, b) => a - b);
   const keep = (s: MapShot) => (!period || s.period === period) && (blocked || s.result !== "block");
-  const hc = barColor(homeTri), ac = barColor(awayTri);
+  const hc = barColor(homeTri), ac = visitorColor(homeTri, awayTri);
   const title = (tri: string, s: MapShot) => `${periodLabel(s.period)}: ${tri} ${nameOf(s.shooter)}, ${s.rebound ? "rebound, " : s.rush ? "off the rush, " : ""}${SHOT_TYPE_LABEL[s.type]} from ${Math.round(shotDistance(s))} ft, ${s.emptyNet ? "into an empty net" : RESULT_LABEL[s.result]}`;
   const line = (tri: string, xs: MapShot[]) => {
     const ys = xs.filter((s) => !period || s.period === period);

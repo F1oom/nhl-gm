@@ -5,6 +5,7 @@
  * hour at a time, with the calls on your line. Afterwards, the recap: every
  * deal, winners and losers.
  */
+import { count } from "../engine/words.ts";
 import { signed } from "./format.ts";
 import { useMemo, useState } from "react";
 import { useGm, usePlayerPool } from "./store.ts";
@@ -60,7 +61,7 @@ export default function DeadlinePage() {
       {isDay && season && (
         <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--warn)" }}>
           <div className="row" style={{ gap: "var(--sp-3)", flexWrap: "wrap", alignItems: "center" }}>
-            <div className="stat"><div className="v">{hourLabel(desk.hour)}</div><div className="k">{CLOSE_HOUR - desk.hour} hour{CLOSE_HOUR - desk.hour === 1 ? "" : "s"} to the buzzer</div></div>
+            <div className="stat"><div className="v">{hourLabel(desk.hour)}</div><div className="k">now, {CLOSE_HOUR - desk.hour} hour{CLOSE_HOUR - desk.hour === 1 ? "" : "s"} to the buzzer</div></div>
             <div className="stat"><div className="v">{dayDeals.length}</div><div className="k">trades so far today</div></div>
             <span className="spacer" />
             <button className="btn btn-primary" onClick={() => { advanceDeadlineHour(season); bump((x) => x + 1); }}>Run the clock to {hourLabel(desk.hour + 1)}</button>
@@ -68,7 +69,7 @@ export default function DeadlinePage() {
             <button className="btn btn-quiet" onClick={() => go("trades")}>Make a trade</button>
           </div>
           <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>
-            {mine ? `You’re ${mine.stance === "buyer" ? "a buyer" : mine.stance === "seller" ? "a seller" : "on the bubble"}: ${mine.back <= 0 ? `${-mine.back} points clear of the last playoff spot` : `${mine.back} points out`}, with ${formatCap(Math.max(0, mine.room))} in cap space and the biggest need ${GROUP_WORDS[mine.need]}.` : ""} Calls come in as the hours pass, and each comes off the table at the time shown. You can retain up to half of a player’s salary when you trade him (three retained contracts at a time).
+            {mine ? `You’re ${mine.stance === "buyer" ? "a buyer" : mine.stance === "seller" ? "a seller" : "on the bubble"}: ${mine.back <= 0 ? `${count(-mine.back, "point")} clear of the last playoff spot` : `${count(mine.back, "point")} out`}, with ${formatCap(Math.max(0, mine.room))} in cap space and the biggest need ${GROUP_WORDS[mine.need]}.` : ""} Calls come in as the hours pass, and each comes off the table at the time shown. You can retain up to half of a player’s salary when you trade him (three retained contracts at a time).
           </p>
         </section>
       )}

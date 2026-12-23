@@ -4,6 +4,7 @@
  * recent and upcoming games, and injuries. Read-only, with a shortcut to
  * propose a trade.
  */
+import { count } from "../engine/words.ts";
 import { signed } from "./format.ts";
 import { estimateFromToday } from "./medicalOffice.ts";
 import { ClubShotProfile } from "./ShotMap.tsx";
@@ -145,7 +146,7 @@ function Club({ tri }: { tri: string }) {
         title={team.name}
         club={tri}
         sub={played
-          ? `${ordinal(divRank)} in the ${team.division}, ${ordinal(confRank)} in the ${team.conference} Conference. ${rec.w}-${rec.l}-${rec.otl}, ${rec.pts} points in ${seasonLabel(season.year)}.`
+          ? `${ordinal(divRank)} in the ${team.division}, ${ordinal(confRank)} in the ${team.conference} Conference. ${rec.w}-${rec.l}-${rec.otl}, ${count(rec.pts, "point")} in ${seasonLabel(season.year)}.`
           : `${team.division} Division, ${team.conference} Conference. No games yet in ${seasonLabel(season.year)}.`}
         actions={<>
           <Seg label="View" value={view} onChange={setView} options={[{ v: "club", label: "Club" }, { v: "history", label: "History" }]} />
@@ -158,9 +159,9 @@ function Club({ tri }: { tri: string }) {
       {/* the cap bar in this club's own colour; buttons stay yours */}
       <section className="sheet sheet-pad" style={{ marginBottom: "var(--sp-4)", "--accent-fill": colour.fill, "--accent": colour.text } as CSSProperties}>
         <div className="stats" style={{ marginBottom: "var(--sp-3)" }}>
-          {played && <div className="stat"><div className="v">{rec.pts}</div><div className="k">points in {rec.gp} games</div></div>}
+          {played && <div className="stat"><div className="v">{rec.pts}</div><div className="k">points in {count(rec.gp, "game")}</div></div>}
           {played && <div className="stat"><div className={`v ${rec.gf - rec.ga > 0 ? "good-t" : rec.gf - rec.ga < 0 ? "bad-t" : ""}`}>{signed(rec.gf - rec.ga)}</div><div className="k">goal differential ({rec.gf} for, {rec.ga} against)</div></div>}
-          <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">of {formatCap(cap)} cap</div></div>
+          <div className="stat"><div className="v">{formatCap(capUsed)}</div><div className="k">payroll, of a {formatCap(cap)} cap</div></div>
           <div className="stat"><div className={`v ${cap - capUsed < 0 ? "bad-t" : ""}`}>{formatCap(Math.abs(cap - capUsed))}</div><div className="k">{cap - capUsed >= 0 ? "cap space" : "over the cap"}</div></div>
           <div className="stat"><div className="v">{activeCount(nhl)}<span className="faint" style={{ fontSize: "var(--fs-md)" }}> + {minors.length}</span></div><div className="k">NHL roster + minors</div></div>
         </div>

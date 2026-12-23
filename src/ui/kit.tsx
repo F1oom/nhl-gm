@@ -1,12 +1,15 @@
 /** Small shared building blocks for the front-office design system (see index.css). */
 import { useState, type ReactNode } from "react";
 import TeamLogo from "./TeamLogo.tsx";
+import { PageTip } from "./Onboarding.tsx";
+import { useNav } from "./nav.ts";
 import { clubAccent } from "./teamColors.ts";
 
 /** `club`: the page is about that club, so its crest leads and its colour runs under the heading. */
 export function PageHead({ title, sub, actions, club }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; club?: string }) {
   const c = club ? clubAccent(club) : null;
-  return (
+  const view = useNav((s) => s.view);
+  return (<>
     <header className={`page-head${c ? " of-club" : ""}`} style={c ? { borderBottomColor: c.fill, background: `linear-gradient(${c.text}, ${c.text}) bottom / 100% 1px no-repeat` } : undefined}>
       {club && <TeamLogo tri={club} size={64} />}
       <div className="titles">
@@ -15,7 +18,8 @@ export function PageHead({ title, sub, actions, club }: { title: ReactNode; sub?
       </div>
       {actions && <div className="actions">{actions}</div>}
     </header>
-  );
+    <PageTip view={view} />
+  </>);
 }
 
 export function Sheet({ title, note, tools, children, foot, pad = true, className = "", id }: {

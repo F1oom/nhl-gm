@@ -52,7 +52,7 @@ export default function OwnerPage() {
           <div className="stat"><div className="v">{owner.trust}</div><div className="k">owner’s trust, out of 100</div></div>
           <div className="stat"><div className={`v ${status.tone ? `${status.tone}-t` : ""}`}>{status.label}</div><div className="k">job security</div></div>
           <div className="stat"><div className="v">{tenure === 0 ? "1st" : tenure}</div><div className="k">{tenure === 0 ? "season on the job" : `season${tenure === 1 ? "" : "s"} completed here`}</div></div>
-          {lastReview && <div className="stat"><div className={`v ${lastReview.trustAfter >= lastReview.trustBefore ? "good-t" : "bad-t"}`}>{fmtDelta(lastReview.trustAfter - lastReview.trustBefore)}</div><div className="k">at the {seasonLabel(lastReview.year)} review</div></div>}
+          {lastReview && <div className="stat"><div className={`v ${lastReview.trustAfter >= lastReview.trustBefore ? "good-t" : "bad-t"}`}>{fmtDelta(lastReview.trustAfter - lastReview.trustBefore)}</div><div className="k">trust at the {seasonLabel(lastReview.year)} review</div></div>}
         </div>
         <Meter pct={owner.trust} over={owner.trust < HOT_SEAT} />
         <p className="small muted" style={{ marginTop: "var(--sp-2)" }}>

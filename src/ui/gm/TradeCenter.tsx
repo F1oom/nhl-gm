@@ -173,7 +173,7 @@ export default function TradeCenter() {
       <div className="sheet-head"><h2>{title}</h2><div className="tools">{tools}</div></div>
       <div className="tbl-wrap" style={{ maxHeight: 420, overflowY: "auto" }}>
         <table className="tbl compact">
-          <thead><tr><th style={{ width: 28 }} /><th className="l">Player</th><th className="l">Pos</th><th>OVR</th><th>Cap hit</th><th title="Trade value">Value</th></tr></thead>
+          <thead><tr><th style={{ width: 28 }} /><th className="l">Player</th><th className="l">Pos</th><th>OVR</th><th>Cap hit</th><th className="l" title="NMC: no-move clause. NTC: no-trade clause. Either way he has to agree to where he goes.">Clause</th><th title="Trade value">Value</th></tr></thead>
           <tbody>
             {players.map((p) => {
               const on = pset.has(p.id);
@@ -185,19 +185,20 @@ export default function TradeCenter() {
                   {(() => { const { known, report: r } = see(p); const sure = known.level >= 3; return <>
                     <td className="strong">{known.ovrExact ? p.overall : <span className="range" title="Your scouts' range">{rangeText(r.ovrLo, r.ovrHi)}</span>}</td>
                     <td className="dim">{p.contract ? formatCap(p.contract.capHit) : ""}</td>
+                    <td className="l dim">{p.contract && p.contract.clause !== "none" ? p.contract.clause : ""}</td>
                     {(() => { const burden = contractBurden(p, termYear, missOf(p)); const tip = [sure ? null : "Your scouts' estimate: scout him for a full report.", burden < 0 ? `Includes ${burden.toFixed(0)} for his contract: he's paid more than he's likely worth over the rest of it.` : null, p.contract && p.contract.clause !== "none" ? `${p.contract.clause === "NMC" ? "No-move" : "No-trade"} clause: he has to agree to where he goes.` : null].filter(Boolean).join(" ") || undefined;
-                      return <td title={tip} className={burden <= -5 ? "warn-t" : undefined}>{sure ? (valueOfPlayer(p) + burden).toFixed(0) : <span className="range">~{(playerTradeValue(r.ovr, p.age ?? 27, r.pot) + burden).toFixed(0)}</span>}{p.contract && p.contract.clause !== "none" ? <span className="faint xs"> {p.contract.clause}</span> : null}</td>; })()}
+                      return <td title={tip} className={burden <= -5 ? "warn-t" : undefined}>{sure ? (valueOfPlayer(p) + burden).toFixed(0) : <span className="range">~{(playerTradeValue(r.ovr, p.age ?? 27, r.pot) + burden).toFixed(0)}</span>}</td>; })()}
                   </>; })()}
                 </tr>
               );
             })}
-            <tr className="group"><td colSpan={6}>{pickYear} draft picks</td></tr>
+            <tr className="group"><td colSpan={7}>{pickYear} draft picks</td></tr>
             {picks.map((p) => {
               const on = pkset.has(p.id);
               return (
                 <tr key={p.id} className={on ? "picked" : undefined} onClick={() => togPk(p.id)} style={{ cursor: "pointer" }}>
                   <td className="c"><input type="checkbox" readOnly checked={on} aria-label={`Include round ${p.round} pick`} /></td>
-                  <td className="l" colSpan={4}>Round {p.round}{p.round === 1 && <span className="faint">, {slotText(useGm.getState(), peekSeason(), p.originalTeam)}</span>}{p.originalTeam !== (pset === sendP ? you : partner) ? <span className="faint"> (from {p.originalTeam})</span> : null}</td>
+                  <td className="l" colSpan={5}>Round {p.round}{p.round === 1 && <span className="faint">, {slotText(useGm.getState(), peekSeason(), p.originalTeam)}</span>}{p.originalTeam !== (pset === sendP ? you : partner) ? <span className="faint"> (from {p.originalTeam})</span> : null}</td>
                   <td>{pickWorth(p).toFixed(0)}</td>
                 </tr>
               );
@@ -247,7 +248,7 @@ export default function TradeCenter() {
           <div className="stat"><div className="v">{estimated ? "~" : ""}{recvShown.toFixed(0)}</div><div className="k">value you get{estimated ? " (your scouts' estimate)" : ""}, {formatCap(recvCap)} in salary</div></div>
           <div className="stat">
             <div className={`v ${Math.abs(balance) < 4 ? "good-t" : balance > 0 ? "warn-t" : "good-t"}`}>{Math.abs(balance) < 4 ? "Even" : balance > 0 ? `−${balance.toFixed(0)}` : `+${(-balance).toFixed(0)}`}</div>
-            <div className="k">{Math.abs(balance) < 4 ? "a fair deal" : balance > 0 ? "you overpay" : "in your favour"}</div>
+            <div className="k">Balance: {Math.abs(balance) < 4 ? "a fair deal" : balance > 0 ? "you overpay" : "in your favour"}</div>
           </div>
         </div>
         <p className={`small ${verdict.yourCapLegal ? "muted" : "bad-t"}`} style={{ marginBottom: "var(--sp-3)" }}>
