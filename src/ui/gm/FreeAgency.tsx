@@ -6,7 +6,7 @@ import { QualifyingOffers, RfaDecisions, OfferSheetMarket } from "./Restricted.t
 import Traits from "../Traits.tsx";
 import { usePhone } from "../usePhone.ts";
 import { peekSeason, myTeamMorale } from "../season/seasonSession.ts";
-import { moralePriceMult, type Mood } from "../../engine/morale.ts";
+import { moralePriceMult, moodTone } from "../../engine/morale.ts";
 import { allPlayers, rosterOf } from "../league.ts";
 import { capForYear, formatCap } from "../../engine/contracts.ts";
 import { faAsk, FA_TEAM, MAX_TERM_NEW, maxExtensionYears } from "../../engine/offseason/freeagency.ts";
@@ -22,7 +22,6 @@ import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "..
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
 const POS_FILTERS = ["All", "C", "LW", "RW", "D", "G"] as const;
-const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good", Happy: "good", Content: "", Unhappy: "warn", Furious: "bad" };
 
 export default function FreeAgency({ go }: { go?: (v: View) => void }) {
   const phone = usePhone(); // the name, the rating, the price and the button there: position and age go under the name
@@ -166,7 +165,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                           <span className={`badge ${r ? "accent" : ""}`} style={{ marginLeft: 6 }} title={r ? `Restricted: qualifying offer ${formatCap(r.qo)}${r.arb ? ", arbitration eligible" : ""}` : "Unrestricted"}>{r ? "RFA" : "UFA"}</span>
                           {r?.filed && !r.done && <span className="badge warn" style={{ marginLeft: 4 }}>Arbitration</span>}
                           {r?.sheet && !r.done && <span className="badge warn" style={{ marginLeft: 4 }}>Offer sheet</span>}
-                          {mo && MOOD_TONE[mo.mood] && <span className={`badge ${MOOD_TONE[mo.mood]}`} style={{ marginLeft: 6 }} title={mo.factors.map((f) => `${signed(f.delta)}  ${f.label}`).join("\n") || "No complaints"}>{mo.mood}</span>}
+                          {mo && mo.mood !== "Content" && <span className={`badge ${moodTone(mo.score)}`} style={{ marginLeft: 6 }} title={mo.factors.map((f) => `${signed(f.delta)}  ${f.label}`).join("\n") || "No complaints"}>{mo.mood}</span>}
                         </td>
                         {playerCells(p)}
                         <td>{ask ? <>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></> : <span className="bad-t small">won’t negotiate</span>}</td>

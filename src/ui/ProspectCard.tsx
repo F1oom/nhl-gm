@@ -21,7 +21,7 @@ import nationsTable from "../data/generated/nations.json";
 import { prospectFromDraft, leagueName } from "../engine/pipeline.ts";
 import { projection, eta } from "../engine/farmReport.ts";
 import { curveDelta, arcOf } from "../engine/arcs.ts";
-import { traitsOf, TRAIT_LABEL, TRAIT_TIP, TRAIT_TONE } from "../engine/personality.ts";
+import { traitsOf, TRAIT_LABEL, TRAIT_TIP } from "../engine/personality.ts";
 import { combineClass, combineResults, showResult, testField, rankIn, TESTS, SKATER_TESTS, GOALIE_TESTS } from "../engine/offseason/combine.ts";
 import { combineHeld } from "./combineOffice.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
@@ -182,7 +182,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
               <h3 style={{ marginBottom: "var(--sp-2)" }}>Personality</h3>
               {traits == null ? <p className="small muted">Nobody has sat down with him yet. The combine interviews (the top {100} on the public board) or a full report would tell you.</p>
                 : traits.length === 0 ? <p className="small muted">Nothing stood out in the interviews: a steady kid.</p>
-                : traits.map((t) => <div key={t} className="small" style={{ marginBottom: 4 }}><span className={`badge ${TRAIT_TONE[t]}`}>{TRAIT_LABEL[t]}</span> <span className="muted">{TRAIT_TIP[t]}</span></div>)}
+                : traits.map((t) => <div key={t} className="small" style={{ marginBottom: 4 }}><span className={"badge"}>{TRAIT_LABEL[t]}</span> <span className="muted">{TRAIT_TIP[t]}</span></div>)}
             </section>
             <section className="sheet sheet-pad">
               <h3 style={{ marginBottom: "var(--sp-2)" }}>Draft combine</h3>

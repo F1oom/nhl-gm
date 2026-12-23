@@ -8,7 +8,7 @@ import { useRosterMove } from "../RosterMove.tsx";
 import { currentDay, injuredSet } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale, freshLeague, leagueUnderway } from "../season/seasonSession.ts";
 import { clubOutlooks } from "../ownerOffice.ts";
-import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
+import { moralePriceMult, wantsTrade, moodTone } from "../../engine/morale.ts";
 import { useNav, type TeamTab } from "../nav.ts";
 import { showOnPage } from "../showOnPage.ts";
 import { splitRoster, activeCount, onReserve, dressedSet, capCharge, teamCapCharge, onLtir, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
@@ -39,7 +39,6 @@ import type { SeasonPlayerStat } from "../../engine/season/types.ts";
 import { usePhone } from "../usePhone.ts";
 
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
-const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good-t", Happy: "good-t", Content: "faint", Unhappy: "warn-t", Furious: "bad-t" };
 
 /** Leaving your club: this career is put away, whole, and a new one starts in a league of its own. */
 function ChangeTeam({ name, onClose }: { name: string; onClose: () => void }) {
@@ -279,7 +278,7 @@ export default function TeamPage() {
           return p.pos === "G"
             ? <><td>{st.gp}</td><td className="dim" title="Wins-losses-overtime losses">{st.gWins}-{st.gLosses}-{st.gOtl}</td><td title="Save percentage">{st.shotsAgainst ? (st.saves / st.shotsAgainst).toFixed(3).replace(/^0/, "") : "-"}</td></>
             : <><td>{st.gp}</td><td className="dim" title="Goals-assists">{st.g}-{st.a}</td><td className="strong">{st.p}</td></>; })()}
-        <td title={moodTip} style={{ cursor: mo ? "help" : undefined }}>{mo ? <span className={MOOD_TONE[mo.mood]}>{mo.score}</span> : <span className="dim">-</span>}</td>
+        <td title={moodTip} style={{ cursor: mo ? "help" : undefined }}>{mo ? <span className={moodTone(mo.score) ? `${moodTone(mo.score)}-t` : undefined}>{mo.score}</span> : <span className="dim">-</span>}</td>
         <td>
           {p.contract ? formatCap(p.contract.capHit) : "-"}
           {p.contract && charge(p) !== p.contract.capHit && <div className="xs accent-t" title={p.ltirRelief != null || onLtir(p) ? "On long-term injured reserve: the relief comes off his cap hit" : "Buried in the minors: only the part above the allowance counts against the cap"}>counts {formatCap(charge(p))}</div>}
