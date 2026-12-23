@@ -27,6 +27,7 @@ export default function WaiverWire() {
   const claimWaiver = useGm((s) => s.claimWaiver);
   const seasonYear = useGm((s) => s.seasonYear);
   const pool = usePlayerPool();
+  const [all, setAll] = useState(false); // every result this season, not just the last five
   const [err, setErr] = useState<string | null>(null);
 
   const players = allPlayers(pool);
@@ -37,7 +38,8 @@ export default function WaiverWire() {
   const worstAt = (g: string) => myNhl.filter((p) => groupOf(p.pos) === g).sort((a, b) => a.overall - b.overall)[0];
 
   const live = waivers.filter((w) => byId.get(w.playerId)?.team === w.from).sort((a, b) => (byId.get(b.playerId)?.overall ?? 0) - (byId.get(a.playerId)?.overall ?? 0));
-  const recent = log.filter((r) => r.year === seasonYear).slice(-8).reverse();
+  const results = log.filter((r) => r.year === seasonYear).reverse();
+  const recent = all ? results : results.slice(0, 5);
 
   return (
     <section className="sheet" style={{ marginBottom: "var(--sp-4)" }}>
@@ -94,6 +96,7 @@ export default function WaiverWire() {
               <span className="faint"> ({fmtDay(r.year, r.day)})</span>
             </div>
           ))}
+          {results.length > 5 && <button className="linkish small" style={{ marginTop: 4 }} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${results.length - 5} more`}</button>}
         </div>
       )}
     </section>

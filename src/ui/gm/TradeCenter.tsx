@@ -217,8 +217,6 @@ export default function TradeCenter() {
       <PageHead title="Trades" sub="Pick what each side gives. The other GM accepts only if the value works for them and the deal fits their cap." />
       {tradingLocked && <div className="callout warn" style={{ marginBottom: "var(--sp-4)" }}>The trade deadline has passed. The window reopens in the offseason.</div>}
       <OffersPanel />
-      {!tradingLocked && <TradeBlock />}
-      {!offseasonWire && <WaiverWire />}
 
       <div ref={builder} className="cols cols-2" style={{ marginBottom: "var(--sp-4)" }}>
         {col(<TeamTag tri={you} label={`${teamByTri(you)!.short} give`} />, null, yourPlayers, yourPicks, sendP, sendPk, (id) => sel(sendP, id, setSendP), (id) => sel(sendPk, id, setSendPk))}
@@ -229,7 +227,7 @@ export default function TradeCenter() {
           partnerPlayers, partnerPicks, recvP, recvPk, (id) => sel(recvP, id, setRecvP), (id) => sel(recvPk, id, setRecvPk))}
       </div>
 
-      <section className={`sheet trade-bar ${nothingSelected ? "" : "dock"}`} aria-label="The deal">
+      <section className={`sheet trade-bar ${nothingSelected ? "" : "dock"}`} aria-label="The deal" style={{ marginBottom: "var(--sp-4)" }}>
         {!nothingSelected && (
           <div className="trade-row">
             <button type="button" className="trade-sum" aria-expanded={openDeal} onClick={() => setOpenDeal(!openDeal)}>
@@ -308,6 +306,9 @@ export default function TradeCenter() {
         </div>
         </div>}
       </section>
+
+      {!tradingLocked && <TradeBlock />}
+      {!offseasonWire && <WaiverWire />}
       {giveaway && (
         <Confirm title="Give them away for nothing?" yes="Trade for nothing" danger onYes={() => propose(true)} onNo={() => setGiveaway(false)}>
           <p>You’d send the {teamByTri(partner)!.short} {[...sentPlayers.map((p) => p.name), ...sentPicks.map((p) => `your ${p.year} round-${p.round} pick`)].join(", ")} and get no players or picks back. A trade can’t be undone.</p>
