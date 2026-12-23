@@ -1,5 +1,5 @@
 /** Shared access to the league data, composed with GM changes (trades, development, draft). */
-import leagueData from "../data/generated/league.json";
+import leagueData from "../data/leagueData.ts";
 import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
 import type { SkaterAttributes, GoalieAttributes, Contract } from "../engine/types.ts";
 import { potentialFor } from "../engine/ratings.ts";

@@ -5,12 +5,14 @@
  * weakest club will take a chance on you; or start a new career from scratch.
  */
 import { useEffect } from "react";
+import { leagueDate, LATEST } from "../data/leagueData.ts";
+import { flushSave } from "./saveStore.ts";
 import { useGm, usePlayerPool } from "./store.ts";
 import { teamByTri } from "./league.ts";
 import { openMarket, findOpenings, myReputation } from "./careerOffice.ts";
 import { seasonLabel } from "./kit.tsx";
 import { fmtDelta } from "./OwnerPage.tsx";
-import { useNav } from "./nav.ts";
+import { useNav, skipMenuOnce } from "./nav.ts";
 import JobMarket from "./JobMarket.tsx";
 
 export default function FiredScreen() {
@@ -69,6 +71,7 @@ export default function FiredScreen() {
         <button className="btn btn-quiet" onClick={() => {
           if (!confirm("Start a new career? This wipes the league back to the first season.")) return;
           resetFranchise(); setTeam(""); go("team");
+          if (leagueDate() !== LATEST) { skipMenuOnce(); void flushSave().then(() => location.reload()); } // a fresh start gets today's rosters
         }}>Start a new career from scratch</button>
       </div>
     </div>

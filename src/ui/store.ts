@@ -54,6 +54,7 @@ import { autoLineupFor } from "../engine/roster.ts";
 import { faAsk, inSeasonAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, extensionContract, maxExtensionYears, clauseFor, expiryFor, FA_TEAM, MAX_TERM_NEW, type MarketTeam } from "../engine/offseason/freeagency.ts";
 import { qualifyingOffer, arbEligible, aiSheetFor, compensation, describeComp, pickId, playerSignsSheet, aiMatches, comparables, arbValue, playerFiling, arbAward, walkAwayThreshold, SHEET_MAX_YEARS, type CompPick } from "../engine/rfa.ts";
 import { valueOfPlayer, generatePicks, picksAhead, type DraftPickAsset } from "../engine/trades.ts";
+import { leagueDate, LATEST } from "../data/leagueData.ts";
 import { REAL_PICKS, REAL_PROTECTED } from "./realPicks.ts";
 import { pickSlots, usedPicks, boardAfter, movePicks, settleProtected, type KeptPick } from "./pickOutlook.ts";
 import { makeOffers, offerStillValid, type TradeOffer, type OfferContext, type TradeTerms } from "../engine/season/offers.ts";
@@ -62,7 +63,7 @@ import { LEAGUE } from "./league.ts";
 import { generateDeadlineTrades, type DeadlineDeal } from "../engine/season/deadline.ts";
 import { awardPremium, type SeasonAwards } from "../engine/season/awards.ts";
 import type { TeamRecord, SeasonPlayerStat } from "../engine/season/types.ts";
-import { capForYear, capFloorForYear, salaryScale, buyoutTerms, LEAGUE_MIN, formatCap, DATA_SEASON } from "../engine/contracts.ts";
+import { capForYear, capFloorForYear, salaryScale, buyoutTerms, LEAGUE_MIN, formatCap, DATA_SEASON, OPENING_GRACE } from "../engine/contracts.ts";
 import { minorsSet, splitRoster, activeCount, onReserve, fullStrength, aiAssignments, dressedIn, playingTimeDev, teamCapCharge, CONTRACT_LIMIT, NHL_ROSTER_MAX, type Assignment } from "../engine/minors.ts";
 
 /** The season whose cap currently applies: next season's once the offseason (draft / free agency) is under way. */
@@ -227,6 +228,18 @@ export function capUsedFor(
   const roster = players.filter((p) => p.team === tri && p.id !== excludeId);
   return teamCapCharge(roster, minors) + deadCapTotal(deadCap[tri]);
 }
+/**
+ * How far over the cap a club may open the first season. Its real roster is legal, but this game's simpler sums
+ * (no daily cap count, no bonus cushions) can read it over: each club gets at least OPENING_GRACE, and enough
+ * for the roster it really has.
+ */
+export function openingAllowance(tri: string, year: number): number {
+  if (year !== DATA_SEASON) return 0;
+  let extra = openingOver.get(tri);
+  if (extra === undefined) openingOver.set(tri, (extra = Math.max(capUsedFor(tri, LEAGUE.players, {}, null, {}), capUsedFor(tri, LEAGUE.players, {}, tri, {})) - capForYear(year)));
+  return Math.max(OPENING_GRACE, extra);
+}
+const openingOver = new Map<string, number>();
 /** Cap room next season for a deal that starts then: that season's cap, less everyone already signed for it (extensions at their new price) and the dead cap still running. */
 export function nextSeasonRoom(s: Pick<GmState, "teamTri" | "assignments" | "deadCap" | "draft" | "fa" | "seasonYear">, players: LeaguePlayer[], excludeId: number): number {
   const tri = s.teamTri!, mine = players.filter((p) => p.team === tri);
@@ -600,6 +613,7 @@ export interface GmState {
   assignments: Record<number, Assignment>; // your pinned call-ups / send-downs (others are coach's choice)
   scouting: ScoutingState; // your scouting of the upcoming draft class
   rosters: Record<number, string>; // traded / free-agent players → team
+  leagueDate: string; // the rosters this career started with (data/leagueData.ts)
   pickOwners: Record<string, string>;
   pickTop: Record<string, number>; // traded firsts with a protection: 10 is top-10 protected (pickOutlook.settleProtected)
   playerMods: Record<number, PlayerMod>; // offseason development
@@ -816,6 +830,7 @@ export const useGm = create<GmState>()(
       assignments: {},
       scouting: { year: 0, levels: {} },
       rosters: {},
+      leagueDate: leagueDate(),
       pickOwners: { ...REAL_PICKS },
       pickTop: { ...REAL_PROTECTED },
       playerMods: {},
@@ -2727,7 +2742,7 @@ export const useGm = create<GmState>()(
 
       resetFranchise: () => set(() => {
         saveStorage.removeItem(SEASON_SAVE_KEY);
-        return { advice: {}, rosters: {}, pickOwners: { ...REAL_PICKS }, pickTop: { ...REAL_PROTECTED }, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, rosterLock: null, recalls: { year: 0, used: 0 }, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
+        return { advice: {}, rosters: {}, leagueDate: LATEST, pickOwners: { ...REAL_PICKS }, pickTop: { ...REAL_PROTECTED }, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, rosterLock: null, recalls: { year: 0, used: 0 }, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
       }),
     }),
     {
@@ -2738,6 +2753,7 @@ export const useGm = create<GmState>()(
       merge: (persisted, current) => {
         const p = { ...(persisted as Partial<GmState>) };
         const fill = (tri: string, st: Staff): Staff => (MEDICAL_ROLES.some((r) => !(r in st)) ? { ...Object.fromEntries(MEDICAL_ROLES.map((r) => [r, defaultStaff(tri)[r]])), ...st } : st);
+        if (!p.leagueDate) { if (leagueDate() === LATEST) { delete p.pickOwners; delete p.pickTop; } p.leagueDate = leagueDate(); } // (nothing played yet: it starts with today's league, picks and all)
         if (p.pickOwners && !p.pickTop) p.pickTop = {}; // a career from before protected picks keeps its picks as they are
         if (p.teamTri && !teamByTri(p.teamTri)) p.teamTri = null; // a damaged save: pick a club again rather than crash
         if (!p.onboarding && p.teamTri) p.onboarding = { ...FRESH_ONBOARDING, hidden: true };

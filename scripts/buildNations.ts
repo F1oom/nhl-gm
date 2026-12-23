@@ -7,6 +7,7 @@
  *
  * Run:  node --import tsx scripts/buildNations.ts
  */
+import { withPast } from "./lib/pastPlayers.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const DIR = "src/data/generated";
@@ -21,6 +22,9 @@ const EA_NATION: Record<string, string> = {
 // born in one country, plays for another (where EA doesn't already say so)
 const OVERRIDE: Record<string, string> = {
   "Jakob Chychrun": "CAN",
+  // no birthplace in the rosters we pull; from the NHL's player pages
+  "Matt Tomkins": "CAN", "Dominic James": "USA", "Jonas Johansson": "SWE", "John Leonard": "USA", "Adam Jiricek": "CZE",
+  "Theo Lindstein": "SWE", "Filip Bystedt": "SWE", "Martin Chromiak": "SVK", "Arvid Soderblom": "SWE",
 };
 
 const league = read("league.json") as { players: { id: number; name: string }[] };
@@ -32,7 +36,7 @@ const eaBy = new Map(ea.map((p) => [`${p.firstName} ${p.lastName}`, p.nationalit
 const out: Record<number, string> = {};
 const counts: Record<string, number> = {};
 const changed: string[] = [];
-for (const p of league.players) {
+for (const p of withPast(league.players)) {
   let code = birth.get(p.id);
   if (code) code = IOC[code] ?? code;
   const e = eaBy.get(p.name);
@@ -42,6 +46,7 @@ for (const p of league.players) {
   out[p.id] = code;
   counts[code] = (counts[code] ?? 0) + 1;
 }
-writeFileSync(`${DIR}/nations.json`, JSON.stringify(out));
+// players only in an earlier league keep the country they had
+writeFileSync(`${DIR}/nations.json`, JSON.stringify({ ...read("nations.json"), ...out }));
 console.log(`${Object.keys(out).length} of ${league.players.length} players`, counts);
 if (changed.length) console.log("EA nationality differs from birthplace:\n  " + changed.join("\n  "));

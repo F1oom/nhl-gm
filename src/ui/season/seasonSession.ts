@@ -14,7 +14,7 @@ import { afterFarm } from "../farmOffice.ts";
 import { afterMarquee, eventsFor } from "../marqueeOffice.ts";
 import { weatherFor, weatherLine, GLOBAL_TRAVEL, type MarqueeGame } from "../../engine/marquee.ts";
 import { placeMarquee } from "../../engine/season/schedule.ts";
-import leagueData from "../../data/generated/league.json";
+import leagueData from "../../data/leagueData.ts";
 import { create } from "zustand";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
 import { createSeason, refreshSimTeams, currentDay, injuredSet, simDay, simScheduledGame, prepareGame, recordGame, marqueeOf, type Season } from "../../engine/season/season.ts";

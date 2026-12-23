@@ -17,6 +17,7 @@ import { dirname, resolve } from "node:path";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = resolve(ROOT, "src/data/generated");
 const CACHE = resolve(ROOT, ".cache/careers-raw.json");
+import { withPast } from "./lib/pastPlayers.ts";
 const FIRST_GAME_SEASON = 20262027;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,6 +35,7 @@ async function landing(id: number): Promise<any | null | undefined> {
 }
 
 const league = JSON.parse(readFileSync(resolve(DIR, "league.json"), "utf8")) as { players: { id: number; name: string }[] };
+league.players = withPast(league.players);
 mkdirSync(dirname(CACHE), { recursive: true });
 const raw: Record<string, any> = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
 const todo = league.players.filter((p) => !(p.id in raw));

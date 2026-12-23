@@ -5,9 +5,9 @@
  *
  * Run:  node --import tsx scripts/fresh-start-check.ts [TRI]
  */
-import { useGm, capUsedFor } from "../src/ui/store.ts";
+import { useGm, capUsedFor, openingAllowance } from "../src/ui/store.ts";
 import { allPlayers, TEAMS } from "../src/ui/league.ts";
-import { capForYear, formatCap, OPENING_GRACE } from "../src/engine/contracts.ts";
+import { capForYear, formatCap } from "../src/engine/contracts.ts";
 import { splitRoster, activeCount, aiAssignments } from "../src/engine/minors.ts";
 
 const G = () => useGm.getState();
@@ -20,8 +20,9 @@ const players = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prosp
 const cap = capForYear(2026);
 let over = 0;
 for (const t of TEAMS) {
-  const used = capUsedFor(t.tri, players, {}, null, {});
-  if (used > cap + OPENING_GRACE) { over++; console.log(`  ${t.tri} over: ${formatCap(used)}`); }
+  const used = Math.max(capUsedFor(t.tri, players, {}, null, {}), capUsedFor(t.tri, players, {}, t.tri, {})); // (as an AI club, and as yours)
+  if (openingAllowance(t.tri, 2026) > 5e6) { over++; console.log(`  ${t.tri} reads ${formatCap(used)}: too far over to be a real roster`); }
+  if (used > cap + openingAllowance(t.tri, 2026)) { over++; console.log(`  ${t.tri} over: ${formatCap(used)}`); }
 }
 console.log(`clubs over the cap even with the opening allowance: ${over}`);
 check(over === 0, "every club fits under the cap on opening night (with the opening allowance)");

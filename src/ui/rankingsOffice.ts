@@ -3,7 +3,7 @@
  * preview is made when a season opens (from each club's NHL roster), and the
  * rankings are recomputed every 7 days of the regular season.
  */
-import leagueData from "../data/generated/league.json";
+import leagueData from "../data/leagueData.ts";
 import type { LeagueTeam, LeaguePlayer } from "../engine/roster.ts";
 import type { Season } from "../engine/season/season.ts";
 import { currentDay, activeInjuries } from "../engine/season/season.ts";
