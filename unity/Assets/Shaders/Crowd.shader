@@ -3,7 +3,7 @@
 // out at the corners. The far rows are CrowdFar.shader's flat pictures of the same people.
 Shader "NHL/Crowd"
 {
-    Properties { _Places ("Places", 2D) = "black" {} _Norms ("Normals", 2D) = "black" {} _Faces ("Faces", 2D) = "white" {} _CrestH ("Home crest", 2D) = "black" {} _CrestA ("Away crest", 2D) = "black" {} }
+    Properties { _Places ("Places", 2D) = "black" {} _Norms ("Normals", 2D) = "black" {} _Faces ("Faces", 2D) = "white" {} }
     SubShader
     {
         Tags { "RenderType"="Opaque" }
@@ -18,16 +18,16 @@ Shader "NHL/Crowd"
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma target 3.5
             #include "Crowd.cginc"
-            sampler2D_float _Places; sampler2D _Norms, _Faces, _CrestH, _CrestA; float _Step; // (a pose's height in the texture)
+            sampler2D_float _Places; sampler2D _Norms, _Faces; float _Step; // (a pose's height in the texture)
             struct a2v { float4 vertex : POSITION; float4 color : COLOR; float4 uv : TEXCOORD0; float2 at : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f
             {
                 float4 pos : SV_POSITION; half3 c : TEXCOORD0; half3 second : TEXCOORD1; half3 light : TEXCOORD2;
-                float4 uv : TEXCOORD3;               // u, v, how far it faces front (a head), his own number
+                float4 uv : TEXCOORD3;               // u, v, how far it faces front (a head), his own number (0.05 to 0.95) + the one on his jersey
                 // (the rest is the same all over a part, but not marked "nointerpolation": the web on Windows imitates that with a geometry
                 // shader, which made the crowd ten times dearer on a small graphics chip)
-                half4 what : TEXCOORD4; // the part, what he wears (0 plain, 1 a club sweater, 2 an open jacket), side, beard
-                half4 who : TEXCOORD5;  // where his face is in the picture; his hair
+                half4 what : TEXCOORD4; // the part, what he wears (0 plain, 1 a club sweater, 2 an open jacket), which jersey, beard
+                half4 who : TEXCOORD5;  // where his face is in the picture; how light he is; his back (1) or front
             };
             float3 Place(float2 at, float pose) { return tex2Dlod(_Places, float4(at.x, at.y + pose * _Step, 0, 0)).xyz; }
             v2f vert (a2v v)
@@ -50,33 +50,41 @@ Shader "NHL/Crowd"
                     : part < 7.5 ? cap : part < 8.5 ? (abs(opt - 3) < 0.5 ? cap : two) : part < 9.5 ? cap : part < 10.5 ? half3(0.75, 0.75, 0.75) : part < 11.5 ? half3(0.01, 0.01, 0.012) : half3(1.4, 1.8, 2.4);
                 o.c = c; o.second = part > 9.5 && part < 10.5 ? half3(0.5, 0.02, 0.02) : two; o.light = RigLight(w, n, _WorldSpaceLightPos0.xyz, 1) * v.color.r;
                 if (part > 11.5) o.light = 0.35;
-                o.uv = float4(v.uv.xy, v.color.g, me); o.what = half4(part, Bit(fc.y, 9) + 2 * Bit(fc.y, 10), side, Bit(fc.y, 11));
-                o.who = half4(face % 6, face / 6, fb.w, 0); if (part < 0.5) { float mid = v.uv.x > 2 ? 4 : 0; o.uv.x = mid + (v.uv.x - mid) * flip; } // (a crest and a number read the right way round)
+                float number = floor(fc.w / 16 + 0.001), kit = fc.w - number * 16;
+                o.uv = float4(v.uv.xy, v.color.g, number + 0.05 + 0.9 * me); o.what = half4(part, Bit(fc.y, 9) + 2 * Bit(fc.y, 10), kit, Bit(fc.y, 11));
+                o.who = half4(face % 6, face / 6, fb.w, 0);
+                if (part < 0.5)
+                {
+                    float back = v.uv.x > 2; o.uv.x = (v.uv.x - 4 * back) * flip; o.who.w = back; // (a crest and a number read the right way round)
+                    if (o.what.y == 1 && _WearCells.w > 0.5) { o.c = _WearEdge[(int)(kit + 0.5)].rgb; o.second = _WearInk[(int)(kit + 0.5)].rgb; } // (the picture has the rest)
+                }
                 if (part > 2.5 && part < 3.5) o.second = hair;
                 o.pos = mul(UNITY_MATRIX_VP, float4(w, 1)); return o;
             }
-            // block figures three wide and five high, a row at a time from the top
-            float Figure(float2 p, int n)
-            {
-                if (p.x < 0 || p.x >= 1 || p.y < 0 || p.y >= 1) return 0;
-                const float rows[10] = { 31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695 };
-                float k = floor((1 - p.y) * 5) * 3 + floor(p.x * 3); return fmod(floor(rows[n] / exp2(14 - k)), 2);
-            }
             half4 frag (v2f i) : SV_Target
             {
-                half3 c = i.c; float u = i.uv.x, v = i.uv.y, me = i.uv.w; half part = i.what.x, wear = i.what.y;
+                half3 c = i.c; float u = i.uv.x, v = i.uv.y, number = floor(i.uv.w), me = (i.uv.w - number - 0.05) / 0.9; half part = i.what.x, wear = i.what.y;
+                float2 dx = ddx(i.uv.xy), dy = ddy(i.uv.xy); bool jersey = wear > 0.5 && wear < 1.5 && _WearCells.w > 0.5;
                 if (part < 0.5)
                 {
-                    bool back = u > 2; if (back) u = 4 - u; // (read from behind)
-                    if (wear > 0.5 && wear < 1.5)
+                    bool back = i.who.w > 0.5; if (back) u = -u; // (read from behind)
+                    if (jersey)
                     {
-                        c = lerp(c, i.second, max(step(0.09, v) * step(v, 0.17), step(0.20, v) * step(v, 0.225)));
-                        if (back) { float2 q = float2(u / 0.26 + 0.5, (v - 0.40) / 0.32); float cell = q.x * 2, d = floor(cell); c = lerp(c, i.second, Figure(float2((frac(cell) - 0.12) / 0.76, q.y), (int)(frac(me * (71 + 46 * d)) * 9.99)) * step(0, d) * step(d, 1)); }
-                        else { float2 q = float2(u / 0.24 + 0.5, (v - 0.44) / 0.34); half4 t = i.what.z < 1.5 ? tex2D(_CrestH, q) : tex2D(_CrestA, q); half2 in_ = step(0, q) * step(q, 1); c = lerp(c, t.rgb, t.a * in_.x * in_.y); }
+                        float2 k = float2(WEAR_ACROSS * _WearCells.x, _WearCells.y / 1.12); half3 cloth = tex2Dgrad(_Wear, WearUV(WearAt(0, u, back, v), i.what.z), dx * k, dy * k).rgb;
+                        if (back)
+                        {
+                            float tens = floor(number / 10 + 0.01), two = tens > 0.5, at = (u / 0.115 + 0.5 * (1 + two)), d = floor(at); float2 q = float2(at - d, (v - 0.40) / 0.34);
+                            if (d >= 0 && d <= two && q.y > 0 && q.y < 1)
+                            {
+                                float n = two > 0.5 && d < 0.5 ? tens : number - tens * 10; float2 g = float2(0.1 / 0.115, _WearCells.z / 0.34);
+                                half2 t = tex2Dgrad(_Wear, float2((n + clamp(q.x, 0.02, 0.98)) * 0.1, clamp(q.y, 0.02, 0.98) * _WearCells.z), dx * g, dy * g).rg; cloth = lerp(cloth, i.c, saturate(t.r + t.g)); cloth = lerp(cloth, i.second, t.r);
+                            }
+                        }
+                        c = cloth;
                     }
                     else if (wear > 1.5 && !back) c = lerp(c, i.second, step(abs(u), 0.05 + 0.02 * v)); // the shirt under an open jacket
                 }
-                else if (part < 1.5) { if (wear > 0.5 && wear < 1.5) c = lerp(c, i.second, max(step(0.62, v) * step(v, 0.70), step(0.73, v) * step(v, 0.76))); }
+                else if (part < 1.5) { if (jersey) c = tex2Dgrad(_Wear, WearUV(WearAt(1, 0, 0, v), i.what.z), float2(0, dx.y * _WearCells.y), float2(0, dy.y * _WearCells.y)).rgb; }
                 else if (part > 2.5 && part < 3.5)
                 {
                     float2 q = clamp(float2(u, v), 0.02, 0.98); half3 t = tex2Dgrad(_Faces, float2((i.who.x + q.x) / 6, (i.who.y + q.y) / 2), ddx(float2(u / 6, v / 2)), ddy(float2(u / 6, v / 2))).rgb * i.who.z;

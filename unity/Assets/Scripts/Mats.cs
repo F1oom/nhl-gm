@@ -49,6 +49,14 @@ namespace Nhl3D
             return t;
         }
 
+        /// A picture with several parts to it, whose smaller copies stop before the parts run together.
+        public static Texture2D Sheet(Texture2D got)
+        {
+            var t = new Texture2D(got.width, got.height, TextureFormat.RGBA32, 5, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
+            t.SetPixels32(got.GetPixels32()); t.Apply(true, true); Object.Destroy(got);
+            return t;
+        }
+
         /// A new material of a shader, to be set up by whoever asks.
         public static Material Own(string shader) => new Material(Shader.Find(shader));
 

@@ -56,7 +56,35 @@ namespace Nhl3D
         public string primary = "#333333";
         public string secondary = "#cccccc";
         public string logo = ""; // URL of the club's logo PNG
+        public KitData kit = new KitData(); // what it's wearing tonight
     }
+
+    /// A club's uniform, drawn by the app (src/ui/kits.ts, kitArt.ts): the cloth as a picture (Kit.shader says how it's laid out), the
+    /// crest as another, and the colours of the rest. Lengths in metres.
+    [Serializable]
+    public class KitData
+    {
+        public string sheet = "", crest = ""; // URLs
+        public float crestX, crestY = 0.44f, crestW = 0.27f, crestH = 0.27f; // its middle (from the middle of the chest, above the hem) and its size
+        public string crestEdge = ""; // the thin edge it's sewn on with ("": none)
+        public string body = "", sleeve = "", sock = "", pants = "", helmet = "", gloves = "", trim = "", collar = "", collarTrim = ""; // (body "": not sent)
+        public string number = "", outline = "", name = "", plate = "", armNumber = "", armOutline = ""; // (plate: the strip his name is sewn on, "": none)
+        public float armDrop; // how much lower than usual the number on the sleeve is
+        public float yoke; // where the yoke's lowest line is, above the hem (0: none): over it the sleeves carry on the shoulders' cloth
+        public string fans = "", fans2 = ""; // the sweaters its fans wear
+    }
+
+    /// The jerseys the fans wear (src/ui/kitArt.ts, wearJson): the home club's, then the visitors', in the order they're in the picture that
+    /// comes after (Bridge.Stands), which each club has on tonight, and each one's colour, its figures' and their outline's.
+    [Serializable]
+    public class WearData
+    {
+        public int home, away, homeNow, awayNow;
+        public string[] body = new string[0], ink = new string[0], edge = new string[0];
+    }
+
+    [Serializable]
+    public class KitPair { public KitData home = new KitData(); public KitData away = new KitData(); }
 
     [Serializable]
     public class RoleData
@@ -76,6 +104,7 @@ namespace Nhl3D
         public ArenaData arena = new ArenaData();
         public ClubData home = new ClubData();
         public ClubData away = new ClubData();
+        public WearData wear = new WearData();
         public RoleData[] roles = new RoleData[0];
     }
 

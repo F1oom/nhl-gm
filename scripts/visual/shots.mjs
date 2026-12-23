@@ -10,6 +10,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { open, ROOT } from "./browser.mjs";
+import { kitCode } from "./kits.mjs";
+const KITS = await kitCode(); // (what the clubs are wearing, drawn by the app's own code)
 
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
 const label = args[0] ?? "now", only = opt("only", "").split(",").filter(Boolean);
@@ -108,7 +110,7 @@ async function arena(home) {
   const b = await open({ build: opt("build", "public/unity"), flags: ["--use-angle=d3d11", "--disable-frame-rate-limit", "--disable-gpu-vsync"] });
   try {
   for (let i = 0; i < 100 && !(await b.run("typeof A !== \"undefined\"")); i++) await new Promise((r) => setTimeout(r, 100));
-  await b.run("A.boot()");
+  await b.run(KITS + "0"); await b.run("A.boot()");
   await b.run(`A.send("Audit","step|0.0166667"); A.send("Audit","fps|-1"); A.load("${home}")`);
   // whatever only this building has, from in front of it (the view says where they are)
   const has = b.logs.map((l) => l.match(/3D has (.*)/)?.[1].split("|")).filter(Boolean);

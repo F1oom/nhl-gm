@@ -28,6 +28,8 @@ import { realRetired } from "./legacyOffice.ts";
 import historyData from "../data/generated/history.json";
 import { saveStorage } from "./saveStore.ts";
 import Broadcast from "./Broadcast.tsx";
+import { USUAL, kitFor3D, standsFor, type Jerseys } from "./kitRoom.ts";
+import type { KitJson } from "./kitArt.ts";
 import type { ArenaSound } from "./arenaSound.ts";
 import { IceSounds, type IceSound } from "../engine/choreo/iceSounds.ts";
 import { No3D, putAway3D, show3D, type UnityInstance } from "./engine3d.ts";
@@ -75,10 +77,11 @@ const info = (id: number) => {
 /** How far through the period play is (0 to 1): the ice is flooded before each one and cut up by its end (only shovelled before overtime). */
 const iceUse = (b: ScoreBug) => Math.min(1, b.period <= 3 ? 1 - b.remaining / 1200 : 0.45 + 0.1 * (b.period - 3));
 
-export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound }: {
+export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound, jerseys = USUAL }: {
   events: readonly GameEvent[]; homeTri: string; awayTri: string; show: number; speed: number; running: boolean; held: boolean; stoppage: Stoppage | null; homeGoals: number; awayGoals: number; bug: ScoreBug;
   clock: number; goal: GoalEvent | null; goalCard: ReactNode /* the 2D rink's, for while there's no picture to put the graphics on */; revealed: readonly GameEvent[]; season?: SeasonSoFar; nameOf: (id: number) => string;
   sound?: RefObject<ArenaSound | null>;
+  jerseys?: Jerseys;
 }) {
   const view = useRef<HTMLDivElement>(null); // the engine's canvas goes in here
   const inst = useRef<UnityInstance | null>(null);
@@ -102,6 +105,12 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   const [progress, setProgress] = useState(0);
   const [cam, setCam] = useState<Camera3D>(() => { try { return (saveStorage.getItem("nhl-gm-3d-cam") as Camera3D) || "broadcast"; } catch { return "broadcast"; } });
 
+  // what they're wearing: drawn before the match goes in, and again whenever it's changed
+  const kits = useRef<{ home: KitJson; away: KitJson } | null>(null);
+  const wear = useRef(jerseys);
+  wear.current = jerseys;
+  const dress = async () => { const j = wear.current, [home, away] = await Promise.all([kitFor3D(homeTri, j.home), kitFor3D(awayTri, j.away)]); return { home, away }; };
+
   const look = (id: number) => { const s = skinOf(id, homeTri); return { skin: s.tone, body: s.body ?? "" }; };
   const roleJson = (r: Role) => ({ id: r.id, team: r.team === "REF" ? "ref" : r.team === homeTri ? "home" : "away", kind: r.kind, number: r.number ?? -1, name: r.name, ...look(r.id) });
 
@@ -112,9 +121,9 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     setStatus("loading");
     (async () => {
       try {
-        const [u] = await Promise.all([show3D(el, `3D view of the game at ${arenaFor(homeTri).name}`, (p) => { if (!dead) setProgress(p); }), prepLogos([homeTri, awayTri])]);
+        const [u, on] = await Promise.all([show3D(el, `3D view of the game at ${arenaFor(homeTri).name}`, (p) => { if (!dead) setProgress(p); }), dress().catch(() => null) /* (plain ones, then) */, prepLogos([homeTri, awayTri])]);
         if (dead) return;
-        inst.current = u;
+        inst.current = u; kits.current = on;
         start(u);
         // two frames, so the cover comes off this arena and not the last one
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -126,19 +135,21 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
 
   /** Build the arena and clubs, and start the timeline from the top. */
   function start(u: UnityInstance) {
-    const club = (tri: string) => ({ tri, name: teamByTri(tri)?.name ?? tri, shortName: teamByTri(tri)?.short ?? tri, primary: teamColor(tri).primary, secondary: teamColor(tri).secondary, logo: logoUrl(tri) });
+    const club = (tri: string) => ({ tri, name: teamByTri(tri)?.name ?? tri, shortName: teamByTri(tri)?.short ?? tri, primary: teamColor(tri).primary, secondary: teamColor(tri).secondary, logo: logoUrl(tri), ...(kits.current ? { kit: kits.current[tri === homeTri ? "home" : "away"] } : {}) });
     startedOn.current = evs.current;
     const c = new Choreographer({ home: homeTri, away: awayTri, events: evs.current, info });
     choreo.current = c;
     pushed.current = 0; ear.current = new IceSounds(); toHear.current = [];
     sentRoles.current = c.roles.length;
     clips.current = new Map(); scanned.current = 0; sentKeys.current = new Set(); sentStops.current = new Set(); setSent([]);
+    const crowd = standsFor(homeTri, awayTri, wear.current);
     u.SendMessage("Bridge", "LoadMatch", JSON.stringify({
-      arena: arenaForUnity(homeTri, bannersFor(homeTri)),
+      arena: arenaForUnity(homeTri, bannersFor(homeTri)), wear: crowd.wear,
       home: club(homeTri), away: club(awayTri),
       roles: c.roles.map(roleJson),
     }));
     u.SendMessage("Bridge", "SetCamera", cam);
+    void crowd.url().then((sheet) => { if (inst.current === u && choreo.current === c) u.SendMessage("Bridge", "Stands", sheet); }).catch(() => { /* plain sweaters in the clubs' colours, then */ });
     feed(clock);
   }
 
@@ -230,6 +241,17 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     });
     if (stops.length) u.SendMessage("Bridge", "Stops", JSON.stringify({ stops }));
   }
+
+  // a change of jerseys, on the players where they stand
+  useEffect(() => {
+    if (status !== "ready") return;
+    let stale = false;
+    void dress().then((on) => {
+      if (stale || !inst.current || (on.home === kits.current?.home && on.away === kits.current?.away)) return;
+      kits.current = on; inst.current.SendMessage("Bridge", "Dress", JSON.stringify(on));
+    }).catch(() => { /* they keep what they have on */ });
+    return () => { stale = true; };
+  }, [jerseys.home, jerseys.away, status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // follow the playback
   useEffect(() => {

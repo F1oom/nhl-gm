@@ -1,7 +1,8 @@
 // The crowd: a fan in (nearly) every seat, and the people who work the game (coaches, the scorer's table). They are drawn many at a
 // time, a section of seats at once: a section the camera can't see isn't drawn, a near one gets full figures, one farther off a
 // lighter version, and the far rows are flat pictures of the same people (CrowdFar.shader), taken here as the arena loads.
-// Each fan has his own build, face, hair, clothes, hat and habits. What he does comes from his own number and
+// Each fan has his own build, face, hair, clothes, hat and habits. About three in five wear a club's jersey: any the club has, but
+// most of them tonight's or the home one, with one of its players' numbers on the back (Wear.cginc). What he does comes from his own number and
 // the building's mood (CrowdMood.cs).
 using System.Collections.Generic;
 using UnityEngine;
@@ -49,7 +50,7 @@ namespace Nhl3D
         }
         class Section { public Bounds box; public Batch all; public readonly Batch[] kinds = new Batch[4]; }
         readonly List<Section> sections = new List<Section>();
-        Material[,] mats; Material farMat; Mesh card; RenderTexture shots;
+        Material[,] mats; Material farMat; Mesh card; RenderTexture shots, places;
 
         static readonly Color[] Hairs = { new Color(0.08f, 0.06f, 0.05f), new Color(0.2f, 0.13f, 0.08f), new Color(0.38f, 0.26f, 0.15f), new Color(0.72f, 0.56f, 0.34f), new Color(0.62f, 0.61f, 0.6f), new Color(0.42f, 0.2f, 0.1f) };
         static readonly Color[] Trousers = { new Color(0.13f, 0.17f, 0.27f), new Color(0.2f, 0.26f, 0.38f), new Color(0.09f, 0.09f, 0.1f), new Color(0.47f, 0.41f, 0.32f), new Color(0.3f, 0.3f, 0.31f) };
@@ -110,12 +111,14 @@ namespace Nhl3D
         Fan Someone(Vector3 pos, Vector3 face, bool theirs)
         {
             int kind = One(0.42f, 0.26f, 0.2f, 0.12f); bool man = kind == Man || kind == Heavy; var (f, hair) = Head(man);
-            Color shirt; int second, side, bits = 0; float r = R();
-            if (theirs) { bool alt = r > 0.7f; shirt = alt ? cloth[4] : cloth[2]; second = alt ? 2 : 3; side = 2; bits |= Sweater; }
-            else if (r < 0.44f) { shirt = cloth[0]; second = 1; side = 1; if (Chance(0.75f)) bits |= Sweater; }
-            else if (r < 0.60f) { shirt = cloth[4]; second = 0; side = 1; if (Chance(0.75f)) bits |= Sweater; }
-            else if (r < 0.66f) { shirt = cloth[1]; second = 0; side = 1; }
-            else if (r < 0.70f) { shirt = cloth[2]; second = 3; side = 2; bits |= Sweater; }
+            Color shirt; int second, side, bits = 0; float r = R(), jersey = 0;
+            void In(bool home) { int k = Jersey(home); shirt = bodies[k]; second = home ? 1 : 3; side = home ? 1 : 2; bits |= Sweater; jersey = k + 16 * Number(home); }
+            shirt = Color.white; second = side = 0;
+            if (theirs) In(false);
+            else if (r < 0.57f) In(true);
+            else if (r < 0.65f) { shirt = cloth[0]; second = 1; side = 1; }
+            else if (r < 0.69f) { shirt = cloth[1]; second = 0; side = 1; }
+            else if (r < 0.725f) In(false);
             else if (r < 0.93f) { shirt = cloth[5 + rng.Next(5)]; second = Chance(0.4f) ? 0 : 4; side = Chance(0.8f) ? 1 : 0; if (Chance(0.6f)) bits |= Jacket; }
             else { shirt = Color.HSVToRGB(R(), 0.4f, 0.55f); second = 4; side = 0; if (Chance(0.4f)) bits |= Jacket; }
             shirt *= 0.86f + R() * 0.2f;
@@ -127,7 +130,7 @@ namespace Nhl3D
             if (man && Chance(0.3f)) bits |= Beard;
             if (Chance(0.5f)) bits |= Mirrored;
             float size = Chance(0.06f) ? 0.72f + R() * 0.12f : 0.95f + R() * 0.1f; // (some have brought the kids)
-            return Make(At(pos, face, size, (R() - 0.5f) * 18f), shirt, side, f, hair, One(0.36f, 0.22f, 0.22f, 0.12f, 0.08f), second, hat, bits, kind, 0);
+            return Make(At(pos, face, size, (R() - 0.5f) * 18f), shirt, side, f, hair, One(0.36f, 0.22f, 0.22f, 0.12f, 0.08f), second, hat, bits, kind, 0, jersey);
         }
 
         /// A coach behind his bench (job 1), arms folded, in a suit; or somebody at a desk (job 2) in a club jacket.
@@ -138,14 +141,42 @@ namespace Nhl3D
             return Make(At(pos, face, 1f + R() * 0.05f, (R() - 0.5f) * 24f), suit, 0, f, hair, 2, 4, 0, (man ? Short : Long) | Jacket | (Chance(0.5f) ? Mirrored : 0) | (man && Chance(0.3f) ? Beard : 0), kind, job);
         }
 
-        Fan Make(Matrix4x4 m, Color shirt, int side, int face, int hair, int trousers, int second, int hat, int bits, int kind, int job)
+        Fan Make(Matrix4x4 m, Color shirt, int side, int face, int hair, int trousers, int second, int hat, int bits, int kind, int job, float jersey = 0)
         {
             var s = shirt.linear;
-            return new Fan { m = m, a = new Vector4(s.r, s.g, s.b, R() * 0.999f + side * 2), b = new Vector4(face, hair, trousers, 0.88f + R() * 0.16f), c = new Vector4(second + 16 * hat, bits, kind, 0), job = job };
+            return new Fan { m = m, a = new Vector4(s.r, s.g, s.b, R() * 0.999f + side * 2), b = new Vector4(face, hair, trousers, 0.88f + R() * 0.16f), c = new Vector4(second + 16 * hat, bits, kind, jersey), job = job };
         }
 
-        /// A club's crest, for its fans' sweaters.
-        public void Crest(bool home, Texture2D tex) { if (mats != null) foreach (var m in mats) m.SetTexture(home ? "_CrestH" : "_CrestA", tex); }
+        // --- their jerseys -------------------------------------------------------------------------
+
+        WearData wear = new WearData(); Color[] bodies = { Color.white, Color.white }; readonly List<int>[] numbers = { new List<int>(), new List<int>() }; Texture2D worn;
+
+        /// Which jerseys there are to wear, and whose numbers to have on them. (Before Fill.)
+        public void Jerseys(WearData w, RoleData[] men)
+        {
+            if (w != null && w.home > 0 && w.away > 0 && w.body.Length >= w.home + w.away) { wear = w; bodies = System.Array.ConvertAll(w.body, h => Mats.Hex(h, Color.white)); }
+            else { wear = new WearData { home = 1, away = 1 }; }
+            foreach (var r in men) if (r.number > 0 && r.number < 100 && (r.team == "home" || r.team == "away")) numbers[r.team == "home" ? 0 : 1].Add(r.number);
+            Vector4[] Inks(string[] from) { var v = new Vector4[12]; for (int i = 0; i < 12; i++) v[i] = (i < from.Length ? Mats.Hex(from[i], Color.white) : Color.white).linear; return v; }
+            Shader.SetGlobalVectorArray("_WearInk", Inks(wear.ink)); Shader.SetGlobalVectorArray("_WearEdge", Inks(wear.edge)); Shader.SetGlobalVector("_WearCells", Vector4.zero);
+        }
+
+        /// One of a club's jerseys: tonight's most of all, then its home one, and now and then any of the rest.
+        int Jersey(bool home)
+        {
+            int n = home ? wear.home : wear.away, now = home ? wear.homeNow : wear.awayNow; float r = R();
+            return Mathf.Min((home ? 0 : wear.home) + (r < 0.42f ? now : r < 0.74f ? 0 : rng.Next(n)), bodies.Length - 1);
+        }
+
+        /// One of its players' numbers, some worn more than others.
+        int Number(bool home) { var l = numbers[home ? 0 : 1]; float r = R(); return l.Count > 0 ? l[(int)(r * r * 0.999f * l.Count)] : 1 + (int)(r * 98); }
+
+        /// The picture of them all.
+        public void Wear(Texture2D sheet)
+        {
+            if (worn) Destroy(worn); worn = sheet; const float High = 320f, Figures = 192f;
+            Shader.SetGlobalTexture("_Wear", sheet); Shader.SetGlobalVector("_WearCells", new Vector4(0.5f, High / sheet.height, Figures / sheet.height, 1));
+        }
 
         /// The materials, and the colours all the fans draw from.
         void Dress()
@@ -167,29 +198,34 @@ namespace Nhl3D
         {
             const int W = 72, H = 132, Across = 19; const float Half = 0.65f, Foot = -0.06f, Top = 2.34f; int views = 5, cells = 4 * FanData.poses * views, down = (cells + Across - 1) / Across;
             shots = new RenderTexture(W * Across, H * down, 16, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear) { useMipMap = true, autoGenerateMips = false, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, name = "FarFans" };
-            shots.Create();
+            // and, half the size, which place on a jersey each spot of them is
+            places = new RenderTexture(W / 2 * Across, H / 2 * down, 16, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear) { useMipMap = true, autoGenerateMips = false, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, name = "FarJerseys" };
+            shots.Create(); places.Create();
             var mat = new Material(Shader.Find("Hidden/NHL/CrowdShot")); var cb = new CommandBuffer { name = "FarFans" }; var pb = new MaterialPropertyBlock();
-            cb.SetRenderTarget(shots); cb.ClearRenderTarget(true, true, Color.clear);
             // the camera stands in front of him (+z) and a little above, and he turns
             var from = new Vector3(0, 0, 5); var look = Matrix4x4.Scale(new Vector3(1, 1, -1)) * Matrix4x4.TRS(from, Quaternion.LookRotation(Vector3.back), Vector3.one).inverse;
-            cb.SetViewProjectionMatrices(look, Matrix4x4.Ortho(-Half, Half, Foot, Top, 1f, 9f));
             var tilt = Quaternion.Euler(9f, 0, 0);
+            for (int what = 0; what < 2; what++)
+            {
+            cb.SetRenderTarget(what == 0 ? shots : places); cb.ClearRenderTarget(true, true, Color.clear); float half = what == 0 ? Half : Half * W / (W - 2);
+            cb.SetViewProjectionMatrices(look, Matrix4x4.Ortho(-half, half, Foot, Top, 1f, 9f));
             for (int k = 0; k < 4; k++)
             {
                 var b = FanData.bodies[k, 0];
                 for (int p = 0; p < FanData.poses; p++) for (int s = 0; s < views; s++)
                 {
                     int cell = (k * FanData.poses + p) * views + s;
-                    cb.SetViewport(new Rect(cell % Across * W + 1, cell / Across * H, W - 2, H));
-                    pb.SetTexture("_Places", b.places); pb.SetTexture("_Norms", b.norms); pb.SetFloat("_Step", b.step); pb.SetFloat("_Pose", p); pb.SetFloat("_Hair", k == Woman ? 2 : 1);
+                    cb.SetViewport(what == 0 ? new Rect(cell % Across * W + 1, cell / Across * H, W - 2, H) : new Rect(cell % Across * (W / 2), cell / Across * (H / 2), W / 2, H / 2));
+                    pb.SetTexture("_Places", b.places); pb.SetTexture("_Norms", b.norms); pb.SetFloat("_Step", b.step); pb.SetFloat("_Pose", p); pb.SetFloat("_Hair", k == Woman ? 2 : 1); pb.SetFloat("_What", what);
                     cb.DrawMesh(b.mesh, Matrix4x4.Rotate(tilt * Quaternion.Euler(0, -45f * s, 0)), mat, 0, 0, pb);
                 }
             }
-            Graphics.ExecuteCommandBuffer(cb); cb.Release(); shots.GenerateMips(); Destroy(mat);
-            farMat.SetTexture("_Shots", shots); farMat.SetVector("_Cell", new Vector4(1f / Across, 1f / down, Across, 0)); farMat.SetVector("_Frame", new Vector4(Half, Foot, Top, 0));
+            }
+            Graphics.ExecuteCommandBuffer(cb); cb.Release(); shots.GenerateMips(); places.GenerateMips(); Destroy(mat);
+            farMat.SetTexture("_Shots", shots); farMat.SetTexture("_Places", places); farMat.SetVector("_Cell", new Vector4(1f / Across, 1f / down, Across, 0)); farMat.SetVector("_Frame", new Vector4(Half, Foot, Top, 0));
         }
 
-        void OnDestroy() { if (shots) shots.Release(); if (mats != null) foreach (var m in mats) Destroy(m); if (farMat) Destroy(farMat); }
+        void OnDestroy() { if (shots) shots.Release(); if (places) places.Release(); if (worn) Destroy(worn); if (mats != null) foreach (var m in mats) Destroy(m); if (farMat) Destroy(farMat); }
 
         readonly Plane[] planes = new Plane[6];
         void LateUpdate()

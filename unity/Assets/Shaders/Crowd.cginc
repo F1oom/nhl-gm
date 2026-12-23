@@ -4,13 +4,14 @@
 #ifndef NHL_CROWD_INCLUDED
 #define NHL_CROWD_INCLUDED
 #include "Rig.cginc"
+#include "Wear.cginc"
 
 float4 _Skins[12], _Hairs[6], _Pants[5], _Cloth[10];
 
 UNITY_INSTANCING_BUFFER_START(Props)
     UNITY_DEFINE_INSTANCED_PROP(float4, _FanA) // his shirt; w: a number of his own (0 to 1), + 2 for a home fan, + 4 for an away one
     UNITY_DEFINE_INSTANCED_PROP(float4, _FanB) // which face, hair and trousers; w: how light his skin is
-    UNITY_DEFINE_INSTANCED_PROP(float4, _FanC) // x: his second colour + 16 * his hat's; y: what he has (bits); z: which body
+    UNITY_DEFINE_INSTANCED_PROP(float4, _FanC) // x: his second colour + 16 * his hat's; y: what he has (bits); z: which body; w: his jersey + 16 * its number
     UNITY_DEFINE_INSTANCED_PROP(float4, _FanP) // his pose, packed: x: a + 32 b, y: c + 32 d, z: s (in 63rds) + 64 q, w: act (in 63rds) + 64 if he's jumping + 128 if he has gone home
 UNITY_INSTANCING_BUFFER_END(Props)
 

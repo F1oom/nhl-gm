@@ -80,8 +80,8 @@ namespace Nhl3D
             replays.Clear(); wasReplay = false; rig.director.Clear(); rig.fade.Clear(); rig.men.Clear();
             foreach (var tg in tags.Values) if (tg) Destroy(tg);
             tags.Clear(); tagRole = -1; tagAlpha = 0;
-            homeLogo = awayLogo = null;
-            StartCoroutine(Logos());
+            homeLogo = awayLogo = null; dressing++;
+            StartCoroutine(Logos()); StartCoroutine(Kits());
             homeC = Mats.Hex(setup.home.primary, new Color(0.15f, 0.2f, 0.45f)); homeC2 = Mats.Hex(setup.home.secondary, Color.white);
             awayC = Mats.Hex(setup.away.primary, new Color(0.6f, 0.1f, 0.1f)); awayC2 = Mats.Hex(setup.away.secondary, Color.white);
             arena = new ArenaBuilder();
@@ -89,7 +89,9 @@ namespace Nhl3D
             crowd = new GameObject("Crowd").AddComponent<Crowd>();
             crowd.transform.SetParent(world, false);
             var staff = arena.rink.Staff(); staff.AddRange(arena.bowl.ushers); crowd.bowl = arena.bowl;
-            crowd.Fill(arena.seats, staff, setup.arena.capacity, homeC, homeC2, awayC, awayC2);
+            KitData hk = setup.home.kit, ak = setup.away.kit; // (what the fans have on that isn't a jersey is in the colours of their club's home one)
+            crowd.Jerseys(setup.wear, setup.roles);
+            crowd.Fill(arena.seats, staff, setup.arena.capacity, Mats.Hex(hk.fans, homeC), Mats.Hex(hk.fans2, homeC2), Mats.Hex(ak.fans, awayC), Mats.Hex(ak.fans2, awayC2));
             crowd.viewer = rig.Cam; crowd.mood = mood;
             if (!rig.GetComponent<IceMirror>()) rig.gameObject.AddComponent<IceMirror>();
             new GameObject("Contacts").AddComponent<Contact>().transform.SetParent(world, false);
@@ -129,11 +131,46 @@ namespace Nhl3D
                 if (req.result != UnityEngine.Networking.UnityWebRequest.Result.Success) continue;
                 var tex = Mats.Mipped(UnityEngine.Networking.DownloadHandlerTexture.GetContent(req));
                 if (home) homeLogo = tex; else awayLogo = tex;
-                if (crowd) crowd.Crest(home, tex);
                 arena.screens.Crest(home, tex);
-                for (int i = 0; i < players.Length; i++)
-                    if (players[i] && i < roles.Count && roles[i].team == (home ? "home" : "away")) players[i].SetCrest(tex);
             }
+        }
+
+        readonly Texture[] sheets = new Texture[2], crests = new Texture[2]; int dressing; // (home and away; which match or change of uniform they're for)
+        /// Both clubs' uniforms: the cloth and the crest, on everybody there.
+        System.Collections.IEnumerator Kits()
+        {
+            int mine = dressing; System.Array.Clear(sheets, 0, 2); System.Array.Clear(crests, 0, 2);
+            for (int k = 0; k < 4; k++)
+            {
+                bool home = k % 2 == 0, cloth = k < 2; var kit = home ? setup.home.kit : setup.away.kit; var url = cloth ? kit.sheet : kit.crest;
+                if (string.IsNullOrEmpty(url)) continue;
+                using var req = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(url);
+                yield return req.SendWebRequest();
+                if (mine != dressing) yield break;
+                if (req.result != UnityEngine.Networking.UnityWebRequest.Result.Success) continue;
+                var got = UnityEngine.Networking.DownloadHandlerTexture.GetContent(req);
+                if (cloth) sheets[k % 2] = Mats.Sheet(got); else crests[k % 2] = Mats.Mipped(got);
+                for (int i = 0; i < players.Length; i++) if (players[i] && i < roles.Count && roles[i].team == (home ? "home" : "away")) players[i].Wear(sheets[k % 2], crests[k % 2]);
+            }
+            NhlLog("3D: dressed");
+        }
+
+        /// The picture of the jerseys in the stands (the fans wear plain ones in the clubs' colours until it comes).
+        public void Stands(string url) { if (crowd && !string.IsNullOrEmpty(url)) StartCoroutine(Fans(url, crowd)); }
+        System.Collections.IEnumerator Fans(string url, Crowd who)
+        {
+            using var req = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(url);
+            yield return req.SendWebRequest();
+            if (who && req.result == UnityEngine.Networking.UnityWebRequest.Result.Success) { who.Wear(Mats.Sheet(UnityEngine.Networking.DownloadHandlerTexture.GetContent(req))); NhlLog("3D: the fans are dressed"); }
+        }
+
+        /// The clubs change what they're wearing (KitPair).
+        public void Dress(string json)
+        {
+            if (setup == null) return;
+            var to = JsonUtility.FromJson<KitPair>(json); setup.home.kit = to.home; setup.away.kit = to.away; dressing++;
+            for (int i = 0; i < players.Length; i++) if (players[i] && i < roles.Count && roles[i].team != "ref") players[i].Change(roles[i].team == "home" ? to.home : to.away);
+            StartCoroutine(Kits()); StartCoroutine(Tidy());
         }
 
         System.Collections.IEnumerator RenderReflection()
@@ -164,9 +201,9 @@ namespace Nhl3D
                 else if (home) { jersey = homeC; trim = homeC2; pants = homeC * 0.4f; helmet = homeC; }
                 else { jersey = new Color(0.95f, 0.95f, 0.95f); trim = awayC; pants = awayC * 0.45f; helmet = awayC; }
                 // the Blender-made players if they're in the build; the procedural figures if not
-                PlayerView view = ModelSkater.TryMake(world, r, home, home ? homeC : awayC, home ? homeC2 : awayC2, font, home ? setup.home.tri : setup.away.tri);
+                PlayerView view = ModelSkater.TryMake(world, r, home, home ? homeC : awayC, home ? homeC2 : awayC2, font, home ? setup.home.kit : setup.away.kit);
                 if (view == null) view = Skater.Make(world, r, jersey, trim, pants, helmet, font);
-                else if (r.team != "ref") view.SetCrest(home ? homeLogo : awayLogo);
+                else if (r.team != "ref") view.Wear(sheets[home ? 0 : 1], crests[home ? 0 : 1]);
                 next[i] = view;
                 IceMirror.Show(view.gameObject);
                 next[i].gameObject.SetActive(false);
@@ -201,11 +238,12 @@ namespace Nhl3D
 
         public void SetCamera(string mode) { rig.mode = mode; }
 
+        bool lineup;
         float auditStop = -1f; // the audit's stopping point on the show's clock (-1: none)
 
         /// The audit's controls: "cam|x|y|z|tx|ty|tz|fov" holds the camera there and "cam" lets it go; "step|s" makes every
         /// frame s seconds long, so each run draws the same pictures (0: real time); "until|t" stops the clock dead at t and
-        /// logs it; "fps|n" sets the frame cap (-1: none); "off|what" leaves something out, to time what it costs.
+        /// logs it; "lineup|1" stands everybody at centre ice while there's no play (to look at the uniforms); "fps|n" sets the frame cap (-1: none); "off|what" leaves something out, to time what it costs.
         public void Audit(string msg)
         {
             var a = msg.Split('|');
@@ -214,6 +252,7 @@ namespace Nhl3D
             else if (a[0] == "step") Time.captureDeltaTime = F(1);
             else if (a[0] == "until") auditStop = F(1);
             else if (a[0] == "watch") watching = a[1] == "1";
+            else if (a[0] == "lineup") lineup = a[1] == "1";
             else if (a[0] == "fps") Application.targetFrameRate = (int)F(1);
             else if (a[0] == "lod" && crowd) { crowd.full = F(1); crowd.lighter = F(2); }
             else if (a[0] == "off" && world)
@@ -371,7 +410,12 @@ namespace Nhl3D
             float drift = target - clock;
             if (Mathf.Abs(drift) > 1.5f) clock = target; else clock += drift * Mathf.Clamp01(dt * 0.8f);
             if (auditStop >= 0f && clock >= auditStop) { clock = synced = auditStop; paused = true; NhlLog($"AUDIT stopped at {auditStop}"); auditStop = -1f; }
-            if (timeline.Count == 0) { rig.Follow(Vector3.zero, dt); return; }
+            if (timeline.Count == 0)
+            {
+                // (the audit's line-up: everybody at centre ice, one facing the camera and the next with his back to it)
+                for (int i = 0; lineup && i < players.Length; i++) { players[i].gameObject.SetActive(true); players[i].Pose(new Vector2((i - (players.Length - 1) / 2f) * 4.2f, 0f), i % 2 == 0 ? -90f : 90f, 0, false, new Vector3(0, 0, 60f), 0.02f); }
+                rig.Follow(Vector3.zero, dt); return;
+            }
             // a replay on now? (it plays its own frames in slow motion; the live game goes on underneath)
             ReplayClip rc = null; Timeline rtl = null;
             foreach (var (c, tl) in replays) if (clock >= c.from && clock < c.to) { rc = c; rtl = tl; break; }

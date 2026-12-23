@@ -8,21 +8,26 @@
 //              0 the body of the jersey, 1 a sleeve, 2 the breezers, 3 a sock, 5 a skate boot, and from
 //              6 up everything plain: 6 skin, 7 eyes, then the parts in ModelSkater.Parts' order
 // Each part's colour and gloss come from _Slot.
-// On top of the base colour: stripes (hem, sleeves, socks), a band across the chest, a shoulder yoke, the
-// collar, the name and number on the back, numbers on the sleeves, the crest on the
-// chest, a belt and a side stripe on the breezers, laces on the boots, the woven mesh of the
+// The cloth is a picture the app draws for each uniform (_Kit: src/ui/kitArt.ts), a fraction of it for each part, up the
+// picture being up the man: the front of the jersey as you look at him (0.84 m across, 0.94 m from the hem up) in its top left
+// corner, the back beside it, a sleeve unrolled (from the inside of the arm round the back, the outside and the front, 0.8 m from the cuff
+// up) in the bottom left corner, then a sock and half a leg of the breezers (from the outside of the leg round to the inside), 0.6 m each.
+// On top of it: the collar, the name and number on the back, numbers on the sleeves, the crest on the
+// chest, a belt on the breezers, laces on the boots, the woven mesh of the
 // fabric (a detail normal map on the gear's UVs), and an official's stripes and a referee's armbands.
 Shader "NHL/Kit"
 {
     Properties
     {
-        _Stripe ("Stripe", Color) = (1,1,1,1)
-        _Stripe2 ("Stripe 2", Color) = (1,0.8,0,1)
-        _BandsA ("Stripe bands", Vector) = (0,0,0,0)
-        _BandsB ("Stripe 2 bands", Vector) = (0,0,0,0)
-        _Yoke ("Yoke", Color) = (0,0,0,1)
-        _YokeY ("Yoke from height (0 = none)", Float) = 0
+        _Kit ("The cloth", 2D) = "white" {}
+        _KitOn ("The cloth has come", Float) = 0
+        _HemY ("Hem height", Float) = 0.8
+        _Stripe ("Stripe (officials)", Color) = (0,0,0,1)
+        _YokeY ("Yoke from height above the hem (0 = none)", Float) = 0
+        _Shoulder ("The shoulder: along the arm from the cuff, and above the hem", Vector) = (0.6, 0.6, 0, 0)
         _Collar ("Collar", Color) = (1,1,1,1)
+        _CollarTrim ("Collar's edge", Color) = (1,1,1,1)
+        _CrestEdge ("The crest's sewn edge (alpha 0 = none)", Color) = (0,0,0,0)
         _NeckY ("Neck height (0 = no collar)", Float) = 0
         _BackTex ("Name and number", 2D) = "black" {}
         _BackRect ("Back (x, y, half w, half h)", Vector) = (0,1.3,0.17,0.2)
@@ -30,13 +35,10 @@ Shader "NHL/Kit"
         _SleeveRect ("Sleeve (y, half w, half h, from |x|)", Vector) = (1.45,0.06,0.05,0.22)
         _FrontTex ("Crest", 2D) = "black" {}
         _FrontRect ("Front (x, y, half w, half h)", Vector) = (0,1.25,0.13,0.13)
-        _SockA ("Sock stripe bands", Vector) = (0,0,0,0)
-        _SockB ("Sock stripe 2 bands", Vector) = (0,0,0,0)
         _SkinTex ("Skin", 2D) = "white" {}
         _SkinTint ("Skin tone (linear, over the texture)", Vector) = (1, 1, 1, 0)
         _EyesTex ("Eyes", 2D) = "white" {}
         _Belt ("Belt (breezers)", Color) = (0,0,0,1)
-        _Side ("Side stripe (breezers; alpha 0 = none)", Color) = (0,0,0,0)
         _Laces ("Laces (boots; alpha 0 = none)", Color) = (1,1,1,0)
         _Weave ("Fabric normal map", 2D) = "bump" {}
         _Folds ("Folds of the cloth (alpha: height)", 2D) = "bump" {}
@@ -46,8 +48,6 @@ Shader "NHL/Kit"
         _VStripes ("Vertical stripes (officials)", Float) = 0
         _Arm ("Armbands (up the sleeve from, to)", Vector) = (0,0,0,0)
         _ArmColor ("Armbands", Color) = (1,0.4,0,1)
-        _Chest ("Chest band (y, half height, half height with its edges)", Vector) = (0,0,0,0)
-        _ChestColor ("Chest band", Color) = (0,0,0,1)
     }
     SubShader
     {
@@ -60,10 +60,10 @@ Shader "NHL/Kit"
         #include "Rig.cginc"
         #define SLOTS 22
         float4 _Slot[SLOTS]; // rgb in linear light, a: gloss
-        fixed4 _Stripe, _Stripe2, _Yoke, _Collar, _Belt, _Side, _Laces, _ArmColor, _ChestColor;
-        float4 _BandsA, _BandsB, _SockA, _SockB, _BackRect, _FrontRect, _SleeveRect, _Arm, _Chest;
-        float _Fade, _YokeY, _NeckY, _WeaveTile, _WeaveStrength, _VStripes;
-        sampler2D _BackTex, _FrontTex, _SleeveTex, _Weave, _Folds, _SkinTex, _EyesTex;
+        fixed4 _Stripe, _Collar, _CollarTrim, _CrestEdge, _Belt, _Laces, _ArmColor;
+        float4 _BackRect, _FrontRect, _SleeveRect, _Arm, _Shoulder;
+        float _Fade, _KitOn, _HemY, _YokeY, _NeckY, _WeaveTile, _WeaveStrength, _VStripes;
+        sampler2D _Kit, _BackTex, _FrontTex, _SleeveTex, _Weave, _Folds, _SkinTex, _EyesTex;
         float4 _SkinTint;
         struct Input { float4 band; float4 bind; float2 gearUV; float3 worldPos; }; // (not "uv...": surface shaders read those as texture names)
         void vert (inout appdata_full v, out Input o)
@@ -75,6 +75,8 @@ Shader "NHL/Kit"
         }
         float inBand(float x, float2 r) { return step(r.x, x) * step(x, r.y) * step(0.0001, r.y - r.x); }
         fixed4 decal(sampler2D t, float2 uv) { return all(uv > 0) && all(uv < 1) ? tex2D(t, uv) : fixed4(0,0,0,0); }
+        /// The cloth at a place on one part of it (0 to 1 each way), `r` being where on the picture that part is.
+        fixed3 cloth(float2 q, float4 r, float2 dx, float2 dy) { return tex2Dgrad(_Kit, r.xy + clamp(q, 0.006, 0.994) * r.zw, dx * r.zw, dy * r.zw).rgb; }
         void surf (Input IN, inout RigOut o)
         {
             #ifdef NHL_FADE
@@ -86,32 +88,37 @@ Shader "NHL/Kit"
             int slot = clamp((int)(part + 0.5), 0, SLOTS - 1);
             fixed3 c = _Slot[slot].rgb;
             bool jersey = part < 1.5;
-            // a shoulder yoke (under the stripes)
-            if (jersey && _YokeY > 0 && p.y > _YokeY + (p.z < 0 ? 0.06 : 0.0)) c = _Yoke.rgb;
-            // stripes
-            bool sock = part > 2.5 && part < 3.5;
-            if (jersey || sock)
+            // the cloth (its gradients are taken out here, where every pixel does the same)
+            float4 bx = ddx(IN.band), by = ddy(IN.band); float3 px3 = ddx(p), py3 = ddy(p);
+            if (_KitOn > 0.5 && part < 3.5)
             {
-                float4 ba = sock ? _SockA : _BandsA, bb = sock ? _SockB : _BandsB;
-                c = lerp(c, _Stripe.rgb, max(inBand(b, ba.xy), inBand(b, ba.zw)));
-                c = lerp(c, _Stripe2.rgb, max(inBand(b, bb.xy), inBand(b, bb.zw)));
+                float down = b - _Shoulder.x + _Shoulder.y; // (how high a place on the sleeve is with the arm hanging)
+                if (part < 0.5 || (jersey && _YokeY > 0 && down > _YokeY)) // (over the yoke's edge the sleeves go on from the shoulders)
+                {
+                    bool back = p.z < 0, arm = part > 0.5; const float2 k = 1 / float2(0.84, 0.94);
+                    float2 q = arm ? float2(0.03, down * k.y) : float2((back ? p.x : -p.x) * k.x + 0.5, (p.y - _HemY) * k.y);
+                    c = cloth(q, float4(back ? 0.5 : 0, 0.4375, 0.5, 0.5625), arm ? float2(0, bx.x * k.y) : px3.xy * k, arm ? float2(0, by.x * k.y) : py3.xy * k);
+                }
+                else if (jersey)
+                {
+                    float2 w = IN.band.yz; float round = 1 / (6.2832 * max(length(w), 0.02)); // (0.5: the outside of the arm, 0.75 the front)
+                    c = cloth(float2(atan2(w.x, w.y) / 6.2832 + 0.5, b / 0.8), float4(0, 0, 0.5, 0.4375), float2(length(bx.yz) * round, bx.x / 0.8), float2(length(by.yz) * round, by.x / 0.8));
+                }
+                else if (part < 2.5) c = cloth(float2(acos(clamp(IN.band.z, -1, 1)) / 3.1416, b / 0.6), float4(0.625, 0, 0.25, 0.4375), float2(length(px3) * 3, bx.x / 0.6), float2(length(py3) * 3, by.x / 0.6));
+                else c = cloth(float2(0.5, b / 0.6), float4(0.5, 0, 0.0625, 0.4375), float2(0, bx.x / 0.6), float2(0, by.x / 0.6));
             }
             // an official's stripes, all the way round
             if (_VStripes > 0 && jersey) c = lerp(c, _Stripe.rgb, step(0.5, frac((part < 0.5 ? atan2(p.x, p.z) * _VStripes : atan2(IN.band.y, IN.band.z) * 12.0) / 6.2832)));
             if (part > 0.5 && jersey && _Arm.y > 0) c = lerp(c, _ArmColor.rgb, inBand(b, _Arm.xy));
-            if (part < 0.5 && _Chest.z > 0)
-            {
-                float d = abs(p.y - _Chest.x);
-                c = lerp(c, fixed3(0.86, 0.86, 0.87), step(d, _Chest.z)); c = lerp(c, _ChestColor.rgb, step(d, _Chest.y));
-            }
             if (part < 0.5)
             {
                 // the collar: a band round the neck, dipping in front
-                if (_NeckY > 0 && p.y > _NeckY - 0.07 && length(p.xz - float2(0.0, 0.022)) < 0.105) c = _Collar.rgb;
-                // the crest is sewn on with a thin white edge, so a club's blue badge shows on its blue jersey
+                float neck = length(p.xz - float2(0.0, 0.022));
+                if (_NeckY > 0 && p.y > _NeckY - 0.07 && neck < 0.11) c = neck < 0.099 ? _Collar.rgb : _CollarTrim.rgb;
+                // the crest, sewn on with a thin edge where it needs one (a blue badge on a blue jersey)
                 float2 q = (float2(-p.x, p.y) - _FrontRect.xy) / (2 * _FrontRect.zw) + 0.5; // (looking at him, his left is on the right)
                 fixed4 t = p.z < 0 ? decal(_BackTex, (p.xy - _BackRect.xy) / (2 * _BackRect.zw) + 0.5) : decal(_FrontTex, q);
-                if (p.z >= 0 && all(q > 0) && all(q < 1)) c = lerp(c, fixed3(0.88, 0.89, 0.9), saturate(tex2Dlod(_FrontTex, float4(q, 0, 3.5)).a * 4 - 0.6));
+                if (p.z >= 0 && all(q > 0) && all(q < 1)) c = lerp(c, _CrestEdge.rgb, _CrestEdge.a * saturate(tex2Dlod(_FrontTex, float4(q, 0, 3.5)).a * 4 - 0.6));
                 c = lerp(c, t.rgb, t.a);
             }
             else if (part < 1.5 && abs(p.x) > _SleeveRect.w)
@@ -123,9 +130,8 @@ Shader "NHL/Kit"
             }
             else if (part > 1.5 && part < 2.5)
             {
-                // the breezers: a belt at the top, a stripe down the outside of each leg
+                // the breezers' belt
                 if (IN.band.y < 0.045) c = _Belt.rgb;
-                if (_Side.a > 0 && IN.band.z > 0.98) c = _Side.rgb;
             }
             else if (part > 4.5 && part < 5.5 && _Laces.a > 0)
             {

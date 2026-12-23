@@ -836,6 +836,13 @@ button.pick-row:hover b { text-decoration: underline; text-decoration-color: var
 @media (max-width: 560px) { .gp-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-two { grid-template-columns: 1fr; } }
 
 /* live coaching */
+/* the jerseys to pick from: drawings on a plain ground, the one picked underlined like any other choice */
+.jerseys { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(188px, calc(50% - var(--sp-2))), 1fr)); gap: var(--sp-2); margin-top: var(--sp-2); }
+.jersey { display: grid; justify-items: center; gap: var(--sp-1); padding: var(--sp-3) var(--sp-2) var(--sp-2); border: 1px solid var(--rule-desk); border-radius: var(--r-ctl); background: var(--sheet-2); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+.jersey canvas { width: 100%; max-width: 208px; height: auto; }
+.jersey:hover { background: var(--sheet); color: var(--ink); border-color: var(--ink-3); }
+.jersey[aria-checked="true"] { background: linear-gradient(var(--accent), var(--accent)) bottom / 100% 3px no-repeat var(--sheet); border-color: var(--ink-3); color: var(--ink); font-weight: 600; }
+
 .live-break { margin-bottom: var(--sp-4); border-top-color: var(--accent-fill); }
 .live-read { margin: 0 0 var(--sp-2) 1.1em; padding: 0; display: grid; gap: 4px; max-width: 75ch; }
 .live-legs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--sp-3); margin-top: var(--sp-2); }
