@@ -19,7 +19,7 @@ import { capForYear, DATA_SEASON, OPENING_GRACE } from "../engine/contracts.ts";
 import { jobStatus } from "../engine/owner.ts";
 import { barColor } from "./teamColors.ts";
 import TeamLogo from "./TeamLogo.tsx";
-import { tasksFor, simAllTasks } from "./tasks.ts";
+import { tasksFor, simAllTasks, SIM_ALL } from "./tasks.ts";
 import { draftOn } from "./offseason.ts";
 import { startOffseason } from "./reviewOffice.ts";
 import { showOnPage } from "./showOnPage.ts";
@@ -242,7 +242,7 @@ export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, 
   const week: Step = { label: "Sim a week", sub: "Stops at the deadline and the break", run: (s) => { const end = Math.min(stop, currentDay(s) + 7); while (s.phase === "regular" && currentDay(s) < end) simDay(s); } };
   // on until something needs you: a press conference, a trade offer, or the morning of your next game
   const untilEnd = Math.min(stop, mineFromDay(season, you, day + 1)?.day ?? stop);
-  const untilTask: Step = { label: "Sim until a task", sub: "Stops for a press conference, a trade offer or your next game", act: () => simUntilTask(untilEnd) };
+  const untilTask: Step = { label: "Sim until a task", sub: "Stops for anything waiting on you, or your next game", act: () => simUntilTask(untilEnd) };
   // to your next game: stop on the morning of it, so you can watch it or sim it (if you play today, that's today's game and on to the next one)
   let nextGame: Step | null = null;
   const mineFrom = (fromDay: number) => season.schedule.find((g, i) => i >= season.nextGame && !g.result && g.day >= fromDay && (g.homeTri === you || g.awayTri === you));
@@ -276,7 +276,7 @@ function SimControl({ you, open, setOpen }: { you: string; open: boolean; setOpe
   const tasks = main.run && !gm.draft && !gm.fa ? tasksFor(gm) : [];
   if (tasks.length) {
     const first = main;
-    more = [{ label: `Sim the task${tasks.length === 1 ? "" : "s"}, then ${first.label.toLowerCase().replace(/^sim /, "")}`, sub: tasks.length === 1 ? tasks[0].simLabel : "Press conferences go to your assistant; offers are turned down", act: () => { simAllTasks(); if (first.run) simWith(first.run); } }, first, ...more.filter((s) => s.label !== "Sim until a task")];
+    more = [{ label: `Sim the task${tasks.length === 1 ? "" : "s"}, then ${first.label.toLowerCase().replace(/^sim /, "")}`, sub: tasks.length === 1 ? tasks[0].simLabel : SIM_ALL, act: () => { simAllTasks(); if (first.run) simWith(first.run); } }, first, ...more.filter((s) => s.label !== "Sim until a task")];
     main = { label: tasks.length === 1 ? "1 task waiting" : `${tasks.length} tasks waiting`, sub: tasks[0].title, to: "inbox" };
   }
   const doStep = (s: Step) => { setOpen(false); if (s.to) go(s.to); else if (s.act) s.act(); else if (s.run) simWith(s.run); };

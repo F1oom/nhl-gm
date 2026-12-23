@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useGm, usePlayerPool } from "../store.ts";
 import { allPlayers, teamByTri } from "../league.ts";
 import { peekSeason } from "../season/seasonSession.ts";
-import { suspend, meet, forfeited, rfaDeadline } from "../agentOffice.ts";
+import { suspend, meet, leaveOut, forfeited, rfaDeadline } from "../agentOffice.ts";
 import { agentFor, STYLE_LABEL, STYLE_TIP } from "../../engine/agents.ts";
 import { currentDay } from "../../engine/season/season.ts";
 import { fmtDay } from "../../engine/season/calendar.ts";
@@ -49,7 +49,7 @@ export default function HoldoutPanel() {
               <p className="small" style={{ margin: "4px 0" }}>
                 {h.kind === "rfa" ? `He won’t sign his qualifying offer. He must sign by 5 p.m. ET on ${season ? fmtDay(gm.seasonYear, rfaDeadline(gm.seasonYear), true) : "December 1"} to play this season.`
                   : h.kind === "ineligible" ? "He can’t play in the NHL this season. You keep his rights; he’ll be a restricted free agent again in the summer."
-                  : <>Out since {season ? fmtDay(gm.seasonYear, h.since) : "the start of the season"}.{h.approved.length < 31 ? ` He’ll only accept a trade to ${h.approved.map((t) => teamByTri(t)?.short ?? t).join(", ")}.` : " He’ll go anywhere."}{h.kind === "suspended" && lost > 0 ? ` He’s forfeited ${formatCap(lost)} in pay so far.` : ""}</>}
+                  : <>Out since {season ? fmtDay(gm.seasonYear, h.since) : "the start of the season"}.{h.approved.length < 31 ? ` He’ll only accept a trade to the ${h.approved.map((t) => teamByTri(t)?.short ?? t).join(", ").replace(/, ([^,]+)$/, " or $1")}.` : " He’ll go anywhere."}{h.kind === "suspended" && lost > 0 ? ` He’s forfeited ${formatCap(lost)} in pay so far.` : ""}</>}
               </p>
               <div className="row-wrap">
                 {h.kind === "rfa" && <button className="btn btn-sm btn-primary" onClick={() => setTalking(h.id)}>Reopen talks</button>}
@@ -57,6 +57,7 @@ export default function HoldoutPanel() {
                   {h.kind === "refuses" && <button className="btn btn-sm" onClick={() => suspend(h.id, day)}>Suspend without pay</button>}
                   <button className="btn btn-sm" disabled={!season || season.phase !== "regular"} onClick={() => { const r = meet(h.id, season!); setNote({ id: h.id, ...r }); }}>Meet with him and his agent</button>
                   <button className="btn btn-sm btn-primary" onClick={() => shop(h.id)}>Shop him</button>
+                  {!h.seen && <button className="btn btn-sm btn-quiet" onClick={() => leaveOut(h.id)} title="He sits out, and the season goes on without him">Leave him out for now</button>}
                 </>}
                 {note?.id === h.id && <span className={`small ${note.ok ? "good-t" : "warn-t"}`}>{note.text}</span>}
               </div>

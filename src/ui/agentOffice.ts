@@ -135,10 +135,16 @@ export function afterAgents(season: Season) {
   if (msgs.length) useGm.getState().postMessages(msgs.map((m) => ({ ...m, read: false })));
 }
 
+/** Leave him out for now: the season goes on without him (your assistant keeps him on the list). */
+export function leaveOut(id: number) {
+  const h = useGm.getState().holdouts?.[id];
+  if (h) useGm.getState().setHoldout({ ...h, seen: true });
+}
+
 /** Suspend a player who's refusing to play: he forfeits his pay for every day he's out. */
 export function suspend(id: number, day: number) {
   const h = useGm.getState().holdouts?.[id];
-  if (h && h.kind === "refuses") useGm.getState().setHoldout({ ...h, kind: "suspended", since: day });
+  if (h && h.kind === "refuses") useGm.getState().setHoldout({ ...h, kind: "suspended", since: day, seen: true });
 }
 
 /** Sit down with him and his agent: a dealmaker or a loyalist might come round; a hardball agent rarely does. Once a week, three tries at most. */
@@ -161,6 +167,6 @@ export function meet(id: number, season: Season): { ok: boolean; text: string } 
     gm.postNews([{ id: `n-ho-peace-${id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "office", weight: 3, teams: [h.team], players: [id], title: `${p.name} and the ${full(h.team)} make peace`, body: `After ${day - h.since} days away, ${p.name} is back with the ${full(h.team)}. His agent, ${agent.name}, says the two sides have worked things out.` }]);
     return { ok, text };
   }
-  gm.setHoldout({ ...h, meetings: h.meetings + 1, lastMeeting: day });
+  gm.setHoldout({ ...h, meetings: h.meetings + 1, lastMeeting: day, seen: true });
   return { ok, text: `${agent.name} says the only meeting his client wants is with his new team. (${STYLE_LABEL[agent.style].toLowerCase()} agents rarely back down.)` };
 }

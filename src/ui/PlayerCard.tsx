@@ -200,7 +200,7 @@ export default function PlayerCard() {
               {hold && <div className="callout bad"><span><strong>{hold.kind === "suspended" ? "Suspended without pay" : hold.kind === "refuses" ? "Refusing to play" : hold.kind === "rfa" ? "Unsigned: holding out" : "Out for the season"}</strong>{hold.kind === "refuses" || hold.kind === "suspended" ? `: he wants a trade${hold.approved.length < 31 ? ` to ${hold.approved.join(", ")}` : ""}.` : hold.kind === "rfa" ? ": he must sign by December 1 to play this season." : ": he missed the December 1 deadline."}</span></div>}
               {demand && <div className="callout warn"><span><strong>Won’t re-sign:</strong> he’s told his club he’ll test free agency.</span></div>}
               {injured && <div className="callout bad"><span><strong>Injured:</strong> {injured.type} ({injured.severity}). Out: {estimateFromToday(injured, currentDay(season!)).toLowerCase()}{gmAll.ltir?.[id] ? ", on LTIR" : ""}.</span></div>}
-              {mood && (
+              {mood && !(hold && (hold.kind === "refuses" || hold.kind === "suspended")) && ( /* a standoff says it all: "content" beside it wouldn't */
                 <div className={`callout ${mood.score >= 70 ? "good" : mood.score < 32 ? "bad" : mood.score < 50 ? "warn" : ""}`}>
                   <div>
                     <strong>{mood.mood}</strong> <span className="muted">(morale {mood.score}){wantsTrade(mood.score) ? ", has asked to be traded" : ""}</span>

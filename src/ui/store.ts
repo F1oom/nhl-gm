@@ -497,7 +497,7 @@ export interface NewsState { year: number; injDay: number; week: number }
  * missed that deadline and can't play this season. `approved` is the clubs
  * he'd accept a trade to (his no-trade list, if he has a clause).
  */
-export interface Holdout { id: number; name: string; team: string; year: number; since: number; kind: "refuses" | "suspended" | "rfa" | "ineligible"; approved: string[]; meetings: number; lastMeeting?: number; real?: boolean }
+export interface Holdout { id: number; name: string; team: string; year: number; since: number; kind: "refuses" | "suspended" | "rfa" | "ineligible"; approved: string[]; meetings: number; lastMeeting?: number; real?: boolean; seen?: boolean /* you've dealt with it, or left him out: it no longer holds the sim */ }
 /** A pending free agent who's told his club he won't re-sign. */
 export interface Demand { id: number; name: string; team: string; year: number; since: number }
 /** Pro scouting: full reports you hold (player -> level 3), assignments under way, and your shortlist. */

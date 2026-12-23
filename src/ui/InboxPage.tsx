@@ -9,7 +9,7 @@ import { usePlayerModal } from "./playerModal.ts";
 import { PageHead, Seg, seasonLabel } from "./kit.tsx";
 import { whenLabel } from "../engine/season/calendar.ts";
 import type { InboxKind, InboxLink, InboxMessage } from "./inboxTypes.ts";
-import { tasksFor, simTask, simAllTasks } from "./tasks.ts";
+import { tasksFor, simTask, simAllTasks, SIM_ALL } from "./tasks.ts";
 
 type Filter = "all" | "unread" | "owner" | "trade" | "team" | "league";
 const GROUP: Record<InboxKind, Filter> = { owner: "owner", trade: "trade", injury: "team", player: "team", milestone: "team", season: "league", league: "league", media: "team" };
@@ -41,13 +41,13 @@ export default function InboxPage() {
           <div className="sheet-head">
             <h2>Waiting on you</h2>
             <span className="note">the sim waits for these: do them yourself, or sim them</span>
-            {tasks.length > 1 && <div className="tools"><button className="btn btn-sm" onClick={simAllTasks} title="Press conferences go to your assistant; offers are turned down">Sim all</button></div>}
+            {tasks.length > 1 && <div className="tools"><button className="btn btn-sm" onClick={simAllTasks} title={SIM_ALL}>Sim all</button></div>}
           </div>
           <ul className="task-list">
             {tasks.map((t) => (
               <li key={t.id}>
                 <span className="grow"><strong>{t.title}</strong><span className="small muted"> {t.sub}</span></span>
-                <button className="btn btn-sm btn-primary" onClick={() => go(t.view)}>{t.kind === "press" ? "Face the media" : "Answer it"}</button>
+                <button className="btn btn-sm btn-primary" onClick={() => go(t.view)}>{t.button}</button>
                 <button className="btn btn-sm btn-quiet" onClick={() => simTask(t)} title={t.simLabel}>Sim it</button>
               </li>
             ))}

@@ -140,6 +140,11 @@ export function adviceFor(gm: GmState, seasonNow: Season | null): Advice[] {
 
   // ---- contracts -------------------------------------------------------------
   if (regular) {
+    for (const h of Object.values(holdouts)) {
+      const p = byId.get(h.id);
+      if ((h.kind !== "refuses" && h.kind !== "suspended") || p?.team !== you) continue;
+      add("holdout", h.id, 90, `${h.name} won’t play for you`, `He’s ${p.overall} overall, and he’s sat out since ${fmtDay(gm.seasonYear, h.since)}. ${h.approved.length < 31 ? `He’ll accept a trade to the ${list(h.approved.map(short)).replace(/ and ([^,]+)$/, " or $1")}` : "He’ll go to any club"}${h.meetings < 3 ? ", or you can try to make peace" : ", and his agent has stopped taking your calls"}.`, "team", "See the standoff");
+    }
     const by = rfaDeadline(gm.seasonYear);
     for (const h of Object.values(holdouts)) {
       if (h.kind !== "rfa" || h.year !== gm.seasonYear || byId.get(h.id)?.team !== you || today > by) continue;

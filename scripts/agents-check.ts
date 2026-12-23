@@ -21,6 +21,8 @@ const { allPlayers } = await import("../src/ui/league.ts");
 const { agentFor, faFit, AGENTS, STYLE_LABEL } = await import("../src/engine/agents.ts");
 const { openTalk, respond } = await import("../src/engine/negotiation.ts");
 const { suspend, meet, forfeited, rfaDeadline } = await import("../src/ui/agentOffice.ts");
+const { tasksFor, simTask } = await import("../src/ui/tasks.ts");
+const { adviceFor } = await import("../src/ui/assistant.ts");
 const { fmtDay } = await import("../src/engine/season/calendar.ts");
 
 const G = () => useGm.getState();
@@ -62,6 +64,11 @@ check(larkGp() === gp0 || G().holdouts[lark.id] == null, "a suspended player doe
 // your own star refuses to play
 const mine = pool().filter((p) => p.team === "BOS").sort((a, b) => b.overall - a.overall)[0];
 G().setHoldout({ id: mine.id, name: mine.name, team: "BOS", year: season.year, since: currentDay(season), kind: "refuses", approved: ["CAR", "COL", "DAL"], meetings: 0 });
+const taskFor = () => tasksFor(G()).find((t) => t.kind === "holdout");
+const adviceOn = () => adviceFor(G(), season).some((a) => a.id === `holdout:${mine.id}`);
+check(!!taskFor()?.title.includes(mine.name) && adviceOn(), "his refusal waits on you, and your assistant raises it");
+simTask(taskFor()!);
+check(!taskFor() && adviceOn(), "left out for now, he no longer holds the season up; the assistant still has him");
 const gpMine = season.playerStats[mine.id]?.gp ?? 0;
 simWith((s) => { for (let i = 0; i < 6; i++) simDay(s); });
 check((season.playerStats[mine.id]?.gp ?? 0) === gpMine, `${mine.name} sits out while he holds out`);
