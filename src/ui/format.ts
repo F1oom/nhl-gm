@@ -7,9 +7,9 @@ export function periodLabel(period: number): string {
 /** Count-down clock within the current period (20:00 → 0:00; overtime from its own length). */
 export function periodClock(periodElapsed: number, period: number, otLength = 300): string {
   const len = period >= 4 ? otLength : 1200;
-  const remain = Math.max(0, len - periodElapsed);
+  const remain = Math.max(0, Math.ceil(len - periodElapsed)); // up, as an arena's clock does: 0:00 is the horn (and the 3D view's clock agrees)
   const m = Math.floor(remain / 60);
-  const s = Math.floor(remain % 60);
+  const s = remain % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 

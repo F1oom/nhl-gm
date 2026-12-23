@@ -108,7 +108,7 @@ All of these are size S except 4.17, 4.18 and 4.20, which are M.
 | Done | # | Problem | Checked | Planned fix | From |
 |---|---|---|---|---|---|
 | ✅ | 4.1 | After the final horn the screen still says "Live" and "extra attacker, 6 on 5". | In the code | Hide the live label and the bench once it's over, and open the box score. | Polish low, old bug 13, UI Details |
-| ☐ | 4.2 | The page clock is one second behind the TV clock. | Happened, in all nine pictures I took | Round both the same way. | Polish, old bug 13 |
+| ✅ | 4.2 | The page clock is one second behind the TV clock. | Happened, in all nine pictures I took | Round both the same way. | Polish, old bug 13 |
 | ☐ | 4.3 | A failed coach's challenge isn't explained in 3D. | In the code | Add a graphic with the result. | Polish, old bug 13 |
 | ☐ | 4.4 | Captain picks are lost if you leave before saving. | Happened | Ask before leaving. | Polish low |
 | ☐ | 4.5 | Backup goalie and power-play men tagged "Scratch". | In the code. The tag ignores the lines you set. | Use your real lineup. | Polish low |
