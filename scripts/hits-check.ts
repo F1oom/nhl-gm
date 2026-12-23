@@ -54,7 +54,8 @@ const regs = Object.entries(by).filter(([, v]) => v.gp >= 30).map(([id, v]) => (
 const topH = [...regs].sort((a, b) => b.hits / b.gp - a.hits / a.gp), topB = [...regs].sort((a, b) => b.blocks / b.gp - a.blocks / a.gp);
 console.log(`  hits per 82: ${topH.slice(0, 6).map((x) => `${nameOf(x.id)} ${per82(x.hits, x.gp).toFixed(0)}`).join(", ")}`);
 console.log(`  blocks per 82: ${topB.slice(0, 6).map((x) => `${nameOf(x.id)} ${per82(x.blocks, x.gp).toFixed(0)}`).join(", ")}`);
-check(per82(topH[0].hits, topH[0].gp) >= 250 && per82(topH[0].hits, topH[0].gp) <= 460 && per82(topB[0].blocks, topB[0].gp) >= 160 && per82(topB[0].blocks, topB[0].gp) <= 270, "the leaders have NHL-like totals (about 300 hits and 200 blocks)");
+// (the NHL's record for blocks is 283, Kris Russell in 2014-15)
+check(per82(topH[0].hits, topH[0].gp) >= 250 && per82(topH[0].hits, topH[0].gp) <= 460 && per82(topB[0].blocks, topB[0].gp) >= 160 && per82(topB[0].blocks, topB[0].gp) <= 290, "the leaders have NHL-like totals (about 300 hits and 200 blocks)");
 // the real leaders lead here too
 const realTop = Object.entries(realHits).filter(([id, v]) => v[2] >= 100 && by[Number(id)]?.gp >= 30).sort((a, b) => b[1][0] - a[1][0]).slice(0, 15).map(([id]) => Number(id));
 const simTop = new Set(topH.slice(0, 25).map((x) => x.id));

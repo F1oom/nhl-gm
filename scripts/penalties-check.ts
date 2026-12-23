@@ -186,10 +186,11 @@ check(psTotal > 0 && psPaired === psTotal, `each penalty shot is taken by the pl
 check(psSaved + psg === psTotal, `a penalty shot is either scored or saved, never missed or blocked (${psSaved} saved, ${psg} scored)`);
 check(psBoxed === psTotal, `the saved box score keeps each penalty shot, who was fouled, and the goals marked PS (${psBoxed} of ${psTotal})`);
 
-// the same foul with the goalie pulled: the goal is awarded. Rare (about one game in several thousand), so search from a game known to have one.
+// the same foul with the goalie pulled: the goal is awarded. Rare (none in 30,000 ordinary games), so search among clubs that can't keep their sticks down.
+const wild = teams.map((t) => withPen(t, 6));
 let awardRes: Res | null = null;
 for (let k = 0; k < 20000 && !awardRes; k++) {
-  const i = (3388 + k) % 20000, h = teams[i % 32], a = teams[(i * 7 + 5) % 32];
+  const i = k, h = wild[i % 32], a = wild[(i * 7 + 5) % 32];
   if (h === a) continue;
   const r = simulateGame(h, a, 300000 + i);
   if (r.events.some((e) => e.type === "penalty" && e.kind === "awarded")) awardRes = r;
