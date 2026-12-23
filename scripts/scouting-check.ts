@@ -44,7 +44,7 @@ const rivals = youngNhl.filter((p) => div.has(p.team)), far = youngNhl.filter((p
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 check(avg(rivals.map(rangeOf)) < avg(far.map(rangeOf)), "division rivals' ceilings are narrower (you see them more)");
 const farmhands = players.filter((p) => p.team !== "TOR" && minors.has(p.id) && (p.age ?? 30) < 27);
-check(farmhands.length > 50 && farmhands.every((p) => !see(p).known.ovrExact), `other clubs' young minor-leaguers: ability is a range too (${farmhands.length})`);
+check(farmhands.length > 10 && /* (with the hurt on injured reserve, most of the data's players start in the NHL) */ farmhands.every((p) => !see(p).known.ovrExact), `other clubs' young minor-leaguers: ability is a range too (${farmhands.length})`);
 const inside = (k: ReturnType<typeof knower>) => players.every((p) => { const r = k(p).report; return r.ovrLo <= p.overall && p.overall <= r.ovrHi && r.potLo <= (p.potential ?? p.overall) && (p.potential ?? p.overall) <= r.potHi; });
 check(inside(see), "the truth always lies inside the range");
 const core = cornerstones(players);
