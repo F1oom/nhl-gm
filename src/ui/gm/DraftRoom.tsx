@@ -6,7 +6,7 @@ import {
   scoutReport, perceivedValue, consensusValue, MAX_SCOUT_LEVEL, SCOUT_LEVEL_LABEL,
 } from "../../engine/offseason/scouting.ts";
 import { REGION } from "../../engine/scoutTrips.ts";
-import { prospectRegionOf, runScouting } from "../scoutingOffice.ts";
+import { draftAge, prospectRegionOf, runScouting } from "../scoutingOffice.ts";
 import { useNav } from "../nav.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import type { View } from "../../App.tsx";
@@ -108,7 +108,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
             ) : (
             <tr>
               <th className="l" title="Public consensus rank">Rank</th><th className="l">Prospect</th><th className="l">Pos</th><th>Age</th><th className="l" title="Where he plays: send an amateur scout there to see him">Region</th>
-              <th title="Estimated current rating">OVR</th><th title="Estimated ceiling">POT</th><th className="l">Report</th><th className="act"><span className="sr-only">Actions</span></th>
+              <th title="Estimated current rating">OVR</th><th title="Estimated potential">POT</th><th className="l">Report</th><th className="act"><span className="sr-only">Actions</span></th>
             </tr>
             )}
           </thead>
@@ -132,7 +132,7 @@ function ProspectBoard({ prospects, canDraft, onDraft, title }: {
                 <td className="l dim">{consensusRank.get(p.id)}</td>
                 <td className="l"><ProspectName p={p} />{invited?.has(p.id) && <div><Traits p={p} /></div>}</td>
                 <td className="l dim">{p.pos}</td>
-                <td>{p.age}</td>
+                <td>{draftAge(p, classYear)}</td>
                 <td className="l small muted">{REGION[prospectRegionOf(p)].name}</td>
                 <td>{rating(r.ovr, (r.ovrHi - r.ovrLo) / 2, r.exact)}</td>
                 <td>{rating(r.pot, Math.round((r.potHi - r.potLo) / 2), r.exact)}</td>
@@ -360,7 +360,7 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
         <section className="sheet">
           <div className="sheet-head"><h2>Lottery results</h2><span className="note">{done ? "Final" : `${shown} of ${n} revealed`}</span></div>
           <table className="tbl">
-            <thead><tr><th className="l">Pick</th><th className="l">Team</th><th>Before the draw</th></tr></thead>
+            <thead><tr><th className="l">Pick</th><th className="l">Club</th><th>Before the draw</th></tr></thead>
             <tbody>
               {lot.order.map((t, i) => {
                 const revealed = i >= n - shown;

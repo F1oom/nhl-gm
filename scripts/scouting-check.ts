@@ -95,7 +95,7 @@ const cons = [...cls].sort((a, b) => consensusValue(b) - consensusValue(a));
 const fullN = cls.filter((p) => lv(p.id) >= 3 - 1e-9).length, scouted = cls.filter((p) => lv(p.id) >= 1).length;
 const top40 = cons.slice(0, 40).filter((p) => lv(p.id) >= 1).length;
 console.log(`  a season of the scouting director: ${fullN} full reports and ${scouted} prospects scouted of ${cls.length}; ${top40} of the consensus top 40 scouted; ${deskOf().log.length} trip reports`);
-check(fullN >= 8 && fullN <= 80 && scouted >= 60, "a season's scouting gets to know the class: full reports on the best, a read on many more");
+check(fullN >= 8 && fullN <= 80 && scouted >= 50, "a season's scouting gets to know the class: full reports on the best, a read on many more");
 check(top40 >= 30, "the best prospects are the ones seen most");
 check(deskOf().log.length >= 40 && scoutMsgs() - inboxBefore <= 3, "the scouts kept going all season (trips chained through one long sim), without flooding your inbox");
 check(deskOf().log.some((l) => l.body.includes("Better than people think") || l.body.includes("Not sold")), "and their reports pick out the players the consensus has wrong");

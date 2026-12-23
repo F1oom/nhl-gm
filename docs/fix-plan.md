@@ -116,7 +116,7 @@ All of these are size S except 4.17, 4.18 and 4.20, which are M.
 | ✅ | 4.7 | Ratings differ between pages (Tarasov 75 and 76). | Happened. Roster said 75 and Game plan said 76 in my game too. | Find out why, then show one number or label the second one. | Polish low |
 | ✅ | 4.8 | Two copies of a career look the same in the list. | In the code | Add the record and the time it was saved. | Polish low |
 | ✅ | 4.9 | "Teams are cut down to 30 contracts." The game's limit is 50. | Happened | Correct the sentence to match the rule. | Polish low |
-| ☐ | 4.10 | A prospect's age and birthday don't match, and an Ontario player is "scouted in Czechia". | In the code. His region comes from his nationality, not where he plays. | Work out age from the birthday on draft day, and region from his league. | Polish low |
+| ✅ | 4.10 | A prospect's age and birthday don't match, and an Ontario player is "scouted in Czechia". | In the code. His region comes from his nationality, not where he plays. | Work out age from the birthday on draft day, and region from his league. | Polish low |
 | ✅ | 4.11 | "Wants security" beside a one-year ask. | In the code. Everyone 30 or older gets it. | Show it only when he wants a long deal. | Polish low |
 | ☐ | 4.12 | Wording: "1 games", "1 days", "a aggressive", "A 81% chance", "−2% sooner", "Continue in Draft & scouting", "waive his clause to go there" for your own club, an injured player who "leads the way", two different paces in Power rankings, and the quote marks in the Press room. | "1 games" happened. The others are in the code or the report's pictures. | Fix each one. | Polish low, UI Words |
 | ☐ | 4.13 | "Day 44" where other places use dates. | In the code | Use dates everywhere. | Polish low |

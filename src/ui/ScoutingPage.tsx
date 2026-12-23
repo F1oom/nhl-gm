@@ -4,12 +4,12 @@
  * reports they've brought back. Your scouting director can run it for you.
  */
 import { useEffect, useMemo, useState } from "react";
-import { whenLabel } from "../engine/season/calendar.ts";
+import { fmtDay, whenLabel } from "../engine/season/calendar.ts";
 import { useGm, draftClassYear, FRESH_SCOUT_DESK } from "./store.ts";
 import { REGION, REGIONS, type RegionId, type Scout } from "../engine/scoutTrips.ts";
 import { consensusValue, SCOUT_LEVEL_LABEL } from "../engine/offseason/scouting.ts";
 import { KNOWLEDGE_LABEL } from "../engine/proScouting.ts";
-import { deskOf, runScouting, sendScout, canSend, setAutoScouting, targetsIn, draftClass, prospectRegionOf, knower } from "./scoutingOffice.ts";
+import { deskOf, runScouting, sendScout, canSend, setAutoScouting, targetsIn, draftClass, prospectRegionOf, draftAge, knower } from "./scoutingOffice.ts";
 import { allPlayers } from "./league.ts";
 import PlayerLink from "./PlayerLink.tsx";
 import { ProspectName } from "./ProspectCard.tsx";
@@ -46,7 +46,7 @@ export default function ScoutingPage() {
   const know = knower(gm, pool);
   const listRows = desk.watch.map((id) => {
     const pr = cls.find((p) => p.id === id);
-    if (pr) { const lv = Math.floor((levels[id] ?? 0) + 1e-9); return { id, name: pr.name, prospect: pr, what: `${pr.pos}, ${pr.age}, draft prospect (consensus #${consRank.get(id)})`, region: REGION[prospectRegionOf(pr)].name, report: SCOUT_LEVEL_LABEL[lv], progress: levels[id] ?? 0 }; }
+    if (pr) { const lv = Math.floor((levels[id] ?? 0) + 1e-9); return { id, name: pr.name, prospect: pr, what: `${pr.pos}, ${draftAge(pr, classYear)}, draft prospect (consensus #${consRank.get(id)})`, region: REGION[prospectRegionOf(pr)].name, report: SCOUT_LEVEL_LABEL[lv], progress: levels[id] ?? 0 }; }
     const p = pool.find((x) => x.id === id);
     if (!p) return null;
     const k = know(p).known;
@@ -97,7 +97,7 @@ export default function ScoutingPage() {
       </section>
 
       <section className="sheet">
-        <div className="sheet-head"><h2>The pros</h2><span className="note">NHL regulars' ability is public; it’s young players' ceilings, and the minors, your pro scouts find out about</span></div>
+        <div className="sheet-head"><h2>The pros</h2><span className="note">NHL regulars’ ratings are public; it’s young players’ potential, and the minors, your pro scouts find out about</span></div>
         <div className="tbl-wrap">
           <table className="tbl compact">
             <thead><tr><th className="l">Region</th><th className="l">Covers</th><th>Still to learn about</th><th title="Seen by your scouts at least once">Seen</th><th>On your list</th><th className="l">Most interesting</th></tr></thead>
@@ -158,10 +158,10 @@ function ScoutRow({ s, onSend }: { s: Scout; onSend: (s: Scout, r: RegionId) => 
       <td className="l">{s.kind === "amateur" ? "Amateur" : "Pro"}</td>
       <td className="l" title={`Rated ${s.rating}`}><span className="accent-t">{stars(s.rating)}</span></td>
       <td className="l small">{REGION[s.home].name}</td>
-      <td className="l small">{s.trip ? <>In <strong>{REGION[s.trip.region].name}</strong>{!s.trip.instant && <span className="muted">, back day {s.trip.until}</span>}</> : why ? <span className="muted">{why}</span> : <span className="good-t">Available</span>}</td>
+      <td className="l small">{s.trip ? <>In <strong>{REGION[s.trip.region].name}</strong>{!s.trip.instant && <span className="muted">, back {fmtDay(s.trip.year, s.trip.until)}</span>}</> : why ? <span className="muted">{why}</span> : <span className="good-t">Available</span>}</td>
       <td className="l">
         <span className="row" style={{ gap: 4 }}>
-          <select value={to} onChange={(e) => setTo(e.target.value as RegionId)} disabled={!!why} aria-label={`Where to send ${s.name}`}>
+          <select className="field" value={to} onChange={(e) => setTo(e.target.value as RegionId)} disabled={!!why} aria-label={`Where to send ${s.name}`}>
             {mine.map((r) => <option key={r.id} value={r.id}>{r.name}{r.id === s.home ? " (home)" : ""}</option>)}
           </select>
           <button className="btn btn-sm" disabled={!!why} onClick={() => onSend(s, to)}>Send</button>

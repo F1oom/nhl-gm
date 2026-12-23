@@ -38,13 +38,10 @@ export const REGIONS: Region[] = [
 ];
 export const REGION = Object.fromEntries(REGIONS.map((r) => [r.id, r])) as Record<RegionId, Region>;
 
-/** Where a draft prospect plays, from his nationality. */
-export function prospectRegion(id: number, nation: string): RegionId {
-  if (nation === "CAN") { const r = ((Math.imul(id ^ 0x2c1b3c6d, 2654435761) >>> 0) % 100) / 100; return r < 0.45 ? "OHL" : r < 0.8 ? "WHL" : "QMJHL"; }
-  if (nation === "USA") return "USA";
-  if (nation === "SWE" || nation === "FIN" || nation === "RUS") return nation;
-  if (nation === "CZE" || nation === "SVK") return "CZE";
-  return "EUR";
+const LEAGUE_REGION: Record<string, RegionId> = { OHL: "OHL", WHL: "WHL", QMJHL: "QMJHL", NCAA: "USA", USHL: "USA", SHL: "SWE", J20: "SWE", Allsvenskan: "SWE", Liiga: "FIN", U20: "FIN", KHL: "RUS", MHL: "RUS", Czechia: "CZE", Slovakia: "CZE" };
+/** Where a draft prospect plays, from his league (a European junior league of no one country: from his nationality). */
+export function prospectRegion(league: string, nation: string): RegionId {
+  return LEAGUE_REGION[league] ?? (nation === "CZE" || nation === "SVK" ? "CZE" : "EUR");
 }
 
 /** Where a pro plays: his club's conference, or the minors (and the free-agent pool). */

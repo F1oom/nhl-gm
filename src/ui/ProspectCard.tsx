@@ -18,7 +18,7 @@ import { scoutReport, consensusValue, MAX_SCOUT_LEVEL, SCOUT_LEVEL_LABEL } from 
 import { REGION } from "../engine/scoutTrips.ts";
 import { nationOf, nationName } from "../engine/intl.ts";
 import nationsTable from "../data/generated/nations.json";
-import { prospectFromDraft, leagueName } from "../engine/pipeline.ts";
+import { ageAtDraft, prospectFromDraft, leagueName } from "../engine/pipeline.ts";
 import { projection, eta } from "../engine/farmReport.ts";
 import { curveDelta, arcOf } from "../engine/arcs.ts";
 import { traitsOf, TRAIT_LABEL, TRAIT_TIP } from "../engine/personality.ts";
@@ -105,7 +105,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
         </div>
         <div className="stats" style={{ gap: "var(--sp-5)", alignItems: "center" }}>
           <div className="stat"><div className="v">{r.exact ? p.overall : `${r.ovrLo}-${r.ovrHi}`}</div><div className="k">overall now</div></div>
-          <div className="stat"><div className={`v${r.exact ? " good-t" : ""}`}>{r.exact ? (p.potential ?? p.overall) : `${r.potLo}-${r.potHi}`}</div><div className="k">ceiling{r.exact ? "" : ", scouts’ range"}</div></div>
+          <div className="stat"><div className={`v${r.exact ? " good-t" : ""}`}>{r.exact ? (p.potential ?? p.overall) : `${r.potLo}-${r.potHi}`}</div><div className="k">potential{r.exact ? "" : ", scouts’ range"}</div></div>
         </div>
         <div style={{ display: "grid", gap: 4, alignSelf: "center" }}>
           {canDraft && <button className="btn btn-sm btn-primary" onClick={() => { gm.draftSelect(p.id); close(); }}>Draft him</button>}
@@ -116,7 +116,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
 
       <div className="dialog-body">
         <div className="figures prospect-bio" style={{ marginBottom: "var(--sp-4)" }}>
-          <div className="figure static"><span className="k">Born</span><span className="v">{MONTHS[bm - 1]} {bd}</span><span className="s">{by}, age {p.age}</span></div>
+          <div className="figure static"><span className="k">Born</span><span className="v">{MONTHS[bm - 1]} {bd}</span><span className="s">{by}, {ageAtDraft(home.born, year)} on draft day</span></div>
           <div className="figure static"><span className="k">From</span><span className="v">{nationName(nation)}</span><span className="s">scouted in {REGION[prospectRegionOf(p)].name}</span></div>
           <div className="figure static"><span className="k">Size</span><span className="v">{feet(size.inches)}</span><span className="s">{size.pounds} lb</span></div>
         </div>
@@ -128,7 +128,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
             <tbody>
               {lines.map(({ s: x, l, live }) => (
                 <tr key={x.seasonYear}>
-                  <td className="l">{l.season}{x.draftYear && <span className="faint small">{live ? ", draft year so far" : ", draft year"}</span>}</td>
+                  <td className="l">{l.season.replace("-", "–")}{x.draftYear && <span className="faint small">{live ? ", draft year so far" : ", draft year"}</span>}</td>
                   <td className="l">{l.club}</td>
                   <td className="l dim">{x.league === "U20EURO" ? "U20" : x.league}</td>
                   <td>{l.gp}</td>
@@ -153,7 +153,7 @@ function Profile({ p, close }: { p: LeaguePlayer; close: () => void }) {
                     {level >= 2 && read.worst.length > 0 && <> The knock on him: {read.worst.join(", and ")}.</>}
                   </p>
                   <p className="small" style={{ marginTop: "var(--sp-2)" }}>
-                    Your scouts see {projection(p.pos, ceiling)} at his ceiling, {when.text}.
+                    Your scouts see {projection(p.pos, ceiling)} at his best, {when.text}.
                     {like && <> His game reminds them of <strong>{like.name}</strong>{teamByTri(like.team) ? ` (${teamByTri(like.team)!.short})` : ""}, in style if not yet in polish.</>}
                   </p>
                   {level >= 2 && (
