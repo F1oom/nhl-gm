@@ -334,6 +334,18 @@ export type { GameSim };
 export type CoachSide = "home" | "away";
 /** How long a timeout's rest and rallying lasts, in game seconds, and what it's worth. */
 const TIMEOUT = { seconds: 150, boost: 1.5 };
+/**
+ * When a coach calls it, as the chance at each stoppage. The NHL's clubs called 3,908 in the five seasons to 2018-19, about
+ * three in every ten they had: most in the last five minutes of regulation, by the club that's behind, most often by one;
+ * the others to stop a run of goals, or to settle things down.
+ */
+const TIMEOUT_CALL = {
+  behind: { 1: { last2: 0.8, last5: 0.2 }, 2: { last2: 0.5, last5: 0.2 }, 3: { last2: 0.05, last5: 0.06 } } as Record<number, { last2: number; last5: number }>,
+  ahead: 0.1, // up one, in the last two minutes
+  level: 0.05, // tied, in the last two minutes
+  run: { goals: 2, seconds: 300, chance: 0.17 }, // goals against with none for, this close together
+  overtime: 0.03,
+};
 
 class GameSim {
   private rng: Rng;
@@ -369,6 +381,7 @@ class GameSim {
   private penRng: Rng; // what gets called, who takes it and who fights: its own stream
   private hitRng: Rng; // who hits whom: its own stream too
   private revRng: Rng; // what video review finds on a goal: its own stream
+  private timeoutRng: Rng; // when the coaches call their timeouts: its own stream too
   private whistleRng: Rng; // whistles (frozen pucks, icing, offside) and the faceoffs after them: its own stream, so they change nothing else
   private reviewing: PendingReview | null = null; // a goal against a bench you coach, waiting on your call
   private coached = new Set<Side>(); // benches whose challenges are the coach's own call (live games)
@@ -390,6 +403,7 @@ class GameSim {
     this.hitRng = new Rng((seed ^ 0x3c6ef372) >>> 0);
     this.revRng = new Rng((seed ^ 0x1b873593) >>> 0);
     this.whistleRng = new Rng((seed ^ 0x6a09e667) >>> 0);
+    this.timeoutRng = new Rng((seed ^ 0x3c6ef372) >>> 0);
     this.seed = seed;
     this.injured = injured ?? new Set();
     for (const side of ["home", "away"] as Side[]) {
@@ -1205,6 +1219,7 @@ class GameSim {
   }
 
   private faceoffAfterGoal(): Side {
+    this.benchTimeouts();
     return this.faceoff("NZ");
   }
 
@@ -1240,6 +1255,7 @@ class GameSim {
     }
     if (!reason) return;
     this.emit({ clock: this.clock, period: this.period, type: "whistle", team: this.team(by).id, reason });
+    this.benchTimeouts(reason === "icing" ? by : null);
     const h = this.faceoffTaker("home"), a = this.faceoffTaker("away");
     if (!h || !a) return;
     const winner: Side = this.whistleRng.chance(h.faceoffs / (h.faceoffs + a.faceoffs || 1)) ? "home" : "away";
@@ -1385,6 +1401,28 @@ class GameSim {
     if (!r) return;
     this.reviewing = null;
     this.settle(r, challenge);
+  }
+
+  /** Play's stopped: does either coach call his timeout? (A club you're coaching leaves it to you; one that's just iced the puck may not.) */
+  private benchTimeouts(iced: Side | null = null) {
+    for (const side of ["home", "away"] as Side[]) {
+      const r = this.timeoutRng.next();
+      if (this.timeoutUsed[side] || this.coached.has(side) || side === iced) continue;
+      if (r < this.timeoutChance(side)) { this.callTimeout(side); return; }
+    }
+  }
+  private timeoutChance(side: Side): number {
+    const C = TIMEOUT_CALL;
+    if (this.period >= 4) return C.overtime;
+    const lead = this.score[side] - this.score[this.other(side)], left = 3 * CONFIG.periodLength - this.clock;
+    // a run against them: the last goals all the other club's, close together, and the latest one just now
+    let run = 0;
+    for (let i = this.events.length - 1; i >= 0 && this.events[i].clock >= this.clock - C.run.seconds; i--) { const e = this.events[i]; if (e.type !== "goal") continue; if (!run && e.clock !== this.clock || e.team === this.team(side).id) break; run++; }
+    const stop = run >= C.run.goals ? C.run.chance : 0;
+    if (left > 300) return stop;
+    const late = left <= 120;
+    if (lead < 0) { const b = C.behind[-lead]; return Math.max(stop, b ? (late ? b.last2 : b.last5) : 0); }
+    return Math.max(stop, late ? (lead === 0 ? C.level : lead === 1 ? C.ahead : 0) : 0);
   }
 
   /** One timeout a game: a breather and a word on the bench. */

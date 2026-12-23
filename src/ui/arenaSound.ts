@@ -2,7 +2,8 @@
  * The sound of the building, for a game being watched (2D or 3D): the crowd, louder as
  * play gets dangerous and on its feet for a goal or a fight; the home club's goal horn;
  * the referee's whistle; shots, saves and big hits into the boards; the horn at the end of
- * a period. Every sound is made here, in the browser (Web Audio): no recordings.
+ * a period. The crowd is made of voices, by scripts/makeCrowd.ts (sound/*.mp3); the rest is made here, in the
+ * browser (Web Audio). No recordings.
  *
  * The game's events drive it as the playback reveals them. At the faster speeds only the
  * crowd and the goals are heard, so it never turns into a rattle.
@@ -10,6 +11,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
 import { saveStorage } from "./saveStore.ts";
+import murmurUrl from "./sound/murmur.mp3";
+import cheerUrl from "./sound/cheer.mp3";
+import oohUrl from "./sound/ooh.mp3";
+import { LOOP, PAD } from "./sound/loop.ts";
 
 export const SOUND_KEY = "nhl-gm-sound";
 
@@ -32,7 +37,7 @@ export class ArenaSound {
   private master: GainNode;
   private noise: AudioBuffer;
   private bed: GainNode; // the crowd's murmur, always there
-  private bedFilter: BiquadFilterNode;
+  private voices: Partial<Record<"cheer" | "ooh", AudioBuffer>> = {}; // the crowd's, once they're in
   private hornUntil = 0;
   private bedLevel = 0;
 
@@ -44,18 +49,20 @@ export class ArenaSound {
     // a gentle squeeze so a horn over a roar doesn't clip
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp).connect(c.destination);
-    // two seconds of noise, the stuff a crowd (and a lot else here) is made of
+    // two seconds of noise: what a puck, a pad and the boards are made of
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
     let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = 0.97 * b + 0.03 * w; d[i] = w * 0.6 + b * 3; } // a little weight in the lows
-    // the murmur: noise through a voice-band filter, its level wandering a little
-    const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
-    this.bedFilter = c.createBiquadFilter(); this.bedFilter.type = "bandpass"; this.bedFilter.frequency.value = 650; this.bedFilter.Q.value = 0.5;
-    const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2200;
-    this.bed = c.createGain(); this.bed.gain.value = 0;
-    src.connect(this.bedFilter).connect(lp).connect(this.bed).connect(this.master);
-    src.start();
+    // people talking, round and round
+    this.bed = c.createGain(); this.bed.gain.value = 0; this.bed.connect(this.master);
+    const load = async (url: string) => c.decodeAudioData(await (await fetch(url)).arrayBuffer());
+    void load(murmurUrl).then((buf) => {
+      const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = PAD / 2; src.loopEnd = PAD / 2 + LOOP;
+      src.connect(this.bed); src.start(0, PAD / 2 + Math.random() * (LOOP - 1));
+    }).catch(() => {}); // (no crowd, then: the rest still sounds)
+    void load(cheerUrl).then((buf) => { this.voices.cheer = buf; }).catch(() => {});
+    void load(oohUrl).then((buf) => { this.voices.ooh = buf; }).catch(() => {});
   }
 
   resume() { if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => {}); }
@@ -85,16 +92,21 @@ export class ArenaSound {
     return o;
   }
 
-  /** How loud the crowd is between the big moments (0 quiet to 1 tense), eased toward. */
+  /** The crowd all at once: a cheer or an "ooh", so loud and for so long, a little different each time. */
+  private people(which: "cheer" | "ooh", peak: number, at: number, secs = 99, rate = 1) {
+    const buf = this.voices[which]; if (!buf) return;
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), len = Math.min(secs, buf.duration / rate);
+    s.buffer = buf; s.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
+    g.gain.setValueAtTime(peak, at); if (secs < 99) { g.gain.setValueAtTime(peak, at + len * 0.45); g.gain.linearRampToValueAtTime(0.0001, at + len); }
+    s.connect(g).connect(this.master); s.start(at); s.stop(at + len + 0.05);
+  }
+
+  /** How loud the crowd is between the big moments (0 quiet to 1 tense), eased toward: talk under the hockey, not over it. */
   crowd(level: number) {
-    const t = now(this.ctx);
-    const v = Math.max(0, Math.min(1, level));
-    // a little wander, so it breathes
-    const target = (0.035 + v * 0.11) * (0.85 + Math.random() * 0.3);
-    if (Math.abs(target - this.bedLevel) < 0.004) return;
+    const target = 0.07 + Math.max(0, Math.min(1, level)) * 0.2;
+    if (Math.abs(target - this.bedLevel) < 0.005) return;
     this.bedLevel = target;
-    this.bed.gain.setTargetAtTime(target, t, 0.6);
-    this.bedFilter.frequency.setTargetAtTime(560 + v * 260, t, 0.8);
+    this.bed.gain.setTargetAtTime(target, now(this.ctx), 0.9);
   }
   /** Silence the murmur (paused, or the game's over). */
   hush(slow = false) { this.bedLevel = 0; this.bed.gain.setTargetAtTime(0, now(this.ctx), slow ? 2.5 : 0.25); }
@@ -102,16 +114,11 @@ export class ArenaSound {
   /** The building on its feet: a home goal's roar, smaller for the visitors' (their fans are a section), `late` seconds from now. */
   roar(home: boolean, late = 0) {
     const t = now(this.ctx) + late;
-    if (home) {
-      this.burst("bandpass", 900, 0.4, 0.55, 0.25, 1.6, 4.5, t);
-      this.burst("bandpass", 2200, 0.7, 0.18, 0.3, 1.2, 3, t + 0.1); // the shrieks on top
-    } else {
-      this.burst("bandpass", 1100, 0.6, 0.16, 0.2, 0.8, 1.8, t);
-      this.burst("lowpass", 320, 0.7, 0.2, 0.3, 0.4, 1.4, t + 0.15); // and a groan from everyone else
-    }
+    if (home) this.people("cheer", 0.9, t);
+    else { this.people("cheer", 0.2, t, 3.5); this.people("ooh", 0.4, t + 0.1, 99, 0.86); } // and a groan from everyone else
   }
   /** "Ooh": a big hit, a great chance, a fight. */
-  ooh(size = 1) { this.burst("bandpass", 700, 0.8, 0.14 * size, 0.18, 0.4 * size, 1.4, now(this.ctx)); }
+  ooh(size = 1) { this.people("ooh", 0.42 * size, now(this.ctx) + 0.12); }
 
   /** The home club's goal horn: a long low chord, a little flat as it starts, `late` seconds from now. */
   horn(late = 0) {

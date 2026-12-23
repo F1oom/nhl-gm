@@ -343,7 +343,14 @@ namespace Nhl3D
             if (band) { Suites(o + 0.1f, y + 11f, false); Face(o, y + 11f + Room - 0.9f, y + 60f, Wall * 0.7f); }
             else Face(o, y + 11f, y + 60f, Wall * 0.7f);
             // the way out at the very bottom, in front of the first row
-            Flat(0.45f, tiers[0].off, tiers[0].y, Tread * 0.9f);
+            // (but not over the benches and the penalty boxes, where it would cut the men sat there in half)
+            float at = tiers[0].off; var cuts = Oval.Stops(0, Oval.Round(at), at); foreach (float g in Gaps) cuts.Add(Oval.S(g, at)); cuts.Sort();
+            for (int i = 1; i < cuts.Count; i++)
+            {
+                if (cuts[i] - cuts[i - 1] < 0.01f) continue;
+                float q0 = i == 1 ? 0f : Oval.Q(cuts[i - 1], at), q1 = i == cuts.Count - 1 ? 8f : Oval.Q(cuts[i] - 0.001f, at); if (Pit(q0, q1, 0)) continue;
+                shell.Quad(Oval.On(q1, 0.45f, tiers[0].y), Oval.On(q0, 0.45f, tiers[0].y), Oval.On(q1, at, tiers[0].y), Oval.On(q0, at, tiers[0].y), Tread * 0.9f);
+            }
         }
 
         // --- the way out ---------------------------------------------------------------------------

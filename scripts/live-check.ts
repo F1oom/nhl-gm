@@ -289,4 +289,22 @@ check(mySeries.games.length === games0[po.rounds[0].indexOf(mySeries)] + 1, "you
   check(plan.cause === "goal" || (plan.cause === "timeout" && plan.team === "home" && Math.abs(plan.from - from) < 0.01), "the director cuts to the bench that called it");
 }
 
+// 10. the coaches' own timeouts, as the NHL's use them: about three in ten of those they have, mostly late and by the club that's behind (never yours: that's your call)
+{
+  const tris = LEAGUE.teams.map((t) => t.tri); let games = 0, calls = 0, late = 0, behind = 0, twice = 0, unshown = 0, mine = 0;
+  const { timeoutAt } = await import("../src/engine/choreo/choreo.ts");
+  for (let k = 0; k < 900; k++) {
+    const h = tris[k % 32], a = tris[(k * 7 + 3 + Math.floor(k / 32)) % 32]; if (h === a) continue;
+    const ev = simulateGame(T(h), T(a), 9000 + k).events, goals: Record<string, number> = { [h]: 0, [a]: 0 }, used: Record<string, number> = {}; games++;
+    ev.forEach((e) => { if (e.type === "goal") goals[e.team]++; if (e.type !== "coach" || e.text !== "calls a timeout") return; calls++; if (e.period === 3 && e.clock >= 3300) late++; if (goals[e.team] < goals[e.team === h ? a : h]) behind++; used[e.team] = (used[e.team] ?? 0) + 1; if (used[e.team] > 1) twice++; });
+    unshown += Object.keys(used).filter((tri) => !ev.some((e, j) => e.type === "faceoff" && timeoutAt(ev, j) === tri)).length;
+  }
+  for (let k = 0; k < 60; k++) { const g = startGame(T("TOR"), T("MTL"), 700 + k); g.coachChallenges("home"); while (!g.done) { g.advance(Infinity); if (g.pendingReview) g.decideChallenge(false); } mine += g.liveEvents.filter((e) => e.type === "coach" && e.team === "TOR" && e.text === "calls a timeout").length; }
+  const share = calls / games / 2;
+  check(share > 0.26 && share < 0.37 && twice === 0, `coaches use about three timeouts in ten, never two in a game (${(share * 100).toFixed(0)}% of ${games * 2})`);
+  check(late / calls > 0.55 && behind / calls > 0.7, `most in the last five minutes (${((late / calls) * 100).toFixed(0)}%), by the club that's behind (${((behind / calls) * 100).toFixed(0)}%)`);
+  check(unshown === 0, "each is taken at the stoppage it's called in");
+  check(mine === 0, "the club you're coaching never calls its own");
+}
+
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
