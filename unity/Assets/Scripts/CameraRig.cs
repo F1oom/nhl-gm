@@ -120,7 +120,7 @@ namespace Nhl3D
                 return;
             }
             // which camera is on
-            bool live = replayCam == ""; Director.Shot shot = default; string now = mode;
+            bool live = replayCam == ""; if (live && director.Timeout(clock, out float bench)) { play = lead = new Vector3(bench, 0f, 34f); puck = new Vector3(bench * 0.4f, 0f, 24f); } Director.Shot shot = default; string now = mode;
             if (!live) now = "replay " + replayCam;
             else if (mode == "director")
             {

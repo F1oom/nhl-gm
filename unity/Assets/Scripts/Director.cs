@@ -20,7 +20,10 @@ namespace Nhl3D
 
         const float Back = 3.4f; // the game camera is on this long before the puck is dropped
         readonly List<Shot> shots = new List<Shot>();
-        public void Clear() { shots.Clear(); }
+        float benchFrom = -1f, benchTo = -1f, benchX; // a timeout: when they're at the benches, and where the one that called it is
+        public void Clear() { shots.Clear(); benchFrom = benchTo = -1f; }
+        /// A timeout on now: every camera that follows play goes to the bench that called it.
+        public bool Timeout(float clock, out float x) { x = benchX; return clock >= benchFrom && clock < benchTo; }
 
         /// The shots for a stoppage. Real broadcasts hold one for two to four seconds.
         public void Plan(StopData s)
@@ -38,7 +41,7 @@ namespace Nhl3D
                 case "fight": t = s.to - 13f; Add("crowd", 2.8f, -1, true); Add("bench", 2.6f); break; // (the fight itself is Fight, below)
                 case "scrum": t = s.to - 9.5f; Add("bench", 2.8f); break;
                 case "penaltyShot": break;
-                case "timeout": t += 1.2f; Add("bench", 4f, -1, home); Add("bench", 3.4f, -1, !home); Add("crowd", 3f); break;
+                case "timeout": benchFrom = s.from; benchTo = s.to - 8f; benchX = home ? -17f : 17f; t += 1.2f; Add("bench", 4f, -1, home); Add("bench", 3.4f, -1, !home); Add("crowd", 3f); break;
                 default:
                     t += 1.5f; if (Who(0) >= 0) Add("man", 3f, Who(0)); int k = seed % 3; Add(k == 0 ? "bench" : k == 1 ? "crowd" : "man", 2.6f, Who(1)); break;
             }
