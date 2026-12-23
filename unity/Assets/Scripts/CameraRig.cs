@@ -31,7 +31,7 @@ namespace Nhl3D
         public readonly List<Man> men = new List<Man>(); // everybody on the ice
         public readonly Director director = new Director(); public readonly Fade fade = new Fade();
         public Vector3 lead; public float deep; // where the pan should be, and how far into a zone play is for a while (0 to 1)
-        public float clock; public int carrier = -1; public bool fight, party; // the show's clock; a fight or a celebration on: `play` is the middle of it
+        public float clock; public int carrier = -1; public bool fight, party; public float withHim; /* (0 to 1: staying with the man about to hit a one-timer) */ // the show's clock; a fight or a celebration on: `play` is the middle of it
         Vector3 pan, panVel; float span = 118f, spanVel, spanTo = 118f; // the game camera's, kept going while another is on
         float began; // when it was cut to, on the show's clock
         float slide, slideTo, slideVel; // how far the ice-level camera has gone along the boards to see past somebody
@@ -189,8 +189,8 @@ namespace Nhl3D
                 // (turned toward the puck, and wide enough to have it in, when it gets away from the men)
                 if (!fight && !party)
                 {
-                    var p = new Vector3(lead.x, 1.5f, lead.z); target = Vector3.Lerp(target, p, 0.55f);
-                    fov = Mathf.Clamp(Vector3.Angle(target - transform.position, p - transform.position) * 1.7f + 12f, 42f, 58f);
+                    var p = new Vector3(lead.x, 1.5f, lead.z); target = Vector3.Lerp(target, p, Mathf.Lerp(0.55f, 0.1f, withHim)); // (a one-timer: on him, and not off ahead to the net, till he's hit it)
+                    fov = Mathf.Clamp(Vector3.Angle(target - transform.position, p - transform.position) * 1.7f + 12f, 42f, Mathf.Lerp(58f, 48f, withHim));
                 }
             }
             else if (now == "shot")

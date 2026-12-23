@@ -27,13 +27,14 @@ namespace Nhl3D
 #endif
 
         MatchSetup setup;
-        readonly Timeline timeline = new Timeline(); Soon[] soon = new Soon[0];
+        readonly Timeline timeline = new Timeline(); Soon[] soon = new Soon[0], later = new Soon[0];
         readonly PuckOnBlade onBlade = new PuckOnBlade();
         readonly List<RoleData> roles = new List<RoleData>();
         PlayerView[] players = new PlayerView[0];
         Texture homeLogo, awayLogo;
         Pose[] poses = new Pose[0];
         Transform world, puck;
+        int fedTo; float fedFor; // whoever's about to hit a one-timer, and how long the camera stays with him
         TrailRenderer puckTrail; Vector3 lastPuck; // a streak behind a shot or a hard pass, so you can follow it
         CameraRig rig;
         Crowd crowd; readonly CrowdMood mood = new CrowdMood(); float through = 0.35f; int period = 1;
@@ -494,7 +495,17 @@ namespace Nhl3D
             rig.Between(two >= 0 && !inReplay ? poses[two].pos - poses[one].pos : Vector2.zero, dt);
             if (rig.fight) { fc /= nFight; rig.Follow(fc, fc, dt); }
             else if (nCel >= 4 && !inReplay) { cel /= nCel; rig.Follow(cel, cel, dt); }
-            else rig.Follow(puck.position, play, dt);
+            else
+            {
+                // a one-timer: on to the man who'll hit it while the pass is on its way, and with him till he's followed through
+                // (an operator who knows the play: he starts across before the pass is made)
+                if (later.Length != soon.Length) later = new Soon[soon.Length];
+                (inReplay ? rtl : timeline).Ahead(t + 0.7f, carrier, later); fedFor -= dt; float on = 0.6f;
+                for (int i = 0; i < soon.Length && i < poses.Length; i++) if ((soon[i].oneTimer || later[i].oneTimer) && poses[i].present) { fedTo = i; fedFor = 0.45f; if (soon[i].oneTimer) on = 0.9f; }
+                bool his = fedFor > 0f && fedTo < poses.Length && poses[fedTo].present; if (his && carrier < 0) on = 0.9f;
+                var at = his ? Vector3.Lerp(play, new Vector3(poses[fedTo].pos.x, 0f, poses[fedTo].pos.y), on) : play; rig.withHim = Mathf.MoveTowards(rig.withHim, his ? 1f : 0f, dt * 2f);
+                rig.Follow(puck.position, at, dt);
+            }
             arena.screens.Tick(Time.time < homeCheerUntil && !inReplay, play, rig.Cam, inReplay != filmedReplay); filmedReplay = inReplay;
             if (watching) Watch(clock, inReplay);
             timeline.Trim(clock - 120f);
