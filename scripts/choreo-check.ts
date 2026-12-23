@@ -601,4 +601,17 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
   check(goalieIn === n && decided === n, "he goes in on the goalie in his crease, and it goes in just when the engine says it did");
   check(dots === n, "the faceoff is at centre after a goal, at a dot in that end after a save");
 }
+// one-timers: his stick's up well before the pass gets there, however many he's already taken
+{
+  type Shoot = { shoot(now: number, l: { e: { type: string; scorer?: number; shooter?: number } }): unknown };
+  const P = Choreographer.prototype as unknown as Shoot, was = P.shoot; let one: [number, number][] = [], n = 0, up = 0;
+  P.shoot = function (this: { flight: { one?: true; who?: { role: number } } | null; roles: { id: number }[] }, now, l) { const id = l.e.type === "goal" ? l.e.scorer! : l.e.shooter!; if (this.flight?.one && this.flight.who && this.roles[this.flight.who.role].id === id) one.push([now, id]); return was.call(this as unknown as Shoot, now, l); };
+  for (const [h, a, seed] of [["TOR", "MTL", 31], ["EDM", "CGY", 93]] as const) {
+    one = [];
+    const res = simulateGame(team(h), team(a), seed), c = new Choreographer({ home: h, away: a, events: res.events, info }), F = c.advanceTo(c.length + 1);
+    for (const [t, id] of one) { n++; let k = Math.round(t * 10) - 1, lead = 0; while (k >= 0 && F[k].p.some((_, j, p) => j % 5 === 0 && c.roles[p[j]].id === id && p[j + 4] === Act.Slap)) { k--; lead++; } if (lead >= 4) up++; }
+  }
+  P.shoot = was;
+  check(n >= 8 && up === n, `every one-timer has its wind-up (${up} of ${n})`);
+}
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

@@ -269,4 +269,24 @@ check(mySeries.games.length === games0[po.rounds[0].indexOf(mySeries)] + 1, "you
   check(po.rounds[0].every((s, i) => i === at || s.games.length === n0[i] + (won[i] ? 0 : 1)), "and the other series play once that night, not twice");
   useGm.setState({ teamTri: was });
 }
+// 9. a timeout in the 3D view: at the next whistle both clubs go to their benches, and they're back in time for the draw
+{
+  const { Choreographer, TIMEOUT, deadBefore, timeoutAt, timeoutFrom } = await import("../src/engine/choreo/choreo.ts");
+  const { stopPlan } = await import("../src/engine/choreo/broadcast.ts");
+  const t = startGame(T("TOR"), T("MTL"), 91), plain = startGame(T("TOR"), T("MTL"), 91);
+  for (const x of [t, plain]) { x.advance(600); if (x === t) x.callTimeout("home"); x.advance(5000); }
+  const evs = t.liveEvents, at = evs.map((_, k) => k).filter((k) => evs[k].type === "faceoff" && timeoutAt(evs, k));
+  check(at.length === 1 && evs[at[0]].clock >= 600 && timeoutAt(evs, at[0]) === "TOR" && !plain.liveEvents.some((e, k) => e.type === "faceoff" && timeoutAt(plain.liveEvents, k)), "it's taken once, at the first whistle after it's called");
+  const byId = new Map(LEAGUE.players.map((p) => [p.id, p]));
+  const ch = new Choreographer({ home: "TOR", away: "MTL", events: evs, info: (id) => { const p = byId.get(id); return p ? { pos: p.pos, skating: 75, name: p.name } : undefined; } });
+  const frames = ch.advanceTo(ch.length + 1), drop = ch.showTime(evs[at[0]])!, dead = deadBefore(evs, at[0]), from = drop - dead + timeoutFrom(dead);
+  const men = (when: number) => { const f = frames[Math.round(when * 10)], out: { side: string; x: number; y: number }[] = []; for (let k = 0; k < f.p.length; k += 5) { const r = ch.roles[f.p[k]]; if (r.kind === "F" || r.kind === "D") out.push({ side: r.team as string, x: f.p[k + 1], y: f.p[k + 2] }); } return out.filter((m) => Math.abs(m.y) < 42); };
+  const there = men(drop - TIMEOUT.back - 1), home = there.filter((m) => m.side === "TOR"), away = there.filter((m) => m.side === "MTL");
+  check(home.length >= 4 && away.length >= 4 && home.every((m) => m.y > 30 && m.x < -5 && m.x > -29) && away.every((m) => m.y > 30 && m.x > 5 && m.x < 29), `both clubs are at their benches (${home.length} and ${away.length} skaters)`);
+  const f = evs[at[0]], dot = frames[Math.round((drop - 0.2) * 10)].puck, near = men(drop - 0.2).filter((m) => Math.hypot(m.x - dot[0], m.y - dot[1]) < 22).length;
+  check(f.type === "faceoff" && near >= 8, `and lined up again for the faceoff (${near} round the dot)`);
+  const plan = stopPlan(evs, at[0], drop, "TOR", (e) => ch.showTime(e));
+  check(plan.cause === "goal" || (plan.cause === "timeout" && plan.team === "home" && Math.abs(plan.from - from) < 0.01), "the director cuts to the bench that called it");
+}
+
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

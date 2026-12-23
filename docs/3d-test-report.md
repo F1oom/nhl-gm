@@ -185,7 +185,7 @@ These are only the shots where the script could find the moment of release, abou
 - **Failed challenge not explained:** Lightning at Blue Jackets #4219, 3rd 11:29. Tampa Bay challenges a goal, loses and gets a bench minor. The 3D view shows the goal and then a Columbus power play, with no mention of the challenge or the penalty.
 - **After the final horn** the page still says "TBL extra attacker, 6 on 5", or "3 on 3" after overtime.
 - **Clocks differ:** the page clock is one second behind the TV score bar, also when paused.
-- **Live coaching:** a timeout is in the play-by-play but nothing in 3D shows it. Picking a game back up starts paused at Live, not at the speed you had.
+- **Live coaching:** a timeout was in the play-by-play but nothing in 3D showed it (it does now: both clubs go to their benches). Picking a game back up starts paused at Live, not at the speed you had.
 - **First 3D game:** exhibitions start in 2D at Normal speed, so the opening faceoff is over by the time you press 3D.
 - **Chicago and Detroit** both get red score tags, which are hard to tell apart.
 - **One-timer with no wind-up:** Ivan Provorov, Lightning at Blue Jackets #4219, show 2441.9 (redrawn).

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { boxAt } from "../engine/sim/penaltyBox.ts";
 import type { SimResult, GameEvent } from "../engine/sim/events.ts";
 import type { GameSim } from "../engine/sim/engine.ts";
-import { PS, SHOOTOUT, brawlAt, deadBefore, penaltyShotAt, penaltyShotTimes, shootoutDecided, shootoutOver, shootoutPlan, totalDead } from "../engine/choreo/choreo.ts";
+import { PS, SHOOTOUT, brawlAt, deadBefore, timeoutAt, timeoutFrom, penaltyShotAt, penaltyShotTimes, shootoutDecided, shootoutOver, shootoutPlan, totalDead } from "../engine/choreo/choreo.ts";
 import { GOAL_HOLD_MS, GOAL_LAG, savedSpeed, saveSpeed, type PlaybackView } from "./playbackSpeed.ts";
 
 /** How far a live game is simmed ahead of what you see, in game seconds: your calls land about a shift later. */
@@ -16,6 +16,8 @@ export interface ActivePenalty { team: string; offender: number; endsAt: number 
 export interface Stoppage {
   cause: "frozen" | "icing" | "offside" | "out" | "penalty" | "goal" | "period" | "shootout" | "fight" | "scrum" | "penaltyShot" | "other";
   team?: string; who?: number[] /* a fight's or a scrum's two */;
+  /** A timeout taken at it: whose, and when it gets going on the show's clock. */
+  timeout?: { team: string; from: number };
   /** A penalty shot: when the stoppage began on the show's clock (the attempt runs on PS), who takes it, on whom, the foul, and whether it went in. */
   ps?: { start: number; shooter: number; goalie: number; fouler: number; infraction: string; scored: boolean };
 }
@@ -24,7 +26,7 @@ export interface Stoppage {
 export interface ShootoutView {
   phase: "intro" | "attempt" | "outro";
   home: boolean[]; away: boolean[];
-  current: { round: number; team: string; shooter: number; goalie: number; scored?: boolean } | null; // scored: once it's decided
+  current: { round: number; team: string; shooter: number; goalie: number; scored?: boolean; at: number /* seconds into the attempt */ } | null; // scored: once it's decided
   winner?: string;
 }
 
@@ -216,6 +218,8 @@ export function useMatchPlayback(
           if (e.type === "periodStart") { why = { cause: "period" }; break; }
           if (e.type === "whistle") { why = { cause: e.reason, team: e.team }; break; }
         }
+        const called = timeoutAt(evs, fi);
+        if (called) why.timeout = { team: called, from: nc + deadDone.current + timeoutFrom(stopRef.current.dead) };
         setStoppage(why);
       }
       moveTo(nc);
@@ -279,7 +283,7 @@ export function useMatchPlayback(
         const e = events[i] as Extract<GameEvent, { type: "shootout" }>;
         const shown = soT >= shootoutDecided(k) + 0.3;
         if (shown) (e.team === homeTri ? sv.home : sv.away).push(e.scored);
-        if (sv.phase === "attempt" && Math.floor((soT - SHOOTOUT.intro) / SHOOTOUT.attempt) === k) sv.current = { round: Math.floor(k / 2) + 1, team: e.team, shooter: e.shooter, goalie: e.goalie, ...(shown ? { scored: e.scored } : {}) };
+        if (sv.phase === "attempt" && Math.floor((soT - SHOOTOUT.intro) / SHOOTOUT.attempt) === k) sv.current = { round: Math.floor(k / 2) + 1, team: e.team, shooter: e.shooter, goalie: e.goalie, at: soT - SHOOTOUT.intro - k * SHOOTOUT.attempt, ...(shown ? { scored: e.scored } : {}) };
       });
       if (sv.phase === "outro") {
         const h = sv.home.filter(Boolean).length, a = sv.away.filter(Boolean).length;

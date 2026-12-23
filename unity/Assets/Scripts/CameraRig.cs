@@ -98,6 +98,7 @@ namespace Nhl3D
 
         /// Two men squared up: the close camera goes round to the side of them, so neither has his back to it.
         Vector3 sideOn = new Vector3(-0.73f, 0f, -0.68f); float squared, closeSide = -1f; // (which side of the play the close camera is on: -1 the near one)
+        float closeX = -1f, bare, alone; // which end of the play it's at (-1: the left), how long it's had nobody in its picture, and how much the puck's off by itself (0 to 1)
         public void Between(Vector2 line, float dt)
         {
             squared = Mathf.MoveTowards(squared, line.sqrMagnitude > 0.1f ? 1f : 0f, dt * 0.8f);
@@ -119,7 +120,7 @@ namespace Nhl3D
                 return;
             }
             // which camera is on
-            bool live = replayCam == ""; Director.Shot shot = default; string now = mode;
+            bool live = replayCam == ""; if (live && director.Timeout(clock, out float bench)) { play = lead = new Vector3(bench, 0f, 34f); puck = new Vector3(bench * 0.4f, 0f, 24f); } Director.Shot shot = default; string now = mode;
             if (!live) now = "replay " + replayCam;
             else if (mode == "director")
             {
@@ -183,18 +184,26 @@ namespace Nhl3D
                 // close: trailing the play at head height, a little to the near side
                 // trailing the play at head height from the near side, kept clear of the nets
                 // (play coming back at it: it sets off early, by as long as it takes to follow, or they'd skate right under it and leave it looking down at bare ice)
-                Vector3 From(float side)
+                // (a puck sliding along with nobody near it: from farther off, so whoever's going for it is in the picture too)
+                float near = 1e9f; foreach (var m in men) if (m.role >= 4) near = Mathf.Min(near, Vector2.Distance(m.pos, new Vector2(puck.x, puck.z)));
+                alone = cut ? 0f : Mathf.MoveTowards(alone, fight || party ? 0f : Mathf.InverseLerp(7f, 18f, near), dt * 1.6f); float off = 1f + 0.8f * alone;
+                Vector3 From(float side, float end)
                 {
-                    float backX = Mathf.Min(0f, focusVel.x) * 1.3f, backZ = side * Mathf.Max(0f, side * focusVel.z) * 1.3f;
-                    return new Vector3(Mathf.Clamp(focus.x + backX - 16f, -78f, 78f), 7.5f, Mathf.Clamp(focus.z + backZ + side * 15f, -38f, 30f));
+                    float backX = end * Mathf.Max(0f, end * focusVel.x) * 1.3f, backZ = side * Mathf.Max(0f, side * focusVel.z) * 1.3f;
+                    return new Vector3(Mathf.Clamp(focus.x + backX + end * 16f * off, -78f, 78f), 7.5f, Mathf.Clamp(focus.z + backZ + side * 15f * off, -38f, 30f));
                 }
+                // (nobody in its picture, as when they all skate past it to centre after a goal, or by underneath it along the boards: it cuts to the other end of them)
+                var mid = new Vector3(focus.x, 3f, focus.z);
+                bare = !cut && !fight && !party && Seen(transform.position, transform.position + transform.forward, cam.fieldOfView) == 0 ? bare + dt : 0f;
+                if (cut) { closeX = -1f; if (Seen(From(-1f, -1f), mid, 42f) < 2 && Seen(From(-1f, 1f), mid, 42f) >= 2) closeX = 1f; bare = 0f; }
+                else if (bare > 0.3f && Seen(From(-1f, -closeX), mid, 42f) >= (bare > 0.8f ? 1 : 2)) { closeX = -closeX; bare = 0f; cut = true; }
                 float Off(Vector3 p) => new Vector2(p.x - focus.x, p.z - focus.z).magnitude;
                 // (and when it's up against the glass with the play in its own corner, it goes round to the other side of them)
-                if (cut || focus.x > -60f) closeSide = -1f;
-                if (Off(From(closeSide)) < 11f && Off(From(-closeSide)) > 13f) closeSide = -closeSide;
-                pos = From(closeSide);
+                if (cut || focus.x * closeX < 60f) closeSide = -1f;
+                if (Off(From(closeSide, closeX)) < 11f && Off(From(-closeSide, closeX)) > 13f) closeSide = -closeSide;
+                pos = From(closeSide, closeX);
                 // (a one-timer from down by the end boards: from up the ice of him, where there's room)
-                float back = Mathf.Lerp(-16f, 16f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-50f, -64f, focus.x)));
+                float back = closeX * Mathf.Lerp(16f, -16f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(50f, 64f, focus.x * closeX)));
                 pos = Vector3.Lerp(pos, new Vector3(Mathf.Clamp(focus.x + back, -78f, 78f), 7.5f, Mathf.Clamp(focus.z - 15f, -38f, 30f)), withHim);
                 if (squared > 0f) { var at = focus + Quaternion.Euler(0f, 36f, 0f) * sideOn * 16f; /* (a linesman comes in square to them: not from behind him) */ pos = Vector3.Lerp(pos, new Vector3(Mathf.Clamp(at.x, -86f, 86f), 8.5f, Mathf.Clamp(at.z, -38f, 38f)), Mathf.SmoothStep(0f, 1f, squared)); }
                 target = new Vector3(focus.x, 3f, focus.z);
@@ -285,6 +294,14 @@ namespace Nhl3D
 
         /// How many of a side's players are at the bench.
         int Benched(bool home) { int n = 0; for (int i = 0; i < views.Length; i++) if (views[i] && views[i].gameObject.activeSelf && views[i].transform.position.z > ArenaBuilder.HW && views[i].transform.position.x < 0 == home) n++; return n; }
+
+        /// How many of the players would be in a camera's picture, near enough to make out.
+        int Seen(Vector3 from, Vector3 at, float lens)
+        {
+            Vector2 f = new Vector2(at.x - from.x, at.z - from.z).normalized; float half = Mathf.Atan(Mathf.Tan(lens * 0.5f * Mathf.Deg2Rad) * Mathf.Max(0.9f, cam.aspect)) * Mathf.Rad2Deg - 2f; int n = 0;
+            foreach (var m in men) { if (m.role < 4 || Mathf.Abs(m.pos.y) > ArenaBuilder.HW) continue; Vector2 d = m.pos - new Vector2(from.x, from.z); if (d.magnitude > 6f && d.magnitude < 60f && Vector2.Angle(f, d) < half) n++; }
+            return n;
+        }
 
         int Find(int id) { for (int i = 0; i < men.Count; i++) if (men[i].id == id && id >= 0) return i; return -1; }
 

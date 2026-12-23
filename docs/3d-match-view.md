@@ -46,7 +46,8 @@ React playback (clock, speed, pause) ───────── SendMessage ─
   - in a stoppage, a close-up of whoever it's about, then the bench, the crowd or the building. The app sends each stoppage before it comes (`Stops`, from `src/engine/choreo/broadcast.ts`);
   - from beside the two men in a fight.
 - **Ice level:** low at the near boards, sliding along them to see past anybody in the way.
-- **Close-up:** at head height, trailing the play.
+- **Close-up:** at head height, trailing the play. It backs off for a puck with nobody near it, and cuts to the other end of the play when its picture has been empty for a third of a second.
+- **A timeout** (a live game only): at the next whistle both clubs skate to their benches (`TIMEOUT`, `timeoutAt` in `choreo.ts`), and every camera that follows play goes to the bench that called it.
 - **Replays, in every mode:** a goal from three cameras, a period's highlights from two each, with a wipe in and out (`Wipe.cs`).
 - A man right up against a low camera fades out of the picture (`Fade.cs`).
 
