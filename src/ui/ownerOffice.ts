@@ -4,7 +4,7 @@
  * review when the season is over.
  */
 import { count } from "../engine/words.ts";
-import leagueData from "../data/generated/league.json";
+import leagueData from "../data/leagueData.ts";
 import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
 import type { Season } from "../engine/season/season.ts";
 import { conferenceField } from "../engine/season/standings.ts";

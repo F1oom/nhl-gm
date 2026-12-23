@@ -13,13 +13,13 @@ const mem = new Map<string, string>();
   clear: () => mem.clear(), key: () => null, length: 0,
 };
 const N = Number(process.argv[2] ?? 10);
-const { useGm, capUsedFor } = await import("../src/ui/store.ts");
+const { useGm, capUsedFor, openingAllowance } = await import("../src/ui/store.ts");
 const { getSeason, simWith } = await import("../src/ui/season/seasonSession.ts");
 const { simRegularSeason } = await import("../src/engine/season/season.ts");
 const { simPlayoffs } = await import("../src/engine/season/playoffs.ts");
 const { allPlayers, LEAGUE } = await import("../src/ui/league.ts");
 const { splitRoster, activeCount, aiAssignments, CONTRACT_LIMIT } = await import("../src/engine/minors.ts");
-const { capForYear, OPENING_GRACE } = await import("../src/engine/contracts.ts");
+const { capForYear } = await import("../src/engine/contracts.ts");
 const { startOffseason } = await import("../src/ui/reviewOffice.ts");
 const { peekAhl } = await import("../src/ui/ahlSession.ts");
 
@@ -50,7 +50,7 @@ const snapshot = (year: number, extra: Partial<Row>): Row => {
     dressed.push(avg(top.map((p) => p.overall)));
     const used = capUsedFor(tri, players, {}, null, G().deadCap);
     caps.push(used);
-    if (used > cap + OPENING_GRACE) over++;
+    if (used > cap + openingAllowance(tri, 2026)) over++;
   }
   const onTeams = players.filter((p) => p.team && p.team !== "FA");
   const sorted = [...onTeams].sort((a, b) => b.overall - a.overall);

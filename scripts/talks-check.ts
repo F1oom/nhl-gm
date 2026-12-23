@@ -85,7 +85,9 @@ const exp = G().fa!.yourExpiring;
 check(!exp.includes(refuser.id) && pool().find((p) => p.id === refuser.id)?.team === FA_TEAM, `${refuser.name}, who said he'd test free agency, is on the market in July, not on your re-sign list`);
 check(/won’t re-sign/.test(G().startTalks(refuser.id, "resign", 1) ?? ""), "and re-signing talks say he won't");
 console.log(`\nOffseason: ${exp.length} of your contracts expired`);
-if (exp.length) haggle(exp[0], "resign", "Re-signing");
+const willing = exp.find((id) => !G().startTalks(id, "resign", 1)); // (some would sooner see the market)
+check(willing != null, "somebody whose deal ran out will talk");
+if (willing != null) haggle(willing, "resign", "Re-signing");
 const fas = pool().filter((p) => p.team === FA_TEAM).sort((a, b) => b.overall - a.overall);
 { // the market list's "Asking" is the price talks open at (beta review B-58: it ran up to 11% under)
   const yr = G().fa!.year, off: string[] = [];
@@ -105,7 +107,8 @@ const fas = pool().filter((p) => p.team === FA_TEAM).sort((a, b) => b.overall - 
   check(sets.size >= 5, `free agents draw interest from different clubs (${sets.size} different sets of suitors among 20)`);
   // nor the same clubs for everyone at a position (B-57 again: 17 of 21 forwards had the same three, every D had Montréal)
   const grp = (pos: string) => (pos === "G" ? "G" : pos === "D" ? "D" : "F");
-  const lists = fas.slice(2, 22).map((p) => ({ g: grp(p.pos), r: talkFor(G(), p.id, "fa")?.rivals ?? [] })).filter((x) => x.r.length);
+  for (const p of fas.slice(22, 62)) G().startTalks(p.id, "fa", 1); // (a handful at a position says little)
+  const lists = fas.slice(2, 62).map((p) => ({ g: grp(p.pos), r: talkFor(G(), p.id, "fa")?.rivals ?? [] })).filter((x) => x.r.length);
   const worst: string[] = [];
   for (const g of ["F", "D"]) {
     const ls = lists.filter((x) => x.g === g);

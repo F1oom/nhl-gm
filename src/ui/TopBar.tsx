@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useNav, type View } from "./nav.ts";
-import { useGm, capUsedFor, currentCap, type DraftState } from "./store.ts";
+import { useGm, capUsedFor, openingAllowance, currentCap, type DraftState } from "./store.ts";
 import { allPlayers, teamByTri } from "./league.ts";
 import { getSeason, inSlices, simLong, simWith, toDay, toTheCup, useSeasonTick, peekSeason, type SimStep } from "./season/seasonSession.ts";
 import { currentDay, simDay, type Season } from "../engine/season/season.ts";
@@ -15,7 +15,7 @@ import { simPlayoffDay, simPlayoffRound } from "../engine/season/playoffs.ts";
 import { fmtDay } from "../engine/season/calendar.ts";
 import { breakStop, breakInfo } from "./breakOffice.ts";
 import { deadlineStop } from "./deskOffice.ts";
-import { capForYear, DATA_SEASON, OPENING_GRACE } from "../engine/contracts.ts";
+import { capForYear } from "../engine/contracts.ts";
 import { jobStatus } from "../engine/owner.ts";
 import { barColor } from "./teamColors.ts";
 import TeamLogo from "./TeamLogo.tsx";
@@ -261,7 +261,7 @@ export function stepsFor(season: Season, gm: ReturnType<typeof useGm.getState>, 
   const day = currentDay(season);
   // opening night needs a cap-compliant roster (real rosters get a little leeway in the data season)
   const players = allPlayers({ rosters: gm.rosters, playerMods: gm.playerMods, prospects: gm.prospects, contracts: gm.contracts, retired: gm.retired, ltir: gm.ltir });
-  const over = season.nextGame === 0 && capUsedFor(you, players, gm.assignments, you, gm.deadCap) > capForYear(season.year) + (season.year === DATA_SEASON ? OPENING_GRACE : 0);
+  const over = season.nextGame === 0 && capUsedFor(you, players, gm.assignments, you, gm.deadCap) > capForYear(season.year) + openingAllowance(you, season.year);
   void currentCap;
   const after = (x: number) => (x > day ? x : Infinity);
   const dl = deadlineStop(season), br = breakStop(season);

@@ -1,6 +1,6 @@
 import { count } from "../../engine/words.ts";
 import { useEffect, useMemo, useReducer } from "react";
-import leagueData from "../../data/generated/league.json";
+import leagueData from "../../data/leagueData.ts";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
 import { currentDay, activeInjuries } from "../../engine/season/season.ts";
 import { getSeason, newSeason as freshSeason } from "./seasonSession.ts";
@@ -8,9 +8,9 @@ import { rank, conferenceField } from "../../engine/season/standings.ts";
 import StandingsTable from "./StandingsTable.tsx";
 import Leaders from "./Leaders.tsx";
 import PlayoffBracket from "./PlayoffBracket.tsx";
-import { useGm, usePlayerPool, capUsedFor } from "../store.ts";
+import { useGm, usePlayerPool, capUsedFor, openingAllowance } from "../store.ts";
 import { allPlayers } from "../league.ts";
-import { capForYear, formatCap, DATA_SEASON, OPENING_GRACE } from "../../engine/contracts.ts";
+import { capForYear, formatCap } from "../../engine/contracts.ts";
 import { seasonCalendar, fmtDay } from "../../engine/season/calendar.ts";
 import { computeAwards, computeConnSmythe } from "../../engine/season/awards.ts";
 import { awardContext } from "../awardsOffice.ts";
@@ -46,8 +46,8 @@ export default function SeasonDashboard() {
   // Opening night requires a cap-compliant roster.
   const cap = capForYear(seasonYear);
   const myCap = myTeam ? capUsedFor(myTeam, allPlayers(pool), assignments, myTeam, deadCap) : 0;
-  // real rosters get a little leeway in the season they were pulled (see OPENING_GRACE)
-  const overCapAtOpening = !!myTeam && season.phase === "regular" && season.nextGame === 0 && myCap > cap + (seasonYear === DATA_SEASON ? OPENING_GRACE : 0);
+  // real rosters get a little leeway in the season they were pulled (openingAllowance)
+  const overCapAtOpening = !!myTeam && season.phase === "regular" && season.nextGame === 0 && myCap > cap + openingAllowance(myTeam, seasonYear);
   const deadlineDay = seasonCalendar(season.year).deadline;
   const deadlineRunThisYear = deadline.passed && deadline.year === seasonYear;
 

@@ -12,6 +12,7 @@
  * Run:  node --import tsx scripts/buildLegacy.ts
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { withPast } from "./lib/pastPlayers.ts";
 import { RETIREES } from "./retirees.ts";
 
 const DIR = "src/data/generated";
@@ -37,7 +38,7 @@ const AWARD: Record<string, string> = {
 interface Legacy { r: [number, number, number, number, number]; po: [number, number]; aw: Record<string, number>; cups: number; clubs: Record<string, [number, number, number]> }
 const players: Record<string, Legacy> = {};
 // today's players, and recent real retirees for the Hall of Fame ballot (scripts/retirees.ts)
-for (const p of [...league.players, ...RETIREES.map(([id]) => ({ id }))]) {
+for (const p of [...withPast(league.players), ...RETIREES.map(([id]) => ({ id }))]) {
   const c = raw[p.id];
   if (!c) continue;
   const L: Legacy = { r: [0, 0, 0, 0, 0], po: [0, 0], aw: {}, cups: 0, clubs: {} };

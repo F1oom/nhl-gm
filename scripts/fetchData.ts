@@ -43,6 +43,21 @@ async function getJSON(url: string, attempt = 1): Promise<any> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** A player's season so far, his clubs together: the club pages only count his games with that club. */
+function together(rows: any[]): any | null {
+  if (rows.length < 2) return rows[0] ?? null;
+  const games = rows.reduce((n, r) => n + (r.gamesPlayed ?? 0), 0);
+  const sum = (k: string) => rows.reduce((n, r) => n + (r[k] ?? 0), 0);
+  const perGame = (k: string) => (games ? rows.reduce((n, r) => n + (r[k] ?? 0) * (r.gamesPlayed ?? 0), 0) / games : 0);
+  const out: any = { ...rows[0] };
+  const RATES = new Set(["shootingPctg", "avgTimeOnIcePerGame", "avgShiftsPerGame", "faceoffWinPctg", "goalsAgainstAverage", "savePercentage"]);
+  for (const k of Object.keys(out)) if (typeof out[k] === "number" && k !== "playerId") out[k] = RATES.has(k) ? perGame(k) : sum(k);
+  if (out.shots) out.shootingPctg = out.goals / out.shots;
+  if (out.shotsAgainst) out.savePercentage = out.saves / out.shotsAgainst;
+  if (out.timeOnIce && out.goalsAgainst != null) out.goalsAgainstAverage = (out.goalsAgainst * 3600) / out.timeOnIce;
+  return out;
+}
+
 interface RawTeam {
   tricode: string;
   commonName: string;
@@ -65,6 +80,7 @@ async function main() {
   console.log(`  ${teams.length} teams.`);
 
   const rawPlayers: any[] = [];
+  const statsById = new Map<number, any[]>(); // a row for each club he's played for this season
   const rawTeams: RawTeam[] = [];
 
   for (const team of teams) {
@@ -74,10 +90,8 @@ async function main() {
       `${API}/club-stats/${team.tricode}/now`,
     ).catch(() => ({ skaters: [], goalies: [] }));
 
-    // Index stats by player id for quick merge.
-    const statById = new Map<number, any>();
-    for (const s of clubStats.skaters ?? []) statById.set(s.playerId, s);
-    for (const g of clubStats.goalies ?? []) statById.set(g.playerId, g);
+    const lines = [...(clubStats.skaters ?? []), ...(clubStats.goalies ?? [])];
+    for (const s of lines) statsById.set(s.playerId, [...(statsById.get(s.playerId) ?? []), s]);
 
     const bios = [
       ...(roster.forwards ?? []),
@@ -99,16 +113,19 @@ async function main() {
         headshot: b.headshot,
         sweaterNumber: b.sweaterNumber,
         teamTricode: team.tricode,
-        stats: statById.get(b.id) ?? null,
+        stats: null,
       });
     }
 
     rawTeams.push(team);
     process.stdout.write(
-      `  ${team.tricode}: ${bios.length} players (${statById.size} w/ stats)\n`,
+      `  ${team.tricode}: ${bios.length} players (${lines.length} w/ stats)\n`,
     );
     await sleep(600); // be polite to the API
   }
+
+  for (const p of rawPlayers) p.stats = together(statsById.get(p.id) ?? []);
+  console.log(`${rawPlayers.filter((p) => (statsById.get(p.id) ?? []).length > 1).length} have played for more than one club this season`);
 
   mkdirSync(OUT_DIR, { recursive: true });
   const outPath = resolve(OUT_DIR, "league.raw.json");

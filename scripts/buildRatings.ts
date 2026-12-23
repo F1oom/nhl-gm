@@ -15,6 +15,13 @@ import { CapIndex, type CapRec } from "./lib/capMatch.ts";
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src/data/generated");
 const nhl = JSON.parse(readFileSync(resolve(DIR, "league.raw.json"), "utf8"));
 
+// the clubs keep the order the game already has (the pull lists them by today's standings): schedules and
+// every seeded draw go by it
+if (existsSync(resolve(DIR, "league.json"))) {
+  const order: string[] = JSON.parse(readFileSync(resolve(DIR, "league.json"), "utf8")).teams.map((t: any) => t.tri);
+  nhl.teams.sort((a: any, b: any) => order.indexOf(a.tricode) - order.indexOf(b.tricode));
+}
+
 // --- who's in the league: today's NHL rosters, plus NHL-level players the roster
 // endpoint leaves out (injured, recent call-ups: scripts/fetchMissing.ts), plus
 // players from the previous snapshot who've since gone to their club's minors.

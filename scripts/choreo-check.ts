@@ -468,12 +468,14 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
     const at = (t: number) => frames[Math.max(0, Math.min(frames.length - 1, Math.round(t * 10)))];
     for (const b of c.brawls) {
       const [ra, rb] = b.ids.map((id) => roleIdx.get(id)!);
-      let n = 0, ok = 0, checks = 0;
+      let n = 0, ok = 0, checks = 0, met = -1; // met: when a scrum's two are first together (one may have to skate over)
       for (let t = b.t0 + (b.kind === "fight" ? 2.5 : 0.2); t < b.t1; t += 0.1) { // (they go round each other first)
         const f = at(t), pa = posOf(f, ra), pb = posOf(f, rb);
         n++;
         if (!pa || !pb) continue;
         const close = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < (b.kind === "fight" ? 4 : 5);
+        if (close && met < 0) met = t - b.t0;
+        if (b.kind === "scrum" && met < 0) { n--; continue; }
         if (b.kind === "fight" ? close && [Act.Fight, Act.Down].includes(pa[2] as never) && [Act.Fight, Act.Down].includes(pb[2] as never) : close) ok++;
         if (pa[2] === Act.Shove || pb[2] === Act.Shove) checks++;
       }
@@ -488,7 +490,7 @@ check(ms < 1500, "a whole game takes well under two seconds to work out");
         const g = at(b.t0 + 41);
         const gone = (r: number) => { const q = posOf(g, r); return !q || q[2] === Act.Box; };
         if (gone(ra) && gone(rb)) boxed++;
-      } else { scrums++; if (ok / Math.max(1, n) > 0.75 && checks > 3) shoved++; } // (they drift apart a step as it breaks up)
+      } else { scrums++; if (met >= 0 && met < 2 && ok / Math.max(1, n) > 0.75 && checks > 3) shoved++; } // (they drift apart a step as it breaks up)
     }
   }
   console.log(`    fights ${fights}: squared off ${squared}, linesmen in between ${separated}, both to the box ${boxed}; scrums ${scrums}: shoving at close range ${shoved}`);

@@ -3,7 +3,7 @@
  * name is always beside it, so the image itself has no alt text. Codes that
  * aren't NHL clubs (national teams, "FA") fall back to the team-color chip.
  */
-import leagueData from "../data/generated/league.json";
+import leagueData from "../data/leagueData.ts";
 import { teamColor } from "./teamColors.ts";
 
 const CLUBS = new Set((leagueData as unknown as { teams: { tri: string }[] }).teams.map((t) => t.tri));

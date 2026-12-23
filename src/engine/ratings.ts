@@ -303,26 +303,34 @@ export function ratePlayer(nhl: any, ea: any | null, ctx: StatContext, asOf: Dat
 
 // --- stat-only fallback (compact version of the prototype) ------------------
 
+/**
+ * A newcomer earns his number: from a call-up's rating up to what his stats say, all the way there after
+ * this many games (or shots faced). A hot fortnight had a rookie goalie with 7 starts at 80.
+ */
+const PROVEN_GAMES = 25, PROVEN_SHOTS = 600;
+const CALLUP = 55, CALLUP_GOALIE = 58;
+const earned = (from: number, to: number, share: number) => from + (to - from) * Math.min(1, share);
+
 function statOnlyOverall(nhl: any, ctx: StatContext, age = 27): number {
   const s = nhl.stats;
   if (nhl.positionCode === "G") {
     const { reg, shots, gp } = goalieRegSvp(nhl);
-    if (shots < 60) return 58; // unproven depth goalie
+    if (shots < 60) return CALLUP_GOALIE; // unproven depth goalie
     // on the sim's goalie scale (80 = a league-average NHL goalie): a median one rates about 78, the league's worst
     // regular about 64 (46 + pctile × 46 put working NHL starters in the 40s, below any AHL backup)
     // 70% how he stops pucks, 30% how much his coaches have played him
     const score = 0.7 * pctile(ctx.gRegSvp, reg) + 0.3 * (ctx.gUsage?.length ? pctile(ctx.gUsage, gp) : 0.5);
-    return clamp(Math.round(64 + score * 28), 40, 90);
+    return clamp(Math.round(earned(CALLUP_GOALIE, 64 + score * 28, shots / PROVEN_SHOTS)), 40, 90);
   }
   const reg = skaterRegPpg(nhl, age);
-  if (!reg || reg.gp < 3) return 55; // callup / no sample
+  if (!reg || reg.gp < 3) return CALLUP; // callup / no sample
   const dist = (nhl.positionCode === "D" ? ctx.dRegPpg : ctx.fRegPpg) ?? [];
   const prod = pctile(dist, reg.ppg);
   // ~20 min = full trust; a few games this fall say little about his role, so lean on his scoring until they do
   const w = s?.gamesPlayed && s.avgTimeOnIcePerGame ? s.gamesPlayed / (s.gamesPlayed + 8) : 0;
   const role = w * Math.min(1, (s?.avgTimeOnIcePerGame ?? 0) / 1200) + (1 - w) * (0.45 + 0.4 * prod);
   const blend = nhl.positionCode === "D" ? 0.42 * prod + 0.58 * role : 0.7 * prod + 0.3 * role;
-  return clamp(Math.round(46 + blend * 44), 40, 90); // depth guys cap lower than EA stars (46: points a game over seasons rank depth players lower than this season's rate per 60 did; this keeps their average where it was)
+  return clamp(Math.round(earned(CALLUP, 46 + blend * 44, reg.gp / PROVEN_GAMES)), 40, 90); // depth guys cap lower than EA stars (46: points a game over seasons rank depth players lower than this season's rate per 60 did; this keeps their average where it was)
 }
 
 // built around his overall (beta review B-50: recomputing it here with an empty league context gave every such

@@ -10,7 +10,7 @@ import { estimateFromToday } from "./medicalOffice.ts";
 import { ClubShotProfile } from "./ShotMap.tsx";
 import { useMemo, useState, type CSSProperties } from "react";
 import { clubAccent } from "./teamColors.ts";
-import leagueData from "../data/generated/league.json";
+import leagueData from "../data/leagueData.ts";
 import type { LeaguePlayer, LeagueTeam } from "../engine/roster.ts";
 import { autoLineupFor } from "../engine/roster.ts";
 import { useGm, gmFor, usePlayerPool, capUsedFor, currentCap, offerContext, staffFor, captaincyFor } from "./store.ts";
