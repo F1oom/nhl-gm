@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import leagueData from "../data/generated/league.json";
+import leagueData from "../data/leagueData.ts";
 import { buildSimTeam, type LeaguePlayer, type LeagueTeam } from "../engine/roster.ts";
 import { simulateGame } from "../engine/sim/engine.ts";
 import { minorsSet } from "../engine/minors.ts";

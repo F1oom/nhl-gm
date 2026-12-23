@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { withPast } from "./lib/pastPlayers.ts";
 import { normalizeName } from "../src/engine/ratings.ts";
 
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src/data/generated");
@@ -48,7 +49,7 @@ function eaFor(p: { id: number; name: string; team: string | null; pos: string }
 
 const out: Record<number, [number, number, number, number]> = {};
 let withNhl = 0, withEa = 0;
-for (const p of league.players) {
+for (const p of withPast(league.players)) {
   if (p.pos === "G") continue;
   let gp = 0, pim = 0;
   for (const r of careers.players[p.id]?.rows ?? []) {

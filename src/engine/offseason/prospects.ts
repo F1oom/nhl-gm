@@ -10,7 +10,7 @@ import type { Position, SkaterAttributes, GoalieAttributes } from "../types.ts";
 import { generateContract } from "../contracts.ts";
 import { Rng } from "../sim/rng.ts";
 import { hashNation, nameFor } from "../nations.ts";
-import leagueData from "../../data/generated/league.json";
+import leagueData from "../../data/leagueData.ts";
 
 const FIRST = ["Liam", "Noah", "Ethan", "Lucas", "Mason", "Owen", "Nathan", "Carter", "Jack", "Cole", "Ryan", "Dylan", "Tyler", "Brady", "Hunter", "Connor", "Logan", "Nolan", "Easton", "Aiden", "Felix", "Anton", "Viktor", "Elias", "Lukas", "Matteo", "Nikita", "Pavel", "Dmitri", "Jesper", "Oliver", "Emil", "Rasmus", "Leo", "Henrik", "Adam", "Samuel", "Gabriel", "Zachary", "Beckett"];
 const LAST = ["Anderson", "Boucher", "Chara", "Dubois", "Eriksson", "Forsberg", "Gauthier", "Hughes", "Ivanov", "Johansson", "Kowalski", "Larsson", "MacGregor", "Novak", "Okafor", "Petrov", "Quinn", "Ricci", "Soderberg", "Tremblay", "Virtanen", "Walsh", "Yakovlev", "Zima", "Beaulieu", "Carlsson", "Делов", "Fiala", "Gallagher", "Holm", "Ingram", "Jokinen", "Kallio", "Lindgren", "Markov", "Nystrom", "Olofsson", "Paquette", "Reinhart", "Suzuki"].filter((n) => /^[A-Za-z]/.test(n));

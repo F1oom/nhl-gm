@@ -5,7 +5,7 @@
  */
 import { signed } from "./format.ts";
 import { Fragment, useState } from "react";
-import leagueData from "../data/generated/league.json";
+import leagueData from "../data/leagueData.ts";
 import type { LeagueTeam } from "../engine/roster.ts";
 import { useGm } from "./store.ts";
 import { peekSeason } from "./season/seasonSession.ts";

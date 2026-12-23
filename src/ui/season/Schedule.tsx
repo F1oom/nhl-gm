@@ -6,10 +6,10 @@
 import { count } from "../../engine/words.ts";
 import { useReducer, useState } from "react";
 import Modal from "../Modal.tsx";
-import { useGm, usePlayerPool, capUsedFor } from "../store.ts";
+import { useGm, usePlayerPool, capUsedFor, openingAllowance } from "../store.ts";
 import { allPlayers, playerById, teamByTri } from "../league.ts";
 import { teamColor } from "../teamColors.ts";
-import { capForYear, formatCap, DATA_SEASON, OPENING_GRACE } from "../../engine/contracts.ts";
+import { capForYear, formatCap } from "../../engine/contracts.ts";
 import { simDay, currentDay, type Season } from "../../engine/season/season.ts";
 import { fmtDay } from "../../engine/season/calendar.ts";
 import ScheduleCalendar from "./ScheduleCalendar.tsx";
@@ -211,7 +211,7 @@ export default function Schedule() {
   // opening night needs a cap-compliant roster (same rule as the Standings page)
   const cap = capForYear(seasonYear);
   const myCap = capUsedFor(you, players, assignments, you, deadCap);
-  const blocked = season.phase === "regular" && season.nextGame === 0 && myCap > cap + (season.year === DATA_SEASON ? OPENING_GRACE : 0);
+  const blocked = season.phase === "regular" && season.nextGame === 0 && myCap > cap + openingAllowance(you, season.year);
   const canSim = season.phase === "regular" && !offseason && !blocked;
 
   const simTo = (gameId: number) => {

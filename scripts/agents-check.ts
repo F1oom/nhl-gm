@@ -51,6 +51,8 @@ check(vet.refuse && taxFree.mult < 1, "veterans shun rebuilds; money-first agent
 
 // ---- a season: the Larkin holdout, your holdout, a demand ----
 G().setTeam("BOS");
+// he was traded to Montréal in November 2026; careers with the rosters from before have him in Detroit still
+useGm.setState((s) => ({ rosters: { ...s.rosters, [pool().find((p) => p.name === "Dylan Larkin")!.id]: "DET" } }));
 const season = getSeason(G().seasonEpoch, G().seasonYear);
 while (currentDay(season) < 35) simWith((s) => simDay(s));
 const lark = pool().find((p) => p.name === "Dylan Larkin")!;
@@ -115,7 +117,7 @@ check(err == null && G().talks[rfa.id]?.status === "open", `talks reopen with an
 const deadline = rfaDeadline(season.year);
 console.log(`  RFA deadline: ${fmtDay(season.year, deadline, true)}`);
 check(fmtDay(season.year, deadline) === "Dec 1", "the deadline is December 1");
-if (currentDay(season) < deadline) while (currentDay(season) <= deadline) simWith((s) => simDay(s));
+do simWith((s) => simDay(s)); while (currentDay(season) <= deadline); // (Larkin's trade can run past it)
 check(G().holdouts[rfa.id]?.kind === "ineligible", "unsigned past December 1: he can't play this season");
 check(!!G().startTalks(rfa.id, "resign", 1), "and there are no more talks this season");
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

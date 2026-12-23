@@ -106,6 +106,7 @@ check(agg > 0.02 && agg < 0.25, `rushing a groin strain back early: ${(agg * 100
 // activation needs cap room: a healed LTIR player on a club pushed over the cap stays out
 // (healthy now: the injury records keep healed injuries too)
 const healthy = allPlayers(G()).filter((p) => p.team === "TOR" && (p.contract?.capHit ?? 0) > 5e6 && !((season.injuries[p.id]?.returnDay ?? 0) > currentDay(season))).sort((a, b) => (b.contract?.capHit ?? 0) - (a.contract?.capHit ?? 0))[0];
+for (const id of Object.keys(G().ltir).map(Number)) if (G().ltir[id].team === "TOR") G().setLtir(id, null); // (nobody else waiting for the same room)
 G().setLtir(healthy.id, { team: "TOR", year: season.year, since: currentDay(season), relief: 3_973_228, seasonEnding: false });
 const room = currentCap(G()) - capOf("TOR");
 const filler = allPlayers(G()).filter((p) => p.team === "TOR" && p.id !== healthy.id && p.contract && !p.injury && p.ltirRelief == null).sort((a, b) => b.contract!.capHit - a.contract!.capHit)[0];
