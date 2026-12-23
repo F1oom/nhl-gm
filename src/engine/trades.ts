@@ -18,6 +18,7 @@ export interface DraftPickAsset {
   originalTeam: string;
   slot?: number; // where in the round its club would pick today, 1 being first (ui/pickOutlook)
   away?: number; // drafts after the next one: 0 (or left out) is the next draft, up to PICK_YEARS_AHEAD
+  top?: number; // a protected first: its club keeps it if it lands this high (10: top-10 protected), and gives a later one
 }
 
 /** How far past the next draft picks can be traded: in 2026-27, the 2027 draft's and 2028 to 2030's. */
@@ -64,14 +65,38 @@ const PICK_VALUE: Record<number, number> = { 1: 34, 2: 17, 3: 9, 4: 5.5, 5: 3.5,
  * the most: the first overall is worth over twice the last of the round. An average slot is worth the round's value.
  * `away`: how many drafts after the next one it's for.
  */
-export function pickValue(round: number, slot?: number, away = 0): number {
+export function pickValue(round: number, slot?: number, away = 0, top = 0): number {
+  if (top > 0 && round === 1) return protectedValue(slot, away, top);
   const k = yearsAway(away), v = (PICK_VALUE[round] ?? 1) * WAIT[k];
   if (slot == null) return v;
   const x = Math.max(0, Math.min(1, (32 - slot) / 31)); // 1 for the first pick of the round, 0 for the last
   return v * (1 + ((round === 1 ? 0.7 + 0.95 * x * x : 0.87 + 0.26 * x) - 1) * SLOT_TRUST[k]);
 }
+/** How far off a guess at where a first will land can be, in spots, by how many drafts away it is. */
+const SLOT_SPREAD = [5, 8, 9, 9.5];
+/**
+ * A protected first: what it's worth over every spot it could land. Inside the protection you wait for that
+ * club's next first instead, so a protected pick from a bad club loses the most.
+ */
+function protectedValue(slot: number | undefined, away: number, top: number): number {
+  const k = yearsAway(away), mid = 16.5 + ((slot ?? 16.5) - 16.5) * SLOT_TRUST[k];
+  let all = 0, over = 0, chance = 0, weight = 0;
+  for (let spot = 1; spot <= 32; spot++) {
+    const w = Math.exp(-(((spot - mid) / SLOT_SPREAD[k]) ** 2) / 2), v = w * pickValue(1, spot);
+    weight += w; all += v;
+    if (spot > top) over += v; else chance += w;
+  }
+  const later = pickValue(1, slot, away + 1) * (k === PICK_YEARS_AHEAD ? 0.9 : 1);
+  return pickValue(1, slot, away) * (over / all) + (chance / weight) * later;
+}
 /** A pick's value. */
-export const worthOfPick = (pk: Pick<DraftPickAsset, "round" | "slot" | "away">): number => pickValue(pk.round, pk.slot, pk.away);
+export const worthOfPick = (pk: Pick<DraftPickAsset, "round" | "slot" | "away" | "top">): number => pickValue(pk.round, pk.slot, pk.away, pk.top);
+
+/** The first-rounder a club gives instead when it keeps a protected one: its next that it still has, up to three drafts on. */
+export function firstInstead(owners: Record<string, string>, club: string, year: number): string | null {
+  for (let y = year + 1; y <= year + PICK_YEARS_AHEAD; y++) { const id = `${club}-${y}-R1`; if ((owners[id] ?? club) === club) return id; }
+  return null;
+}
 
 /** Trade value of a player (shared scale with pick values). */
 export function playerTradeValue(overall: number, age: number, potential = overall): number {

@@ -11,11 +11,7 @@ import { tradeTerms } from "../tradeOffice.ts";
 import { peekSeason } from "../season/seasonSession.ts";
 import HurtTag from "../HurtTag.tsx";
 import TradeConfirm, { tradeResult } from "./TradeConfirm.tsx";
-
-const pickLabel = (id: string) => {
-  const [team, year, r] = id.split("-");
-  return `${year} ${r.replace("R", "")}${["", "st", "nd", "rd"][Number(r.slice(1))] ?? "th"}-round pick (${team})`;
-};
+import { pickLabel } from "./Deal.tsx";
 
 /** Incoming trade proposals from AI GMs: accept or decline. */
 export default function OffersPanel() {

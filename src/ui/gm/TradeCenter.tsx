@@ -4,10 +4,11 @@ import { PUBLIC_DISCOUNT } from "../../engine/locker.ts";
 import { useGm, usePlayerPool, capUsedFor, capAfterTrade, tradablePicks, currentCap, retainedCount } from "../store.ts";
 import { TEAMS, rosterOf, teamByTri } from "../league.ts";
 import { formatCap } from "../../engine/contracts.ts";
-import { worthOfPick, valueOfPlayer, evaluateTrade, playerTradeValue } from "../../engine/trades.ts";
+import { worthOfPick, valueOfPlayer, evaluateTrade, playerTradeValue, firstInstead, type DraftPickAsset } from "../../engine/trades.ts";
 import type { LeaguePlayer } from "../../engine/roster.ts";
 import OffersPanel from "./OffersPanel.tsx";
 import { pickSlots, recordsNow, slotText } from "../pickOutlook.ts";
+import { protectedText } from "./Deal.tsx";
 import TradeBlock from "./TradeBlock.tsx";
 import WaiverWire from "./WaiverWire.tsx";
 import { PageHead, TeamTag } from "../kit.tsx";
@@ -49,6 +50,7 @@ export default function TradeCenter() {
   const [sendPk, setSendPk] = useState<Set<string>>(new Set());
   const [recvPk, setRecvPk] = useState<Set<string>>(new Set());
   const [response, setResponse] = useState<{ ok: boolean; text: string } | null>(null);
+  const [guard, setGuard] = useState<Record<string, number>>({}); // protection this deal puts on a first: 10 is top-10 protected
   const [openDeal, setOpenDeal] = useState(false); // the trade bar's details
   const [retain, setRetain] = useState<{ id: number; pct: number } | null>(null); // salary you keep on a player you send
   const [theirRetain, setTheirRetain] = useState<{ id: number; pct: number } | null>(null); // salary they keep on a player you get
@@ -91,13 +93,20 @@ export default function TradeCenter() {
   const sel = <T,>(set: Set<T>, v: T, setter: (s: Set<T>) => void) => {
     const n = new Set(set); n.has(v) ? n.delete(v) : n.add(v); setter(n); setResponse(null);
   };
-  function resetSel() { setSendP(new Set()); setRecvP(new Set()); setSendPk(new Set()); setRecvPk(new Set()); setResponse(null); setRetain(null); setTheirRetain(null); setBrokerOn(null); }
+  function resetSel() { setSendP(new Set()); setRecvP(new Set()); setSendPk(new Set()); setRecvPk(new Set()); setResponse(null); setRetain(null); setTheirRetain(null); setBrokerOn(null); setGuard({}); }
   const retainSlots = 3 - retainedCount(deadCap[you]);
 
   const sentPlayers = yourPlayers.filter((p) => sendP.has(p.id));
   const recvdPlayers = partnerPlayers.filter((p) => recvP.has(p.id));
-  const sentPicks = yourPicks.filter((p) => sendPk.has(p.id));
-  const recvdPicks = partnerPicks.filter((p) => recvPk.has(p.id));
+  // a club can protect its own first, as long as it has a later one to give instead (and the lottery hasn't settled it)
+  const ownersAfter: Record<string, string> = { ...pickOwners };
+  for (const id of sendPk) ownersAfter[id] = partner;
+  for (const id of recvPk) ownersAfter[id] = you;
+  const canProtect = (p: DraftPickAsset, giver: string) => (p.round === 1 && p.originalTeam === giver && !(draft && draft.year === p.year && (draft.lotteryRevealed || !draft.lottery)) ? firstInstead(ownersAfter, giver, p.year) : null);
+  const withTop = (p: DraftPickAsset, giver: string) => (guard[p.id] && canProtect(p, giver) ? { ...p, top: guard[p.id] } : p);
+  const sentPicks = yourPicks.filter((p) => sendPk.has(p.id)).map((p) => withTop(p, you));
+  const recvdPicks = partnerPicks.filter((p) => recvPk.has(p.id)).map((p) => withTop(p, partner));
+  const protect = Object.fromEntries([...sentPicks, ...recvdPicks].flatMap((p) => (p.top && guard[p.id] ? [[p.id, p.top]] : [])));
 
   // retained salary: the player goes out cheaper (worth more to them), and you carry the rest
   const retained = retain && sendP.has(retain.id) ? retain : null;
@@ -130,8 +139,8 @@ export default function TradeCenter() {
   const plan = market.plans.get(partner) ?? "bubble";
   const yearsSent = (id: number) => sentPlayers.find((p) => p.id === id)?.contract?.yearsRemaining ?? 1;
   // several players for fewer: the extra ones are worth less to them (packageWorth)
-  const theyGet = packageWorth(sentPlayers.map((p) => marketValue(plan, p, market.demand, "in") * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p))), recvdPlayers.length) + sentPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand, p.slot, p.away), 0) + (retained ? retentionCost(retainedHit, yearsSent(retained.id)) : 0);
-  const theyGive = recvdPlayers.reduce((s, p) => s + marketValue(plan, p, market.demand, "out", terms(p)), 0) + recvdPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand, p.slot, p.away), 0) + (theirs ? retentionCost(theirKept, yearsOf(theirs.id)) : 0);
+  const theyGet = packageWorth(sentPlayers.map((p) => marketValue(plan, p, market.demand, "in") * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p))), recvdPlayers.length) + sentPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand, p.slot, p.away, p.top), 0) + (retained ? retentionCost(retainedHit, yearsSent(retained.id)) : 0);
+  const theyGive = recvdPlayers.reduce((s, p) => s + marketValue(plan, p, market.demand, "out", terms(p)), 0) + recvdPicks.reduce((s, p) => s + pickMarket(plan, p.round, market.demand, p.slot, p.away, p.top), 0) + (theirs ? retentionCost(theirKept, yearsOf(theirs.id)) : 0);
   const see = knower(useGm.getState(), [...yourPlayers, ...partnerPlayers]);
   const sendValue = sentPlayers.reduce((s, p) => s + valueOfPlayer(p) * (publicReq.has(p.id) ? PUBLIC_DISCOUNT : 1) + contractBurden(p, termYear, missOf(p)), 0) + sentPicks.reduce((s, p) => s + pickWorth(p), 0) + (retainedHit / 1_000_000) * 1.5;
   // what you think you're getting: your scouts' estimate for players you haven't fully scouted (the other GM decides on the true values)
@@ -157,9 +166,9 @@ export default function TradeCenter() {
     if (clauseIssue) { setResponse({ ok: false, text: clauseIssue }); return; }
     if (verdict.accept && !sure && !recvdPlayers.length && !recvdPicks.length) { setGiveaway(true); return; }
     if (verdict.accept) {
-      const names = (ps: LeaguePlayer[], pks: typeof sentPicks) => [...ps.map((p) => p.name), ...pks.map((p) => `a ${p.year} round-${p.round} pick`)].join(", ") || "nothing";
+      const names = (ps: LeaguePlayer[], pks: typeof sentPicks) => [...ps.map((p) => p.name), ...pks.map((p) => `a ${p.top ? `${protectedText(p.top)} ` : ""}${p.year} round-${p.round} pick`)].join(", ") || "nothing";
       const summary = `Trade done. The ${teamByTri(partner)!.short} accepted: you get ${names(recvdPlayers, recvdPicks)} for ${names(sentPlayers, sentPicks)}. You now carry ${formatCap(verdict.yourCapAfter)} of a ${formatCap(SALARY_CAP)} cap`;
-      executeTrade({ you, partner, sendPlayers: [...sendP], recvPlayers: [...recvP], sendPicks: [...sendPk], recvPicks: [...recvPk], ...(retained ? { retain: retained } : {}),
+      executeTrade({ you, partner, sendPlayers: [...sendP], recvPlayers: [...recvP], sendPicks: [...sendPk], recvPicks: [...recvPk], protect, ...(retained ? { retain: retained } : {}),
         ...(theirs ? { theirRetain: theirs } : {}), ...(broker && brokerPick && brokerId != null ? { broker: { tri: broker.tri, id: brokerId, kept: broker.kept, pickId: brokerPick.id } } : {}) });
       resetSel(); // (clears the message too, so it goes after)
       setResponse({ ok: true, text: `${summary}${broker && brokerPick ? `; the ${teamByTri(broker.tri)!.short} took a quarter of the salary for your pick (a three-way deal)` : ""}.` });
@@ -199,8 +208,8 @@ export default function TradeCenter() {
                 {p.year !== picks[i - 1]?.year && <tr className="group"><td colSpan={7}>{p.year} draft picks</td></tr>}
                 <tr className={on ? "picked" : undefined} onClick={() => togPk(p.id)} style={{ cursor: "pointer" }}>
                   <td className="c"><input type="checkbox" readOnly checked={on} aria-label={`Include ${p.year} round ${p.round} pick`} /></td>
-                  <td className="l" colSpan={5}>Round {p.round}{p.round === 1 && !p.away && <span className="faint">, {slotText(useGm.getState(), peekSeason(), p.originalTeam)}</span>}{p.originalTeam !== (pset === sendP ? you : partner) ? <span className="faint"> (from {p.originalTeam})</span> : null}</td>
-                  <td title={p.away ? "A later pick is worth a little less for the wait, and nobody knows where it will fall" : undefined}>{pickWorth(p).toFixed(0)}</td>
+                  <td className="l" colSpan={5}>Round {p.round}{p.round === 1 && !p.away && <span className="faint">, {slotText(useGm.getState(), peekSeason(), p.originalTeam)}</span>}{p.originalTeam !== (pset === sendP ? you : partner) ? <span className="faint"> (from {p.originalTeam}{p.top ? `, ${protectedText(p.top)}` : ""})</span> : null}</td>
+                  <td title={p.away ? "A later pick is worth a little less for the wait, and nobody knows where it will fall" : undefined}>{pickWorth(withTop(p, pset === sendP ? you : partner)).toFixed(0)}</td>
                 </tr>
               </Fragment>);
             })}
@@ -296,6 +305,22 @@ export default function TradeCenter() {
                   : `The ${teamByTri(broker.tri)!.short} take ${formatCap(broker.kept)} a season for the rest of his deal, for your ${brokerPick.year} round-${brokerPick.round} pick.`}</span>
           </div>
         )}
+        {[...sentPicks.map((p) => ({ p, giver: you })), ...recvdPicks.map((p) => ({ p, giver: partner }))].map(({ p, giver }) => {
+          const instead = canProtect(p, giver), mine = giver === you, short = teamByTri(giver)!.short;
+          if (p.round !== 1 || p.originalTeam !== giver) return null;
+          return (
+            <div key={p.id} className="row-wrap small" style={{ marginBottom: "var(--sp-3)" }}>
+              <span className="muted">{mine ? "Protect your" : `Let the ${short} protect their`} {p.year} first:</span>
+              <select className="field" aria-label={`Protection on the ${short}’ ${p.year} first`} value={instead ? guard[p.id] ?? 0 : 0} disabled={!instead}
+                onChange={(e) => { setGuard({ ...guard, [p.id]: Number(e.target.value) }); setResponse(null); }}>
+                <option value={0}>No protection</option><option value={3}>Top 3</option><option value={5}>Top 5</option><option value={10}>Top 10</option><option value={16}>Whole lottery (top 16)</option>
+              </select>
+              <span className="faint">{!instead ? (draft?.year === p.year ? "The draft order is set, so there’s nothing to protect." : `${mine ? "You have" : "They have"} no later first to give instead.`)
+                : p.top ? `If it lands in the top ${p.top}, ${mine ? "you keep it and they get your" : "they keep it and you get their"} ${instead.split("-")[1]} first instead.`
+                  : mine ? "Keep it if it lands high, and give a later first instead. It’s worth less to them." : "They’d ask for less, but keep it if it lands high and give you a later one."}</span>
+            </div>
+          );
+        })}
         <p className="small muted" style={{ marginBottom: "var(--sp-3)" }}>
           The {teamByTri(partner)!.short} are {PLAN_WORDS[plan]}{plan === "contender" ? ": they pay for players who help now and spend picks freely" : plan === "rebuilding" ? ": they want youth and picks, and don’t pay for veterans" : ""}.
           {market.daysLeft != null && market.demand > 0 ? ` The deadline is ${market.daysLeft === 0 ? "today" : `${market.daysLeft} day${market.daysLeft === 1 ? "" : "s"} away`}, and the market’s ${market.demand >= 0.7 ? "red hot" : market.demand >= 0.35 ? "heating up" : "warming"}: contenders pay a premium for help now.` : ""}

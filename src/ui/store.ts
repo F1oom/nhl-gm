@@ -55,8 +55,8 @@ import { faAsk, inSeasonAsk, aiResign, aiSignMarket, overflowRetirees, lapsedCon
 import { qualifyingOffer, arbEligible, aiSheetFor, compensation, describeComp, pickId, playerSignsSheet, aiMatches, comparables, arbValue, playerFiling, arbAward, walkAwayThreshold, SHEET_MAX_YEARS, type CompPick } from "../engine/rfa.ts";
 import { valueOfPlayer, generatePicks, picksAhead, type DraftPickAsset } from "../engine/trades.ts";
 import { leagueDate, LATEST } from "../data/leagueData.ts";
-import { REAL_PICKS } from "./realPicks.ts";
-import { pickSlots, usedPicks, boardAfter } from "./pickOutlook.ts";
+import { REAL_PICKS, REAL_PROTECTED } from "./realPicks.ts";
+import { pickSlots, usedPicks, boardAfter, movePicks, settleProtected, type KeptPick } from "./pickOutlook.ts";
 import { makeOffers, offerStillValid, type TradeOffer, type OfferContext, type TradeTerms } from "../engine/season/offers.ts";
 import type { LeagueTransaction } from "../engine/season/aiTrades.ts";
 import { LEAGUE } from "./league.ts";
@@ -180,7 +180,7 @@ export function offerContext(
 /** Every pick on the trade market: the next draft's (the ones not used yet) and the three after it. */
 export function tradablePicks(s: GmState, records?: Record<string, TeamRecord>): DraftPickAsset[] {
   const used = usedPicks(s.draft);
-  return picksAhead(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s), pickSlots(s, records)).filter((p) => !used.has(p.id));
+  return picksAhead(LEAGUE.teams.map((t) => t.tri), tradablePickYear(s), pickSlots(s, records)).filter((p) => !used.has(p.id)).map((p) => (s.pickTop[p.id] ? { ...p, top: s.pickTop[p.id] } : p));
 }
 
 /** The next draft whose picks are on the trade market: this summer's until it has been held, then next year's. */
@@ -445,6 +445,7 @@ export interface DraftState {
   base?: string[]; // the clubs in draft order before the lottery (older saves lack it)
   lottery?: Lottery; // how the top of the first round was drawn
   lotteryRevealed?: boolean; // you've watched (or skipped) lottery night
+  kept?: KeptPick[]; // protected firsts that landed inside their protection
   pool: LeaguePlayer[]; // undrafted prospects remaining
   picks: DraftPickMade[];
   onClock: number;
@@ -600,6 +601,7 @@ interface TradePayload {
   you: string; partner: string; sendPlayers: number[]; recvPlayers: number[]; sendPicks: string[]; recvPicks: string[];
   retain?: { id: number; pct: number }; // salary you keep on a player you send
   theirRetain?: { id: number; pct: number }; // salary they keep on a player you get
+  protect?: Record<string, number>; // firsts in the deal with a protection: 10 is top-10 protected
   broker?: { tri: string; id: number; kept: number; pickId: string }; // a third club keeps this much of a player's salary, for your pick
 }
 
@@ -613,6 +615,7 @@ export interface GmState {
   rosters: Record<number, string>; // traded / free-agent players → team
   leagueDate: string; // the rosters this career started with (data/leagueData.ts)
   pickOwners: Record<string, string>;
+  pickTop: Record<string, number>; // traded firsts with a protection: 10 is top-10 protected (pickOutlook.settleProtected)
   playerMods: Record<number, PlayerMod>; // offseason development
   prospects: LeaguePlayer[]; // drafted prospects that have joined teams
   contracts: Record<number, Contract>; // re-signings & free-agent deals
@@ -829,6 +832,7 @@ export const useGm = create<GmState>()(
       rosters: {},
       leagueDate: leagueDate(),
       pickOwners: { ...REAL_PICKS },
+      pickTop: { ...REAL_PROTECTED },
       playerMods: {},
       prospects: [],
       contracts: {},
@@ -1002,26 +1006,25 @@ export const useGm = create<GmState>()(
           if (d.retained && retainedCount(s.deadCap[d.seller]) >= 3) return {};
           if (d.broker && (retainedCount(s.deadCap[d.broker.tri]) >= 3 || (d.broker.pick && owner(d.broker.pick.id) !== d.buyer))) return {};
           const rosters = { ...s.rosters, [p.id]: d.buyer };
-          const pickOwners = { ...s.pickOwners };
           const contracts = { ...s.contracts };
           const deadCap = { ...s.deadCap };
           const pipe = { ...(s.pipeline?.players ?? {}) };
           for (const b of d.back) { if (b.kind === "player") rosters[b.id] = d.seller; else pipe[b.id] = { ...pipe[b.id], team: d.seller }; }
-          for (const pk of d.picks) pickOwners[pk.id] = d.seller;
+          const moves = d.picks.map((pk) => ({ id: pk.id, to: d.seller }));
           if (d.retained) retain(contracts, deadCap, p, d.retained, d.seller);
           if (d.broker) {
             // the broker's share is of his original cap hit: what's left of it after the seller kept its part
             const now = contracts[p.id]?.capHit ?? p.contract?.capHit ?? 0;
             const orig = d.player.capHit;
             if (now > 0) retain(contracts, deadCap, { ...p, contract: contracts[p.id] ?? p.contract }, Math.min(0.5, (orig * d.broker.share) / now), d.broker.tri);
-            if (d.broker.pick) pickOwners[d.broker.pick.id] = d.broker.tri;
+            if (d.broker.pick) moves.push({ id: d.broker.pick.id, to: d.broker.tri });
           }
           const lineups = { ...s.lineups };
           delete lineups[d.seller]; delete lineups[d.buyer];
           const assignments = { ...s.assignments };
           for (const id of [p.id, ...d.back.map((b) => b.id)]) delete assignments[id];
           ok = true;
-          return { rosters, pickOwners, contracts, deadCap, lineups, assignments, pipeline: { ...s.pipeline, players: pipe }, transactions: s.transactions };
+          return { rosters, ...movePicks(s, moves), contracts, deadCap, lineups, assignments, pipeline: { ...s.pipeline, players: pipe }, transactions: s.transactions };
         });
         return ok;
       },
@@ -1403,10 +1406,10 @@ export const useGm = create<GmState>()(
         const contracts = { ...s.contracts, [playerId]: dealFor(p, r.sheet) };
         const fa = { ...s.fa, yourExpiring: s.fa.yourExpiring.filter((id) => id !== playerId), rfa: { ...s.fa.rfa, [playerId]: { ...r, done: match ? "matched" as const : "lost" as const } } };
         if (match) return { contracts, fa: { ...fa, signed: [...fa.signed, playerId] } };
-        const pickOwners = { ...s.pickOwners };
-        for (const pk of r.sheet.picks) pickOwners[pickId(r.sheet.team, pk)] = s.teamTri;
+        const sheet = r.sheet;
+        const moved = movePicks(s, sheet.picks.map((pk) => ({ id: pickId(sheet.team, pk), to: s.teamTri! })));
         const lineups = { ...s.lineups }; delete lineups[s.teamTri];
-        return { contracts, fa, pickOwners, lineups, rosters: { ...s.rosters, [playerId]: r.sheet.team } };
+        return { contracts, fa, ...moved, lineups, rosters: { ...s.rosters, [playerId]: r.sheet.team } };
       }),
 
       tenderSheet: (playerId, terms) => {
@@ -1437,9 +1440,7 @@ export const useGm = create<GmState>()(
           set({ contracts, fa: { ...s.fa, rfaPool } });
           return { ok: true, matched: true, text: `The ${club} matched your offer sheet. ${p.name} stays with them on your terms: ${formatCap(t.aav)} for ${t.years} year${t.years === 1 ? "" : "s"}.` };
         }
-        const pickOwners = { ...s.pickOwners };
-        for (const pk of picks) pickOwners[pickId(you, pk)] = team;
-        set({ contracts, pickOwners, rosters: { ...s.rosters, [playerId]: you }, fa: { ...s.fa, rfaPool, signed: [...s.fa.signed, playerId] } });
+        set({ contracts, ...movePicks(s, picks.map((pk) => ({ id: pickId(you, pk), to: team }))), rosters: { ...s.rosters, [playerId]: you }, fa: { ...s.fa, rfaPool, signed: [...s.fa.signed, playerId] } });
         get().postMessages([msg({ id: `mysheet-${year}-${playerId}`, year, tone: "good", title: `${p.name} is yours: the ${club} didn’t match`,
           body: `The ${club} declined to match (${m.why}). ${p.name} signs for ${formatCap(t.aav)} a season over ${t.years} year${t.years === 1 ? "" : "s"}${picks.length ? `, and the ${club} get ${describeComp(picks)}` : ""}.`,
           links: [{ label: "Player profile", playerId }] })]);
@@ -1950,9 +1951,7 @@ export const useGm = create<GmState>()(
           const rosters = { ...s.rosters };
           o.youSend.forEach((pid) => { rosters[pid] = o.from; });
           o.youReceive.forEach((pid) => { rosters[pid] = you; });
-          const pickOwners = { ...s.pickOwners };
-          o.sendPicks.forEach((pid) => { pickOwners[pid] = o.from; });
-          o.recvPicks.forEach((pid) => { pickOwners[pid] = you; });
+          const moved2 = movePicks(s, [...o.sendPicks.map((id) => ({ id, to: o.from })), ...o.recvPicks.map((id) => ({ id, to: you }))]);
           const lineups = { ...s.lineups };
           delete lineups[you];
           const assignments = { ...s.assignments };
@@ -1966,7 +1965,7 @@ export const useGm = create<GmState>()(
           const log: YourTrade = { team: s.teamTri ?? undefined, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: o.from,
             sent: o.youSend.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), received: o.youReceive.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), picksSent: o.sendPicks.length, picksReceived: o.recvPicks.length };
           return {
-            rosters, pickOwners, draft: boardAfter(s.draft, pickOwners), lineups, assignments, contracts, deadCap,
+            rosters, ...moved2, draft: boardAfter(s.draft, moved2.pickOwners), lineups, assignments, contracts, deadCap,
             tradeBlock: s.tradeBlock.filter((pid) => !moved.has(pid)),
             yourTrades: [...(s.yourTrades ?? []), log].slice(-60),
             transactions: [...s.transactions, yourTradeLine(s.seasonYear, log, o.youSend, o.youReceive)].slice(-40),
@@ -2010,11 +2009,11 @@ export const useGm = create<GmState>()(
         }, rng, Math.min(count, 4));
         if (!deals.length) return { aiTradeClock: nextClock };
         const rosters = { ...s.rosters };
-        const pickOwners = { ...s.pickOwners };
-        for (const d of deals) { for (const m of d.moves) rosters[m.id] = m.to; for (const m of d.pickMoves) pickOwners[m.id] = m.to; }
+        for (const d of deals) for (const m of d.moves) rosters[m.id] = m.to;
+        const moved = movePicks(s, deals.flatMap((d) => d.pickMoves));
         const lineups = { ...s.lineups };
         for (const d of deals) for (const t of d.teams) delete lineups[t];
-        return { rosters, pickOwners, draft: boardAfter(s.draft, pickOwners), lineups, aiTradeClock: nextClock, transactions: [...s.transactions, ...deals].slice(-40) };
+        return { rosters, ...moved, draft: boardAfter(s.draft, moved.pickOwners), lineups, aiTradeClock: nextClock, transactions: [...s.transactions, ...deals].slice(-40) };
       }),
 
       recordCareers: (year, stats) => set((s) => {
@@ -2065,10 +2064,8 @@ export const useGm = create<GmState>()(
         const rosters = { ...s.rosters };
         t.sendPlayers.forEach((id) => { rosters[id] = t.partner; });
         t.recvPlayers.forEach((id) => { rosters[id] = t.you; });
-        const pickOwners = { ...s.pickOwners };
-        t.sendPicks.forEach((id) => { pickOwners[id] = t.partner; });
-        t.recvPicks.forEach((id) => { pickOwners[id] = t.you; });
-        if (brokerPick && t.broker) pickOwners[brokerPick] = t.broker.tri;
+        const moved = movePicks(s, [...t.sendPicks.map((id) => ({ id, to: t.partner })), ...t.recvPicks.map((id) => ({ id, to: t.you })),
+          ...(brokerPick && t.broker ? [{ id: brokerPick, to: t.broker.tri }] : [])], t.protect);
         const lineups = { ...s.lineups };
         delete lineups[t.you];
         delete lineups[t.partner];
@@ -2076,7 +2073,7 @@ export const useGm = create<GmState>()(
         const pool = allPlayers(poolOf(s));
         const names = (ids: number[]) => ids.map((id) => pool.find((x) => x.id === id)?.name ?? `#${id}`);
         const log: YourTrade = { team: t.you, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: t.partner, sent: names(t.sendPlayers), received: names(t.recvPlayers), picksSent: t.sendPicks.length, picksReceived: t.recvPicks.length };
-        return { rosters, pickOwners, draft: boardAfter(s.draft, pickOwners), lineups, contracts, deadCap, yourTrades: [...(s.yourTrades ?? []), log].slice(-60), transactions: [...s.transactions, yourTradeLine(s.seasonYear, log, t.sendPlayers, t.recvPlayers)].slice(-40) };
+        return { rosters, ...moved, draft: boardAfter(s.draft, moved.pickOwners), lineups, contracts, deadCap, yourTrades: [...(s.yourTrades ?? []), log].slice(-60), transactions: [...s.transactions, yourTradeLine(s.seasonYear, log, t.sendPlayers, t.recvPlayers)].slice(-40) };
       }),
 
       runTradeDeadline: (records) => set((s) => {
@@ -2089,12 +2086,9 @@ export const useGm = create<GmState>()(
         const deals = generateDeadlineTrades(players, records, aiTeams, picks, pickOwner, s.seasonYear, new Rng(s.seasonYear * 5501 + 41));
 
         const rosters = { ...s.rosters };
-        const pickOwners = { ...s.pickOwners };
-        for (const d of deals) {
-          rosters[d.playerId] = d.toTeam;
-          if (d.pickId) pickOwners[d.pickId] = d.fromTeam;
-        }
-        return { rosters, pickOwners, tradeDeadline: { year: s.seasonYear, passed: true, report: deals } };
+        for (const d of deals) rosters[d.playerId] = d.toTeam;
+        const moved = movePicks(s, deals.flatMap((d) => (d.pickId ? [{ id: d.pickId, to: d.fromTeam }] : [])));
+        return { rosters, ...moved, tradeDeadline: { year: s.seasonYear, passed: true, report: deals } };
       }),
 
       recordSeason: (record) => set((s) => {
@@ -2102,7 +2096,11 @@ export const useGm = create<GmState>()(
         return { history: [...s.history, record] };
       }),
 
-      revealLottery: () => set((s) => (s.draft && !s.draft.lotteryRevealed ? { draft: { ...s.draft, lotteryRevealed: true } } : {})),
+      revealLottery: () => set((s) => {
+        if (!s.draft || s.draft.lotteryRevealed) return {};
+        const done = settleProtected(s.draft, s);
+        return { ...done, draft: { ...done.draft, lotteryRevealed: true } };
+      }),
       enterOffseason: (baseOrder, lotteryTeams = 16) => set((s) => {
         const year = s.seasonYear + 1;
         const current = allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
@@ -2390,15 +2388,16 @@ export const useGm = create<GmState>()(
         };
       }),
 
-      draftSelect: (playerId) => set((s) => {
-        const d = s.draft;
+      draftSelect: (playerId) => set((was) => {
+        const s = settled(was), d = s.draft;
         if (!d || d.onClock >= d.order.length) return {};
         const sel = d.pool.find((p) => p.id === playerId);
         if (!sel) return {};
-        return applyPick(s, d, sel);
+        return { pickOwners: s.pickOwners, pickTop: s.pickTop, ...applyPick(s, d, sel) };
       }),
 
-      draftAutoTo: (myTri) => set((s) => {
+      draftAutoTo: (myTri) => set((was) => {
+        const s = settled(was);
         let d = s.draft; if (!d) return {};
         let st: Partial<GmState> = {};
         let cur = s;
@@ -2408,16 +2407,17 @@ export const useGm = create<GmState>()(
           cur = { ...cur, ...st } as GmState;
           d = cur.draft!;
         }
-        return st;
+        return { draft: s.draft, pickOwners: s.pickOwners, pickTop: s.pickTop, ...st };
       }),
 
-      draftAdvance: () => set((s) => {
-        const d = s.draft;
+      draftAdvance: () => set((was) => {
+        const s = settled(was), d = s.draft;
         if (!d || d.onClock >= d.order.length || !d.pool.length) return {};
-        return applyPick(s, d, aiSelect(d.pool, boardFor(s, d.order[d.onClock])));
+        return { pickOwners: s.pickOwners, pickTop: s.pickTop, ...applyPick(s, d, aiSelect(d.pool, boardFor(s, d.order[d.onClock]))) };
       }),
 
-      draftSimRest: () => set((s) => {
+      draftSimRest: () => set((was) => {
+        const s = settled(was);
         let d = s.draft; if (!d) return {};
         let st: Partial<GmState> = {};
         let cur = s;
@@ -2427,7 +2427,7 @@ export const useGm = create<GmState>()(
           cur = { ...cur, ...st } as GmState;
           d = cur.draft!;
         }
-        return st;
+        return { draft: s.draft, pickOwners: s.pickOwners, pickTop: s.pickTop, ...st };
       }),
 
       openFreeAgency: () => set((s) => {
@@ -2742,7 +2742,7 @@ export const useGm = create<GmState>()(
 
       resetFranchise: () => set(() => {
         saveStorage.removeItem(SEASON_SAVE_KEY);
-        return { advice: {}, rosters: {}, leagueDate: LATEST, pickOwners: { ...REAL_PICKS }, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, rosterLock: null, recalls: { year: 0, used: 0 }, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
+        return { advice: {}, rosters: {}, leagueDate: LATEST, pickOwners: { ...REAL_PICKS }, pickTop: { ...REAL_PROTECTED }, lineups: {}, tactics: {}, gamePlans: {}, assignments: {}, scouting: { year: 0, levels: {} }, playerMods: {}, prospects: [], contracts: {}, retired: [], deadCap: {}, tradeDeadline: { year: 0, passed: false, report: [] }, history: [], tradeOffers: [], tradeBlock: [], offerClock: { year: 0, phase: "season", day: 0 }, capCheckedYear: 0, capReport: null, careers: {}, transactions: [], aiTradeClock: { year: 0, phase: "season", day: 0 }, draft: null, fa: null, seasonYear: 2026, seasonEpoch: 0, owner: freshOwner(null, 2026), inbox: [], staff: null, staffMarket: null, staffSeverance: { year: 0, amount: 0 }, waivers: [], waiverLog: [], clearedWaivers: {}, rosterLock: null, recalls: { year: 0, used: 0 }, waiverClock: { year: 0, day: 0 }, talks: {}, captaincy: null, captainChange: null, chemistry: FRESH_CHEMISTRY, training: { intensity: "normal", focus: {} }, grudges: {}, press: FRESH_PRESS, fans: { year: 0, value: 55, day: 0 }, headlines: [], breaks: {}, retiredYear: {}, hall: [], numbers: [], rivalry: FRESH_RIVALRY, aiStaff: {}, gms: {}, coachPool: [], frontOffice: { year: 0, week: 0, firings: 0, moves: [] }, storyFlags: [], news: [], newsState: { year: 0, injDay: -1, week: 0 }, newsSeen: null, pipeline: { year: 0, players: {}, exception: {} }, wjc: {}, desk: null, career: FRESH_CAREER, holdouts: {}, demands: {}, proScout: FRESH_PRO_SCOUT, scoutDesk: FRESH_SCOUT_DESK, farm: FRESH_FARM, suspensionCarry: undefined, outdoorBid: null, arcs: FRESH_ARCS, ahlCareers: {}, ahlCups: [], ltir: {}, onboarding: FRESH_ONBOARDING, combine: null, milestonesSeen: [] };
       }),
     }),
     {
@@ -2753,7 +2753,8 @@ export const useGm = create<GmState>()(
       merge: (persisted, current) => {
         const p = { ...(persisted as Partial<GmState>) };
         const fill = (tri: string, st: Staff): Staff => (MEDICAL_ROLES.some((r) => !(r in st)) ? { ...Object.fromEntries(MEDICAL_ROLES.map((r) => [r, defaultStaff(tri)[r]])), ...st } : st);
-        if (!p.leagueDate) { if (leagueDate() === LATEST) delete p.pickOwners; p.leagueDate = leagueDate(); } // (nothing played yet: it starts with today's league, picks and all)
+        if (!p.leagueDate) { if (leagueDate() === LATEST) { delete p.pickOwners; delete p.pickTop; } p.leagueDate = leagueDate(); } // (nothing played yet: it starts with today's league, picks and all)
+        if (p.pickOwners && !p.pickTop) p.pickTop = {}; // a career from before protected picks keeps its picks as they are
         if (p.teamTri && !teamByTri(p.teamTri)) p.teamTri = null; // a damaged save: pick a club again rather than crash
         if (!p.onboarding && p.teamTri) p.onboarding = { ...FRESH_ONBOARDING, hidden: true };
         if (!p.medicalStaffAdded) {
@@ -2782,6 +2783,9 @@ function boardFor(s: GmState, team: string): (p: LeaguePlayer) => number {
   if (team === s.teamTri) return (p) => perceivedValue(p, scoutReport(p, scoutLevel(s, p.id)));
   return (p) => aiPerceivedValue(p, team);
 }
+
+/** The state with this draft's protected firsts settled (lottery night does it; this is for a draft started without watching). */
+const settled = (s: GmState): GmState => (s.draft && s.draft.onClock === 0 ? { ...s, ...settleProtected(s.draft, s) } : s);
 
 function applyPick(s: GmState, d: DraftState, sel: LeaguePlayer): Partial<GmState> {
   const team = d.order[d.onClock];

@@ -21,6 +21,7 @@ import { rangeLabel, LTIR_DAYS } from "../engine/medical.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
 import { outFor } from "./medicalOffice.ts";
 import { peekSeason } from "./season/seasonSession.ts";
+import { keptText } from "./pickOutlook.ts";
 
 type Gm = ReturnType<typeof useGm.getState>;
 type Draft = Omit<InboxMessage, "read">;
@@ -103,7 +104,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
       out.push({ id: `lottery-${s.draft.year}`, kind: "season", year: y, when: "Offseason", title: "It’s draft lottery night",
         body: slot >= 0
           ? `The 16 teams that missed the playoffs are drawn for the top two picks. You go in with the ${ordinal(slot + 1)}-worst record and a ${lot.odds[slot]}% chance at first overall.`
-          : `The 16 teams that missed the playoffs are drawn for the top two picks. You made the playoffs, so you’re not in it${first >= 0 ? `: your first pick is ${ordinal(first + 1)} overall` : ""}.`,
+          : `The 16 teams that missed the playoffs are drawn for the top two picks. You made the playoffs, so you’re not in it${first >= lot.field.length ? `: your first pick is ${ordinal(first + 1)} overall` : ""}.`,
         links: [{ label: "Watch the lottery", view: "draft" }] });
     } else {
       out.push({ id: `draft-${s.draft.year}`, kind: "season", year: y, when: "Offseason", title: `The ${s.draft.year} draft is open`,
@@ -128,7 +129,7 @@ function storeEvents(s: Gm, prev: Gm): Draft[] {
     const jumps = lot.draws.map((d) => `the ${short(d.winner)} won the ${ordinal(d.pick)} draw from ${ordinal(d.fromSlot)}${d.jumpCapped ? " (capped at a 10-spot jump)" : ""}`);
     out.push({ id: `lottery-result-${s.draft.year}`, kind: "season", year: y, when: "Offseason", tone: slot >= 0 ? (pick < slot ? "good" : pick > slot ? "warn" : undefined) : undefined,
       title: `${short(lot.order[0])} win the draft lottery`,
-      body: `In the lottery, ${list(jumps)}. ${slot >= 0 ? (pick < slot ? `You moved up from ${ordinal(slot + 1)} to ${ordinal(pick + 1)}.` : pick > slot ? `You dropped from ${ordinal(slot + 1)} to ${ordinal(pick + 1)}.` : `You stay at ${ordinal(pick + 1)}.`) : ""}${first >= 0 ? ` Your first pick is ${ordinal(first + 1)} overall.` : " You don’t have a first-round pick."}`,
+      body: `In the lottery, ${list(jumps)}. ${slot >= 0 ? (pick < slot ? `You moved up from ${ordinal(slot + 1)} to ${ordinal(pick + 1)}.` : pick > slot ? `You dropped from ${ordinal(slot + 1)} to ${ordinal(pick + 1)}.` : `You stay at ${ordinal(pick + 1)}.`) : ""}${first >= 0 ? ` Your first pick is ${ordinal(first + 1)} overall.` : " You don’t have a first-round pick."}${(s.draft.kept ?? []).map((k) => ` ${keptText(k)}`).join("")}`,
       links: [{ label: "Go to the draft", view: "draft" }] });
   }
 

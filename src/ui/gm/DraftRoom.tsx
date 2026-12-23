@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { settleProtected, keptText, insteadText } from "../pickOutlook.ts";
 import { useGm, draftClassYear, type DraftState } from "../store.ts";
 import { teamByTri } from "../league.ts";
 import { generateProspectClass } from "../../engine/offseason/prospects.ts";
@@ -318,7 +319,11 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
   const done = shown >= n;
   const yourSlot = you ? lot.field.indexOf(you) : -1;
   const yourPick = you ? lot.order.indexOf(you) : -1;
-  const owner = (i: number) => draft.order[i]; // traded picks belong to someone else
+  const pickOwners = useGm((s) => s.pickOwners), pickTop = useGm((s) => s.pickTop);
+  // traded picks belong to someone else, unless a protection sends them home
+  const result = useMemo(() => settleProtected(draft, { pickOwners, pickTop }).draft, [draft, pickOwners, pickTop]);
+  const owner = (i: number) => result.order[i], keptAt = (i: number) => result.kept?.find((k) => k.spot === i + 1);
+  const yourFirst = you ? result.order.indexOf(you) : -1;
   const name = (t: string) => teamByTri(t)?.name ?? t;
   const at = n - shown, latest = shown > 0 ? lot.order[at] : null; // the pick just revealed
   const jump = latest ? lot.field.indexOf(latest) - at : 0;
@@ -327,7 +332,7 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
     <>
       <div className={`callout ${done && yourPick >= 0 ? (yourPick < yourSlot ? "good" : yourPick > yourSlot ? "warn" : "") : ""}`} style={{ marginBottom: "var(--sp-4)" }}>
         <span>
-          {yourSlot < 0 ? <>You made the playoffs, so you’re not in the lottery. Your first pick is {ordinal(draft.order.indexOf(you ?? "") + 1)} overall.</>
+          {yourSlot < 0 ? <>You made the playoffs, so you’re not in the lottery.{yourFirst >= n || (done && yourFirst >= 0) ? <> Your first pick is {ordinal(yourFirst + 1)} overall.</> : null}</>
             : !done ? <>You go in with the {ordinal(yourSlot + 1)}-worst record and a <strong>{lot.odds[yourSlot]}%</strong> chance at the first pick.</>
             : yourPick < yourSlot ? <><strong>You moved up!</strong> You pick {ordinal(yourPick + 1)}, up from {ordinal(yourSlot + 1)}.</>
             : yourPick > yourSlot ? <>Bad luck. You drop to {ordinal(yourPick + 1)}, from {ordinal(yourSlot + 1)}.</>
@@ -350,6 +355,7 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
               <p className={jump > 0 ? "good-t" : jump < 0 ? "bad-t" : "muted"}>
                 {jump > 0 ? `Up ${jump} from ${ordinal(at + jump + 1)}` : jump < 0 ? `Down ${-jump} from ${ordinal(at + jump + 1)}` : "Right where they were"}
                 {owner(at) !== latest && <span className="muted">. The {teamByTri(owner(at))?.short ?? owner(at)} own this pick</span>}
+                {keptAt(at) && <span className="muted">. {keptText(keptAt(at)!)}</span>}
               </p>
             </div>
           </div>
@@ -374,6 +380,7 @@ function LotteryNight({ draft, you }: { draft: DraftState; you: string | null })
                       {revealed ? <>
                         <TeamTag tri={t} label={<strong>{name(t)}</strong>} />
                         {owner(i) !== t && <span className="faint small"> pick owned by {teamByTri(owner(i))?.short ?? owner(i)}</span>}
+                        {keptAt(i) && <span className="faint small"> protected: the {teamByTri(keptAt(i)!.holder)?.short} get {insteadText(keptAt(i)!)} instead</span>}
                       </> : <span className="faint">To be revealed</span>}
                     </td>
                     <td className={revealed ? (moved > 0 ? "good-t" : moved < 0 ? "bad-t" : "dim") : "faint"}>

@@ -4,7 +4,8 @@
  * have changed hands ("DET-2027-R2": "ANA").
  *
  * The picks have to match the rosters, so trades after the contracts were pulled are undone.
- * A pick with conditions goes to the club that's owed it: the game doesn't model protections.
+ * A first with a protection ("top-10 protected") has it in `protected`: the game settles those on lottery
+ * night. Any other condition is left out, and the club that's owed the pick simply has it.
  *
  * Run:  node --import tsx scripts/fetchPicks.ts            (one request a club)
  *       node --import tsx scripts/fetchPicks.ts --saved    (from the pages' picks saved last time)
@@ -23,7 +24,13 @@ const CORRECTIONS: Record<string, { holder: string; why: string }> = {
   "COL-2028-R3": { holder: "COL", why: "owed to the Islanders only if Colorado won the 2025 Stanley Cup; Florida did" },
 };
 
-interface PagePick { year: string; round: number; team: string; isTradedAway?: boolean; tradedDate: string | null }
+/** Firsts whose "top 10" isn't a protection. */
+const NOT_PROTECTED: Record<string, string> = {
+  "TOR-2027-R1": "in the top 10 Toronto picks which of Philadelphia and Boston gets it, and never keeps it",
+  "TOR-2028-R1": "the other half of the same deal",
+};
+
+interface PagePick { year: string; round: number; team: string; isTradedAway?: boolean; tradedDate: string | null; conditions?: string | string[] }
 const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 const teams = json(resolve(DIR, "league.raw.json")).teams as { tricode: string; fullName: string }[];
 const triOf = new Map(teams.map((t) => [plain(t.fullName), t.tricode]));
@@ -46,11 +53,14 @@ else {
 
 /** The page writes dates several ways: "Nov. 22 2026", "Mar. 7, 2024", "2024-08-20". */
 const day = (s: string | null) => (!s ? "" : /^\d{4}-/.test(s) ? s.slice(0, 10) : new Date(`${s.replace(".", "")} UTC`).toISOString().slice(0, 10));
+const topOf = new Map<string, number>(); // "Top-10 protected", "Outside the top 12, the Blackhawks get it"
 const holders = new Map<string, string[]>(), lastMove = new Map<string, string>(), firstMove = new Map<string, string>();
 for (const [holder, picks] of Object.entries(clubs)) for (const p of picks) {
   const tri = triOf.get(plain(p.team));
   if (!tri) throw new Error(`whose pick is this: ${p.team}?`);
   const id = `${tri}-${p.year}-R${p.round}`, when = day(p.tradedDate);
+  const top = Number([p.conditions ?? []].flat().join(" ").match(/top[- ](\d+)/i)?.[1] ?? 0);
+  if (top && p.round === 1 && !NOT_PROTECTED[id]) topOf.set(id, top);
   if (!p.isTradedAway) holders.set(id, [...(holders.get(id) ?? []), holder]);
   else if (holder === tri) firstMove.set(id, when);
   if (when > (lastMove.get(id) ?? "")) lastMove.set(id, when);
@@ -68,5 +78,6 @@ for (const [id, by] of [...holders].sort(([a], [b]) => a.localeCompare(b))) {
   holder = CORRECTIONS[id]?.holder ?? holder;
   if (holder !== own) owners[id] = holder;
 }
-writeFileSync(resolve(DIR, "picks.json"), `${JSON.stringify({ asOf: AS_OF, source: "capwages.com", owners }, null, 1)}\n`);
-console.log(`${Object.keys(owners).length} traded picks as of ${AS_OF}`);
+const guarded = Object.fromEntries([...topOf].filter(([id]) => owners[id]).sort(([a], [b]) => a.localeCompare(b)));
+writeFileSync(resolve(DIR, "picks.json"), `${JSON.stringify({ asOf: AS_OF, source: "capwages.com", owners, protected: guarded }, null, 1)}\n`);
+console.log(`${Object.keys(owners).length} traded picks as of ${AS_OF}; protected firsts: ${Object.entries(guarded).map(([id, top]) => `${id} top ${top} (${owners[id]})`).join(", ")}`);

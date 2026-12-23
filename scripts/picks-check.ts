@@ -73,7 +73,7 @@ G().enterOffseason(base, 16);
 check(G().draft!.order.filter((t, i) => i >= 32 && t !== base[i % 32]).length === Object.keys(REAL_PICKS).filter((id) => id.includes(`-${y + 1}-`) && !id.endsWith("R1")).length, "the clubs that hold traded picks make them");
 const d0 = G().draft!, at = (id: string) => { const [tri, , r] = id.split("-"), n = Number(r.slice(1)); return (n === 1 ? [...(d0.lottery?.order ?? []), ...base.slice(d0.lottery?.order.length ?? 0)] : base).indexOf(tri) + (n - 1) * 32; };
 check(d0.year === y + 1 && years() === [1, 2, 3, 4].map((k) => y + k).join(", "), "on draft day this summer's picks are still on the market");
-const theirs = tris.find((t) => t !== "BOS" && t !== "TOR" && at(`${t}-${y + 1}-R1`) > 5)!, want = `${theirs}-${y + 1}-R1`;
+const theirs = tris.find((t) => t !== "BOS" && t !== "TOR" && at(`${t}-${y + 1}-R1`) > 5 && !G().pickOwners[`${t}-${y + 1}-R1`])!, want = `${theirs}-${y + 1}-R1`;
 swap([`BOS-${y + 2}-R1`], [want], theirs);
 check(G().draft!.order[at(want)] === "BOS" && G().draft!.order.filter((t, i) => t !== d0.order[i]).length === 1, "trade next year's first for one in this draft, and you're on the board in its spot");
 for (let i = 0; i < 3; i++) G().draftAdvance();
