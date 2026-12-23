@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type RosterKey = "name" | "pos" | "age" | "ovr" | "pot" | "morale" | "cap" | "years";
 import { ord } from "../../engine/rankings.ts";
 import { useGm, usePlayerPool, deadCapTotal, currentCap, capYear, waiverStatusFor, staffFor } from "../store.ts";
 import { useRosterMove } from "../RosterMove.tsx";
 import { currentDay, injuredSet } from "../../engine/season/season.ts";
-import { peekSeason, myTeamMorale, freshLeague } from "../season/seasonSession.ts";
+import { peekSeason, myTeamMorale, freshLeague, leagueUnderway } from "../season/seasonSession.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
 import { useNav, type TeamTab } from "../nav.ts";
 import { splitRoster, dressedSet, capCharge, teamCapCharge, onLtir, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
@@ -24,6 +24,10 @@ import { captaincyFor } from "../store.ts";
 import { chemistryLabel } from "../../engine/chemistry.ts";
 import { PageHead, Seg, Meter, SortTh, useSort, sortRows, seasonLabel } from "../kit.tsx";
 import TeamLogo from "../TeamLogo.tsx";
+import Confirm from "../Confirm.tsx";
+import { readCareers, startNewCareer, cancelNewCareer, wayBack, type CareerEntry } from "../careers.ts";
+import { downloadBackup } from "../backup.ts";
+import { shelfKept } from "../saveStore.ts";
 import { autoLineupFor } from "../../engine/roster.ts";
 import { activeInjuries } from "../../engine/season/season.ts";
 import { suspendedIds } from "../../engine/season/safety.ts";
@@ -33,19 +37,59 @@ import type { SeasonPlayerStat } from "../../engine/season/types.ts";
 const POS_ORDER: Record<string, number> = { C: 0, LW: 1, RW: 2, D: 3, G: 4 };
 const MOOD_TONE: Record<Mood, string> = { Ecstatic: "good-t", Happy: "good-t", Content: "faint", Unhappy: "warn-t", Furious: "bad-t" };
 
+/** Leaving your club: this career is put away, whole, and a new one starts in a league of its own. */
+function ChangeTeam({ name, onClose }: { name: string; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const kept = shelfKept();
+  const leave = () => {
+    setBusy(true); setError(null);
+    startNewCareer().then(() => window.location.reload(), () => { setError("Your career couldn’t be put away just now, so nothing has changed. Try again."); setBusy(false); });
+  };
+  return (
+    <Confirm title={`Leave the ${name}?`} yes={kept ? "Start a new career" : "Replace this career"} no="Stay" danger={!kept} busy={busy} onYes={leave} onNo={onClose}>
+      {kept
+        ? <p>You’ll start a new career with another club, from opening day. This one stays saved: it’s under Load career on the main menu, and in Settings.</p>
+        : <p>This browser keeps only one career, so a new one takes the place of this one. Download a backup first if you want to keep it.</p>}
+      {!kept && <p><button className="btn btn-sm" onClick={downloadBackup}>Download a backup</button></p>}
+      {error && <p className="bad-t" role="alert">{error}</p>}
+    </Confirm>
+  );
+}
+
 function TeamPicker() {
   const setTeam = useGm((s) => s.setTeam);
+  const openMenu = useNav((s) => s.openMenu);
+  const [back, setBack] = useState<CareerEntry | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const underway = leagueUnderway();
+  useEffect(() => { if (shelfKept()) readCareers().then((c) => setBack(wayBack(c)), () => {}); }, []);
+  const run = (fn: () => Promise<void>) => {
+    setBusy(true); setError(null);
+    fn().then(() => window.location.reload(), (e) => { setError(e instanceof Error && e.message ? e.message : "That didn’t work. Try again."); setBusy(false); });
+  };
   const byConf = ["Eastern", "Western"].map((c) => ({ c, teams: TEAMS.filter((t) => t.conference === c) }));
   return (
     <>
-      <PageHead title="Choose your franchise" sub="Pick the club you’ll run. You can switch later from the roster page." />
+      <PageHead title="Choose your franchise" sub="Pick the club you’ll run. You can start another career whenever you like; this one stays saved."
+        actions={back
+          ? <button className="btn" disabled={busy} onClick={() => run(cancelNewCareer)}>{back.club ? `Back to the ${back.club}` : "Back to your last career"}</button>
+          : <button className="btn" onClick={openMenu}>Main menu</button>} />
+      {error && <div className="callout bad" role="alert" style={{ marginBottom: "var(--sp-4)" }}>{error}</div>}
+      {underway && (
+        <div className="callout warn" style={{ marginBottom: "var(--sp-4)" }}>
+          <span>This league is already under way. Pick your old club to carry on with it, or start a new career from opening day.</span>
+          {shelfKept() && <span className="actions"><button className="btn" disabled={busy} onClick={() => run(() => startNewCareer())}>Start a new career</button></span>}
+        </div>
+      )}
       <div className="cols cols-2">
         {byConf.map(({ c, teams }) => (
           <section key={c} className="sheet">
             <div className="sheet-head"><h2>{c} Conference</h2></div>
             <div className="list" style={{ padding: "0 var(--sp-4)" }}>
               {teams.map((t) => (
-                <button key={t.tri} onClick={() => { setTeam(t.tri); freshLeague(); }} className="row" style={{ border: 0, background: "none", cursor: "pointer", textAlign: "left", width: "100%" }}>
+                <button key={t.tri} disabled={busy} onClick={() => { setTeam(t.tri); freshLeague(); }} className="row" style={{ border: 0, background: "none", cursor: "pointer", textAlign: "left", width: "100%" }}>
                   <TeamLogo tri={t.tri} size={26} />
                   <span style={{ fontWeight: 500 }}>{t.name}</span>
                   <span className="faint small" style={{ marginLeft: "auto" }}>{t.division}</span>
@@ -80,7 +124,7 @@ const NONE_DEM: Record<number, import("../store.ts").Demand> = {};
 
 export default function TeamPage() {
   const teamTri = useGm((s) => s.teamTri);
-  const setTeam = useGm((s) => s.setTeam);
+  const [leaving, setLeaving] = useState(false);
   const buyoutPlayer = useGm((s) => s.buyoutPlayer);
   const deadCap = useGm((s) => s.deadCap);
   const assignments = useGm((s) => s.assignments);
@@ -260,10 +304,11 @@ export default function TeamPage() {
         </dl>
         <div className="club-tools">
           <Seg label="View" value={tab} onChange={setTab} options={[{ v: "roster", label: "Roster" }, { v: "lines", label: "Lines & Tactics" }, { v: "history", label: "History" }]} />
-          <button className="btn btn-quiet" onClick={() => setTeam("")}>Change team</button>
+          <button className="btn btn-quiet" onClick={() => setLeaving(true)}>Change team</button>
         </div>
       </section>
 
+      {leaving && <ChangeTeam name={team.name} onClose={() => setLeaving(false)} />}
       <HoldoutPanel />
       {extendP && extendMult == null && (
         <div className="callout bad" style={{ marginBottom: "var(--sp-4)" }}>

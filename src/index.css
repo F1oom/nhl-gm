@@ -426,6 +426,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .dialog:focus { outline: none; }
 .dialog-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid var(--rule); }
 .dialog-body { padding: var(--sp-4) var(--sp-5) var(--sp-5); }
+.confirm { width: min(560px, 100%); }
+.confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-5); }
 .fullscreen { position: fixed; inset: 0; z-index: 45; background: var(--desk); overflow-y: auto; }
 
 /* player name link */

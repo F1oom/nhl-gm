@@ -2,7 +2,7 @@
 
 Written December 22, 2026, on the branch `polish-fixes`. It combines the [polish report](polish-report.md) and the [UI critique](ui-critique.md).
 
-**Status: waiting for your OK. Nothing in the game has changed yet.**
+**Status: approved December 22, 2026, with the bold picks for choices A to L. Group 1 is under way.**
 
 ## How to read this
 
@@ -29,7 +29,7 @@ After you say yes, I fix one item at a time, run `npm run check` and `npm run ty
 
 | Done | # | Problem | Checked | Planned fix | Size | From |
 |---|---|---|---|---|---|---|
-| ☐ | 1.1 | **"Change team" loses your career.** One click, no warning, no way back. The career leaves the list, and "New career" then drops you into the old season. | Happened. I went from Detroit to Boston on day 16 of the same season, and Detroit was gone from the list. | Ask first. "Change team" puts the current career away safely under Load career and starts a new one. The picker gets a Cancel button. "New career" always makes a new league. | M | Polish B1 |
+| ✅ | 1.1 | **"Change team" loses your career.** One click, no warning, no way back. The career leaves the list, and "New career" then drops you into the old season. | Happened. I went from Detroit to Boston on day 16 of the same season, and Detroit was gone from the list. | Ask first. "Change team" puts the current career away safely under Load career and starts a new one. The picker gets a Cancel button. "New career" always makes a new league. | M | Polish B1 |
 | ☐ | 1.2 | **The Draft button is cut off** when you're on the clock. | Happened. 33 of its 50 pixels were hidden at 1440 wide. | Pin the Draft column to the right edge so it shows at every width. Put trait badges under the name and drop the word "Scouted". | S | Polish B2, UI L1 |
 | ☐ | 1.3 | **Accept takes one click, and a double-click makes two trades.** | Happened. Two clicks on the same spot made two trades. | Show a confirmation with who goes each way, then a message with the result. The next offer can't be hit by the same click. | S | Polish B3 |
 | ☐ | 1.4 | **An extension replaces this season's salary.** | Happened. Copp went from $5.63M to $2.52M and Faulk from $6.50M to $11.38M, at once. | Store the new deal as an extension that starts next season. The cap check uses next season's cap. Applies to every way of extending. | M | Polish B4 |

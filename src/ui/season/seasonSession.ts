@@ -671,9 +671,15 @@ useGm.subscribe((s, prev) => {
  * same season (the first season's seed is fixed). Called when you pick your club, before a game has been played.
  */
 export function freshLeague() {
+  if (leagueUnderway()) return; // a career already under way keeps its league
   const gm = useGm.getState();
-  if (gm.history.length) return; // a career already under way keeps its league
-  const s = peekSeason();
-  if (s && (s.year !== gm.seasonYear || s.nextGame > 0)) return;
   newSeason(gm.seasonEpoch, gm.seasonYear);
+}
+
+/** Has this career's league been played in: a finished season, or a game this one? */
+export function leagueUnderway(): boolean {
+  const gm = useGm.getState();
+  if (gm.history.length) return true;
+  const s = peekSeason();
+  return !!s && (s.year !== gm.seasonYear || s.nextGame > 0);
 }

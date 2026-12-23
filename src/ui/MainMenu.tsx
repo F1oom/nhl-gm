@@ -14,7 +14,7 @@ import pkg from "../../package.json";
 import { useNav } from "./nav.ts";
 import { useGm, usePlayerPool, capUsedFor, currentCap } from "./store.ts";
 import { allPlayers, teamByTri, LEAGUE } from "./league.ts";
-import { getSeason } from "./season/seasonSession.ts";
+import { getSeason, leagueUnderway } from "./season/seasonSession.ts";
 import { currentDay } from "../engine/season/season.ts";
 import { fmtDay } from "../engine/season/calendar.ts";
 import { formatCap } from "../engine/contracts.ts";
@@ -84,7 +84,7 @@ export default function MainMenu() {
     if (busy) return;
     if (id === "continue") leave();
     else if (id === "new") {
-      if (!hasCareer) leave("home"); // no career yet: the club picker is the first page
+      if (!hasCareer && !(shelfKept() && leagueUnderway())) leave("home"); // no career yet: the club picker is the first page (a league someone has played in is put away first, so a new career always gets its own)
       else if (shelfKept()) void run("Starting a new career", () => startNewCareer());
       else intoPane(); // one career only here: the panel asks first
     } else if (id === "load") intoPane();
