@@ -8,6 +8,7 @@ import { currentDay, injuredSet } from "../../engine/season/season.ts";
 import { peekSeason, myTeamMorale, freshLeague, leagueUnderway } from "../season/seasonSession.ts";
 import { moralePriceMult, wantsTrade, type Mood } from "../../engine/morale.ts";
 import { useNav, type TeamTab } from "../nav.ts";
+import { showOnPage } from "../showOnPage.ts";
 import { splitRoster, dressedSet, capCharge, teamCapCharge, onLtir, NHL_ROSTER_MAX, BURIED_ALLOWANCE } from "../../engine/minors.ts";
 import { ahlLine, ahlForm } from "../ahlSession.ts";
 import { TEAMS, LEAGUE, rosterOf, teamByTri, allPlayers } from "../league.ts";
@@ -311,7 +312,7 @@ export default function TeamPage() {
       {leaving && <ChangeTeam name={team.name} onClose={() => setLeaving(false)} />}
       <HoldoutPanel />
       {extendP && extendMult == null && (
-        <div className="callout bad" style={{ marginBottom: "var(--sp-4)" }}>
+        <div ref={showOnPage} key={`cant-${extendP.id}`} className="callout bad" style={{ marginBottom: "var(--sp-4)" }}>
           <span><strong>{extendP.name}</strong> won’t negotiate an extension while he’s this unhappy ({extendMorale?.factors.filter((f) => f.delta < 0).map((f) => f.label.toLowerCase()).join("; ")}). Fix what’s bothering him first.</span>
           <span className="actions"><button className="btn" onClick={() => setExtendId(null)}>Close</button></span>
         </div>
@@ -322,7 +323,7 @@ export default function TeamPage() {
       )}
 
       {confirmP && confirmTerms && (
-        <div className="callout bad" style={{ marginBottom: "var(--sp-4)" }}>
+        <div ref={showOnPage} key={`buyout-${confirmP.id}`} className="callout bad" style={{ marginBottom: "var(--sp-4)" }}>
           <span>
             Buy out <strong>{confirmP.name}</strong>? You shed {formatCap(confirmP.contract!.capHit)} a year now but carry{" "}
             <strong>{formatCap(confirmTerms.annualCapHit)} of dead cap for {confirmTerms.years} years</strong>. This can’t be undone.

@@ -2,7 +2,7 @@
  * The negotiating table: his ask, your offer (salary and term), and his
  * replies. Used for re-signing your own players, extensions and free agents.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGm, usePlayerPool, talkFor, nextSeasonRoom } from "../store.ts";
 import { allPlayers, teamByTri } from "../league.ts";
 import { offerValue, type TalkKind } from "../../engine/negotiation.ts";
@@ -11,6 +11,7 @@ import { traitsOf, has } from "../../engine/personality.ts";
 import Traits from "../Traits.tsx";
 import { awardPremium } from "../../engine/season/awards.ts";
 import { agentFor, STYLE_LABEL, STYLE_TIP } from "../../engine/agents.ts";
+import { showOnPage } from "../showOnPage.ts";
 
 const KIND_TITLE: Record<TalkKind, string> = { resign: "Re-signing", extend: "Extension talks with", fa: "Free-agent talks with" };
 const toM = (n: number) => Math.round(n / 5e4) * 0.05; // dollars -> $M, to the nearest 0.05
@@ -30,8 +31,12 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
   const [aav, setAav] = useState<number | null>(null); // $M
   const [years, setYears] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const box = useRef<HTMLElement>(null);
 
   useEffect(() => { if (moodMult != null) setErr(startTalks(playerId, kind, moodMult)); }, [playerId, kind, moodMult, startTalks]);
+  // the button that opens this can be a long way down the page
+  const shown = moodMult == null || err != null || talk != null;
+  useEffect(() => { if (shown) showOnPage(box.current); }, [shown]);
   // prefill: a bit under his ask, then halfway between your last offer and his counter
   useEffect(() => {
     if (!talk) return;
@@ -52,9 +57,9 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
   const agent = agentFor(p.id, p.overall);
   const agentLine = <p className="small muted sheet-pad" style={{ paddingBottom: 0 }} title={STYLE_TIP[agent.style]}>You’re dealing with his agent, {agent.name} of {agent.agency}: <span className="strong">{STYLE_LABEL[agent.style].toLowerCase()}</span>. {STYLE_TIP[agent.style]}</p>;
   if (moodMult == null) {
-    return <section className="sheet" style={{ marginBottom: "var(--sp-4)" }}>{head}<div className="sheet-pad"><p className="bad-t">He’s too unhappy to talk about a contract. Fix what’s bothering him first.</p></div></section>;
+    return <section ref={box} className="sheet" style={{ marginBottom: "var(--sp-4)" }}>{head}<div className="sheet-pad"><p className="bad-t">He’s too unhappy to talk about a contract. Fix what’s bothering him first.</p></div></section>;
   }
-  if (!talk) return err ? <section className="sheet" style={{ marginBottom: "var(--sp-4)" }}>{head}<div className="sheet-pad"><p className="bad-t">{err}</p></div></section> : null;
+  if (!talk) return err ? <section ref={box} className="sheet" style={{ marginBottom: "var(--sp-4)" }}>{head}<div className="sheet-pad"><p className="bad-t">{err}</p></div></section> : null;
   const last = talk.rounds.at(-1);
   const aavV = aav ?? toM(last ? (last.offer.aav + talk.ask.aav) / 2 : talk.ask.aav * 0.92);
   const yearsV = years ?? talk.ask.years;
@@ -65,7 +70,7 @@ export default function Negotiation({ playerId, kind, moodMult, onClose }: {
   const send = (t: { aav: number; years: number }) => setErr(talkOffer(playerId, t));
 
   return (
-    <section className="sheet" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--accent-line)" }}>
+    <section ref={box} className="sheet" style={{ marginBottom: "var(--sp-4)", borderColor: "var(--accent-line)" }}>
       {head}
       {agentLine}
       <div className="sheet-pad">
