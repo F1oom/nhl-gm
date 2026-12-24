@@ -1,7 +1,7 @@
 /** Which page is showing (UI-only state, never saved): lets any component navigate. */
 import { create } from "zustand";
 
-export type View = "home" | "team" | "trades" | "season" | "schedule" | "stats" | "draft" | "freeagency" | "history" | "match" | "club" | "owner" | "inbox" | "staff" | "training" | "rankings" | "press" | "break" | "hall" | "news" | "prospects" | "wjc" | "deadline" | "career" | "players" | "preview" | "gameplan" | "affiliate" | "medical" | "review" | "locker" | "help" | "scouting" | "settings" | "assistant";
+export type View = "home" | "team" | "trades" | "season" | "schedule" | "stats" | "draft" | "freeagency" | "history" | "match" | "club" | "owner" | "inbox" | "staff" | "training" | "rankings" | "press" | "break" | "hall" | "news" | "prospects" | "wjc" | "deadline" | "career" | "yearbook" | "players" | "preview" | "gameplan" | "affiliate" | "medical" | "review" | "locker" | "help" | "scouting" | "settings" | "assistant";
 
 /**
  * The game opens on the main menu, except when the page was reloaded to start a
@@ -33,9 +33,11 @@ interface NavState {
   club: string | null; // the team shown on the club page
   tradeStart: TradeStart | null; // what the Trades page starts with
   teamTab: TeamTab | null; // the part of Roster & Lines it opens on
+  bookYear: number | null; // the season the yearbook opens at (null: the latest)
   menu: boolean; // the main menu is showing
   go: (view: View) => void;
   openTeam: (tab: TeamTab) => void;
+  openBook: (year: number) => void;
   openClub: (tri: string) => void;
   tradeWith: (tri: string, get?: number) => void;
   shop: (id: number) => void;
@@ -60,9 +62,11 @@ export const useNav = create<NavState>((set) => ({
   club: null,
   tradeStart: null,
   teamTab: null,
+  bookYear: null,
   menu: menuAtStart(),
-  go: (view) => leavePage(() => { set({ view, teamTab: null }); window.scrollTo(0, 0); }),
+  go: (view) => leavePage(() => { set({ view, teamTab: null, bookYear: null }); window.scrollTo(0, 0); }),
   openTeam: (tab) => leavePage(() => { set({ view: "team", teamTab: tab }); window.scrollTo(0, 0); }),
+  openBook: (year) => leavePage(() => { set({ view: "yearbook", bookYear: year }); window.scrollTo(0, 0); }),
   openClub: (tri) => leavePage(() => { set({ view: "club", club: tri }); window.scrollTo(0, 0); }),
   tradeWith: (tri, get) => leavePage(() => { set({ view: "trades", tradeStart: { partner: tri, get } }); window.scrollTo(0, 0); }),
   shop: (id) => leavePage(() => { set({ view: "trades", tradeStart: { send: id } }); window.scrollTo(0, 0); }),

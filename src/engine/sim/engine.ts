@@ -1458,7 +1458,7 @@ class GameSim {
         this.emit({ clock: this.clock, period: p, type: "periodEnd", label });
         if (!decided && this.ot.untilGoal && p < 12) { this.atBreak = true; yield; } // playoff overtime intermissions
         if (decided) { endedIn = "OT"; break; }
-        if (!this.ot.untilGoal || p >= 12) { this.shootout(this.ot.shootoutRounds || 3); endedIn = "SO"; break; }
+        if (!this.ot.untilGoal || p >= 12) { this.shootoutNext = true; this.atBreak = true; yield; this.shootoutNext = false; /* (the coaches name their shooters) */ this.shootout(this.ot.shootoutRounds || 3); endedIn = "SO"; break; }
       }
     }
 
@@ -1478,20 +1478,34 @@ class GameSim {
     };
   }
 
+  private shootoutNext = false; // overtime's over and it's still tied: the shootout's next
+  private soOrder: Partial<Record<Side, PlayerId[]>> = {}; // a coach's order for tonight's shootout
+  /** Everyone who can shoot in a shootout, in the order they'd go: the coach's order (tonight's if he's set one, or his lineup's), then the best finishers left. Only men dressed tonight, and nobody still in the penalty box when overtime ended (as the rules have it). */
+  private shooters(side: Side): Agg[] {
+    const t = this.team(side), ok = (id: PlayerId) => !this.injured.has(id) && !!t.players.get(id) && !t.players.get(id)!.isGoalie;
+    const box = this.boxed(side), on = this.dressed[side].pool.filter((id) => ok(id) && !box.has(id)), can = on.length ? on : t.skaterPool.filter(ok);
+    const order = [...new Set(this.soOrder[side] ?? t.lineup.shootout ?? [])].filter((id) => can.includes(id));
+    const rest = can.filter((id) => !order.includes(id)).map((id) => t.players.get(id)!).sort((a, b) => b.finishing - a.finishing);
+    return [...order.map((id) => t.players.get(id)!), ...rest];
+  }
+  private soChance(sh: Agg, g: number) { return clamp(0.33 + (sh.finishing - g) / 300, 0.1, 0.6); }
+  /** Live games: stopped after overtime, before the shootout. */
+  get beforeShootout() { return this.onBreak && this.shootoutNext; }
+  /** The shootout as this bench sees it: who can shoot, in the order they'd go, with each man's chance on their goalie, and how many the coach has named. */
+  shootoutBench(side: CoachSide) {
+    const them = this.other(side), g = this.goalieOf(them), rating = this.goalieRating(them, g), all = this.shooters(side);
+    const named = (this.soOrder[side] ?? this.team(side).lineup.shootout ?? []).filter((id) => all.some((p) => p.id === id)).length;
+    return { named, rounds: this.ot.shootoutRounds || 3, first: side === "home", goalie: { id: g.id, name: g.name }, out: [...this.boxed(side)].map((id) => ({ name: this.team(side).players.get(id)?.name ?? "", box: this.penalties[side].some((p) => p.offender === id && p.expiresAt > this.clock) })).filter((x) => x.name), shooters: all.map((p) => ({ id: p.id, name: p.name, pos: p.pos, finishing: Math.round(p.finishing), chance: this.soChance(p, rating) })) };
+  }
+  /** Name tonight's shooters, in order (after them, the best finishers left). */
+  setShooters(side: CoachSide, ids: PlayerId[]) { this.soOrder[side] = [...ids]; }
+
   private shootout(rounds = 3) {
-    // the best finishers take the rounds (three in the NHL, five internationally), then sudden death
-    // your order first (healthy shooters only), then the best finishers
-    const shooters = (side: Side) => {
-      const t = this.team(side);
-      const ok = (id: PlayerId) => !this.injured.has(id) && !!t.players.get(id) && !t.players.get(id)!.isGoalie;
-      const order = (t.lineup.shootout ?? []).filter(ok);
-      const rest = t.skaterPool.filter((id) => ok(id) && !order.includes(id)).map((id) => t.players.get(id)!).sort((a, b) => b.finishing - a.finishing).map((p) => p.id);
-      return [...order, ...rest].map((id) => t.players.get(id)!);
-    };
-    const hShoot = shooters("home"), aShoot = shooters("away");
+    // three rounds in the NHL, five internationally, then sudden death
+    const hShoot = this.shooters("home"), aShoot = this.shooters("away");
     const hG = this.goalieOf("home"), aG = this.goalieOf("away");
     let hGoals = 0, aGoals = 0, round = 0;
-    const attempt = (sh: Agg, g: number) => this.rng.chance(clamp(0.33 + (sh.finishing - g) / 300, 0.1, 0.6));
+    const attempt = (sh: Agg, g: number) => this.rng.chance(this.soChance(sh, g));
     const hQ = this.goalieRating("home", hG), aQ = this.goalieRating("away", aG);
     // the home side shoots first; the regulation rounds stop as soon as one side can't be caught (sudden death
     // rounds are always shot in full). Both attempts are drawn every round all the same, so the dice fall as before.

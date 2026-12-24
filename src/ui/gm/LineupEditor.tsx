@@ -15,6 +15,7 @@ import type { OnIce } from "../../engine/sim/events.ts";
 import Modal, { ModalClose } from "../Modal.tsx";
 import { usePhone } from "../usePhone.ts";
 import { Seg } from "../kit.tsx";
+import { shootoutLine } from "../season/ShootoutCard.tsx";
 import { unitKey, lineChemistry, lineChemLabel, lineChemRating, type ChemPart } from "../../engine/lineChem.ts";
 
 export default function LineupEditor({ tri, part = "lines" }: { tri: string; part?: "lines" | "special" }) {
@@ -174,13 +175,13 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
   };
   const nameOf = (id: PlayerId | null) => { const p = id == null ? undefined : byId.get(id); return p ? (p.name.split(" ").slice(1).join(" ") || p.name) : "Empty"; };
   /** What a spot shows: its position, his number, name and rating. */
-  const face = (id: PlayerId | null, spot?: string) => {
+  const face = (id: PlayerId | null, spot?: string, rate?: (p: (typeof skaters)[number]) => number) => {
     const p = id == null ? undefined : byId.get(id);
     return <>
       {spot && <span className="slot-pos">{spot}</span>}
       <span className="slot-no" aria-hidden>{p?.jersey ?? ""}</span>
       <span className="slot-name">{p ? last(p.id) : "Empty"}{p && isOut(p.id) && <span className="slot-out">{banned.has(p.id) ? "suspended" : "out"}</span>}</span>
-      {p && <span className="slot-ovr">{p.overall}</span>}
+      {p && <span className="slot-ovr">{rate ? rate(p) : p.overall}</span>}
     </>;
   };
   const chip = (r: Ref, label: string, spot?: string) => {
@@ -209,13 +210,13 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
   };
 
   const short = (p: (typeof skaters)[number]) => `${last(p.id)} (${p.overall} ${p.pos})`; // shared surnames get an initial (M. Tkachuk)
-  type Choice = { label: string; pos: string | null; value: PlayerId | null; pool: typeof skaters; unit?: PlayerId[]; onPick: (id: PlayerId) => void };
+  type Choice = { label: string; pos: string | null; value: PlayerId | null; pool: typeof skaters; unit?: PlayerId[]; rate?: (p: (typeof skaters)[number]) => number /* what they’re chosen by, if it isn’t their overall */; onPick: (id: PlayerId) => void };
   const [choice, setChoice] = useState<Choice | null>(null);
   const phone = usePhone();
   const [shown, setShown] = useState<string | null>(null); // on a phone, one line at a time
   const slot = (c: Choice, spot?: string) => (
-    <button type="button" key={c.label} className={`slot${c.value == null ? " empty-slot" : ""}`} aria-haspopup="dialog" aria-label={`${c.label}: ${nameOf(c.value)}${c.value != null ? `, ${byId.get(c.value)?.overall} overall` : ""}. Change`} onClick={() => setChoice(c)}>
-      {face(c.value, spot)}
+    <button type="button" key={c.label} className={`slot${c.value == null ? " empty-slot" : ""}`} aria-haspopup="dialog" aria-label={`${c.label}: ${nameOf(c.value)}${c.value != null ? `, ${c.rate ? `${c.rate(byId.get(c.value)!)} finishing` : `${byId.get(c.value)?.overall} overall`}` : ""}. Change`} onClick={() => setChoice(c)}>
+      {face(c.value, spot, c.rate)}
     </button>
   );
   /** A line, pair or unit: its name, its spots, and a line of numbers about it. */
@@ -230,7 +231,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
     if (!choice) return null;
     const c = choice, close = () => setChoice(null);
     const fits = (p: (typeof skaters)[number]) => (c.pos == null ? 0 : p.pos === c.pos ? 0 : (p.pos === "D") === (c.pos === "D") ? 1 : 2);
-    const list = [...c.pool].filter((p) => p.id !== c.value).sort((a, b) => fits(a) - fits(b) || b.overall - a.overall);
+    const list = [...c.pool].filter((p) => p.id !== c.value).sort((a, b) => fits(a) - fits(b) || (c.rate ? c.rate(b) - c.rate(a) : 0) || b.overall - a.overall);
     const inUnit = (id: PlayerId) => !!c.unit?.includes(id);
     const groups: [string, string, typeof skaters][] = [
       ["On this unit", "the two trade places", list.filter((p) => inUnit(p.id))],
@@ -242,7 +243,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
     return (
       <Modal open onClose={close} title={`${c.label}: choose a player`} className="dialog chooser">
         <div className="dialog-head">
-          <div className="dialog-title"><h2>{c.label}</h2><p className="muted small">{now ? `Now ${now.name}, ${now.pos}, ${now.overall} overall` : "Empty"}</p></div>
+          <div className="dialog-title"><h2>{c.label}</h2><p className="muted small">{now ? `Now ${now.name}, ${now.pos}, ${c.rate ? `${c.rate(now)} finishing` : `${now.overall} overall`}` : "Empty"}{c.rate ? ". Rated by finishing, with this season’s shootout goals and attempts" : ""}</p></div>
           <ModalClose label="Close">Close</ModalClose>
         </div>
         <div className="chooser-list">
@@ -253,9 +254,9 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
                 <button key={p.id} type="button" className="slot choose" onClick={() => { c.onPick(p.id); close(); }}>
                   <span className="slot-no" aria-hidden>{p.jersey ?? ""}</span>
                   <span className="slot-name">{p.name}{isOut(p.id) && <span className="slot-out">{banned.has(p.id) ? "suspended" : "injured"}</span>}</span>
-                  <span className="choose-spot">{spotOf.get(p.id) ?? ""}</span>
+                  <span className="choose-spot">{c.rate ? shootoutLine(season?.playerStats[p.id]?.so) : spotOf.get(p.id) ?? ""}</span>
                   <span className="choose-pos">{p.pos}</span>
-                  <span className="slot-ovr">{p.overall}</span>
+                  <span className="slot-ovr">{c.rate ? c.rate(p) : p.overall}</span>
                 </button>
               ))}
             </section>
@@ -277,7 +278,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
   const special = (key: UnitKey, size: number, title: string, kind: "O" | "D" | "B" | "S") => {
     const ids = lineup[key] ?? [];
     const rating = kind === "O" ? `Offence ${lineOff(ids)}` : kind === "D" ? `Defence ${pairDef(ids)}` : kind === "B" ? `Offence and defence ${twoWay(ids)}` : `Finishing ${finishing(ids)}`;
-    return unit(key, title, Array.from({ length: size }, (_, i) => slot({ label: `${title}, spot ${i + 1}`, pos: null, value: ids[i] ?? null, pool: skaters, unit: ids.filter((x): x is PlayerId => x != null), onPick: (id) => setUnit(key, i, id) }, kind === "S" ? `${i + 1}` : undefined)), rating, 5);
+    return unit(key, title, Array.from({ length: size }, (_, i) => slot({ label: `${title}, spot ${i + 1}`, pos: null, value: ids[i] ?? null, pool: skaters, unit: ids.filter((x): x is PlayerId => x != null), ...(kind === "S" ? { rate: (p) => p.skater?.finishing ?? 0 } : {}), onPick: (id) => setUnit(key, i, id) }, kind === "S" ? `${i + 1}` : undefined)), rating, 5);
   };
 
   if (part === "special") {
@@ -286,7 +287,7 @@ export default function LineupEditor({ tri, part = "lines" }: { tri: string; par
       ["Penalty kill", "the first unit kills the first minute, the second the other; three men kill a 5-on-3", [["penaltyKill1", 4, "Penalty kill 1", "D"], ["penaltyKill2", 4, "Penalty kill 2", "D"], ["penaltyKill3", 3, "Three men", "D"]]],
       ["4-on-4", "when both sides are a man down", [["fourOnFour", 4, "4-on-4", "B"]]],
       ["Overtime, 3-on-3", "the two units alternate, about 45 seconds a shift", [["overtime1", 3, "Overtime 1", "O"], ["overtime2", 3, "Overtime 2", "O"]]],
-      ["Shootout", "your shooters in order; after five, the best finishers left", [["shootout", 5, "Shootout", "S"]]],
+      ["Shootout", "your shooters in order, rated by finishing; after five, the best finishers left. Coaching live, you can change it before the shootout", [["shootout", 5, "Shootout", "S"]]],
     ];
     const at = shown ?? "powerPlay1";
     return (

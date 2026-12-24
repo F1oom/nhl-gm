@@ -50,6 +50,8 @@ import { startInbox } from "./ui/inbox.ts";
 import { ensureCombine } from "./ui/combineOffice.ts";
 import { ensureMilestones } from "./ui/milestones.ts";
 import { ensureSeasonCopy } from "./ui/careers.ts";
+import { keepYearbook } from "./ui/yearbookOffice.ts";
+import YearbookPage from "./ui/YearbookPage.tsx";
 
 startInbox(); // events (offers, injuries, the owner...) become inbox messages
 startNews(); // league-wide events from the inbox also make the news
@@ -104,7 +106,7 @@ export default function App() {
   }, [teamTri, dark]);
   useSeasonTick((t) => t.n); // every sim redraws the page you're on
   // the draft combine is held once the regular season is over
-  useEffect(() => { ensureCombine(); ensureMilestones(); ensureSeasonCopy(); });
+  useEffect(() => { ensureCombine(); ensureMilestones(); ensureSeasonCopy(); keepYearbook(); });
   // the assistant's first-week suggestions tick off the pages you've opened (not while the main menu is up)
   useEffect(() => { if (teamTri && !menu) useGm.getState().onboard({ step: `visit:${view}` }); }, [view, teamTri, menu]);
 
@@ -117,7 +119,7 @@ export default function App() {
       <main className="main" id="main" tabIndex={-1}>
         <div className="page">
           <SaveNotice />
-          <ErrorBoundary resetKey={`${view}-${club ?? ""}`}>{fired ? <FiredScreen /> : view === "home" ? (teamTri ? <HomePage /> : <TeamPage />) : view === "owner" ? <OwnerPage /> : view === "inbox" ? <InboxPage /> : view === "assistant" ? <AssistantPage /> : view === "staff" ? <StaffPage /> : view === "training" ? <TrainingPage /> : view === "rankings" ? <PowerRankings /> : view === "press" ? <PressRoom /> : view === "break" ? <BreakPage /> : view === "hall" ? <HallOfFame /> : view === "news" ? <NewsPage /> : view === "prospects" ? <ProspectsPage /> : view === "wjc" ? <WjcPage /> : view === "deadline" ? <DeadlinePage /> : view === "career" ? <CareerPage /> : view === "players" ? <PlayerDatabase /> : view === "scouting" ? <ScoutingPage /> : view === "settings" ? <SettingsPage /> : view === "preview" ? <SeasonPreview /> : view === "gameplan" ? <GamePlanPage /> : view === "affiliate" ? <AffiliatePage /> : view === "medical" ? <MedicalPage /> : view === "review" ? <SeasonReview /> : view === "locker" ? <LockerRoom /> : view === "help" ? <HelpPage /> : view === "team" ? <TeamPage /> : view === "trades" ? <TradeCenter /> : view === "season" ? <SeasonDashboard /> : view === "schedule" ? <Schedule /> : view === "stats" ? <Stats /> : view === "draft" ? <DraftRoom go={setView} /> : view === "freeagency" ? <FreeAgency go={setView} /> : view === "history" ? <History /> : view === "club" && club ? <ClubPage tri={club} /> : <MatchViewer />}</ErrorBoundary>
+          <ErrorBoundary resetKey={`${view}-${club ?? ""}`}>{fired ? <FiredScreen /> : view === "home" ? (teamTri ? <HomePage /> : <TeamPage />) : view === "owner" ? <OwnerPage /> : view === "inbox" ? <InboxPage /> : view === "assistant" ? <AssistantPage /> : view === "staff" ? <StaffPage /> : view === "training" ? <TrainingPage /> : view === "rankings" ? <PowerRankings /> : view === "press" ? <PressRoom /> : view === "break" ? <BreakPage /> : view === "hall" ? <HallOfFame /> : view === "news" ? <NewsPage /> : view === "prospects" ? <ProspectsPage /> : view === "wjc" ? <WjcPage /> : view === "deadline" ? <DeadlinePage /> : view === "career" ? <CareerPage /> : view === "yearbook" ? <YearbookPage /> : view === "players" ? <PlayerDatabase /> : view === "scouting" ? <ScoutingPage /> : view === "settings" ? <SettingsPage /> : view === "preview" ? <SeasonPreview /> : view === "gameplan" ? <GamePlanPage /> : view === "affiliate" ? <AffiliatePage /> : view === "medical" ? <MedicalPage /> : view === "review" ? <SeasonReview /> : view === "locker" ? <LockerRoom /> : view === "help" ? <HelpPage /> : view === "team" ? <TeamPage /> : view === "trades" ? <TradeCenter /> : view === "season" ? <SeasonDashboard /> : view === "schedule" ? <Schedule /> : view === "stats" ? <Stats /> : view === "draft" ? <DraftRoom go={setView} /> : view === "freeagency" ? <FreeAgency go={setView} /> : view === "history" ? <History /> : view === "club" && club ? <ClubPage tri={club} /> : <MatchViewer />}</ErrorBoundary>
         </div>
       </main>
       <PlayerCard />

@@ -13,6 +13,7 @@ import { TACTIC_LABELS, type Style, type Forecheck, type Deployment } from "../.
 import GamePlayback from "../GamePlayback.tsx";
 import { Seg } from "../kit.tsx";
 import JerseyPicker from "../JerseyPicker.tsx";
+import ShootoutCard from "./ShootoutCard.tsx";
 import Matchup from "../Matchup.tsx";
 import Arena, { FullScreenButton } from "../Arena.tsx";
 import { arenaFor } from "../../engine/arenas.ts";
@@ -43,6 +44,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const [breakCard, setBreakCard] = useState<{ period: number; read: string[] } | null>(null);
   const [late, setLate] = useState<"unseen" | "open" | "seen">("unseen");
   const [review, setReview] = useState<NonNullable<typeof sim.pendingReview> | null>(null);
+  const [picking, setPicking] = useState(false); // your shooters, before a shootout
   const recorded = useRef(false);
   const cup = useMemo(() => cupNight(game), []); // eslint-disable-line react-hooks/exhaustive-deps -- before this game counts
   const league = useMemo(() => talkBefore(game), []); // eslint-disable-line react-hooks/exhaustive-deps -- before this game counts
@@ -84,10 +86,11 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
 
   const onBreak = () => {
     if (sim.pendingReview) { setReview(sim.pendingReview); return; } // a goal against you, and your video coach saw something
+    if (sim.beforeShootout) { setPicking(true); return; } // overtime settled nothing: who shoots?
     otherBenchAtBreak(sim.currentPeriod, () => aiAtBreak(sim, opp)); // the other bench makes its adjustments
     setBreakCard({ period: sim.currentPeriod, read: benchRead(sim, you) });
   };
-  const startNext = () => { sim.resume(); setBreakCard(null); ctl.current?.play(); };
+  const startNext = () => { sim.resume(); setBreakCard(null); setPicking(false); ctl.current?.play(); };
   const callIt = (challenge: boolean) => { sim.decideChallenge(challenge); setReview(null); redraw(); ctl.current?.play(); };
 
   // late in a close 3rd: stop once for a decision
@@ -140,7 +143,8 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
 
         <GamePlayback jerseys={jerseys} live={sim} resumeAt={game.resumeAt} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone season={season} league={league} cupNight={cup}
           onLeave={askToLeave} leaveLabel={over ? "Back to the office" : "Leave"} tools={over ? undefined : <button type="button" className="btn btn-quiet" onClick={openRoom}>Jerseys</button>}
-          aside={over ? undefined : <BenchPanel game={game} redraw={redraw} clock={sim.done ? Infinity : shownClock} />} notice={!sim.done && (breakCard || review || late === "open") ? <>
+          aside={over ? undefined : <BenchPanel game={game} redraw={redraw} clock={sim.done ? Infinity : shownClock} />} notice={!sim.done && (breakCard || picking || review || late === "open") ? <>
+        {picking && <ShootoutCard sim={sim} side={you} onStart={startNext} />}
         {breakCard && !sim.done && (
           <section className="sheet live-break" aria-live="polite">
             <div className="sheet-head"><h2>{breakName(breakCard.period)}</h2><span className="note">{teamByTri(yourTri)?.short} {you === "home" ? sim.scoreNow.home : sim.scoreNow.away}, {teamByTri(oppTri)?.short} {you === "home" ? sim.scoreNow.away : sim.scoreNow.home}. Shots {sim.bench(you).shots}-{sim.bench(opp).shots}</span></div>

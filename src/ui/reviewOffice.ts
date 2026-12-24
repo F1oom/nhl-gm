@@ -70,7 +70,7 @@ export function startOffseason(season: Season) {
 
 // --- the review -----------------------------------------------------------
 
-export interface StoryItem { when: string; title: string; text: string; tone?: "good" | "bad"; order: number }
+export interface StoryItem { when: string; title: string; text: string; tone?: "good" | "bad"; order: number; kind: "moment" | "trade" | "playoffs" | "owner" }
 export interface Review {
   year: number;
   tri: string;
@@ -88,6 +88,25 @@ export interface Review {
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 const full = (tri: string) => teamByTri(tri)?.name ?? tri;
 
+/** A club's awards, finalists and All-Stars. */
+export function honoursOf(awards: SeasonAwards | null, tri: string): string[] {
+  const honours: string[] = [];
+  if (awards) {
+    for (const [key, v] of Object.entries(awards)) {
+      if (!v || typeof v !== "object" || !("trophy" in v)) continue;
+      const a = v as { trophy: string; name: string; team: string };
+      if (a.team === tri) honours.push(`${a.name} won ${/of the Year$/.test(a.trophy) ? "" : "the "}${a.trophy}`);
+      // the other two finalists, from the ballot
+      const ballot = awards.ballots?.[key as keyof NonNullable<SeasonAwards["ballots"]>] ?? [];
+      for (const f of ballot.slice(0, 3)) if (f.team === tri && f.name !== a.name) honours.push(`${f.name}, ${a.trophy} finalist`);
+    }
+    for (const [team, label] of [["first", "first-team All-Star"], ["second", "second-team All-Star"], ["rookies", "All-Rookie team"]] as const) {
+      for (const x of awards.allStars?.[team] ?? []) if (x.team === tri) honours.push(`${x.name}, ${label}`);
+    }
+  }
+  return honours;
+}
+
 /** Your club's year, told from what happened. */
 export function buildReview(season: Season, gm: Gm = useGm.getState()): Review | null {
   const tri = gm.teamTri;
@@ -99,7 +118,8 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
   const mag = gm.preview?.year === season.year ? gm.preview.mag : undefined;
   const projected = gm.preview?.year === season.year ? gm.preview.proj[tri] ?? null : null;
   const story: StoryItem[] = [];
-  const add = (order: number, when: string, title: string, text: string, tone?: "good" | "bad") => story.push({ order, when, title, text, tone });
+  let kind: StoryItem["kind"] = "moment"; // what's being told (the yearbook has its own places for the trades, the playoffs and the owner)
+  const add = (order: number, when: string, title: string, text: string, tone?: "good" | "bad") => story.push({ order, when, title, text, tone, kind });
   const day = (d: number) => fmtDay(season.year, d);
 
   // the preseason
@@ -129,6 +149,7 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
   if (bl && bl.m <= -4) add(bl.g.day, day(bl.g.day), "The worst night", `Beaten by ${-bl.m}: ${score(bl.g).replace(/^(\d+)-(\d+) over/, "$1-$2 against").replace(" at the", " at the")}.`, "bad");
 
   // your trades
+  kind = "trade";
   // (only this club's: a GM who changed jobs mid-year made the others for somebody else; trades logged before clubs were noted count as this one's)
   for (const t of (gm.yourTrades ?? []).filter((x) => x.year === season.year && (x.team ?? tri) === tri && x.partner !== tri)) {
     const got = [...t.received, ...(t.picksReceived ? [`${t.picksReceived} pick${t.picksReceived > 1 ? "s" : ""}`] : [])].join(", ") || "nothing";
@@ -136,6 +157,7 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
     add(t.offseason ? -0.5 : t.day ?? season.totalDays * 0.5, t.offseason ? "Summer" : t.day != null ? day(t.day) : "In season", `Trade with the ${teamByTri(t.partner)?.short}`, `Got ${got} for ${gave}.`);
   }
   // deadline deals the desk logged for you
+  kind = "moment";
   for (const d of deskFor(gm, season.year).deals.filter((x) => x.buyer === tri || x.seller === tri)) {
     add(d.day, day(d.day), d.buyer === tri ? `Deadline: ${d.player.name} arrives` : `Deadline: ${d.player.name} is moved`, d.buyer === tri ? `Acquired from the ${teamByTri(d.seller)?.short}.` : `Sent to the ${teamByTri(d.buyer)?.short}.`);
   }
@@ -166,6 +188,7 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
     add(d || season.totalDays * 0.9, d ? day(d) : m.when, m.title, m.body, "good");
   }
   // the playoffs, series by series
+  kind = "playoffs";
   season.playoffs?.rounds.forEach((round, ri) => round.forEach((s) => {
     if (s.high !== tri && s.low !== tri) return;
     const opp = s.high === tri ? s.low : s.high;
@@ -179,11 +202,13 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
     add(season.totalDays, "April", "No playoffs", `Finished ${ord(divOrder.indexOf(tri) + 1)} in the ${div} with ${count(r.pts, "point")}.`, "bad");
   }
   // the affiliate
+  kind = "moment";
   const aff = affiliateOf(tri);
   const ahlCup = (gm.ahlCups ?? []).find((c) => c.year === season.year);
   if (aff && ahlCup?.yours) add(season.totalDays + 10, "AHL", `The ${aff.name}: ${ahlCup.yours.charAt(0).toLowerCase() + ahlCup.yours.slice(1)}`, ahlCup.champion === aff.id ? "Your prospects won a championship." : `The ${ahlClub(ahlCup.champion)?.name ?? ahlCup.champion} won the Calder Cup.`, ahlCup.champion === aff.id ? "good" : undefined);
   void rankAhl; void divisionClubs;
   // the owner
+  kind = "owner";
   const review = gm.owner.reviews.find((x) => x.year === season.year && x.team === tri);
   if (review) add(season.totalDays + 20, "The owner", `${review.outcomes.filter((o) => o.met).length} of ${review.outcomes.length} goals met`, `${review.verdict} Trust ${review.trustBefore} to ${review.trustAfter}.`, review.trustAfter >= review.trustBefore ? "good" : "bad");
   story.sort((a, b) => a.order - b.order);
@@ -197,22 +222,7 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
   const rk = sk.filter((s) => players.get(s.id) && isRookie(players.get(s.id)!, season.year, gm.careers)).sort((a, b) => b.p - a.p)[0];
   const pm = [...sk].filter((s) => s.gp >= 20).sort((a, b) => b.pm - a.pm)[0];
 
-  // honours
-  const awards = seasonAwards(season, gm);
-  const honours: string[] = [];
-  if (awards) {
-    for (const [key, v] of Object.entries(awards)) {
-      if (!v || typeof v !== "object" || !("trophy" in v)) continue;
-      const a = v as { trophy: string; name: string; team: string };
-      if (a.team === tri) honours.push(`${a.name} won the ${a.trophy}`);
-      // the other two finalists, from the ballot
-      const ballot = awards.ballots?.[key as keyof NonNullable<SeasonAwards["ballots"]>] ?? [];
-      for (const f of ballot.slice(0, 3)) if (f.team === tri && f.name !== a.name) honours.push(`${f.name}, ${a.trophy} finalist`);
-    }
-    for (const [team, label] of [["first", "first-team All-Star"], ["second", "second-team All-Star"], ["rookies", "All-Rookie team"]] as const) {
-      for (const x of awards.allStars?.[team] ?? []) if (x.team === tri) honours.push(`${x.name}, ${label}`);
-    }
-  }
+  const honours = honoursOf(seasonAwards(season, gm), tri);
 
   return {
     year: season.year, tri, result: resultOf(season, tri),

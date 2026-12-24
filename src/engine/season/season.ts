@@ -256,6 +256,7 @@ export function recordGame(season: Season, game: ScheduledGame, setup: GameSetup
   applyResult(season.records, game.homeTri, game.awayTri, result);
   accumulate(season.playerStats, res.home, game.homeTri);
   accumulate(season.playerStats, res.away, game.awayTri);
+  accumulateShootout(season.playerStats, res);
   playerSafety(season, game.homeTri, game.awayTri, res, game.day, gameSeed(season, game.id));
   accumulateTeamAdv(season, game.homeTri, res.home, res.away);
   accumulateTeamAdv(season, game.awayTri, res.away, res.home);
@@ -377,6 +378,14 @@ export function addZones(into: number[] | undefined, z: number[]): number[] {
   const out = into ?? new Array(16).fill(0);
   for (let i = 0; i < 16; i++) out[i] += z[i] ?? 0;
   return out;
+}
+
+/** A game's shootout into the season's totals: each shooter's attempts and goals, and each goalie's. */
+export function accumulateShootout(stats: Record<number, SeasonPlayerStat>, res: SimResult) {
+  for (const e of res.events) {
+    if (e.type !== "shootout") continue;
+    for (const id of [e.shooter, e.goalie]) { const s = stats[id]; if (!s) continue; const t = (s.so ??= [0, 0]); t[0]++; if (e.scored) t[1]++; }
+  }
 }
 
 export function accumulate(stats: Record<number, SeasonPlayerStat>, box: TeamBox, team: TeamId) {

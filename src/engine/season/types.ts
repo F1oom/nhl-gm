@@ -56,6 +56,7 @@ export interface SeasonPlayerStat {
   fights?: number;
   hits?: number;
   blocks?: number; // blocked shots
+  so?: [number, number]; // shootouts: attempts and goals (a goalie: attempts faced and goals let in)
 }
 
 /** A club's season at 5-on-5, plus its expected goals for and against at every strength. */

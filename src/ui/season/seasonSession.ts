@@ -60,6 +60,7 @@ import { afterBreak } from "../breakOffice.ts";
 import { afterStory, intensityMap } from "../storyOffice.ts";
 import { afterNews } from "../newsOffice.ts";
 import { afterFrontOffice } from "../frontOfficeDesk.ts";
+import { keepYearbook } from "../yearbookOffice.ts";
 import { saveStorage } from "../saveStore.ts";
 import { keepTape } from "../tapes.ts";
 import { pickedJerseys } from "../kitRoom.ts";
@@ -385,7 +386,7 @@ const LIVE_SETUP_KEY = SEASON_SAVE_KEY + ".liveSetup";
 // JSON with the Maps and Sets a club is built from
 const packSetup = (v: LiveSetup) => JSON.stringify({ home: v.home, away: v.away, seed: v.seed, hurt: v.hurt, intensity: v.intensity, cond: v.cond }, (_, x) => (x instanceof Map ? { __map: [...x] } : x instanceof Set ? { __set: [...x] } : x));
 const unpackSetup = (t: string): LiveSetup => JSON.parse(t, (_, x) => (x && typeof x === "object" && "__map" in x ? new Map(x.__map) : x && typeof x === "object" && "__set" in x ? new Set(x.__set) : x));
-const CALLS = ["setTactics", "setShadow", "callGoalie", "changeGoalie", "decideChallenge", "callTimeout", "resume"] as const;
+const CALLS = ["setTactics", "setShadow", "callGoalie", "changeGoalie", "decideChallenge", "callTimeout", "setShooters", "resume"] as const;
 let liveSave: LiveSave | null = null;
 let liveWritten = -Infinity; // the watched clock last written
 function writeLive(now = false) {
@@ -720,6 +721,7 @@ function simFinish(season: Season, before: SimSnapshot | null, wasRegular: boole
   afterFrontOffice(season); // AI clubs on the hot seat may fire their coaches
   afterNews(before, season); // Around the League: big nights, streaks, injuries, milestones, weekly columns
   afterPress(before, season); // press conferences, fan mood and the beat writers' headlines
+  keepYearbook(season); // season over, and everything about it told: its yearbook
   if (wasRegular) { trackChemistry(season); updateRankings(season, season.phase !== "regular"); } // a final ranking when the regular season ends
   useSeasonTick.setState((t) => ({ n: t.n + 1 }));
 }
