@@ -41,7 +41,7 @@ export default function JerseyPicker({ home, away, you, value, onChange }: { hom
     <div className="stack">
       {side(you)}
       {side(you === "home" ? "away" : "home")}
-      <p className="small muted" role="status">{clash ? <span className="warn-t">These two are close in colour, so the teams may be hard to tell apart.</span> : "You’ll see them on the players in the 3D view."}</p>
+      <p className="small muted" role="status">{clash ? <span className="warn-t">These two are close in colour, so the teams may be hard to tell apart.</span> : "You’ll see them on the players, in 2D and in 3D."}</p>
     </div>
   );
 }

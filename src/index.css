@@ -1066,11 +1066,26 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .rk-key-goal { fill: var(--ink-2); stroke: var(--ink); stroke-width: 1.2; }
 .rk-key { fill: var(--ink-2); }
 .rk-key-o { stroke: var(--ink-2); fill: none; }
-.rk-puck { fill: var(--ink); stroke: var(--sheet); stroke-width: 0.4; }
-/* the live 2D rink: the man with the puck, beside it and over a line in his club's colour */
-.rink2d { position: relative; width: 100%; }
-.rk-who { position: absolute; transform: translate(12px, -50%); padding: 0 6px; background: var(--sheet); border-bottom: 3px solid; font-size: var(--fs-sm); font-weight: 600; line-height: 20px; color: var(--ink); white-space: nowrap; pointer-events: none; }
-.rk-who.left { transform: translate(calc(-100% - 12px), -50%); }
+/* the live 2D rink: real ice, the players drawn over it (ui/Rink.tsx), and the man with the puck named beside it */
+.rink2d {
+  --ice: oklch(97.4% 0.008 235); --ice-red: oklch(56% 0.21 25); --ice-blue: oklch(47% 0.17 258); --ice-crease: oklch(84% 0.07 232); --ice-boards: oklch(99% 0 0); --ice-kick: oklch(82% 0.16 90);
+  position: relative; width: 100%;
+}
+.rink2d .rk-ice { fill: var(--ice); }
+.rink2d .rk-boards { stroke: var(--ink-2); stroke-width: 1.1; }
+.rink2d .rk-red { stroke: var(--ice-red); }
+.rink2d .rk-red-o { stroke: var(--ice-red); }
+.rink2d .rk-red-f { fill: var(--ice-red); }
+.rink2d .rk-blue { stroke: var(--ice-blue); }
+.rink2d .rk-blue-o { stroke: var(--ice-blue); }
+.rink2d .rk-crease { fill: var(--ice-crease); stroke: var(--ice-red); }
+.rink2d .rk-net { fill: var(--ice-boards); stroke: var(--ice-red); }
+.rk-play { position: absolute; inset: 0; width: 100%; height: 100%; font-family: var(--display); pointer-events: none; }
+.rk-who { --x: -50%; --y: calc(-100% - 16px); position: absolute; transform: translate(var(--x), var(--y)); padding: 0 5px; background: color-mix(in oklab, var(--sheet) 88%, transparent); border-bottom: 2px solid; font: 600 var(--fs-xs)/16px var(--display); color: var(--ink); white-space: nowrap; pointer-events: none; }
+.rk-who[hidden] { display: none; }
+.rk-who.under { --y: 16px; }
+.rk-who.left { --x: -85%; }
+.rk-who.right { --x: -15%; }
 .shotmap-legend { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); align-items: center; margin-top: var(--sp-2); }
 .shotmap-legend > span { display: inline-flex; align-items: center; gap: 4px; }
 .zone-cell { stroke: var(--sheet); stroke-width: 0.5; }

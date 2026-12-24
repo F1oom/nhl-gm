@@ -23,13 +23,14 @@ import { CUP, type CupNight } from "../engine/choreo/cup.ts";
 import { stopPlan, type StopPlan } from "../engine/choreo/broadcast.ts";
 import { arenaFor, arenaForUnity } from "../engine/arenas.ts";
 import { teamColor } from "./teamColors.ts";
-import { playerById, teamByTri } from "./league.ts";
+import { teamByTri } from "./league.ts";
 import { useGm } from "./store.ts";
 import { realRetired } from "./legacyOffice.ts";
 import historyData from "../data/generated/history.json";
 import { saveStorage } from "./saveStore.ts";
 import Broadcast from "./Broadcast.tsx";
 import { USUAL, kitFor3D, standsFor, type Jerseys } from "./kitRoom.ts";
+import { findPlayer, playerInfo as info } from "./playerInfo.ts";
 import type { KitJson } from "./kitArt.ts";
 import type { ArenaSound } from "./arenaSound.ts";
 import { IceSounds, type IceSound } from "../engine/choreo/iceSounds.ts";
@@ -67,15 +68,6 @@ async function prepLogos(tris: string[]) {
 const AHEAD = 30; // show-seconds of timeline kept ahead of the clock
 export type Camera3D = "broadcast" | "director" | "ice" | "close";
 const CAMS: { v: Camera3D; label: string }[] = [{ v: "broadcast", label: "Broadcast" }, { v: "director", label: "Director" }, { v: "ice", label: "Ice level" }, { v: "close", label: "Close-up" }];
-
-/** A player, or one of your prospects you've called up. */
-const findPlayer = (id: number) => playerById(id) ?? useGm.getState().prospects.find((p) => p.id === id);
-const info = (id: number) => {
-  const p = findPlayer(id);
-  if (!p) return undefined;
-  const s = p.skater;
-  return { pos: p.pos, skating: s ? (s.speed + s.acceleration + s.agility) / 3 : 60, name: p.name, number: p.jersey ?? null };
-};
 
 /** How far through the period play is (0 to 1): the ice is flooded before each one and cut up by its end (only shovelled before overtime). */
 const iceUse = (b: ScoreBug) => Math.min(1, b.period <= 3 ? 1 - b.remaining / 1200 : 0.45 + 0.1 * (b.period - 3));

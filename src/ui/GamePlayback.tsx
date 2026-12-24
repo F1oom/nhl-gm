@@ -187,7 +187,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
                 {dim === "3d" && clubs
                   ? <Match3D events={events} homeTri={homeTri} awayTri={awayTri} show={state.show} speed={state.speed} running={state.running} held={!!state.goal && !state.stoppage} stoppage={state.stoppage} homeGoals={state.homeGoals} awayGoals={state.awayGoals} bug={bug}
                       clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} sound={arenaSound} jerseys={jerseys} cupNight={cupNight} cup={state.cup} />
-                  : <Rink recentShots={state.recentShots} events={events} clock={state.clock} speed={state.speed} homeTri={homeTri} homeColor={hc} awayColor={ac} nameOf={nameOf} />}
+                  : <Rink recentShots={state.recentShots} events={events} clock={state.clock} show={state.show} speed={state.speed} period={state.period} shootout={!!state.shootout} homeTri={homeTri} awayTri={awayTri} homeColor={hc} awayColor={ac} nameOf={nameOf} jerseys={jerseys} />}
                 {!(dim === "3d" && clubs) && goalCard}
               </div>
               <div className="row small muted gp-ends" style={{ justifyContent: "space-between", marginTop: "var(--sp-2)" }}>
