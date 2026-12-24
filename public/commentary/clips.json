@@ -399,11 +399,19 @@
   "cup-4": {
    "said": "[shouting] All that work, all those miles, and tonight they are champions!",
    "seconds": 4.79
+  },
+  "chat.hits-1": {
+   "said": "There's some real weight behind these hits. / They'll feel that in the morning. I still do.",
+   "seconds": 5.91
   }
  },
  "voice": {
   "id": "TX3LPaxmHKxFdv7VOQHJ",
   "name": "Liam"
  },
- "model": "eleven_v4"
+ "model": "eleven_v4",
+ "partner": {
+  "id": "pqHfZKP75CvOlQylNhV4",
+  "name": "Bill"
+ }
 }

@@ -347,9 +347,9 @@ A championship is won. Delivery: shouting.
 
 # The second commentator
 
-A retired player who adds a word after some calls, and chats with the first commentator while play is stopped. These come from `src/ui/commentaryTalk.ts`. They're captions only until a voice is picked.
+A retired player who adds a word after some calls, and chats with the first commentator while play is stopped. These come from `src/ui/commentaryTalk.ts`. In 3D he's only heard where there's a clip.
 
-**34 reactions (1,556 credits) and 36 chats (3,357 credits): 4,913 credits. Voiced so far: 0.**
+**34 reactions (1,556 credits) and 36 chats (3,357 credits): 4,913 credits. Voiced so far: 1.**
 
 ## Reactions
 
@@ -413,7 +413,7 @@ A retired player who adds a word after some calls, and chats with the first comm
 | chat.quiet-1 | 15 shots or fewer between them after a period | Not many shots so far tonight.<br>Nobody's giving up the middle. There's no room out there. | Not many shots so far tonight.<br>Nobody's giving up the middle. There's no room out there. | 87 | no |
 | chat.goals-1 | Seven goals or more between them | Goals everywhere tonight. Are you enjoying this?<br>I am. I promise you, the coaches are not. | Goals everywhere tonight. Are you enjoying this?<br>I am. I promise you, the coaches are not. | 89 | no |
 | chat.box-1 | Seven minor penalties or more | It's been a parade to the penalty box.<br>You can't find a rhythm like that. Stay out of there. | It's been a parade to the penalty box.<br>You can't find a rhythm like that. Stay out of there. | 91 | no |
-| chat.hits-1 | Far more hits than usual | There's some real weight behind these hits.<br>They'll feel that in the morning. I still do. | There's some real weight behind these hits.<br>They'll feel that in the morning. I still do. | 88 | no |
+| chat.hits-1 | Far more hits than usual | There's some real weight behind these hits.<br>They'll feel that in the morning. I still do. | There's some real weight behind these hits.<br>They'll feel that in the morning. I still do. | 88 | yes |
 | chat.pair-1 | A player with two goals | He's got two already. Does he get the third?<br>If I'm on his line, he's getting every puck I touch. | Two goals already for {scorer}. Does he get the third?<br>If I'm on his line, he's getting every puck I touch. | 96 | no |
 
 ## Chats about the league

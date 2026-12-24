@@ -37,7 +37,7 @@ export function page(clips: Record<string, unknown> = readClips().clips): string
   const chats = SUBJECTS.flatMap((s) => CHATS[s].chats.map((turns, i) => ({ id: chatId(s, i), s, turns, cost: turns.reduce((t, x) => t + x.say.length, 0) })));
   const rest = [...words, ...chats], made = rest.filter((x) => clips[x.id]), cost = (xs: { cost: number }[]) => xs.reduce((t, x) => t + x.cost, 0);
   out.push("# The second commentator", "",
-    "A retired player who adds a word after some calls, and chats with the first commentator while play is stopped. These come from `src/ui/commentaryTalk.ts`. They're captions only until a voice is picked.", "",
+    "A retired player who adds a word after some calls, and chats with the first commentator while play is stopped. These come from `src/ui/commentaryTalk.ts`. In 3D he's only heard where there's a clip.", "",
     `**${words.length} reactions (${n(cost(words))} credits) and ${chats.length} chats (${n(cost(chats))} credits): ${n(cost(rest))} credits. Voiced so far: ${made.length}.**`, "",
     "## Reactions", "", "| Clip | Voice (3D) | Caption (2D) | Credits | Voiced |", "|---|---|---|---|---|",
     ...words.map((x) => `| ${x.id} | ${x.line.say} | ${x.line.cap} | ${x.cost} | ${clips[x.id] ? "yes" : "no"} |`), "");
