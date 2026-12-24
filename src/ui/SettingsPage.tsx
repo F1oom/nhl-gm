@@ -11,6 +11,7 @@ import { DIFFICULTY_TEXT, NORMAL_DIFFICULTY, type Difficulty, type Level } from 
 import { useGameFull } from "./arenaScreen.ts";
 import { usePregame } from "./pregame.ts";
 import { useAnthems } from "./anthems.ts";
+import SoundSettings from "./SoundSettings.tsx";
 import { useTheme } from "./theme.ts";
 
 const LEVELS: Level[] = ["easier", "normal", "harder"];
@@ -66,6 +67,8 @@ export default function SettingsPage() {
         <p className="small muted" style={{ margin: "0 0 var(--sp-3)" }}>The home club’s national anthem, on the arena organ, once the lineups have been introduced. The last lines take about twenty seconds and the whole of it just over a minute. With the game’s sound off, it’s left out.</p>
         <Seg label="Anthem" value={anthems.how} onChange={anthems.set} options={[{ v: "short", label: "The last lines" }, { v: "full", label: "In full" }, { v: "off", label: "None" }]} />
       </section>
+
+      <SoundSettings />
 
       <section className="sheet sheet-pad">
         <h3 style={{ marginBottom: 4 }}>Ticker</h3>

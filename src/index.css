@@ -436,6 +436,10 @@ select option { background: var(--sheet); color: var(--ink); }
 select.field.compact { height: 28px; font-size: var(--fs-sm); width: 100%; }
 label.inline { display: inline-flex; gap: var(--sp-2); align-items: center; color: var(--ink-2); font-size: var(--fs-sm); }
 input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent-fill); }
+.volume { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); }
+.volume label { font: 600 var(--fs-sm) / 1.2 var(--display); }
+.volume input { flex: 1 1 180px; max-width: 320px; min-height: 32px; margin: 0; }
+.volume output { min-width: 3em; text-align: right; }
 
 /* ------------------------------------------------------------------ tables: the annual's columns */
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
