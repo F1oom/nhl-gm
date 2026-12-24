@@ -10,6 +10,7 @@ import { useGm, usePlayerPool } from "./store.ts";
 import { allPlayers, TEAMS } from "./league.ts";
 import { usePlayerModal } from "./playerModal.ts";
 import { useNav, type View } from "./nav.ts";
+import { useTheme } from "./theme.ts";
 
 const PAGES: { v: View; label: string; words?: string }[] = [
   { v: "home", label: "Home", words: "dashboard desk front office today overview" }, { v: "inbox", label: "Inbox", words: "messages" }, { v: "news", label: "Around the league", words: "news stories headlines streaks injuries" }, { v: "press", label: "Press room", words: "media headlines fans" },
@@ -60,6 +61,7 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
   const openPlayer = usePlayerModal((s) => s.open);
   const go = useNav((s) => s.go);
   const openClub = useNav((s) => s.openClub);
+  const dark = useTheme((s) => s.dark);
   const [q, setQ] = useState("");
   const breakHappened = useGm((s) => !!s.breaks?.[s.seasonYear]?.played && !s.draft && !s.fa);
   const hasWjc = useGm((s) => Object.keys(s.wjc ?? {}).length > 0);
@@ -83,6 +85,11 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
                 <span className="palette-main">{t.name}</span><span className="palette-meta">{t.division}</span>
               </Command.Item>
             ))}
+          </Command.Group>
+          <Command.Group heading="Display">
+            <Command.Item value={dark ? "Light mode" : "Dark mode"} keywords={["dark mode", "light mode", "theme", "appearance", "night"]} onSelect={() => pick(() => useTheme.getState().set(dark ? "light" : "dark"))}>
+              <span>{dark ? "Switch to light mode" : "Switch to dark mode"}</span>
+            </Command.Item>
           </Command.Group>
           <Command.Group heading="Pages">
             {PAGES.filter((pg) => (pg.v !== "break" || breakHappened) && (pg.v !== "wjc" || hasWjc) && (pg.v !== "deadline" || deskOn)).map((pg) => (

@@ -9,6 +9,7 @@ import CareersPanel from "./CareersPanel.tsx";
 import { useTicker } from "./tickerPref.ts";
 import { DIFFICULTY_TEXT, NORMAL_DIFFICULTY, type Difficulty, type Level } from "../engine/difficulty.ts";
 import { useGameFull } from "./arenaScreen.ts";
+import { useTheme } from "./theme.ts";
 
 const LEVELS: Level[] = ["easier", "normal", "harder"];
 
@@ -16,10 +17,16 @@ export default function SettingsPage() {
   const auto = useGm((s) => (s.scoutDesk ?? FRESH_SCOUT_DESK).auto);
   const difficulty = useGm((s) => s.difficulty ?? NORMAL_DIFFICULTY);
   const setDifficulty = useGm((s) => s.setDifficulty);
-  const go = useNav((s) => s.go), ticker = useTicker(), gameFull = useGameFull();
+  const go = useNav((s) => s.go), ticker = useTicker(), gameFull = useGameFull(), theme = useTheme();
   return (
     <div className="stack">
       <PageHead title="Settings" sub="How much of the front office you run yourself, how hard the job is, and your save." />
+      <section className="sheet sheet-pad">
+        <h3 style={{ marginBottom: 4 }}>Appearance</h3>
+        <p className="small muted" style={{ margin: "0 0 var(--sp-3)" }}>Light paper or dark, for every page. Games are always played on the dark screen.</p>
+        <Seg label="Appearance" value={theme.theme} onChange={(v) => theme.set(v)} options={[{ v: "light", label: "Light" }, { v: "dark", label: "Dark" }, { v: "auto", label: "Match this device" }]} />
+      </section>
+
       <section className="sheet sheet-pad">
         <h3 style={{ marginBottom: 4 }}>Scouting</h3>
         <p className="small muted" style={{ margin: "0 0 var(--sp-3)" }}>Your scouts go out to a region for a week at a time and report back. You can send them yourself, or let your scouting director keep them busy where there’s the most to learn (your scouting list first).</p>

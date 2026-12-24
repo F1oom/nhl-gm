@@ -105,6 +105,7 @@ function createWindow() {
   });
   if (b.maximized) win.maximize();
   win.once("ready-to-show", () => win.show());
+  win.webContents.on("did-change-theme-color", (_e, color) => { if (color) win.setBackgroundColor(color); }); // light or dark, as the game is (seen while the window's resized)
 
   // links out of the game open in the browser; the window never leaves the game
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) void shell.openExternal(url); return { action: "deny" }; });

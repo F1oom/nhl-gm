@@ -42,6 +42,7 @@
   --rule: oklch(83% 0.011 245); /* hairline on the sheet */
   --rule-desk: oklch(73% 0.013 240); /* hairline on the slate */
   --rule-strong: oklch(32% 0.018 240); /* the 2px bar rule */
+  --rule-head: var(--ink); /* the heavy rule over a sheet */
   --bar: var(--desk);
 
   /* ink */
@@ -68,6 +69,8 @@
   --bad: oklch(47% 0.17 27);
   --bad-wash: color-mix(in oklab, oklch(60% 0.18 27) 14%, var(--sheet));
   --on-status: oklch(98% 0.004 245);
+
+  --over: var(--ink); /* what a filled button leans toward under the pointer */
 
   /* overlays */
   --scrim: oklch(16% 0.02 245 / 0.45);
@@ -131,6 +134,26 @@
   --panel: var(--sheet);
   --muted: var(--ink-2);
 }
+
+/* dark mode (Settings, ui/theme.ts): the same record book read by lamplight. The page is a deep slate, the sheet a step up
+   from it, and the ink pale; your club's colour is lifted to show (teamColors.ts). The broadcast tokens stay as they are. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --desk: oklch(19.5% 0.012 245); --desk-2: oklch(16.5% 0.012 245); --sheet: oklch(24.5% 0.013 245); --sheet-2: oklch(29% 0.014 245);
+  --rule: oklch(33.5% 0.014 245); --rule-desk: oklch(36% 0.015 240); --rule-strong: oklch(58% 0.02 240); --rule-head: oklch(70% 0.018 240);
+  --ink: oklch(95% 0.006 245); --ink-2: oklch(84% 0.01 245); --ink-3: oklch(73% 0.013 245);
+  --accent-fill: oklch(47% 0.12 255); --accent: oklch(74% 0.1 255); --on-accent: oklch(98% 0.004 245);
+  --accent-wash: color-mix(in oklab, var(--accent-fill) 26%, var(--sheet));
+  --focus: oklch(76% 0.12 250);
+  --good: oklch(77% 0.13 152); --good-wash: color-mix(in oklab, oklch(60% 0.13 150) 24%, var(--sheet));
+  --warn: oklch(82% 0.12 78); --warn-wash: color-mix(in oklab, oklch(75% 0.14 75) 20%, var(--sheet));
+  --bad: oklch(74% 0.14 27); --bad-wash: color-mix(in oklab, oklch(60% 0.18 27) 24%, var(--sheet)); --on-status: oklch(16% 0.012 245);
+  --over: oklch(12% 0.012 245);
+  --scrim: oklch(9% 0.01 245 / 0.66); --tip-bg: oklch(38% 0.016 245); --tip-ink: oklch(97% 0.004 245);
+}
+/* a dark crest (Toronto, Tampa Bay, Vancouver) keeps its edge on the dark paper */
+:root[data-theme="dark"] .team-logo { filter: drop-shadow(0 0 0.7px rgb(255 255 255 / 0.9)) drop-shadow(0 0 0.7px rgb(255 255 255 / 0.6)); }
+:root[data-theme="dark"] :is(.tv-crest, .matchup-crest) .team-logo { filter: none; }
 
 @media (max-width: 560px) { :root { --edge: var(--sp-4); } }
 
@@ -205,16 +228,16 @@ select option { background: var(--sheet); color: var(--ink); }
 .sim-wrap { position: relative; display: flex; align-items: stretch; flex: none; }
 /* the day of your game: playing it is the main thing to do, and the sim button beside it steps back */
 .btn-play { flex: none; height: 40px; padding: 0 var(--sp-4); border: 1px solid var(--accent); border-radius: var(--r-ctl); background: var(--accent-fill); color: var(--on-accent); font-family: var(--display); font-weight: 600; font-size: 16px; cursor: pointer; white-space: nowrap; }
-.btn-play:hover { background: color-mix(in oklab, var(--accent-fill) 86%, var(--ink)); }
+.btn-play:hover { background: color-mix(in oklab, var(--accent-fill) 86%, var(--over)); }
 .btn-play:active { transform: translateY(1px); }
 .btn-play:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .sim-wrap .btn-go { height: 40px; padding: 0 var(--sp-4); border: 1px solid var(--accent); border-radius: var(--r-ctl) 0 0 var(--r-ctl); background: var(--accent-fill); color: var(--on-accent); font-family: var(--display); font-weight: 600; font-size: 16px; cursor: pointer; white-space: nowrap; }
 .sim-wrap .btn-go:only-child { border-radius: var(--r-ctl); }
-.sim-wrap .btn-go:hover { background: color-mix(in oklab, var(--accent-fill) 86%, var(--ink)); }
+.sim-wrap .btn-go:hover { background: color-mix(in oklab, var(--accent-fill) 86%, var(--over)); }
 .sim-wrap .btn-go:active { transform: translateY(1px); }
 .sim-wrap .btn-go:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .sim-wrap .btn-more { width: 30px; border: 1px solid var(--accent); border-left: 1px solid color-mix(in oklab, var(--on-accent) 30%, var(--accent-fill)); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; background: var(--accent-fill); color: var(--on-accent); cursor: pointer; font-size: 12px; }
-.sim-wrap .btn-more:hover { background: color-mix(in oklab, var(--accent-fill) 86%, var(--ink)); }
+.sim-wrap .btn-more:hover { background: color-mix(in oklab, var(--accent-fill) 86%, var(--over)); }
 .sim-wrap .menu { left: auto; right: 0; top: calc(100% + 6px); min-width: 250px; }
 .menu .sub { display: block; font-family: var(--body); font-weight: 400; font-size: var(--fs-xs); color: var(--ink-3); }
 
@@ -232,7 +255,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .home .advice-home, .home .page-tip { grid-column: 1 / -1; margin-bottom: 0; }
 .tile { min-width: 0; }
 .tile.wide, .tile.half, .tile.tall { grid-column: auto; grid-row: auto; }
-.tile.printed { background: var(--sheet); border-top: 2px solid var(--ink); padding: var(--sp-4) var(--edge) var(--sp-3); overflow-x: auto; }
+.tile.printed { background: var(--sheet); border-top: 2px solid var(--rule-head); padding: var(--sp-4) var(--edge) var(--sp-3); overflow-x: auto; }
 @media (max-width: 560px) { .tile.printed { padding-top: var(--sp-3); padding-bottom: var(--sp-2); } }
 .tile-head { display: flex; align-items: baseline; gap: var(--sp-3); margin-bottom: var(--sp-2); }
 .tile:not(.printed) > .tile-head { padding-bottom: var(--sp-2); border-bottom: 2px solid var(--rule-strong); margin-bottom: 0; }
@@ -267,7 +290,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .board-mid .at { font-family: var(--body); font-style: italic; color: var(--ink-3); }
 .board-mid .date { font-size: var(--fs-sm); color: var(--ink-2); }
 .board-score { font-family: var(--mono); font-weight: 500; font-size: 36px; line-height: 1; letter-spacing: -0.04em; color: var(--ink); }
-.cup-home { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3) var(--sp-5); align-items: center; padding: var(--sp-4) 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule-desk); }
+.cup-home { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3) var(--sp-5); align-items: center; padding: var(--sp-4) 0; border-top: 2px solid var(--rule-head); border-bottom: 1px solid var(--rule-desk); }
 .cup-home h2 { font-size: var(--fs-xl); }
 .cup-home p { margin-top: var(--sp-1); color: var(--ink-2); }
 @media (max-width: 560px) { .cup-home { grid-template-columns: auto minmax(0, 1fr); } .cup-home > .team-logo { width: 64px; height: 64px; } .cup-home h2 { font-size: var(--fs-lg); } .cup-home > .btn { grid-column: 1 / -1; } }
@@ -278,7 +301,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .bk-col { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
 .bk-list { display: grid; grid-auto-rows: minmax(0, 1fr); align-items: center; gap: var(--sp-4); }
 .bk-conf { display: none; }
-.bk-series { background: var(--sheet); border: 1px solid var(--rule); border-top: 2px solid var(--ink); text-align: left; }
+.bk-series { background: var(--sheet); border: 1px solid var(--rule); border-top: 2px solid var(--rule-head); text-align: left; }
 .bk-row { display: flex; align-items: center; gap: var(--sp-2); padding: 5px var(--sp-3); min-height: 32px; }
 .bk-row + .bk-row { border-top: 1px solid var(--rule); }
 .bk-row.won { font-weight: 600; }
@@ -325,7 +348,7 @@ select option { background: var(--sheet); color: var(--ink); }
 .page-head .actions { margin-left: auto; display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
 
 /* ------------------------------------------------------------------ sheets: the printed page laid on the slate */
-.sheet { background: var(--sheet); border-top: 2px solid var(--ink); min-width: 0; overflow-x: auto; }
+.sheet { background: var(--sheet); border-top: 2px solid var(--rule-head); min-width: 0; overflow-x: auto; }
 .sheet-pad { padding: var(--sp-4) var(--edge); }
 .sheet-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-3); min-height: 46px; padding: var(--sp-3) var(--edge) var(--sp-2); }
 .sheet-head h2, .sheet-head h3 { font-size: var(--fs-lg); }
@@ -352,7 +375,7 @@ select option { background: var(--sheet); color: var(--ink); }
 }
 
 /* a bar that stays at the bottom of the screen while you work above it */
-.dock { position: sticky; bottom: var(--ticker-h, 0px); z-index: 5; border-top: 2px solid var(--ink); }
+.dock { position: sticky; bottom: var(--ticker-h, 0px); z-index: 5; border-top: 2px solid var(--rule-head); }
 
 /* the trade you're building: one row while you pick, the rest a tap away */
 .trade-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 62px; padding: 6px var(--edge); }
@@ -381,16 +404,16 @@ select option { background: var(--sheet); color: var(--ink); }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .btn-primary { background: var(--accent-fill); border-color: var(--accent); color: var(--on-accent); }
-.btn-primary:hover { background: color-mix(in oklab, var(--accent-fill) 86%, var(--ink)); border-color: var(--accent); }
+.btn-primary:hover { background: color-mix(in oklab, var(--accent-fill) 86%, var(--over)); border-color: var(--accent); }
 .btn-danger { background: var(--bad); border-color: var(--bad); color: var(--on-status); }
-.btn-danger:hover { background: color-mix(in oklab, var(--bad) 86%, var(--ink)); border-color: var(--bad); }
+.btn-danger:hover { background: color-mix(in oklab, var(--bad) 86%, var(--over)); border-color: var(--bad); }
 .btn-quiet { border-color: transparent; background: transparent; color: var(--ink-2); }
 .btn-quiet:hover { background: color-mix(in oklab, var(--ink) 6%, transparent); border-color: transparent; color: var(--ink); }
 .btn-sm { height: 28px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
 .btn-quiet.danger { color: var(--ink-3); }
 .btn-quiet.danger:hover { color: var(--bad); background: var(--bad-wash); }
 .btn-live { background: var(--bad); border-color: var(--bad); color: var(--on-status); }
-.btn-live:hover { background: color-mix(in oklab, var(--bad) 86%, var(--ink)); }
+.btn-live:hover { background: color-mix(in oklab, var(--bad) 86%, var(--over)); }
 .link { background: none; border: 0; padding: 0; color: var(--ink); font-family: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; }
 .link:hover { text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
 .link:active { color: var(--accent); }
@@ -568,7 +591,7 @@ button.pick-row:hover b { text-decoration: underline; text-decoration-color: var
 
 /* overlays */
 .scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding: 40px 16px; overflow-y: auto; }
-.dialog { width: min(900px, 100%); background: var(--sheet); border: 1px solid var(--rule-strong); border-top: 2px solid var(--ink); }
+.dialog { width: min(900px, 100%); background: var(--sheet); border: 1px solid var(--rule-strong); border-top: 2px solid var(--rule-head); }
 /* visually hidden, still read by screen readers */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .dialog:focus { outline: none; }
@@ -577,6 +600,7 @@ button.pick-row:hover b { text-decoration: underline; text-decoration-color: var
 .dialog-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--edge); border-bottom: 1px solid var(--rule); }
 .dialog-body { padding: var(--sp-4) var(--edge) var(--sp-5); }
 .dialog-title { flex: 1; min-width: 0; }
+.dialog-title.row { flex: 1 0 auto; } /* a box score's line: it stays whole, and the note beside it wraps */
 .dialog-x { margin-left: auto; }
 .dialog-body > *, .dialog-body .cols > *, .dialog-body section { min-width: 0; }
 /* a phone: the title across the top, Close pinned to its corner, the figures and buttons on rows of their own */
@@ -1132,7 +1156,7 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .net-map figcaption { margin-top: 2px; text-align: center; }
 
 /* the 3D match view: a dark broadcast set into the printed page */
-.match3d { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--tv-bg); overflow: hidden; border-top: 2px solid var(--ink); }
+.match3d { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--tv-bg); overflow: hidden; border-top: 2px solid var(--rule-head); }
 .match3d-canvas { display: block; width: 100%; height: 100%; }
 .match3d-cover { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--sp-4); color: var(--tv-ink-2); text-align: center; font-size: var(--fs-sm); background: var(--tv-bg); }
 .match3d-cams { position: absolute; left: var(--sp-3); bottom: var(--sp-3); display: flex; gap: var(--sp-2); }
@@ -1326,7 +1350,7 @@ body:has(.arena) .ticker { visibility: hidden; }
 .arena, .arena-dark {
   color-scheme: dark;
   --desk: oklch(13% 0.006 260); --desk-2: oklch(10.5% 0.006 260); --sheet: oklch(18% 0.008 260); --sheet-2: oklch(22.5% 0.009 260); --bar: var(--desk);
-  --rule: oklch(29% 0.01 260); --rule-desk: oklch(35% 0.012 260); --rule-strong: oklch(46% 0.014 260);
+  --rule: oklch(29% 0.01 260); --rule-desk: oklch(35% 0.012 260); --rule-strong: oklch(46% 0.014 260); --rule-head: var(--ink);
   --ink: oklch(96% 0.004 260); --ink-2: oklch(86% 0.008 260); --ink-3: oklch(71% 0.012 260);
   --accent-fill: var(--accent-tv); --accent: color-mix(in oklab, var(--accent-tv) 58%, var(--tv-white));
   --accent-wash: color-mix(in oklab, var(--accent-tv) 26%, var(--sheet)); --accent-line: color-mix(in oklab, var(--accent) 55%, var(--sheet));

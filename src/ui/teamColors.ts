@@ -92,29 +92,56 @@ export function accentColor(tri: string): string {
 }
 
 const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-/** The record book's surfaces (index.css): the slate page and the printed sheet. A club's colour is measured against them. */
-const SLATE = "#c3cad1", SHEET = "#e6eaee";
+/** The record book's surfaces (index.css): the slate page and the printed sheet, by day and by night. A club's colour is measured against them. */
+const SLATE = "#c3cad1", SHEET = "#e6eaee", NIGHT = "#1b2126";
+let night = false;
+/** Dark mode's on (theme.ts): clubs' colours are lifted for the dark sheet instead of darkened for the pale one. */
+export function setDarkPaper(on: boolean) { night = on; }
+
+/** A colour brought up out of the dark until it stands out from `bg` by `min`: its hue kept, and a navy made a proper blue rather than a grey one. */
+function lift(hex: string, bg: string, min: number): string {
+  const b = luminance(bg);
+  if (contrast(luminance(hex), b) >= min) return hex;
+  const [L, x, y] = lab(hex), c = Math.hypot(x, y), h = Math.atan2(y, x), rich = c < 0.03 ? c : Math.max(c, 0.12);
+  for (let l = L; l <= 1; l += 0.01) {
+    const v = shade(l, rich, h);
+    if (contrast(luminance(v), b) >= min) return v;
+  }
+  return "#ffffff";
+}
+/** OKLCH to hex, with as much of the chroma as a screen can show. */
+function shade(l: number, c: number, h: number): string {
+  for (; ; c -= 0.005) {
+    const a = c * Math.cos(h), b = c * Math.sin(h);
+    const L = (l + 0.3963 * a + 0.2158 * b) ** 3, M = (l - 0.1056 * a - 0.0639 * b) ** 3, S = (l - 0.0895 * a - 1.2915 * b) ** 3;
+    const v = [4.0767 * L - 3.3077 * M + 0.231 * S, -1.2685 * L + 2.6098 * M - 0.3413 * S, -0.0042 * L - 0.7034 * M + 1.7076 * S];
+    if (c > 0.005 && v.some((x) => x < -0.002 || x > 1.002)) continue;
+    return "#" + v.map((x) => { const u = Math.max(0, Math.min(1, x)); return Math.round(255 * (u <= 0.0031308 ? u * 12.92 : 1.055 * u ** (1 / 2.4) - 0.055)).toString(16).padStart(2, "0"); }).join("");
+  }
+}
 
 /**
- * Your club's primary colour as the app's accent, on the record book's light paper:
+ * Your club's primary colour as the app's accent, on the record book's paper (in dark mode a colour too dark to see is lifted instead):
  * - fill: the colour itself, for the main button, your row's tint and the marks that are yours;
  * - on: the ink that reads on that fill (white on a navy or a red, ink on a gold);
  * - text: the same hue darkened until it reads as text on the slate page (4.5:1), for links, your row's name and selected tabs.
  */
 export function clubAccent(tri: string): { fill: string; on: string; text: string } {
-  const fill = teamColor(tri).primary;
-  let text = fill;
-  for (let i = 0; i < 16 && contrast(luminance(text), luminance(SLATE)) < 4.5; i++) text = darken(text, 0.1);
-  const lf = luminance(fill);
-  return { fill, on: contrast(lf, luminance("#101820")) >= contrast(lf, 1) ? "#101820" : "#ffffff", text };
+  const fill = night ? lift(teamColor(tri).primary, NIGHT, 2.4) : teamColor(tri).primary;
+  let text = night ? lift(fill, NIGHT, 5) : fill;
+  for (let i = 0; i < 16 && !night && contrast(luminance(text), luminance(SLATE)) < 4.5; i++) text = darken(text, 0.1);
+  return { fill, on: inkOn(fill), text };
 }
+/** The ink that reads on a colour: black on a gold, white on a navy or a red. */
+const inkOn = (fill: string) => { const l = luminance(fill); return contrast(l, luminance("#101820")) >= contrast(l, 1) ? "#101820" : "#ffffff"; };
 
-/** Another club's colour for a stripe, a bar, a dot on a shot map or its name in colour: whichever of its two colours is more its own, darkened until it reads on the sheet. */
+/** Another club's colour for a stripe, a bar, a dot on a shot map or its name in colour: whichever of its two colours is more its own, darkened (in dark mode, lifted) until it reads on the sheet. */
 export function barColor(tri: string): string {
   const { primary, secondary } = teamColor(tri);
   const bg = luminance(SHEET);
   // white, near-white and near-black are too plain to tell clubs apart
   let c = [primary, secondary].find((x) => luminance(x) > 0.01 && luminance(x) < 0.7) ?? primary;
+  if (night) return lift(c, NIGHT, 4.5);
   for (let i = 0; i < 16 && contrast(luminance(c), bg) < 4.5; i++) c = darken(c, 0.1);
   return c;
 }
@@ -141,7 +168,7 @@ export function tvClub(tri: string): { fill: string; on: string; line: string } 
   if (!c) {
     const { primary, secondary } = teamColor(tri), rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
     const a = rgb(primary), b = rgb(secondary), grey = b[0] * 0.299 + b[1] * 0.587 + b[2] * 0.114;
-    c = { fill: primary, on: clubAccent(tri).on, line: grey < 0.12 || a.reduce((t, v, i) => t + Math.abs(v - b[i]), 0) < 0.35 ? "#ffffff" : secondary };
+    c = { fill: primary, on: inkOn(primary), line: grey < 0.12 || a.reduce((t, v, i) => t + Math.abs(v - b[i]), 0) < 0.35 ? "#ffffff" : secondary };
     tvClubs.set(tri, c);
   }
   return c;
@@ -150,13 +177,13 @@ export function tvClub(tri: string): { fill: string; on: string; line: string } 
 /** How far apart two colours look (OKLab distance: about 0.1 is plainly different). */
 const lab = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
-  const l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0815 * b), m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b), s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.63 * b);
+  const l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0514 * b), m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b), s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.63 * b);
   return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s];
 };
 const apart = (a: string, b: string) => { const x = lab(a), y = lab(b); return Math.hypot(...x.map((v, i) => v - y[i])); };
 
-/** The visitors' colour beside the home club's: their own, or when the two look alike (Vegas and Boston both come out brown) ink, or grey against a dark club. */
+/** The visitors' colour beside the home club's: their own, or when the two look alike (Vegas and Boston both come out brown) ink, or grey against a dark club. (In dark mode ink is pale.) */
 export function visitorColor(home: string, away: string): string {
   const h = barColor(home);
-  return [barColor(away), "#11161c", "#7b858f"].find((c) => apart(h, c) >= 0.12) ?? barColor(away);
+  return [barColor(away), ...(night ? ["#e8edf2", "#87919b"] : ["#11161c", "#7b858f"])].find((c) => apart(h, c) >= 0.12) ?? barColor(away);
 }
