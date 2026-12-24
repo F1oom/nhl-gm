@@ -403,6 +403,282 @@
   "chat.hits-1": {
    "said": "There's some real weight behind these hits. / They'll feel that in the morning. I still do.",
    "seconds": 5.91
+  },
+  "re.goal-1": {
+   "said": "He knew exactly where that was going.",
+   "seconds": 2.54
+  },
+  "re.goal-2": {
+   "said": "The goalie would like that one back.",
+   "seconds": 2.23
+  },
+  "re.goal-3": {
+   "said": "Not much a goalie can do about that one.",
+   "seconds": 2.62
+  },
+  "re.goal-4": {
+   "said": "Look at the pass, though. That's what makes the goal.",
+   "seconds": 3.43
+  },
+  "re.goal-5": {
+   "said": "He did that all on his own. Nobody helped him.",
+   "seconds": 3.51
+  },
+  "re.goal-6": {
+   "said": "That might be the one that breaks it open.",
+   "seconds": 2.46
+  },
+  "re.goal.open-1": {
+   "said": "You play a different game with the lead. That first one matters.",
+   "seconds": 4.39
+  },
+  "re.goal.tie-1": {
+   "said": "Now we've got ourselves a hockey game.",
+   "seconds": 2.72
+  },
+  "re.goal.lead-1": {
+   "said": "And now the other bench has to chase it.",
+   "seconds": 2.72
+  },
+  "re.goal.late-1": {
+   "said": "My heart can't take much more of this.",
+   "seconds": 2.54
+  },
+  "re.goal.pp-1": {
+   "said": "That's the price you pay for taking penalties.",
+   "seconds": 3.04
+  },
+  "re.goal.sh-1": {
+   "said": "You can't give that up with the extra man. That one stings.",
+   "seconds": 4.32
+  },
+  "re.goal.empty-1": {
+   "said": "And you can finally breathe on that bench.",
+   "seconds": 2.96
+  },
+  "re.goal.rebound-1": {
+   "said": "You have to clear that rebound. You just have to.",
+   "seconds": 3.82
+  },
+  "re.goal.rush-1": {
+   "said": "Speed. You can't teach it, and it's no fun to defend.",
+   "seconds": 4.24
+  },
+  "re.goal.slap-1": {
+   "said": "He got all of that. Goalies hear those coming.",
+   "seconds": 3.51
+  },
+  "re.goal.tip-1": {
+   "said": "Great hands. The goalie had it, until he didn't.",
+   "seconds": 4.24
+  },
+  "re.goal.ot-1": {
+   "said": "What a way to end it. I need to sit down.",
+   "seconds": 3.51
+  },
+  "re.hat-1": {
+   "said": "Some nights the net looks ten feet wide.",
+   "seconds": 3.04
+  },
+  "re.save-1": {
+   "said": "The shooter did everything right there, except score.",
+   "seconds": 3.9
+  },
+  "re.save-2": {
+   "said": "Look how calm he is. He makes that look easy.",
+   "seconds": 3.66
+  },
+  "re.save-3": {
+   "said": "That's all compete. He never gave up on it.",
+   "seconds": 3.74
+  },
+  "re.save.rebound-1": {
+   "said": "Good goalies make the first stop. That was the second.",
+   "seconds": 4.16
+  },
+  "re.save.late-1": {
+   "said": "Remember that save. It could be the difference.",
+   "seconds": 3.51
+  },
+  "re.penalty-1": {
+   "said": "He won't like it, but you'll get called for that.",
+   "seconds": 3.11
+  },
+  "re.penalty-2": {
+   "said": "You can't help the other team like that.",
+   "seconds": 2.54
+  },
+  "re.penalty-3": {
+   "said": "That's a big kill coming up.",
+   "seconds": 2.3
+  },
+  "re.penalty.big-1": {
+   "said": "That's a long time to kill. Your goalie has to be your best man.",
+   "seconds": 4.79
+  },
+  "re.fight-1": {
+   "said": "Well, that woke up the building.",
+   "seconds": 2.3
+  },
+  "re.final-1": {
+   "said": "They were the better team tonight. Simple as that.",
+   "seconds": 3.11
+  },
+  "re.final-2": {
+   "said": "You have to like how they played this one.",
+   "seconds": 2.8
+  },
+  "re.final.close-1": {
+   "said": "They'll sleep well tonight. That was hard work.",
+   "seconds": 3.58
+  },
+  "re.so.win-1": {
+   "said": "It's a tough way to lose, but somebody has to.",
+   "seconds": 3.58
+  },
+  "re.cup-1": {
+   "said": "You dream about this your whole life. Look at those faces.",
+   "seconds": 4.47
+  },
+  "chat.start-1": {
+   "said": "What are you watching for tonight? / The five feet in front of each net. It's always decided there.",
+   "seconds": 6.07
+  },
+  "chat.start-2": {
+   "said": "How much can you tell from the first few shifts? / More than you'd think. Watch who's winning the races to the puck.",
+   "seconds": 6.56
+  },
+  "chat.break1-1": {
+   "said": "One period down. What did you make of it? / Good pace. Now I want to see more traffic in front.",
+   "seconds": 6.46
+  },
+  "chat.break1-2": {
+   "said": "What's being said in those rooms right now? / Not much. Drink some water, fix one thing, go again.",
+   "seconds": 7.19
+  },
+  "chat.break2-1": {
+   "said": "Twenty minutes left. Who has more in the tank? / Whoever kept their shifts short. You'll see it soon.",
+   "seconds": 6.46
+  },
+  "chat.break2-2": {
+   "said": "What would you be telling them for the third? / Same as always. No hero plays, and finish your checks.",
+   "seconds": 6.56
+  },
+  "chat.breakOt-1": {
+   "said": "Overtime is next. How do you win it? / Hang on to the puck. Don't give it away for free.",
+   "seconds": 6.07
+  },
+  "chat.scoreless-1": {
+   "said": "Still no score. What are you seeing? / Two goalies who are locked in. Somebody has to earn it.",
+   "seconds": 6.8
+  },
+  "chat.even-1": {
+   "said": "All even. Who does that favour? / Whoever gets the next one. It's that simple.",
+   "seconds": 5.91
+  },
+  "chat.close-1": {
+   "said": "One-goal game. What do you change? / Nothing. Keep it simple and get pucks deep.",
+   "seconds": 5.91
+  },
+  "chat.late-1": {
+   "said": "When do you pull the goalie? / Not yet. Give your five skaters a chance first.",
+   "seconds": 5.02
+  },
+  "chat.two-1": {
+   "said": "They call it the most dangerous lead in hockey. / Only if you stop skating. Keep your foot down.",
+   "seconds": 6.38
+  },
+  "chat.far-1": {
+   "said": "This one's getting away. What do you say on that bench? / Win your next shift. Then win the one after that.",
+   "seconds": 7.19
+  },
+  "chat.back-1": {
+   "said": "They were down in this one, and look at them now. / Nobody on that bench panicked. That's leadership.",
+   "seconds": 7.11
+  },
+  "chat.shots-1": {
+   "said": "All those shots, and no lead to show for it. / That's the other goalie. He's stealing one right now.",
+   "seconds": 6.72
+  },
+  "chat.goalie-1": {
+   "said": "He's been busy in that net tonight. / Believe me, he loves it. Goalies hate a quiet night.",
+   "seconds": 6.95
+  },
+  "chat.quiet-1": {
+   "said": "Not many shots so far tonight. / Nobody's giving up the middle. There's no room out there.",
+   "seconds": 5.75
+  },
+  "chat.goals-1": {
+   "said": "Goals everywhere tonight. Are you enjoying this? / I am. I promise you, the coaches are not.",
+   "seconds": 7.27
+  },
+  "chat.box-1": {
+   "said": "It's been a parade to the penalty box. / You can't find a rhythm like that. Stay out of there.",
+   "seconds": 6.38
+  },
+  "chat.pair-1": {
+   "said": "He's got two already. Does he get the third? / If I'm on his line, he's getting every puck I touch.",
+   "seconds": 6.72
+  },
+  "chat.streak-1": {
+   "said": "They came in on a winning streak. What's working? / Everybody's pulling the same way. It's fun to be in that room.",
+   "seconds": 7.35
+  },
+  "chat.skid-1": {
+   "said": "It's been a tough stretch for them lately. / You don't fix that in one night. You fix it one shift at a time.",
+   "seconds": 7.5
+  },
+  "chat.rivals-1": {
+   "said": "These two teams do not like each other. / Never have. You can feel it on every hit.",
+   "seconds": 6.22
+  },
+  "chat.rivals-2": {
+   "said": "You played in games like this. What's it like? / You circle it on the calendar. Nobody needs a speech.",
+   "seconds": 6.8
+  },
+  "chat.best-1": {
+   "said": "The best record in the league. Do you see it? / I do. They make you earn every inch.",
+   "seconds": 6.22
+  },
+  "chat.bottom-1": {
+   "said": "It's been a long year in the standings for them. / They're still working, though. That's how you turn it around.",
+   "seconds": 6.64
+  },
+  "chat.race-1": {
+   "said": "The playoff race is as tight as it gets. / Players say they don't look at the standings. They look.",
+   "seconds": 7.03
+  },
+  "chat.early-1": {
+   "said": "It's still early in the season. / Points now count the same as points in the spring. Don't wait.",
+   "seconds": 6.3
+  },
+  "chat.contenders-1": {
+   "said": "Two good teams here. Could we see this in the playoffs? / I'd sign up for seven games of this right now.",
+   "seconds": 6.64
+  },
+  "chat.leader-1": {
+   "said": "The league's leading scorer is out there tonight. / Watch him without the puck. That's where he beats you.",
+   "seconds": 5.83
+  },
+  "chat.playoffs-1": {
+   "said": "You can tell it's the playoffs. / Everything's faster, and nobody gives you an inch.",
+   "seconds": 5.52
+  },
+  "chat.elimination-1": {
+   "said": "Their season is on the line tonight. / Then you leave it all out there. There's nothing to save it for.",
+   "seconds": 6.95
+  },
+  "chat.seven-1": {
+   "said": "Game seven. Does it get any better? / It does not. You remember these for the rest of your life.",
+   "seconds": 6.8
+  },
+  "chat.level-1": {
+   "said": "There's nothing between them in this series. / And both rooms are sure they're winning it. I love it.",
+   "seconds": 6.64
+  },
+  "chat.cupFinal-1": {
+   "said": "This is the one they all dream about. / I'd give anything to lace them up for this.",
+   "seconds": 5.52
   }
  },
  "voice": {

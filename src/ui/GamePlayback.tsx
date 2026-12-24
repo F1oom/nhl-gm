@@ -98,6 +98,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   const three = dim === "3d" && clubs;
   const captions = useCaptionPref();
   const opened = useRef(false);
+  const talking = useRef(false); // someone in the booth is, out loud
   const shooting = useRef(false); // photo mode stopped play: it goes on after
   const horn = state.done && !state.running && !boxLocked;
   // the building's sound (horns, whistle, shots, hits), for the game as it's watched
@@ -105,7 +106,9 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   useEffect(() => {
     if (!horn) { opened.current = false; return; }
     if (opened.current) return;
-    const t = setTimeout(() => { opened.current = true; setTab("box"); }, three ? 8000 : !captions.on ? 1500 : cupNight ? 11000 : 7500 /* (the call, and a word after it) */);
+    let t = 0, more = 24; // (out loud, the last word's let finish: six more seconds at most)
+    const open = () => { if (talking.current && more-- > 0) { t = window.setTimeout(open, 250); return; } opened.current = true; setTab("box"); };
+    t = window.setTimeout(open, three ? 8000 : !captions.on ? 1500 : cupNight ? 11000 : 7500 /* (the call, and a word after it) */);
     return () => clearTimeout(t);
   }, [horn]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -121,7 +124,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   const clubName = (tri: string) => (teamByTri(tri) ? `the ${teamByTri(tri)!.short}` : nationName(tri));
   const aloud = useVoicePref((s) => s.on) && three && view === "watch";
   const air = useCommentary({ state, aloud, league, names: { home: homeTri, away: awayTri, player: nameOf, club: clubName }, on: captions.on && !three && view === "watch", cup: cupWonBy(events, cupNight), startAt: resumeAt, atBreak: breakNow });
-  useEffect(() => { arenaSound.current?.duck(aloud && !!air); });
+  useEffect(() => { talking.current = aloud && !!air; arenaSound.current?.duck(talking.current); });
 
   // who scored, over the rink while play is held on a goal (the 3D view has its own graphic, once it's loaded)
   const goalCard = state.goal && (() => {
