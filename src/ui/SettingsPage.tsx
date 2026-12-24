@@ -60,7 +60,7 @@ export default function SettingsPage() {
         <h3 style={{ marginBottom: 4 }}>Games</h3>
         <p className="small muted" style={{ margin: "0 0 var(--sp-3)" }}>A game you start, and any you watch, opens in the arena with the menus out of the way. It can take the whole screen, or fill this window. Escape gives the screen back without leaving the game.</p>
         <Seg label="Start games in full screen" value={gameFull.on ? "full" : "window"} onChange={(v) => gameFull.set(v === "full")} options={[{ v: "full", label: "Full screen" }, { v: "window", label: "Fill the window" }]} />
-        <p className="small muted" style={{ margin: "var(--sp-4) 0 var(--sp-3)" }}>Commentary captions call the goals, big saves and penalties under the 2D rink, and an analyst adds his thoughts. The CC button at a game does the same.</p>
+        <p className="small muted" style={{ margin: "var(--sp-4) 0 var(--sp-3)" }}>Commentary captions call the goals, big saves and penalties under the 2D rink, and an analyst adds a few thoughts. The CC button at a game does the same.</p>
         <Seg label="Commentary captions" value={captions.on ? "on" : "off"} onChange={(v) => captions.set(v === "on")} options={[{ v: "on", label: "Show them" }, { v: "off", label: "Hide them" }]} />
         <p className="small muted" style={{ margin: "var(--sp-4) 0 var(--sp-3)" }}>In 3D the commentary is spoken. It says less the faster you watch, and it has its own volume, apart from the sound of the building.</p>
         <div className="row" style={{ gap: "var(--sp-4)", flexWrap: "wrap" }}>

@@ -11,7 +11,7 @@ import { CHATS, REACTED, REACTIONS, SUBJECTS, chatId, reactId } from "../src/ui/
 export const credits = (tone: string, line: Line) => line.say.length + (tone ? tone.length + 3 : 0);
 
 /** The clips made so far (scripts/commentary-voice.ts): whose voice, and what each one says. */
-export interface Clips { voice?: { id: string; name: string }; model?: string; clips: Record<string, { said: string; seconds: number }> }
+export interface Clips { voice?: { id: string; name: string }; partner?: { id: string; name: string }; model?: string; clips: Record<string, { said: string; seconds: number }> }
 export function readClips(root = "."): Clips {
   const at = join(root, "public", "commentary", "clips.json");
   return existsSync(at) ? (JSON.parse(readFileSync(at, "utf8")) as Clips) : { clips: {} };

@@ -7,6 +7,12 @@
  *   node --import tsx scripts/commentary-voice.ts pick Brian                 the voice for the game (its sample becomes a clip)
  *   node --import tsx scripts/commentary-voice.ts clips [goal,save]          every line without a clip, or only these moments'
  *
+ * The second commentator (commentaryTalk.ts), once the first has his voice. A chat is one clip with both of them in it:
+ *
+ *   node --import tsx scripts/commentary-voice.ts partners Bill,Chris        one chat with each of these as the partner
+ *   node --import tsx scripts/commentary-voice.ts partner Bill               the partner for the game (the sample becomes a clip)
+ *   node --import tsx scripts/commentary-voice.ts talk [reactions,even]      his lines without a clip, or only the reactions, or these subjects'
+ *
  * To make them, run it again with --spend=<the credits it showed>. It stops, having spent nothing, if that isn't the cost
  * to the credit any more, or if it's more than the plan has left. A clip that exists is never made again, a failed request is never
  * tried again by itself, and each clip is saved the moment it arrives. The key is read from .env (ELEVENLABS_API_KEY),
@@ -16,13 +22,16 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MOMENTS, SCRIPT, lineId, type Moment } from "../src/ui/commentaryLines.ts";
+import { CHATS, REACTED, REACTIONS, SUBJECTS, chatId, reactId, type Subject, type Turn } from "../src/ui/commentaryTalk.ts";
 import { readClips, type Clips } from "./commentary-lines.ts";
 
 const API = "https://api.elevenlabs.io", MODEL = "eleven_v4", FORMAT = "mp3_44100_64";
 /** The line every voice reads for a sample: the voice that's picked keeps it as its first clip. */
 export const SAMPLE = "goal.ot-2";
+/** And the chat a partner's tried out in. */
+export const PARTNER_SAMPLE = "chat.hits-1";
 
-export interface Job { id: string; text: string; voice: string; voiceName: string; file: string }
+export interface Job { id: string; turns: { text: string; voice: string }[]; voiceName: string; file: string }
 export interface Env { root: string; fetch: typeof fetch; key: string; say: (s: string) => void }
 interface Voice { voice_id: string; name: string; category?: string; description?: string | null; labels?: Record<string, string> }
 
@@ -62,24 +71,44 @@ export function voiceNamed(all: Voice[], name: string): Voice {
 }
 const shortName = (v: Voice) => v.name.split(/\s+[-–]\s+/)[0];
 
-/** What's sent for a line: its delivery tag, then the words. */
-export function textOf(id: string): string {
-  for (const m of MOMENTS) for (let i = 0; i < SCRIPT[m].lines.length; i++) if (lineId(m, i) === id) return `${SCRIPT[m].tone ? `[${SCRIPT[m].tone}] ` : ""}${SCRIPT[m].lines[i].say}`;
+/** What's sent for a clip, and who says it: a line with its delivery tag, or a chat's turns. */
+export function turnsOf(id: string): { by: Turn["by"]; text: string }[] {
+  for (const m of MOMENTS) for (let i = 0; i < SCRIPT[m].lines.length; i++) if (lineId(m, i) === id) return [{ by: "call", text: `${SCRIPT[m].tone ? `[${SCRIPT[m].tone}] ` : ""}${SCRIPT[m].lines[i].say}` }];
+  for (const m of REACTED) for (const [i, x] of REACTIONS[m]!.lines.entries()) if (reactId(lineId(m, i)) === id) return [{ by: "talk", text: x.say }];
+  for (const s of SUBJECTS) for (const [i, x] of CHATS[s].chats.entries()) if (chatId(s, i) === id) return x.map((t) => ({ by: t.by, text: t.say }));
   throw new Error(`There's no line ${id}.`);
 }
-export const costOf = (jobs: readonly Job[], perChar: number) => jobs.reduce((n, j) => n + Math.ceil(j.text.length * perChar), 0);
+/** The words of a clip, as its record has them. */
+export const textOf = (id: string) => turnsOf(id).map((t) => t.text).join(" / ");
+const cost1 = (j: Job, perChar: number) => j.turns.reduce((n, t) => n + Math.ceil(t.text.length * perChar), 0);
+export const costOf = (jobs: readonly Job[], perChar: number) => jobs.reduce((n, j) => n + cost1(j, perChar), 0);
 
 const SAMPLES = ["docs", "commentary-samples"], CLIPS = ["public", "commentary"];
 export const sampleFile = (root: string, name: string) => join(root, ...SAMPLES, `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.mp3`);
 export const clipFile = (root: string, id: string) => join(root, ...CLIPS, `${id}.mp3`);
 function saveClips(root: string, c: Clips) { mkdirSync(join(root, ...CLIPS), { recursive: true }); const at = join(root, ...CLIPS, "clips.json"); writeFileSync(`${at}.new`, `${JSON.stringify(c, null, 1)}\n`); renameSync(`${at}.new`, at); }
 
-/** The clips still to make, in the script's order. */
+interface Cast { id: string; name: string }
+/** The job of making a clip, with these two in the booth. */
+export function jobOf(id: string, first: Cast, partner: Cast | undefined, file: string): Job {
+  const turns = turnsOf(id), talks = turns.some((t) => t.by === "talk"), calls = turns.some((t) => t.by === "call");
+  if (talks && !partner) throw new Error("No partner has been picked yet.");
+  return { id, turns: turns.map((t) => ({ text: t.text, voice: t.by === "call" ? first.id : partner!.id })), voiceName: [calls ? first.name : "", talks ? partner!.name : ""].filter(Boolean).join("+"), file };
+}
+
+/** The first commentator's clips still to make, in the script's order. */
 export function missing(root: string, only: string[] = []): Job[] {
   const c = readClips(root); if (!c.voice) throw new Error("No voice has been picked yet.");
   for (const o of only) if (!MOMENTS.includes(o as Moment)) throw new Error(`There's no moment called ${o}.`);
   return MOMENTS.filter((m) => !only.length || only.includes(m)).flatMap((m) => SCRIPT[m].lines.map((_, i) => lineId(m, i))).filter((id) => !c.clips[id] && !existsSync(clipFile(root, id)))
-    .map((id) => ({ id, text: textOf(id), voice: c.voice!.id, voiceName: c.voice!.name, file: clipFile(root, id) }));
+    .map((id) => jobOf(id, c.voice!, undefined, clipFile(root, id)));
+}
+/** The second one's, and their chats: all of them, or `reactions`, or some subjects'. */
+export function missingTalk(root: string, only: string[] = []): Job[] {
+  const c = readClips(root); if (!c.voice || !c.partner) throw new Error("No partner has been picked yet.");
+  for (const o of only) if (o !== "reactions" && !SUBJECTS.includes(o as Subject)) throw new Error(`There's no subject called ${o}.`);
+  const ids = [...(!only.length || only.includes("reactions") ? REACTED.flatMap((m) => REACTIONS[m]!.lines.map((_, i) => reactId(lineId(m, i)))) : []), ...SUBJECTS.filter((x) => !only.length || only.includes(x)).flatMap((x) => CHATS[x].chats.map((_, i) => chatId(x, i)))];
+  return ids.filter((id) => !c.clips[id] && !existsSync(clipFile(root, id))).map((id) => jobOf(id, c.voice!, c.partner, clipFile(root, id)));
 }
 
 /** Show what these cost; make them only if `spend` is exactly that, and the plan has it left. */
@@ -87,7 +116,7 @@ export async function run(env: Env, jobs: Job[], spend: number | null, saved: (j
   jobs = jobs.filter((j) => !existsSync(j.file));
   if (!jobs.length) { env.say("Nothing to make: every one of these exists already."); return 0; }
   const per = await rate(env), cost = costOf(jobs, per), b = await balance(env);
-  for (const j of jobs) env.say(`  ${String(Math.ceil(j.text.length * per)).padStart(4)}  ${j.voiceName.padEnd(10)} ${j.id.padEnd(16)} ${j.text}`);
+  for (const j of jobs) env.say(`  ${String(cost1(j, per)).padStart(4)}  ${j.voiceName.padEnd(10)} ${j.id.padEnd(16)} ${j.turns.map((t) => t.text).join(" / ")}`);
   env.say(`${jobs.length} clip${jobs.length > 1 ? "s" : ""}: ${cost} credits. Left now: ${b.left} of ${b.limit} (${b.tier} plan). Left after: ${b.left - cost}.${b.resets ? ` Resets ${b.resets.toDateString()}.` : ""}`);
   if (cost > b.left) throw new Error("That's more than is left this month. Nothing was made.");
   if (spend == null) { env.say(`Nothing was made. To make them: add --spend=${cost}`); return 0; }
@@ -96,7 +125,7 @@ export async function run(env: Env, jobs: Job[], spend: number | null, saved: (j
   for (const j of jobs) {
     if (existsSync(j.file)) continue;
     try {
-      const res = await ask(env, `/v1/text-to-dialogue?output_format=${FORMAT}`, { model_id: MODEL, inputs: [{ text: j.text, voice_id: j.voice }], language_code: "en" });
+      const res = await ask(env, `/v1/text-to-dialogue?output_format=${FORMAT}`, { model_id: MODEL, inputs: j.turns.map((t) => ({ text: t.text, voice_id: t.voice })), language_code: "en" });
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length < 1000 || !/audio|octet-stream/.test(res.headers.get("content-type") ?? "")) throw new Error(`What came back for ${j.id} isn't a clip.`);
       mkdirSync(join(j.file, ".."), { recursive: true }); writeFileSync(`${j.file}.new`, buf); renameSync(`${j.file}.new`, j.file);
@@ -118,6 +147,22 @@ export function pick(root: string, voice: Voice): void {
   saveClips(root, c);
 }
 
+export const partnerFile = (root: string, name: string) => sampleFile(root, `with ${name}`);
+/** The chat each of these would be tried out in, opposite the first commentator. */
+export function partnerJobs(root: string, all: Voice[]): Job[] {
+  const c = readClips(root); if (!c.voice) throw new Error("No voice has been picked yet.");
+  return all.map((v) => { if (v.voice_id === c.voice!.id) throw new Error(`${c.voice!.name} can't be his own partner.`); return jobOf(PARTNER_SAMPLE, c.voice!, { id: v.voice_id, name: shortName(v) }, partnerFile(root, shortName(v))); });
+}
+/** Settle on the partner: the sample is their first clip. */
+export function pickPartner(root: string, v: Voice): void {
+  const c = readClips(root), [job] = partnerJobs(root, [v]);
+  if (c.partner && c.partner.id !== v.voice_id && Object.keys(c.clips).some((id) => /^(re|chat)\./.test(id))) throw new Error(`There are clips in ${c.partner.name}'s voice already.`);
+  c.partner = { id: v.voice_id, name: shortName(v) };
+  const to = clipFile(root, PARTNER_SAMPLE); if (existsSync(job.file) && !existsSync(to)) copyFileSync(job.file, to);
+  if (existsSync(to)) c.clips[PARTNER_SAMPLE] ??= { said: textOf(PARTNER_SAMPLE), seconds: Math.round((readFileSync(to).length * 8) / 640) / 100 };
+  saveClips(root, c);
+}
+
 async function main() {
   const [what, arg = ""] = process.argv.slice(2).filter((a) => !a.startsWith("--")), s = process.argv.find((a) => a.startsWith("--spend="));
   const spend = s ? Number(s.slice(8)) : null; if (spend != null && !(Number.isInteger(spend) && spend > 0)) throw new Error("--spend needs a whole number of credits.");
@@ -127,11 +172,15 @@ async function main() {
     const b = await balance(env); console.log(`Left: ${b.left} of ${b.limit} credits (${b.tier} plan)`);
   } else if (what === "samples" && list.length) {
     const all = await voices(env);
-    await run(env, list.map((n) => voiceNamed(all, n)).map((v) => ({ id: SAMPLE, text: textOf(SAMPLE), voice: v.voice_id, voiceName: shortName(v), file: sampleFile(root, shortName(v)) })), spend);
+    await run(env, list.map((n) => voiceNamed(all, n)).map((v) => jobOf(SAMPLE, { id: v.voice_id, name: shortName(v) }, undefined, sampleFile(root, shortName(v)))), spend);
+  } else if (what === "partners" && list.length) {
+    const all = await voices(env); await run(env, partnerJobs(root, list.map((n) => voiceNamed(all, n))), spend);
+  } else if (what === "partner" && list.length === 1) {
+    const v = voiceNamed(await voices(env), list[0]); pickPartner(root, v); console.log(`The partner is ${shortName(v)}.`);
   } else if (what === "pick" && list.length === 1) {
     const v = voiceNamed(await voices(env), list[0]); pick(root, v); console.log(`The voice is ${shortName(v)}.`);
-  } else if (what === "clips") {
-    await run(env, missing(root, list), spend, (j, seconds) => { const c = readClips(root); c.clips[j.id] = { said: j.text, seconds }; saveClips(root, c); });
-  } else { console.log("voices | samples A,B,C | pick A | clips [moments]   (add --spend=<credits> to make them)"); return; }
+  } else if (what === "clips" || what === "talk") {
+    await run(env, (what === "clips" ? missing : missingTalk)(root, list), spend, (j, seconds) => { const c = readClips(root); c.clips[j.id] = { said: textOf(j.id), seconds }; saveClips(root, c); });
+  } else { console.log("voices | samples A,B,C | pick A | clips [moments] | partners A,B | partner A | talk [reactions,subjects]   (add --spend=<credits> to make them)"); return; }
 }
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/commentary-voice.ts")) main().catch((e: Error) => { console.error(e.message); process.exitCode = 1; });
