@@ -30,6 +30,7 @@ import { useReducer, useState, type ReactNode } from "react";
 import TeamLogo from "./TeamLogo.tsx";
 import { usePhone } from "./usePhone.ts";
 import { draftOn, summerLine } from "./offseason.ts";
+import HighlightsButton from "./HighlightReel.tsx";
 
 function Tile({ title, to, open = "Open", note, printed, className = "", children }: { title: string; to?: View; open?: string; note?: string; printed?: boolean; className?: string; children: ReactNode }) {
   const go = useNav((s) => s.go);
@@ -70,6 +71,7 @@ export default function HomePage() {
   const cup = offseason ? null : cupOf(season);
   const next: Meeting | null = offseason ? null : po.next ?? nextGameOf(season, you);
   const last: Meeting | null = po.played[po.played.length - 1] ?? lastGameOf(season, you);
+  const lastKey = po.played.length ? po.played[po.played.length - 1].key : `R${lastGameOf(season, you)?.id}`;
   const whenOf = (g: Meeting) => (g.round != null ? `game ${g.game} of the ${ROUNDS[g.round]}` : fmtDay(season.year, g.day!, true));
   const [live, setLive] = useState<LiveHandle | null>(null);
   const [, redraw] = useReducer((x: number) => x + 1, 0);
@@ -203,7 +205,7 @@ export default function HomePage() {
                 </div>
               )}
               {next && last?.result && (
-                <p className="last-game"><span className="muted">Last game</span> <strong className={last.result.winner === you ? "good-t" : last.result.endedIn === "REG" ? "bad-t" : "warn-t"}>{last.result.winner === you ? "Won" : "Lost"} {scoreOf(last, you)}</strong> {last.homeTri === you ? "at home to" : "away to"} <TeamLink tri={last.homeTri === you ? last.awayTri : last.homeTri} label={`the ${teamByTri(last.homeTri === you ? last.awayTri : last.homeTri)?.short}`} bare /></p>
+                <p className="last-game"><span className="muted">Last game</span> <strong className={last.result.winner === you ? "good-t" : last.result.endedIn === "REG" ? "bad-t" : "warn-t"}>{last.result.winner === you ? "Won" : "Lost"} {scoreOf(last, you)}</strong> {last.homeTri === you ? "at home to" : "away to"} <TeamLink tri={last.homeTri === you ? last.awayTri : last.homeTri} label={`the ${teamByTri(last.homeTri === you ? last.awayTri : last.homeTri)?.short}`} bare /> <HighlightsButton key={lastKey} game={lastKey} className="link" /></p>
               )}
               {form.length > 0 && <div className="row" style={{ marginTop: "var(--sp-3)", gap: "var(--sp-3)" }}><span className="small muted">Your last {form.length}</span><span className="form">{form.map((f, i) => <span key={i} className={f.r} title={f.label}>{f.r === "w" ? "W" : f.r === "l" ? "L" : "OTL"}</span>)}</span></div>}
             </>

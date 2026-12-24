@@ -26,6 +26,7 @@ import { saveStorage } from "./saveStore.ts";
 import { useArenaSound, useSoundPref } from "./arenaSound.ts";
 import { lockScroll } from "./scrollLock.ts";
 import type { Jerseys } from "./kitRoom.ts";
+import { ReelView } from "./HighlightReel.tsx";
 
 
 export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false, season, jerseys, cupNight }: {
@@ -45,7 +46,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   jerseys?: Jerseys; // what the clubs wear in the 3D view (left out: the usual home and road ones)
   cupNight?: CupNight; // a win tonight wins the Stanley Cup: the 3D view plays on through the celebration
 }) {
-  const [tab, setTab] = useState<"watch" | "box">("watch");
+  const [tab, setTab] = useState<"watch" | "box" | "reel">("watch");
   // the 2D rink or the 3D view (remembered in this browser); national teams have no arena, so 2D only
   const [dim, setDimState] = useState<"2d" | "3d">(() => { try { return saveStorage.getItem("nhl-gm-rink-dim") === "3d" ? "3d" : "2d"; } catch { return "2d"; } });
   const setDim = (d: "2d" | "3d") => { setDimState(d); try { saveStorage.setItem("nhl-gm-rink-dim", d); } catch { /* not saved: fine */ } };
@@ -81,9 +82,12 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
     const pp = h > a ? { tri: awayTri, left: left(state.penalties.home) } : a > h ? { tri: homeTri, left: left(state.penalties.away) } : null;
     return { period: state.period, remaining: Math.max(0, len - state.periodElapsed), shots: { home, away }, pp, so: state.shootout, skaters: state.skaters, done: state.done && !state.flying /* (not before the winner's in the net) */ };
   })();
-  const view = tab === "watch" || boxLocked ? "watch" : "box";
+  const over = !boxLocked && state.done && !state.running; // (no highlights of what you haven't seen)
+  const view = tab === "watch" || boxLocked || (tab === "reel" && !over) ? "watch" : tab;
+  const tape = useMemo(() => (final ? { home: homeTri, away: awayTri, events: final.events, otLength } : null), [final]); // eslint-disable-line react-hooks/exhaustive-deps
   // a game you coached is over: on to the box score, once the 3D view's final graphic has been up a while
   const opened = useRef(false);
+  const shooting = useRef(false); // photo mode stopped play: it goes on after
   const horn = !!live && state.done && !state.running && !boxLocked;
   // the building's sound (horns, whistle, shots, hits), for the game as it's watched
   const [sound, setSound] = useSoundPref();
@@ -115,7 +119,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
     const onChange = () => { if (!document.fullscreenElement) { leftAt.current = Date.now(); setTheatre(false); } };
     // Esc leaves full screen, and only that (a live game closes on Esc otherwise)
     // ...unless a pop-up is over it: then the Esc is the pop-up's (this runs before the pop-up hears it)
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".scrim")) { e.stopImmediatePropagation(); if (!e.repeat) exitTheatre(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".scrim, .photo")) { e.stopImmediatePropagation(); if (!e.repeat) exitTheatre(); } };
     document.addEventListener("fullscreenchange", onChange);
     window.addEventListener("keydown", onKey, true);
     const unlock = lockScroll();
@@ -176,17 +180,18 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
           <button type="button" role="radio" aria-checked={view === "watch" && dim === "2d"} onClick={() => { setTab("watch"); setDim("2d"); }}>Rink 2D</button>
           {clubs && <button type="button" role="radio" aria-checked={view === "watch" && dim === "3d"} onClick={() => { setTab("watch"); setDim("3d"); }}>3D</button>}
           <button type="button" role="radio" aria-checked={view === "box"} disabled={boxLocked} title={boxLocked ? "Available at the final horn" : undefined} onClick={() => setTab("box")}>Box score</button>
+          {clubs && over && <button type="button" role="radio" aria-checked={view === "reel"} onClick={() => { opened.current = true; setTab("reel"); }}>Highlights</button>}
         </div>
       </div>
 
-      {view === "watch" ? (
+      {view === "reel" && tape ? <ReelView tape={tape} outdoor={season?.outdoor} jerseys={jerseys} /> : view === "watch" ? (
         <div className="cols cols-main gp-watch">
           <div className="stack">
             <section className="sheet sheet-pad gp-rinksheet">
               <div className="rink-wrap">
                 {dim === "3d" && clubs
                   ? <Match3D events={events} homeTri={homeTri} awayTri={awayTri} show={state.show} speed={state.speed} running={state.running} held={!!state.goal && !state.stoppage} stoppage={state.stoppage} homeGoals={state.homeGoals} awayGoals={state.awayGoals} bug={bug}
-                      clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} sound={arenaSound} jerseys={jerseys} cupNight={cupNight} cup={state.cup} />
+                      clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} sound={arenaSound} jerseys={jerseys} cupNight={cupNight} cup={state.cup} onPhoto={(on) => { if (on) { shooting.current = state.running; controls.pause(); } else if (shooting.current) controls.play(); }} />
                   : <Rink recentShots={state.recentShots} events={events} clock={state.clock} show={state.show} speed={state.speed} period={state.period} shootout={!!state.shootout} homeTri={homeTri} awayTri={awayTri} homeColor={hc} awayColor={ac} nameOf={nameOf} jerseys={jerseys} />}
                 {!(dim === "3d" && clubs) && goalCard}
               </div>

@@ -28,6 +28,7 @@ import TeamLink from "../TeamLink.tsx";
 import { PageHead, TeamTag, Seg, seasonLabel } from "../kit.tsx";
 import MarqueePanel from "./MarqueePanel.tsx";
 import { marqueeInfo } from "../marqueeOffice.ts";
+import HighlightsButton from "../HighlightReel.tsx";
 
 interface Row {
   key: string; // box-score key
@@ -42,7 +43,7 @@ interface Row {
 const clockStr = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const periodStr = (p: number) => (p <= 3 ? `${p}${["", "st", "nd", "rd"][p]}` : p === 4 ? "OT" : `${p - 3}OT`);
 
-function BoxModal({ box, info, onClose, scene }: { box: CompactBox; info: (id: number) => PlayerInfo; onClose: () => void; scene?: string }) {
+function BoxModal({ game, box, info, onClose, scene }: { game: string; box: CompactBox; info: (id: number) => PlayerInfo; onClose: () => void; scene?: string }) {
   const home = teamByTri(box.h.t), away = teamByTri(box.a.t);
   const hs = unpackShots(box.h), as = unpackShots(box.a);
   // each goal's shot, in order, from the saved shot map
@@ -64,7 +65,8 @@ function BoxModal({ box, info, onClose, scene }: { box: CompactBox; info: (id: n
             {box.end !== "REG" && <span className="badge">{box.end}</span>}
           </h2>
           <span className="small muted">By period: {box.periods.map(([h, a]) => `${a}–${h}`).join(", ")}{scene ? <><br />{scene}</> : null}</span>
-          <button className="btn btn-quiet dialog-x" onClick={onClose} aria-label="Close box score">Close</button>
+          <HighlightsButton game={game} className="btn dialog-x" />
+          <button className="btn btn-quiet" onClick={onClose} aria-label="Close box score">Close</button>
         </div>
         <div className="dialog-body stack">
           <section className="sheet">
@@ -249,7 +251,7 @@ export default function Schedule() {
         <td className="l">{result(r)}</td>
         {r.day !== undefined && <td className="dim">{r.rec ?? ""}</td>}
         <td>
-          {r.result ? (season.boxes[r.key] ? <button className="btn btn-sm btn-quiet" onClick={() => setOpenBox(r.key)}>Box score</button> : null)
+          {r.result ? (season.boxes[r.key] ? <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}><HighlightsButton game={r.key} /><button className="btn btn-sm btn-quiet" onClick={() => setOpenBox(r.key)}>Box score</button></span> : null)
             : r.gameId != null && canSim ? (
               <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
                 {isNext && <button className="btn btn-sm btn-primary" onClick={() => watch(r)} title="Coach this game live from the bench">Coach live</button>}
@@ -336,7 +338,7 @@ export default function Schedule() {
         )}
       </div>
 
-      {openBox && season.boxes[openBox] && <BoxModal box={season.boxes[openBox]} info={info} scene={sceneOf(openBox)} onClose={() => setOpenBox(null)} />}
+      {openBox && season.boxes[openBox] && <BoxModal game={openBox} box={season.boxes[openBox]} info={info} scene={sceneOf(openBox)} onClose={() => setOpenBox(null)} />}
       {live && <LiveGame game={live} onClose={() => { setLive(null); force(); }} />}
     </>
   );

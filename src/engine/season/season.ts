@@ -236,11 +236,14 @@ export function playHeld(season: Season): SimResult {
   return held.play();
 }
 
+/** Told of each of the tracked club's games as its box score's kept, with everything that happened in it (the app keeps the tape: ui/tapes.ts). */
+export const onBox: { tell: ((season: Season, key: string, res: SimResult) => void) | null } = { tell: null };
+
 /** A scheduled game is over (simmed, or coached live): result, standings, stats, injuries. */
 export function recordGame(season: Season, game: ScheduledGame, setup: GameSetup, res: SimResult) {
   if (game.result) return;
   const { home, away, hurt } = setup;
-  if (season.track && (game.homeTri === season.track || game.awayTri === season.track)) season.boxes[`R${game.id}`] = compactBox(res);
+  if (season.track && (game.homeTri === season.track || game.awayTri === season.track)) { season.boxes[`R${game.id}`] = compactBox(res); onBox.tell?.(season, `R${game.id}`, res); }
   afterGame(season, home, away, res, `R${game.id}`, false);
   noteGame(season, res, game.day, false);
   noteStarts(season, home, away, game.day);

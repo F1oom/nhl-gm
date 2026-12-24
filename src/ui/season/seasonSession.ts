@@ -19,7 +19,7 @@ import leagueData from "../../data/leagueData.ts";
 import { create } from "zustand";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
 import { stadiumForUnity, type StadiumForUnity } from "../../engine/stadiums.ts";
-import { createSeason, refreshSimTeams, currentDay, injuredSet, simDay, simScheduledGame, prepareGame, recordGame, marqueeOf, type Season } from "../../engine/season/season.ts";
+import { createSeason, refreshSimTeams, currentDay, injuredSet, simDay, simScheduledGame, prepareGame, recordGame, onBox, marqueeOf, type Season } from "../../engine/season/season.ts";
 import { startGame, PLAYOFF_OT, type GameSim, type CoachSide, type SimTeam, type GameConditions } from "../../engine/sim/engine.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
 import type { GameResult } from "../../engine/season/types.ts";
@@ -59,10 +59,14 @@ import { afterStory, intensityMap } from "../storyOffice.ts";
 import { afterNews } from "../newsOffice.ts";
 import { afterFrontOffice } from "../frontOfficeDesk.ts";
 import { saveStorage } from "../saveStore.ts";
+import { keepTape } from "../tapes.ts";
+import { pickedJerseys } from "../kitRoom.ts";
 
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 
 let current: { epoch: number; season: Season } | null = null;
+// every game of yours is kept, for its highlights
+onBox.tell = (s, key, res) => { if (current?.season === s) void keepTape(current.epoch, s.year, key, res, pickedJerseys(key.replace(/^R/, "g").replace(/^P/, "p"), res.home.teamId, res.away.teamId) ?? undefined); };
 
 function currentPlayers() {
   const gm = useGm.getState();

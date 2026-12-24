@@ -17,6 +17,7 @@ import { NATIONS } from "./prospectOffice.ts";
 import { useGm, type MoodBoost, type Headline, type NewsItem } from "./store.ts";
 import { allPlayers, LEAGUE, teamByTri } from "./league.ts";
 import type { InboxMessage } from "./inboxTypes.ts";
+import { stadiumForUnity } from "../engine/stadiums.ts";
 
 type Gm = ReturnType<typeof useGm.getState>;
 const poolOf = (s: Gm) => allPlayers({ rosters: s.rosters, playerMods: s.playerMods, prospects: s.prospects, contracts: s.contracts, retired: s.retired, ltir: s.ltir });
@@ -53,6 +54,12 @@ export function marqueeInfo(season: Season, game: ScheduledGame) {
   if (!m) return null;
   const w = weatherFor(m, season.seed);
   return { event: m, weather: w, line: weatherLine(m, w), crowd: crowdFor(m, season.seed) };
+}
+
+/** The stadium an outdoor game's in, as the 3D view builds it. */
+export function outdoorOf(season: Season, game: ScheduledGame) {
+  const m = marqueeOf(season, game);
+  return m?.outdoor ? stadiumForUnity(m, weatherFor(m, season.seed), season.year) : undefined;
 }
 
 /** Bid to host an outdoor game next season (or withdraw the bid). */
