@@ -67,6 +67,7 @@ import { useTicker } from "./ui/tickerPref.ts";
 import HomePage from "./ui/HomePage.tsx";
 import MainMenu from "./ui/MainMenu.tsx";
 import ErrorBoundary from "./ui/ErrorBoundary.tsx";
+import { useTheme } from "./ui/theme.ts";
 
 export type { View } from "./ui/nav.ts";
 
@@ -85,7 +86,7 @@ export default function App() {
   const fired = useGm((s) => !!s.owner.fired);
   const fog = scoutFog(useGm((s) => s.difficulty?.scouting ?? "normal"));
   setScoutFog(fog); // before the page renders, so every report on it agrees
-  const tickerOn = useTicker((s) => s.on);
+  const tickerOn = useTicker((s) => s.on), dark = useTheme((s) => s.dark);
   const [searchOpen, setSearchOpen] = useState(false);
   useSearchHotkey(useCallback(() => setSearchOpen(true), []));
   // the owner sets goals as each season opens, and reviews you when it ends
@@ -94,13 +95,13 @@ export default function App() {
   useEffect(() => { useGm.getState().ensureCapCompliance(); }, [seasonYear, capChecked]);
   // the offseason trade market opens when the draft / free agency does
   useEffect(() => { if (draftActive || faActive) refreshTradeOffers(); }, [draftActive, faActive]);
-  // the whole app takes your club's primary colour as its accent: the colour itself for fills, darkened for text on the slate paper
+  // the whole app takes your club's primary colour as its accent: the colour itself for fills, darkened (or lifted, in dark) to read as text
   useEffect(() => {
     const root = document.documentElement.style;
     const a = teamTri ? clubAccent(teamTri) : null;
     if (a) { root.setProperty("--accent-fill", a.fill); root.setProperty("--on-accent", a.on); root.setProperty("--accent", a.text); root.setProperty("--accent-tv", darkAccent(teamTri!)); }
     else for (const k of ["--accent-fill", "--on-accent", "--accent", "--accent-tv"]) root.removeProperty(k);
-  }, [teamTri]);
+  }, [teamTri, dark]);
   useSeasonTick((t) => t.n); // every sim redraws the page you're on
   // the draft combine is held once the regular season is over
   useEffect(() => { ensureCombine(); ensureMilestones(); ensureSeasonCopy(); });
