@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlayerPool, useGm } from "../store.ts";
 import { allPlayers, playerById, teamByTri, shortNames } from "../league.ts";
-import { cupNight, finishLiveGame, leaveLiveGame, seasonBefore, noteLiveClock, otherBenchAtBreak, type LiveGame as Live } from "./seasonSession.ts";
+import { cupNight, finishLiveGame, leaveLiveGame, seasonBefore, talkBefore, noteLiveClock, otherBenchAtBreak, type LiveGame as Live } from "./seasonSession.ts";
 
 let mountedLive = 0; // live game screens on the page
 import { aiAtBreak, benchRead } from "../../engine/liveCoach.ts";
@@ -45,6 +45,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const [review, setReview] = useState<NonNullable<typeof sim.pendingReview> | null>(null);
   const recorded = useRef(false);
   const cup = useMemo(() => cupNight(game), []); // eslint-disable-line react-hooks/exhaustive-deps -- before this game counts
+  const league = useMemo(() => talkBefore(game), []); // eslint-disable-line react-hooks/exhaustive-deps -- before this game counts
   const season = useMemo(() => seasonBefore(game), []); // eslint-disable-line react-hooks/exhaustive-deps -- before this game counts
 
   // the jerseys: picked before the opening faceoff, and changed whenever you like after it
@@ -137,7 +138,7 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
           <div className="row-wrap"><button type="button" className="btn btn-primary" onClick={stay}>Keep coaching</button><button type="button" className="btn" onClick={close}>Leave and sim the rest</button></div>
         </Modal>
 
-        <GamePlayback jerseys={jerseys} live={sim} resumeAt={game.resumeAt} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone season={season} cupNight={cup}
+        <GamePlayback jerseys={jerseys} live={sim} resumeAt={game.resumeAt} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone season={season} league={league} cupNight={cup}
           onLeave={askToLeave} leaveLabel={over ? "Back to the office" : "Leave"} tools={over ? undefined : <button type="button" className="btn btn-quiet" onClick={openRoom}>Jerseys</button>}
           aside={over ? undefined : <BenchPanel game={game} redraw={redraw} clock={sim.done ? Infinity : shownClock} />} notice={!sim.done && (breakCard || review || late === "open") ? <>
         {breakCard && !sim.done && (

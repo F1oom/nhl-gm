@@ -8,7 +8,8 @@ import { join, relative } from "node:path";
 /**
  * The offline copy (pwa/sw.js): after a build, write dist/sw.js with this build's version
  * and the list of its files, so an installed game opens with no connection. The 3D view
- * (dist/unity) is left out of the list: it's kept the first time it's used.
+ * (dist/unity) and the commentary's clips (dist/commentary) are left out of the list: they're
+ * kept the first time they're used.
  */
 function offlineCopy(): Plugin {
   let outDir = "dist";
@@ -22,7 +23,7 @@ function offlineCopy(): Plugin {
         for (const f of readdirSync(dir)) {
           const p = join(dir, f);
           const rel = relative(outDir, p).split("\\").join("/");
-          if (statSync(p).isDirectory()) { if (rel !== "unity") walk(p); }
+          if (statSync(p).isDirectory()) { if (rel !== "unity" && rel !== "commentary") walk(p); }
           else if (rel !== "sw.js") files.push(rel);
         }
       };

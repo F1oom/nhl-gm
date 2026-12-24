@@ -9,6 +9,8 @@
  * playoff bracket.
  */
 import type { SeasonSoFar } from "../tvGraphics.ts";
+import { leagueTopics, type Topic } from "../leagueTalk.ts";
+import { FRESH_RIVALRY, heatOf } from "../../engine/rivalry.ts";
 import type { CupNight } from "../../engine/choreo/cup.ts";
 import { carryOver } from "../../engine/season/safety.ts";
 import { afterFarm } from "../farmOffice.ts";
@@ -549,6 +551,12 @@ export function seasonBefore(g: LiveGame): SeasonSoFar | undefined {
     if (p.pos === "G" && p.gWins + p.gLosses + p.gOtl > 0) out.goalies[p.id] = g.playoff ? `${p.gWins}-${p.gLosses + p.gOtl}` : `${p.gWins}-${p.gLosses}-${p.gOtl}`;
   }
   return out;
+}
+
+/** What the commentators could say about the season, going into a live game. */
+export function talkBefore(g: LiveGame): Topic[] {
+  const s = peekSeason();
+  return s ? leagueTopics(s, g.home, g.away, g.playoff, heatOf(useGm.getState().rivalry ?? FRESH_RIVALRY, g.home, g.away)) : [];
 }
 
 /** What it would take tonight to win the Cup: whoever's a win away from it in the final, and whose hands it'd go to (the captain; the oldest man in the room; whoever's carried them this spring). */

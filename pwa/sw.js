@@ -7,7 +7,7 @@
  *  - A new version installs alongside and waits; the game offers to switch when it's
  *    ready (pwa.ts), so a page never ends up half old and half new.
  *  - The 3D view (18 MB) is kept the first time you watch a game in 3D, not up front,
- *    and only its latest build is kept.
+ *    and only its latest build is kept. So are the commentary's clips.
  */
 /* global VERSION, PRECACHE */
 const SHELL = `nhl-gm-shell-${VERSION}`;
@@ -48,6 +48,9 @@ self.addEventListener("fetch", (event) => {
   if (path === "unity/build.json") { event.respondWith(networkFirst(req)); return; }
   // the 3D build: keep it once it's downloaded, and only the latest one
   if (path.startsWith("unity/Build/")) { event.respondWith(keepLatest(req, url)); return; }
+  // the commentary's clips, the same way: which there are, then each one kept once it's been fetched
+  if (path === "commentary/clips.json") { event.respondWith(networkFirst(req)); return; }
+  if (path.startsWith("commentary/")) { event.respondWith(keepLatest(req, url)); return; }
   event.respondWith(fromShell(req, req));
 });
 

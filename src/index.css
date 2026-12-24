@@ -1419,6 +1419,17 @@ body:has(.arena) .ticker { visibility: hidden; }
 /* (under the ice, where the play by play will be, so nobody’s covered) */
 .arena-2d .rink-show .tv-lower { top: calc(100% - 2.5em); bottom: auto; }
 .arena-2d.before-game .arena-pbp, .arena-2d.before-game .arena-ends { visibility: hidden; }
+.voice-control { display: inline-flex; align-items: center; } .voice-volume { width: 84px; }
+@media (max-width: 640px) { .voice-volume { display: none; } } /* (Settings has it) */
+/* the commentary, in a strip of its own off the ice, always as high as its longest line so nothing under it moves */
+.arena-2d.captioned { grid-template-rows: auto auto auto minmax(150px, 1fr); }
+.arena-2d.captioned .rink-wrap { width: min(100% - 2 * var(--sp-4), (100dvh - 372px) * 2.32); }
+.captions { display: grid; align-items: center; justify-items: center; height: 44px; margin-top: var(--sp-2); padding: 0 var(--sp-4); }
+.caption { max-width: 100%; margin: 0; padding: 6px var(--sp-4); display: flex; align-items: baseline; gap: var(--sp-2); background: var(--sheet); color: var(--ink); font: 500 var(--fs-md)/1.3 var(--display); text-wrap: balance; animation: caption-in 140ms ease-out; }
+.caption .chip-team { flex: none; margin: 0; }
+.caption-big { font-weight: 700; } .caption-by { flex: none; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 600; }
+@keyframes caption-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .caption { animation: none; } }
 .arena-ends { display: flex; justify-content: space-between; margin-top: var(--sp-1); }
 .arena-pbp { min-height: 0; margin-top: var(--sp-3); border-top: 1px solid var(--rule); overflow: hidden; }
 .arena-pbp > .sheet { width: min(100%, 1100px); margin: 0 auto; background: transparent; }
@@ -1457,13 +1468,21 @@ body:has(.arena) .ticker { visibility: hidden; }
   .arena-grid.with-side { grid-template: "view" auto "side" minmax(0, 1fr) "bar" auto / minmax(0, 1fr); }
   .arena-grid.with-side .match3d { height: auto; aspect-ratio: 16 / 10; }
   .arena-grid.with-side .arena-2d { grid-template-rows: auto auto; }
+  .arena-grid.with-side .arena-2d.captioned { grid-template-rows: auto auto auto; }
   .arena-grid.with-side .arena-2d .arena-pbp { display: none; }
   .arena-side { border-left: 0; border-top: 1px solid var(--rule); }
+}
+/* a phone on its side: the captions go beside the score, and the play by play is a scroll away */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .arena-2d.captioned { grid-template-rows: auto auto minmax(150px, 1fr); }
+  .arena-2d.captioned .rink-wrap { width: min(100% - 2 * var(--sp-4), max(360px, (100dvh - 320px) * 2.32)); }
+  .captions { position: absolute; top: 12px; right: 0; width: calc(100% - 440px); height: 58px; margin: 0; padding: 0 var(--sp-3); justify-items: start; } .caption { padding: 5px var(--sp-3); font-size: 15px; line-height: 1.25; }
 }
 @media (max-width: 640px) {
   .matchup, .final { grid-template-columns: minmax(0, 1fr); }
   .matchup-crest { width: 84px; height: 84px; } .final-club { min-height: 84px; } .final-club .matchup-crest { width: 84px; }
   .arena-page { padding: var(--sp-4); } .final-do { justify-content: flex-start; margin-top: 0; }
+  .captions { height: 58px; margin-top: var(--sp-1); padding: 0 var(--sp-3); } .caption { width: 100%; padding: 5px var(--sp-3); font-size: 16px; line-height: 1.25; }
   .arena-2d .tv { height: 68px; } .arena-2d .tv-area, .arena-2d .rink-show .tv-area { font-size: 12px; }
   .arena-bar { gap: 6px; } .arena-bar .btn { padding: 0 10px; } .arena-bar .arena-icon { padding: 0; } .arena-bar .seg button { padding: 6px 9px; } .arena-bar .spacer { display: none; }
   .arena-notice { top: 8px; left: 8px; width: calc(100% - 16px); max-height: calc(100% - 16px); }

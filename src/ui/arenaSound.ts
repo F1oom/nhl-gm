@@ -24,6 +24,7 @@ export const useVolume = create<{ volume: number; set: (v: number) => void }>((s
 }));
 /** As a gain: 1 at the usual, twice that at the top (squared, so the slider moves about as evenly as it sounds). */
 export const loudness = (v: number) => (level(v) / USUAL_VOLUME) ** 2;
+const FULL = 0.55; // how loud it all is
 
 type Ctx = AudioContext;
 const now = (c: Ctx) => c.currentTime;
@@ -50,7 +51,7 @@ export class ArenaSound {
     const C = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new C();
     const c = this.ctx;
-    this.master = c.createGain(); this.master.gain.value = 0.55;
+    this.master = c.createGain(); this.master.gain.value = FULL;
     // a gentle squeeze so a horn over a hit doesn't clip
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     // then your volume, with a stop on it so the loudest never crackles; it follows the slider as it moves
@@ -66,6 +67,9 @@ export class ArenaSound {
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = 0.97 * b + 0.03 * w; d[i] = w * 0.6 + b * 3; } // a little weight in the lows
   }
 
+  private ducked = false;
+  /** Under the commentary: everything else drops back while there's someone talking. */
+  duck(on: boolean) { if (on === this.ducked) return; this.ducked = on; this.master.gain.setTargetAtTime(on ? FULL * 0.32 : FULL, now(this.ctx), on ? 0.05 : 0.25); }
   resume() { if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => {}); }
   close() { this.deaf(); void this.ctx.close().catch(() => {}); }
 
