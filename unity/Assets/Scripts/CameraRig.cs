@@ -17,6 +17,7 @@ namespace Nhl3D
     {
         public string mode = "broadcast";
         public float camHeight = 48, camBack = 88;
+        public Seat[] stands; public float blimp; // outdoors: seats to show the fans in, and how high the blimp is (0 under a roof)
         Camera cam;
         public Camera Cam => cam;
         Vector3 look, lookVel, posVel;
@@ -67,7 +68,7 @@ namespace Nhl3D
         float NearClip()
         {
             Vector3 p = transform.position, f = transform.forward;
-            Vector3 edge;
+            Vector3 edge; if (blimp > 0 && p.y > 150f) return 20f;
             if (p.z < -ArenaBuilder.HW - 4f) edge = new Vector3(p.x, 4.4f, -ArenaBuilder.HW - 1.2f); // the near side, its glass and all
             else if (Mathf.Abs(p.x) > ArenaBuilder.HL + 2f) edge = new Vector3(Mathf.Sign(p.x) * (ArenaBuilder.HL + 1.5f), 8f, p.z); // behind an end
             else return cam.fieldOfView < 20f ? 2f : 1f;
@@ -266,8 +267,14 @@ namespace Nhl3D
                 // the fans across the ice, from over it (the home side's are everywhere; the visitors' are at one end)
                 float cx = (shot.seed % 4) switch { 0 => -58f, 1 => 40f, 2 => -38f, _ => 60f }, e = into / 3f;
                 pos = new Vector3(cx * 0.72f + 2.5f * e, 15f, 8f); target = new Vector3(cx + 1.5f * e, 14f, ArenaBuilder.HW + 22f); fov = 21f - 1.5f * e; rigid = true;
+                if (stands != null && stands.Length > 0) { var s = stands[shot.seed % stands.Length]; var side = new Vector3(s.face.z, 0, -s.face.x); pos = s.pos + s.face * 34f + side * (9f - 2.5f * e) + Vector3.up * 5f; target = s.pos - s.face * 6f + side * (1.5f * e) + Vector3.up * 5f; fov = 34f - 2f * e; }
             }
             else if (now.StartsWith("cup ")) { CupView(shot, into, cut, out pos, out target, out fov); ease = 0.3f; rigid = shot.kind != "cup lap" && shot.kind != "cup mob" && shot.kind != "cup pile"; }
+            else if (shot.kind == "building" && blimp > 0 && shot.seed % 3 != 2)
+            {
+                // from the blimp, coming round the stadium
+                float g = (shot.seed % 2 == 0 ? 236f : 304f) * Mathf.Deg2Rad + into * 0.022f; pos = new Vector3(Mathf.Cos(g) * blimp * 0.92f, blimp * 1.02f, Mathf.Sin(g) * blimp * 0.92f); target = new Vector3(0, 0, 14f); fov = 50f - into * 0.6f; rigid = true;
+            }
             else if (shot.kind == "building")
             {
                 float e = into / 3.6f, s = shot.seed % 2 == 0 ? 1f : -1f;

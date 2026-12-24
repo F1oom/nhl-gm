@@ -19,14 +19,30 @@ namespace Nhl3D
         public float camHeight = 48;
         public float camBack = 88;
         public float intimacy = 0.6f;
-        public bool outdoor = false;
-        public string sky = "clear"; // outdoors: clear, overcast, snow, rain, wind, sun
-        public float temp = -2;
+        public StadiumData stadium = new StadiumData(); // an outdoor game's (kind "": an ordinary night indoors)
         public BannerData[] banners = new BannerData[0]; // the home club's banners in the rafters
         public BoardData board = new BoardData();
         public string steel = "across"; // how the roof's trusses run: across, along or grid
         public int lowerRows; // rows in the lowest tier (0: worked out from the building's intimacy)
         public string[] extras = new string[0]; // the building's own features (Landmarks.cs)
+    }
+
+    /// The stadium an outdoor game is in, and the day's weather (src/engine/stadiums.ts).
+    [Serializable]
+    public class StadiumData
+    {
+        public string kind = ""; // football or baseball
+        public string name = "", city = "", title = "", year = ""; public int capacity;
+        public bool cfl, wrap; // a Canadian field; the upper decks go round the corners
+        public string[] sides = new string[0]; // football: far, near, left, right, each a letter a level from the field up (Stadium.cs)
+        public string main = ""; public float[] upper = { 0, 3 }, outfield = new float[0]; public float fence = 8; // baseball
+        public int rows = 30, upperRows = 20;
+        public string roof = "open", seat = "", wall = "", steel = "";
+        public string[] back = new string[0], extras = new string[0];
+        public string sky = "clear"; public bool day; // clear, overcast, snow, rain, wind, sun
+        public float temp = -2, cold, snow; // how cold the crowd is (0 to 1), and how much snow is lying about
+        public bool Is => !string.IsNullOrEmpty(kind);
+        public bool roofed => roof != "open";
     }
 
     /// The scoreboard: its shape seen from above and its size in feet, how many rings of lamps go round it, and whether it has screens underneath.

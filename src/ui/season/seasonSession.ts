@@ -18,6 +18,7 @@ import { placeMarquee } from "../../engine/season/schedule.ts";
 import leagueData from "../../data/leagueData.ts";
 import { create } from "zustand";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
+import { stadiumForUnity, type StadiumForUnity } from "../../engine/stadiums.ts";
 import { createSeason, refreshSimTeams, currentDay, injuredSet, simDay, simScheduledGame, prepareGame, recordGame, marqueeOf, type Season } from "../../engine/season/season.ts";
 import { startGame, PLAYOFF_OT, type GameSim, type CoachSide, type SimTeam, type GameConditions } from "../../engine/sim/engine.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
@@ -492,7 +493,7 @@ function liveSim(sim: GameSim, save: LiveSave, resumed: boolean, setup: LiveSetu
 }
 
 /** A game of yours being coached live: the league has played up to it, and it's held open until it ends. */
-export interface LiveGame { sim: GameSim; home: string; away: string; you: CoachSide; label: string; playoff: boolean; record: (s: Season) => void; resumeAt?: number; venue?: string /* an outdoor or Global Series game's own */ }
+export interface LiveGame { sim: GameSim; home: string; away: string; you: CoachSide; label: string; playoff: boolean; record: (s: Season) => void; resumeAt?: number; venue?: string /* an outdoor or Global Series game's own */; outdoor?: StadiumForUnity /* and the stadium it's in, as the 3D view builds it */ }
 let live: LiveGame | null = null;
 export const liveGame = () => live;
 // leaving the page mid-game loses it: the browser asks first (not the desktop app, where this would silently stop the window closing)
@@ -522,7 +523,7 @@ export function startLiveGame(gameId: number, label: string): LiveGame | null {
     const resumeAt = liveSim(sim, saved ?? { epoch: current!.epoch, year: s.year, key, tries, calls: [], shown: 0 }, !!saved, setup);
     const mq = marqueeOf(s, game);
     const scene = mq ? `. ${mq.name} at ${mq.venue}, ${mq.city}: ${weatherLine(mq, weatherFor(mq, s.seed))}` : "";
-    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label: label + scene, playoff: false, resumeAt, venue: mq ? `${mq.name}, ${mq.venue}, ${mq.city}` : undefined,
+    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label: label + scene, playoff: false, resumeAt, venue: mq ? `${mq.name}, ${mq.venue}, ${mq.city}` : undefined, outdoor: mq?.outdoor ? stadiumForUnity(mq, weatherFor(mq, s.seed), s.year) : undefined,
       record: (s2) => { recordGame(s2, game, setup, sim.result!); simDay(s2); } };
   });
   return live;
@@ -532,7 +533,7 @@ export function startLiveGame(gameId: number, label: string): LiveGame | null {
 export function seasonBefore(g: LiveGame): SeasonSoFar | undefined {
   const s = peekSeason();
   if (!s) return undefined;
-  const out: SeasonSoFar = { playoffs: g.playoff, venue: g.venue, records: {}, players: {}, goalies: {} };
+  const out: SeasonSoFar = { playoffs: g.playoff, venue: g.venue, outdoor: g.outdoor, records: {}, players: {}, goalies: {} };
   if (!g.playoff) for (const tri of [g.home, g.away]) { const r = s.records[tri]; if (r?.gp) out.records[tri] = `${r.w}-${r.l}-${r.otl}`; }
   for (const p of Object.values(g.playoff ? s.playoffStats : s.playerStats)) {
     if (p.team !== g.home && p.team !== g.away) continue;

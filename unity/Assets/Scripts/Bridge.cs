@@ -88,16 +88,16 @@ namespace Nhl3D
             arena.Build(setup.arena, setup.home, setup.away, this).SetParent(world, true);
             crowd = new GameObject("Crowd").AddComponent<Crowd>();
             crowd.transform.SetParent(world, false);
-            var staff = arena.rink.Staff(); staff.AddRange(arena.bowl.ushers); crowd.bowl = arena.bowl;
+            var staff = arena.rink.Staff(); staff.AddRange(arena.ushers); crowd.bowl = arena.bowl; crowd.cold = setup.arena.stadium.Is ? setup.arena.stadium.roof == "closed" ? 0.12f : setup.arena.stadium.cold : -1f;
             KitData hk = setup.home.kit, ak = setup.away.kit; // (what the fans have on that isn't a jersey is in the colours of their club's home one)
             crowd.Jerseys(setup.wear, setup.roles);
             crowd.Fill(arena.seats, staff, setup.arena.capacity, Mats.Hex(hk.fans, homeC), Mats.Hex(hk.fans2, homeC2), Mats.Hex(ak.fans, awayC), Mats.Hex(ak.fans2, awayC2));
             crowd.viewer = rig.Cam; crowd.mood = mood;
             if (!rig.GetComponent<IceMirror>()) rig.gameObject.AddComponent<IceMirror>();
             new GameObject("Contacts").AddComponent<Contact>().transform.SetParent(world, false);
-            rig.camHeight = setup.arena.camHeight; rig.camBack = setup.arena.camBack;
+            rig.stands = arena.stadium?.Close(); rig.blimp = arena.stadium != null && setup.arena.stadium.roof == "open" ? 400f : 0f; rig.camHeight = setup.arena.camHeight; rig.camBack = setup.arena.camBack;
             snow = Snow.Make(world); twine = new Twine(arena.rink.twine); going.Clear(); goals.Clear(); shooter = -1;
-            moment = GoalMoment.Make(world, arena, snow, homeC, homeC2); cup = StanleyCup.Make(world, homeC, homeC2); ModelSkater.Ceremony = ModelSkater.CupOut = ModelSkater.CupStands = false;
+            moment = GoalMoment.Make(world, arena, setup.arena.stadium, snow, homeC, homeC2); cup = StanleyCup.Make(world, homeC, homeC2); ModelSkater.Ceremony = ModelSkater.CupOut = ModelSkater.CupStands = false;
             ringMat = Mats.Unlit(Plates.Ring(), Color.white);
             ring = MeshKit.Prim(PrimitiveType.Quad, "CarrierRing", world, new Vector3(0, 0.06f, 0), new Vector3(5.2f, 5.2f, 1f), ringMat, Quaternion.Euler(90, 0, 0)).transform;
             ring.gameObject.SetActive(false);
@@ -182,6 +182,13 @@ namespace Nhl3D
             arena.reflection.RenderProbe();
             yield return null;
             crowd.everyone = false;
+        }
+
+        /// In the cold you can see them breathe.
+        void Breath(Vector2 at, float heading, float high, Vector2 vel, float dt)
+        {
+            float cold = setup.arena.stadium.cold; if (cold < 0.45f || setup.arena.stadium.roof == "closed" || Random.value > dt * 0.55f) return; var way = new Vector3(Mathf.Cos(heading * Mathf.Deg2Rad), 0, Mathf.Sin(heading * Mathf.Deg2Rad)); var from = new Vector3(at.x, high, at.y) + way * 0.9f;
+            for (int i = 0; i < 3; i++) snow.Smoke(from + Random.insideUnitSphere * 0.08f, new Vector3(vel.x, 0, vel.y) * 0.75f + way * Random.Range(1f, 2.4f) + Vector3.up * 0.3f, Random.Range(0.14f, 0.24f), 0.16f * cold, Random.Range(0.6f, 1.1f), false);
         }
 
         void AddRoles(RoleData[] add)
@@ -485,7 +492,7 @@ namespace Nhl3D
                 {
                     var o = spots[i];
                     s.floorY = o.floor; s.sit = o.sit; s.over = o.over; s.velocity = o.vel.sqrMagnitude > 1e-6f ? o.vel : new Vector2(1e-3f, 0f); s.carrying = false; s.soon = default; s.slowest = 99f; s.rival = null; s.near.Clear();
-                    s.Pose(o.pos, o.heading, Act.Bench, false, puck.position, Mathf.Max(gameDt, 1e-4f));
+                    s.Pose(o.pos, o.heading, Act.Bench, false, puck.position, Mathf.Max(gameDt, 1e-4f)); if (Rig.Outdoor && gameDt > 0) Breath(o.pos, o.heading, o.floor + 4.1f, Vector2.zero, gameDt);
                     continue;
                 }
                 s.sit = 0f; s.over = -1f;
@@ -495,6 +502,7 @@ namespace Nhl3D
                 s.velocity = p.vel; s.carrying = i == carrier; s.puckFree = carrier < 0; s.soon = soon[i]; s.slowest = p.slowest;
                 if (!inReplay) arena.rink.wear.Skate(i, bodies[i].pos);
                 Cuts(i, bodies[i].pos, p.vel, gameDt);
+                if (Rig.Outdoor && gameDt > 0) Breath(bodies[i].pos, p.heading, 5.5f, p.vel, gameDt);
                 s.Pose(bodies[i].pos, p.heading, p.act, hasPuck, i == carrier ? puck.position : puckRaw, Mathf.Max(gameDt, 1e-4f));
                 if (p.act == Act.Party && since < 11f || p.act == Act.Celebrate) { if (roles[i].team == "home") homeCheer = true; else if (roles[i].team == "away") awayCheer = true; }
                 if (roles[i].team == "home" && !inReplay && (scorer >= 0 ? roles[i].id == scorer : p.act == Act.Shoot || p.act == Act.Slap || p.act == Act.Tip)) shooter = i;

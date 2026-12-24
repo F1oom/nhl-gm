@@ -17,6 +17,7 @@ namespace Nhl3D
         readonly Lamp[] lamps = new Lamp[2]; // the left net's, then the right's
         readonly Transform[] cones = new Transform[Rig.Spots]; readonly Material[] coneMats = new Material[Rig.Spots]; readonly Vector3[] hangs = new Vector3[Rig.Spots], aims = new Vector3[Rig.Spots];
         readonly Vector4[] at = new Vector4[Rig.Spots], to = new Vector4[Rig.Spots], colour = new Vector4[Rig.Spots];
+        float lampsOn = Roof.LampGlow; bool open, outdoors, high; int burst; // (open: under the sun)
         Material beamMat, sparkle, roofLamps; MeshRenderer sparks; Color one, two; float turn, sweep, lit = -99f, home = -99f, clockWas; int net = -1, warm = 4; bool was, dark = true; Vector3 party, eyeWas;
         Landmarks.Shows own; Snow snow; bool fired; readonly List<LineRenderer> bolts = new List<LineRenderer>(); float jag;
 
@@ -42,9 +43,9 @@ namespace Nhl3D
             var m = new Mesh(); m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateBounds(); return m;
         }
 
-        public static GoalMoment Make(Transform world, ArenaBuilder arena, Snow snow, Color homeC, Color homeC2)
+        public static GoalMoment Make(Transform world, ArenaBuilder arena, StadiumData setup, Snow snow, Color homeC, Color homeC2)
         {
-            var g = new GameObject("GoalMoment").AddComponent<GoalMoment>(); g.transform.SetParent(world, false); g.snow = snow; g.own = arena.shows; g.roofLamps = arena.roof.glow;
+            var g = new GameObject("GoalMoment").AddComponent<GoalMoment>(); g.transform.SetParent(world, false); g.snow = snow; g.own = arena.shows; g.roofLamps = arena.lamps; g.lampsOn = g.roofLamps.GetFloat("_Glow"); g.outdoors = arena.stadium != null; g.open = g.outdoors && setup.day; g.high = g.outdoors && setup.roof == "open";
             g.one = Light(homeC); g.two = Light(homeC2); if (Mathf.Abs(g.one.r - g.two.r) + Mathf.Abs(g.one.g - g.two.g) + Mathf.Abs(g.one.b - g.two.b) < 0.5f) g.two = new Color(0.95f, 0.97f, 1f);
             // the red lights, on the glass behind each net: a black foot, a chrome ring, the ribbed dome, and the mirror that turns in it
             g.beamMat = Mats.Own("NHL/Beam"); g.beamMat.SetFloat("_Fade", 1.7f); var cone = Cone(0.1f);
@@ -59,11 +60,11 @@ namespace Nhl3D
                 l.beam = MeshKit.Obj("LampBeam", g.transform, cone, g.beamMat, false).transform; l.beam.localPosition = l.at + Vector3.up * 1.15f; l.beam.localScale = new Vector3(5.5f, 3.4f, 30f); l.beam.gameObject.SetActive(false);
             }
             // the spotlights: four on the walks over the ice, and two over the middle that look for the scorer
-            float y = arena.roof.hang - 2.4f; var spot = Cone(0.03f);
+            float y = arena.hang - 2.4f; var spot = Cone(0.03f);
             for (int i = 0; i < Rig.Spots; i++)
             {
                 g.hangs[i] = i < 4 ? new Vector3((i % 2 * 2 - 1) * 52f, y, (i / 2 * 2 - 1) * 34f) : new Vector3(i == 4 ? -16f : 16f, y, i == 4 ? 40f : -40f); g.coneMats[i] = Mats.Own("NHL/Beam"); g.coneMats[i].SetFloat("_Fade", 0.75f);
-                g.cones[i] = MeshKit.Obj("Spot", g.transform, spot, g.coneMats[i], false).transform; g.cones[i].localPosition = g.hangs[i]; g.cones[i].gameObject.SetActive(false);
+                g.cones[i] = MeshKit.Obj("Spot", g.transform, spot, g.coneMats[i], false).transform; if (i < 4 && g.outdoors && setup.roof == "open") g.hangs[i] = arena.stadium.TowerBy(new Vector3((i % 2 * 2 - 1) * 110f, 125f, (i / 2 * 2 - 1) * 215f)); g.cones[i].localPosition = g.hangs[i]; g.cones[i].gameObject.SetActive(false);
             }
             // the sparkle: cameras in the seats and strobes along the walks
             var v = new List<Vector3>(); var q = new List<Vector4>(); var tri = new List<int>(); var rng = new System.Random(7); float U() => (float)rng.NextDouble();
@@ -104,15 +105,15 @@ namespace Nhl3D
 
             // the home side's moment (not when the game is running so fast that it would all be a blink)
             if (cheer && !replay && speed <= 4f && clock - home > 12f) { home = clock; fired = false; party = scorer; sweep = 0; }
-            float e = replay ? 99f : clock - home, level = e < 0 || e > Over ? 0 : Ease(Down, Dark, e) * (1 - Ease(Up, Over, e)); Level = level; if (Calm) level *= 0.5f;
+            float e = replay ? 99f : clock - home, level = e < 0 || e > Over ? 0 : Ease(Down, Dark, e) * (1 - Ease(Up, Over, e)); if (open) level = 0; Level = level; if (Calm) level *= 0.5f; // (nobody turns the sun down)
             if (level > 0) party = Vector3.Lerp(party, scorer, 1f - Mathf.Exp(-dt * 5f));
             // the two on the scorer hang where they light his face for whichever camera is on: they move when the picture cuts
-            if ((eye - eyeWas).sqrMagnitude > 200f) for (int i = 4; i < Rig.Spots; i++) { var s = eye - party; s.y = 0; s = Quaternion.Euler(0, i == 4 ? -38f : 38f, 0) * s.normalized * 40f; hangs[i] = new Vector3(Mathf.Clamp(party.x + s.x, -98f, 98f), hangs[i].y, Mathf.Clamp(party.z + s.z, -42f, 42f)); cones[i].localPosition = hangs[i]; }
+            if ((eye - eyeWas).sqrMagnitude > 200f) for (int i = 4; i < Rig.Spots; i++) { var s = eye - party; s.y = 0; s = Quaternion.Euler(0, i == 4 ? -38f : 38f, 0) * s.normalized * 40f; hangs[i] = new Vector3(Mathf.Clamp(party.x + s.x, -98f, 98f), hangs[i].y, Mathf.Clamp(party.z + s.z, -42f, 42f)); if (high) hangs[i] = new Vector3(party.x + s.x * 4.5f, 150f, party.z + s.z * 4.5f); cones[i].localPosition = hangs[i]; }
             eyeWas = eye;
             if (level > 0 || dark)
             {
                 float swell = Calm ? 0.8f : 0.8f + 0.2f * Mathf.Sin(sweep * 4.2f); // the seats, washed in the club's colour, breathing slowly
-                Rig.Down(level, one * (0.3f * swell)); roofLamps.SetFloat("_Glow", Mathf.Lerp(Roof.LampGlow, 0.22f, level)); Spots(level, first); dark = level > 0;
+                Rig.Down(level, one * (0.3f * swell)); roofLamps.SetFloat("_Glow", Mathf.Lerp(lampsOn, 0.22f, level)); Spots(level, first); dark = level > 0;
             }
             else if (first || cones[0].gameObject.activeSelf) Spots(0, first);
             sweep += dt;
@@ -127,7 +128,7 @@ namespace Nhl3D
                 Vector3 aim; float t = sweep;
                 if (i >= 4) aim = party + new Vector3(i == 4 ? -1.5f : 1.5f, 2f, 0);
                 else if (Calm) aim = new Vector3(hangs[i].x * 0.7f, 0, hangs[i].z * 0.4f);
-                else { float g = t * 1.25f * (i % 2 == 0 ? 1f : -1f) + i * 1.7f; aim = new Vector3(hangs[i].x * 0.55f + Mathf.Cos(g) * 44f, 0, Mathf.Sin(g * 1.31f) * 46f); aim.y = Mathf.Max(0, Mathf.Abs(aim.z) - 42f) * 0.6f; }
+                else { float g = t * 1.25f * (i % 2 == 0 ? 1f : -1f) + i * 1.7f; aim = new Vector3(Mathf.Clamp(hangs[i].x * 0.55f, -60f, 60f) + Mathf.Cos(g) * 44f, 0, Mathf.Sin(g * 1.31f) * 46f); aim.y = Mathf.Max(0, Mathf.Abs(aim.z) - 42f) * 0.6f; }
                 aims[i] = aim; var d = aim - hangs[i]; float far = d.magnitude, wide = i >= 4 ? 7.5f : 9f; d /= far;
                 var c = i >= 4 ? new Color(1f, 0.98f, 0.94f) * 0.62f : (i == 1 || i == 2 ? two : one) * 1.35f; c *= level;
                 at[i] = hangs[i]; to[i] = new Vector4(d.x, d.y, d.z, far / Mathf.Sqrt(far * far + wide * wide)); colour[i] = c;
@@ -147,6 +148,12 @@ namespace Nhl3D
                 fired = true; var d = own.gunWay;
                 for (int i = 0; i < 90; i++) { float u = Random.value; snow.Smoke(own.gun + d * (u * 1.5f) + Random.insideUnitSphere * 0.5f, d * Random.Range(4f, 52f) * (0.35f + u) + Random.insideUnitSphere * (4f + 10f * u) + Vector3.up * 2f, Random.Range(0.6f, 1.9f), Random.Range(0.14f, 0.38f), Random.Range(1.8f, 4.4f), i > 60); }
             }
+            // outdoors: jets of fire at the corners of the deck, one pair after another
+            if (outdoors && !Calm && e > 0.3f && e < 5f)
+            {
+                int now = (int)((e - 0.3f) / 0.55f); if (now != burst || e < 0.35f && burst != 0) { burst = now; if (now < 8) foreach (float s in new[] { -1f, 1f }) { var at = new Vector3(s * (now % 2 == 0 ? 112f : 60f), 0.5f, 66f); for (int i = 0; i < 70; i++) { float u = Random.value; snow.Flame(at + Vector3.up * u * 2f, new Vector3(Random.Range(-3f, 3f), 8f + 66f * u, Random.Range(-3f, 3f)), Mathf.Lerp(2.4f, 1.1f, u) * Random.Range(0.7f, 1.3f), Random.Range(0.35f, 0.95f)); } } }
+            }
+            else burst = -1;
             if (bolts.Count == 0) return;
             bool on = level > 0.4f && !Calm; jag -= Time.deltaTime; bool again = jag <= 0; if (again) jag = 0.09f;
             for (int i = 0; i < bolts.Count; i++)
@@ -157,6 +164,6 @@ namespace Nhl3D
             }
         }
 
-        void OnDestroy() { Rig.Apply(); foreach (var l in lamps) if (l != null) Destroy(l.dome); foreach (var m in coneMats) Destroy(m); Destroy(beamMat); Destroy(sparkle); }
+        void OnDestroy() { Rig.Rest(); foreach (var l in lamps) if (l != null) Destroy(l.dome); foreach (var m in coneMats) Destroy(m); Destroy(beamMat); Destroy(sparkle); }
     }
 }

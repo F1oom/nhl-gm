@@ -24,7 +24,10 @@ Shader "NHL/House"
             half4 frag (v2f i, fixed face : VFACE) : SV_Target
             {
                 half3 n = i.n / max(length(i.n), 1e-3) * (face > 0 ? 1 : -1); half glow = saturate((i.c.a - 0.5) * 2);
-                return half4(min(max(i.c.rgb * lerp(RigLight(i.w, n, _WorldSpaceLightPos0.xyz, 1) + _Spot * (0.45 + 0.55 * saturate(n.y * 0.5 + 0.5)), _Glow, glow), 0), 8), 1);
+                if (_RigOpen > 0.5) i.c.rgb = RigSnow(i.w, n, i.c.rgb, glow > 0.02 ? 0 : i.c.a > 0.2 ? 0.45 : 1); // (steps people have walked on have less)
+                half3 c = i.c.rgb * lerp(RigLight(i.w, n, _WorldSpaceLightPos0.xyz, 1) + _Spot * (0.45 + 0.55 * saturate(n.y * 0.5 + 0.5)), _Glow, glow);
+                if (_RigOpen > 0.5) c = RigAir(i.w, c);
+                return half4(min(max(c, 0), 8), 1);
             }
             ENDCG
         }

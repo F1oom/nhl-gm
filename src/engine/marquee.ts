@@ -221,9 +221,10 @@ export function weatherFor(g: MarqueeGame, seed: number): Weather {
   const month = g.kind === "heritage" ? 0 : g.kind === "winter" ? 1 : 2;
   const afternoon = g.kind === "winter" ? rng.chance(0.6) : rng.chance(0.25);
   const base = v?.temp[month] ?? 2;
+  const warm = !!v && Math.min(...v.temp) >= 10; // (California, Florida, the desert: palm trees, and never snow)
   const temp = Math.round(base + (rng.next() + rng.next() + rng.next() - 1.5) * 6 + (afternoon ? 2 : 0));
   const roll = rng.next();
-  const sky: Sky = temp <= 1 && roll < 0.16 ? "snow" : temp > 2 && roll < 0.14 ? "rain" : roll < 0.28 ? "wind" : afternoon && roll < 0.5 ? "sun" : roll < 0.7 ? "overcast" : "clear";
+  const sky: Sky = temp <= 1 && !warm && roll < 0.16 ? "snow" : temp > 2 && roll < 0.14 ? "rain" : roll < 0.28 ? "wind" : afternoon && roll < 0.5 ? "sun" : roll < 0.7 ? "overcast" : "clear";
   // the ice: best a few degrees below freezing; warm air, rain and sun soften it, snow piles up on it as the game goes
   let start = 0.95 - Math.max(0, temp - 0) * 0.012 - Math.max(0, -12 - temp) * 0.005;
   if (sky === "rain") start -= 0.08;

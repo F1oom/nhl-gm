@@ -18,6 +18,7 @@
  * Capacities are the hockey figures most sources give (several vary).
  */
 import type { TeamId } from "./types.ts";
+import type { StadiumForUnity } from "./stadiums.ts";
 
 export type Tier = "lower" | "club" | "upper" | "gondola" | "bridge";
 export type PressSpot = "gondola" | "press-level" | "top" | "bridge";
@@ -121,11 +122,13 @@ export function arenaFor(tri: TeamId): ArenaProfile {
 }
 
 /** The arena as Unity is told of it (unity/Assets/Scripts/MatchData.cs, ArenaData). */
-export function arenaForUnity(tri: TeamId, banners: { kind: string; top: string; big: string }[]) {
+export function arenaForUnity(tri: TeamId, banners: { kind: string; top: string; big: string }[], outdoor?: StadiumForUnity) {
   const a = arenaFor(tri);
   return {
     name: a.name, city: a.city, capacity: a.capacity, tiers: a.tiers, suiteRings: a.suiteRings, scoreboard: a.scoreboard, scoreboardSize: a.scoreboardSize, roof: a.roof, press: a.press,
     camHeight: a.camera.height, camBack: a.camera.back, intimacy: a.intimacy, banners,
     board: { ...BOARDS[a.scoreboardSize], ...a.board }, steel: a.steel ?? "across", lowerRows: a.lowerRows ?? 0, extras: a.extras ?? [],
+    // an outdoor game's stadium stands in for the building (stadiums.ts)
+    ...(outdoor ? { name: outdoor.name, city: outdoor.city, capacity: outdoor.capacity, camHeight: 50, camBack: 88, banners: [], stadium: outdoor } : {}),
   };
 }

@@ -64,6 +64,9 @@ namespace Nhl3D
         /// Gun smoke: it rolls out, hangs and thins. `hot`: lit from inside as it leaves.
         public void Smoke(Vector3 from, Vector3 v, float size, float solid, float life, bool hot) => Add(from, v, size, solid, life, 2.6f, hot ? 3 : 2, 1.9f, -0.7f);
 
+        /// A lick of fire.
+        public void Flame(Vector3 from, Vector3 v, float size, float life) => Add(from, v, size, 0.8f, life, 0.9f, 4, 1.7f, 3f);
+
         /// Blades cutting ice (a hard turn, a push off): a few flecks low to the ice, thrown the way he's sliding. `hard` 0 to 1.
         public void Carve(Vector2 at, Vector2 vel, Vector2 push, float hard)
         {

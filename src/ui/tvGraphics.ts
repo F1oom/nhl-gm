@@ -19,6 +19,7 @@ import type { ShootoutView, Stoppage } from "./useMatchPlayback.ts";
 import { DEAD, PS, SHOOTOUT } from "../engine/choreo/choreo.ts";
 import { CUP } from "../engine/choreo/cup.ts";
 import { REVIEW_LABEL } from "../engine/sim/review.ts";
+import type { StadiumForUnity } from "../engine/stadiums.ts";
 
 export type GoalEvent = Extract<GameEvent, { type: "goal" }>;
 export type PenaltyEvent = Extract<GameEvent, { type: "penalty" }>;
@@ -30,7 +31,7 @@ export interface ScoreBug { period: number; remaining: number; shots: { home: nu
 export interface Sent { from: number; to: number; title: string; line: string; tri?: string; goal?: GoalEvent }
 
 /** The season up to tonight, for a game that counts: each club's record, and the players' totals before it. */
-export interface SeasonSoFar { playoffs: boolean; venue?: string /* where it's played, when that isn't the home club's arena */; records: Record<string, string>; players: Record<number, { g: number; a: number }>; goalies: Record<number, string> }
+export interface SeasonSoFar { playoffs: boolean; venue?: string /* where it's played, when that isn't the home club's arena */; outdoor?: StadiumForUnity; records: Record<string, string>; players: Record<number, { g: number; a: number }>; goalies: Record<number, string> }
 
 export type Graphic =
   | { kind: "matchup"; key: string }

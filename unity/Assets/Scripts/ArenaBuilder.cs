@@ -11,7 +11,10 @@ namespace Nhl3D
     {
         public const float HL = 100f, HW = 42.5f, CORNER = 28f;
         public Bowl bowl; public Screens screens;
-        public List<Seat> seats => bowl.seats; // every seat there is
+        public Stadium stadium; // outdoors: instead of the bowl and the roof
+        public List<Seat> seats => stadium != null ? stadium.seats : bowl.seats; // every seat there is
+        public List<(Vector3 pos, Vector3 face, int job, bool home)> ushers => stadium != null ? stadium.ushers : bowl.ushers;
+        public Material lamps => stadium != null ? stadium.glow : roof.glow; public float hang => stadium != null ? 92f : roof.hang; // the game's lights, and how high the ones for a goal are
         public float bowlTop; // height of the last row
         public Transform root;
         public ReflectionProbe reflection;
@@ -25,6 +28,8 @@ namespace Nhl3D
         {
             root = new GameObject("Arena").transform;
             Color homeC = Mats.Hex(home.primary, new Color(0.2f, 0.2f, 0.3f)), homeC2 = Mats.Hex(home.secondary, Color.white);
+
+            if (a.stadium != null && a.stadium.Is) return Outdoors(a.stadium, home, away, homeC, homeC2, host);
 
             // the first rows make way for the benches and the penalty boxes: back to the first row at least 9 ft behind the boards
             float tight = Mathf.Clamp01(a.intimacy), row0 = 7f - tight * 2f; pitRows = Mathf.CeilToInt((9f - row0) / LowerDepth);
@@ -40,6 +45,18 @@ namespace Nhl3D
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) if (r.name == "Ice" || r.name == "Stands" || r.name == "Seats") r.gameObject.layer = Screens.Seen;
             Lights(a);
             // the arena's many lights leave no hard shadows from the building: only the players cast them
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return root;
+        }
+
+        /// An outdoor game: the rink on its own in the middle of a field, the stands well back from it, and the sky.
+        Transform Outdoors(StadiumData d, ClubData home, ClubData away, Color homeC, Color homeC2, MonoBehaviour host)
+        {
+            screens = Screens.Make(root, home, away, d); stadium = new Stadium(root, d, screens, homeC, homeC2); bowlTop = stadium.top; shows = new Landmarks.Shows(); Landmarks.Where.Clear();
+            rink = new Rink(root, home, away, 7f, 14.6f, 4.8f, 34.5f, host);
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) if (r.name == "Ice" || r.name == "Stands" || r.name == "Seats") r.gameObject.layer = Screens.Seen;
+            var key = Lights(null); reflection.size = new Vector3(620, 260, 560); reflection.farClipPlane = 4000f; reflection.transform.localPosition = new Vector3(0, 9, 0); RenderSettings.fog = false;
+            Outside.Make(root, d, stadium, screens, homeC, homeC2, key);
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return root;
         }
@@ -64,7 +81,7 @@ namespace Nhl3D
         /// Swung into the box: 0 shut, 1 wide open.
         public static void Swing(Transform door, bool home, float open) { if (door) door.localRotation = Quaternion.Euler(0f, (home ? -1f : 1f) * 88f * Mathf.SmoothStep(0f, 1f, open), 0f); }
 
-        void Lights(ArenaData a)
+        Light Lights(ArenaData a)
         {
             // the ice reflects the bowl, the lamps and the boards (rendered once the arena is built)
             var probeGo = new GameObject("IceReflection");
@@ -95,7 +112,7 @@ namespace Nhl3D
             key.transform.rotation = Quaternion.Euler(76, 20, 0); // the roof lights are overhead: short shadows just under the players
             key.intensity = 1f; key.color = Color.white;
             key.shadows = LightShadows.Soft; key.shadowStrength = 0.85f;
-            key.shadowBias = 0.03f; key.shadowNormalBias = 0.2f;
+            key.shadowBias = 0.03f; key.shadowNormalBias = 0.2f; return key;
         }
     }
 }

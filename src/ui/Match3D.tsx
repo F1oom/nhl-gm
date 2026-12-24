@@ -148,7 +148,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     clips.current = new Map(); scanned.current = 0; sentKeys.current = new Set(); sentStops.current = new Set(); sentCup.current = false; setSent([]);
     const crowd = standsFor(homeTri, awayTri, wear.current);
     u.SendMessage("Bridge", "LoadMatch", JSON.stringify({
-      arena: arenaForUnity(homeTri, bannersFor(homeTri)), wear: crowd.wear,
+      arena: arenaForUnity(homeTri, bannersFor(homeTri), season?.outdoor), wear: crowd.wear,
       home: club(homeTri), away: club(awayTri),
       roles: c.roles.map(roleJson),
     }));
