@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useGm } from "./store.ts";
 import { teamByTri, TEAMS } from "./league.ts";
+import { useNav } from "./nav.ts";
 import FranchiseHistory, { RealChampions } from "./FranchiseHistory.tsx";
 import PlayerLink from "./PlayerLink.tsx";
 import type { AwardWinner } from "../engine/season/awards.ts";
@@ -62,7 +63,7 @@ export default function History() {
                     <td className="l strong"><TeamLink tri={s.champion} label={shortName(s.champion)} /></td>
                     <td className="l"><TeamLink tri={s.awards.presidentsTeam} label={shortName(s.awards.presidentsTeam)} /><div className="xs faint">{s.awards.presidentsDetail}</div></td>
                     {AWARDS.map(([k]) => <td key={k} className="l">{winner(s.awards[k])}</td>)}
-                    <td className="l">{s.userTeam ? <>{shortName(s.userTeam)}<div className="xs muted">{s.userResult.replace(/^\W+\s*/u, "")}</div></> : <span className="faint">-</span>}</td>
+                    <td className="l">{s.userTeam ? <>{shortName(s.userTeam)}<div className="xs muted">{s.userResult.replace(/^\W+\s*/u, "")}</div>{s.teams && <button type="button" className="linkish xs" onClick={() => useNav.getState().openBook(s.year)}>Yearbook</button>}</> : <span className="faint">-</span>}</td>
                   </tr>
                 ))}
               </tbody>

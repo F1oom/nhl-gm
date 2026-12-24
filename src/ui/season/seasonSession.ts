@@ -60,6 +60,7 @@ import { afterBreak } from "../breakOffice.ts";
 import { afterStory, intensityMap } from "../storyOffice.ts";
 import { afterNews } from "../newsOffice.ts";
 import { afterFrontOffice } from "../frontOfficeDesk.ts";
+import { keepYearbook } from "../yearbookOffice.ts";
 import { saveStorage } from "../saveStore.ts";
 import { keepTape } from "../tapes.ts";
 import { pickedJerseys } from "../kitRoom.ts";
@@ -720,6 +721,7 @@ function simFinish(season: Season, before: SimSnapshot | null, wasRegular: boole
   afterFrontOffice(season); // AI clubs on the hot seat may fire their coaches
   afterNews(before, season); // Around the League: big nights, streaks, injuries, milestones, weekly columns
   afterPress(before, season); // press conferences, fan mood and the beat writers' headlines
+  keepYearbook(season); // season over, and everything about it told: its yearbook
   if (wasRegular) { trackChemistry(season); updateRankings(season, season.phase !== "regular"); } // a final ranking when the regular season ends
   useSeasonTick.setState((t) => ({ n: t.n + 1 }));
 }

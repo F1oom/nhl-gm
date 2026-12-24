@@ -54,7 +54,7 @@ export default function SeasonReview() {
 
       <div className="cols cols-main" style={{ marginTop: "var(--sp-4)" }}>
         <section className="sheet">
-          <div className="sheet-head"><h2>How it went</h2><span className="note">{rv.story.length} moments</span></div>
+          <div className="sheet-head"><h2>How it went</h2><span className="note">{rv.story.length} moments</span><div className="tools"><button type="button" className="btn btn-sm" onClick={() => useNav.getState().openBook(season.year)}>Open the yearbook</button></div></div>
           {rv.story.length === 0 ? <div className="empty">A quiet year.</div> : (
             <ol className="review-story">{rv.story.map((s, i) => (
               <li key={i} className={s.tone ?? ""}>
