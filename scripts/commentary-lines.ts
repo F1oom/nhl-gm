@@ -2,13 +2,21 @@
  * Writes docs/commentary-lines.md from the script (src/ui/commentaryLines.ts): every line, its caption, what its clip
  * would cost and whether it's been made. Run it after changing the script:  node --import tsx scripts/commentary-lines.ts
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { MOMENTS, SCRIPT, lineId, type Line } from "../src/ui/commentaryLines.ts";
 
 /** What a clip costs: a credit a character, its delivery tag ("[excited] ") counted too, in case it's charged for. */
 export const credits = (tone: string, line: Line) => line.say.length + (tone ? tone.length + 3 : 0);
 
-export function page(clips: Record<string, unknown> = {}): string {
+/** The clips made so far (scripts/commentary-voice.ts): whose voice, and what each one says. */
+export interface Clips { voice?: { id: string; name: string }; model?: string; clips: Record<string, { said: string; seconds: number }> }
+export function readClips(root = "."): Clips {
+  const at = join(root, "public", "commentary", "clips.json");
+  return existsSync(at) ? (JSON.parse(readFileSync(at, "utf8")) as Clips) : { clips: {} };
+}
+
+export function page(clips: Record<string, unknown> = readClips().clips): string {
   const all = MOMENTS.flatMap((m) => SCRIPT[m].lines.map((line, i) => ({ id: lineId(m, i), cost: credits(SCRIPT[m].tone, line) })));
   const done = all.filter((x) => clips[x.id]), sum = (xs: typeof all) => xs.reduce((n, x) => n + x.cost, 0);
   const out = ["# Commentary lines", "",
