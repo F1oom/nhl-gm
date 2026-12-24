@@ -540,6 +540,8 @@ export function seasonBefore(g: LiveGame): SeasonSoFar | undefined {
   const s = peekSeason();
   if (!s) return undefined;
   const out: SeasonSoFar = { playoffs: g.playoff, venue: g.venue, outdoor: g.outdoor, records: {}, players: {}, goalies: {} };
+  const gm = useGm.getState(), everyone = effectivePlayers(gm); out.captains = {};
+  for (const tri of [g.home, g.away]) { const c = captaincyFor(gm, tri, everyone.filter((p) => p.team === tri)).captain; if (c != null) out.captains[tri] = c; }
   if (!g.playoff) for (const tri of [g.home, g.away]) { const r = s.records[tri]; if (r?.gp) out.records[tri] = `${r.w}-${r.l}-${r.otl}`; }
   for (const p of Object.values(g.playoff ? s.playoffStats : s.playerStats)) {
     if (p.team !== g.home && p.team !== g.away) continue;

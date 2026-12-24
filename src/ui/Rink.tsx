@@ -7,6 +7,8 @@ import { RinkPlay, type Man, type Picture } from "./rinkPlay.ts";
 import { playerInfo } from "./playerInfo.ts";
 import { teamByTri } from "./league.ts";
 import { USUAL, kitFor, type Jerseys } from "./kitRoom.ts";
+import type { PregameTimes } from "../engine/choreo/pregame.ts";
+import { pregameDark, pregameLit, type PregameShow } from "./pregame.ts";
 
 interface RinkProps {
   recentShots: GameEvent[];
@@ -21,6 +23,8 @@ interface RinkProps {
   awayColor: string;
   nameOf: (id: number) => string;
   jerseys?: Jerseys;
+  pregame?: PregameTimes | null; // a show comes before the game
+  intro?: { show: PregameShow; at: number } | null; // it’s on: what’s in it, and how many seconds in
 }
 
 // pseudo-random but stable per event, so markers don't jump each frame
@@ -56,11 +60,17 @@ const SCRATCH = 6; // dots to a foot, for the marks the skates leave
 const [W, H] = [202, 87]; // the drawing's size in feet, a foot of it round the rink
 
 /** The players and the puck, drawn over the markings. */
-function draw(g: CanvasRenderingContext2D, px: number, pic: Picture, looks: { home: Look; away: Look }, ice: HTMLCanvasElement, font: string, beat: number, calm: boolean, big: number) {
+function draw(g: CanvasRenderingContext2D, px: number, pic: Picture, looks: { home: Look; away: Look }, ice: HTMLCanvasElement, font: string, beat: number, calm: boolean, big: number, night: { dark: number; lit: ReadonlySet<number> } | null) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height);
   g.setTransform(px, 0, 0, px, px, px); // feet, from the rink's corner
   g.drawImage(ice, 0, 0, 200, 85);
   const { men, puck, trail, carrier } = pic;
+  // the house lights down before the game, and the spotlight on whoever's being introduced
+  if (night && night.dark > 0) {
+    g.save(); g.fillStyle = `rgba(7,11,17,${0.8 * night.dark})`; g.fillRect(-1, -1, W, H); g.globalCompositeOperation = "destination-out";
+    for (const m of men) if (night.lit.has(m.id)) { const s = g.createRadialGradient(m.x, m.y, 2, m.x, m.y, night.lit.size > 2 ? 9 : 14); s.addColorStop(0, "rgba(0,0,0,0.95)"); s.addColorStop(0.6, "rgba(0,0,0,0.7)"); s.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = s; g.fillRect(m.x - 15, m.y - 15, 30, 30); }
+    g.restore();
+  }
   const R = (m: Man) => big * (m.kind === "G" ? 2.75 : m.side === "ref" ? 1.6 : 2.4);
   // carried, the puck is on the blade of his stick (the men are drawn bigger than life, so it'd be under him)
   let [px0, py0] = [puck.x, puck.y]; if (carrier && carrier.kind !== "G" && puck.z < 0.6) { const far = Math.hypot(puck.x - carrier.x, puck.y - carrier.y), out = R(carrier) + 2.6; if (far < out + 1.5) { px0 = carrier.x + Math.cos(carrier.face + 0.3) * out; py0 = carrier.y + Math.sin(carrier.face + 0.3) * out; } }
@@ -75,7 +85,7 @@ function draw(g: CanvasRenderingContext2D, px: number, pic: Picture, looks: { ho
   if (carrier) { const c = looks[carrier.side === "home" ? "home" : "away"]; g.beginPath(); g.arc(carrier.x, carrier.y, R(carrier) + 1.15, 0, 7); g.strokeStyle = c.body === "#ffffff" ? c.trim : c.body; g.lineWidth = 0.5; g.stroke(); }
 
   for (const m of [...men].sort((a, b) => Number(b.side === "ref") - Number(a.side === "ref") || a.y - b.y)) {
-    const r = R(m); g.save(); g.translate(m.x, m.y);
+    const r = R(m); g.save(); g.translate(m.x, m.y); if (night && !night.lit.has(m.id)) g.globalAlpha = 1 - 0.6 * night.dark;
     if (m.side === "ref") {
       g.beginPath(); g.arc(0, 0, r, 0, 7); g.fillStyle = "#f7f9fb"; g.fill(); g.save(); g.clip(); g.fillStyle = "#23282e"; for (let i = -2; i <= 2; i++) g.fillRect(i * 0.95 - 0.22, -r, 0.44, r * 2); g.restore(); g.lineWidth = 0.28; g.strokeStyle = "#23282e"; g.stroke(); g.restore(); continue;
     }
@@ -99,6 +109,7 @@ function draw(g: CanvasRenderingContext2D, px: number, pic: Picture, looks: { ho
     g.restore();
   }
 
+  if (night) return; // (it's in the linesman's pocket)
   // the puck, its streak when it's really moving, and its shadow when it's in the air
   if (trail.length) {
     const far = Math.hypot(puck.x - trail[trail.length - 1][0], puck.y - trail[trail.length - 1][1]); let [x, y] = [px0, py0]; g.lineCap = "round";
@@ -115,7 +126,7 @@ function draw(g: CanvasRenderingContext2D, px: number, pic: Picture, looks: { ho
  * behind the net. Home attacks right, away attacks left. Each shot is marked where it was taken with a streak toward
  * the net; goals flash, and the rest fade out after a couple of real seconds whatever the playback speed.
  */
-export default function Rink({ recentShots, events, clock, show, speed = 45, period, shootout = false, homeTri, awayTri, homeColor, awayColor, nameOf, jerseys = USUAL }: RinkProps) {
+export default function Rink({ recentShots, events, clock, show, speed = 45, period, shootout = false, homeTri, awayTri, homeColor, awayColor, nameOf, jerseys = USUAL, pregame = null, intro = null }: RinkProps) {
   const canvas = useRef<HTMLCanvasElement>(null), tag = useRef<HTMLSpanElement>(null), play = useRef<RinkPlay | null>(null);
   const ice = useRef<HTMLCanvasElement | null>(null), last = useRef<{ show: number; period: number; men: Map<number, [number, number]> }>({ show: -1, period: 0, men: new Map() });
   const named = useRef<{ role: number; next: number; since: number }>({ role: -1, next: -1, since: 0 });
@@ -129,7 +140,7 @@ export default function Rink({ recentShots, events, clock, show, speed = 45, per
 
   useLayoutEffect(() => {
     const el = canvas.current, label = tag.current; if (!el || !label || !size || !events?.length) return;
-    if (!play.current?.holds(events, show)) { play.current = new RinkPlay({ home: homeTri, away: awayTri, events, info: playerInfo }); last.current = { show: -1, period: 0, men: new Map() }; ice.current = null; }
+    if (!play.current?.holds(events, show)) { play.current = new RinkPlay({ home: homeTri, away: awayTri, events, info: playerInfo, pregame }); last.current = { show: -1, period: 0, men: new Map() }; ice.current = null; }
     const p = play.current; if (!p.feed(show)) { const r = requestAnimationFrame(() => setBehind((n) => n + 1)); label.hidden = true; return () => cancelAnimationFrame(r); } // (joined partway through, or skipped ahead: a moment to catch up)
     const w = size, h = Math.round((size * H) / W); if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
     const g = el.getContext("2d"), pic = p.picture(show, speed, shootout); if (!g) return;
@@ -146,7 +157,7 @@ export default function Rink({ recentShots, events, clock, show, speed = 45, per
       }
     }
     last.current = { show, period, men: new Map(pic.men.map((m) => [m.role, [m.x, m.y]])) };
-    draw(g, w / W, pic, looks, ice.current, getComputedStyle(el).fontFamily, performance.now() / 1000, calm, Math.min(1.5, Math.max(1, 560 / el.clientWidth)));
+    draw(g, w / W, pic, looks, ice.current, getComputedStyle(el).fontFamily, performance.now() / 1000, calm, Math.min(1.5, Math.max(1, 560 / el.clientWidth)), intro && { dark: pregameDark(intro.at, intro.show.times), lit: new Set(pregameLit(intro.show, intro.at)) });
 
     // the name of the man with the puck, once he's had it a moment (at high speeds it goes round too fast to read)
     const n = named.current, now = performance.now(), c = pic.carrier; if ((c?.role ?? -1) !== n.next) { n.next = c?.role ?? -1; n.since = now; } if (n.next === n.role || now - n.since > 220) n.role = n.next;

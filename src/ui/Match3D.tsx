@@ -19,6 +19,7 @@ import type { GameEvent } from "../engine/sim/events.ts";
 import type { Stoppage } from "./useMatchPlayback.ts";
 import { Choreographer, REPLAY, deadBefore, highlightsBefore, replayLength, stopCause, type Frame, type Role } from "../engine/choreo/choreo.ts";
 import { CUP, type CupNight } from "../engine/choreo/cup.ts";
+import type { PregameTimes } from "../engine/choreo/pregame.ts";
 import { stopPlan, type StopPlan } from "../engine/choreo/broadcast.ts";
 import { arenaFor, arenaForUnity } from "../engine/arenas.ts";
 import { saveStorage } from "./saveStore.ts";
@@ -29,6 +30,7 @@ import type { KitJson } from "./kitArt.ts";
 import type { ArenaSound } from "./arenaSound.ts";
 import { IceSounds, type IceSound } from "../engine/choreo/iceSounds.ts";
 import { bannersFor, clubFor3D, prepLogos, roleFor3D } from "./scene3d.ts";
+import type { PregameShow } from "./pregame.ts";
 import PhotoMode from "./PhotoMode.tsx";
 import { No3D, putAway3D, show3D, type UnityInstance } from "./engine3d.ts";
 import { mmss, periodName, type GoalEvent, type ScoreBug, type SeasonSoFar, type Sent } from "./tvGraphics.ts";
@@ -40,12 +42,14 @@ const CAMS: { v: Camera3D; label: string }[] = [{ v: "broadcast", label: "Broadc
 /** How far through the period play is (0 to 1): the ice is flooded before each one and cut up by its end (only shovelled before overtime). */
 const iceUse = (b: ScoreBug) => Math.min(1, b.period <= 3 ? 1 - b.remaining / 1200 : 0.45 + 0.1 * (b.period - 3));
 
-export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound, jerseys = USUAL, cupNight, cup = null, onPhoto }: {
+export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound, jerseys = USUAL, cupNight, cup = null, onPhoto, pregame = null, intro = null, onStage }: {
   events: readonly GameEvent[]; homeTri: string; awayTri: string; show: number; speed: number; running: boolean; held: boolean; stoppage: Stoppage | null; homeGoals: number; awayGoals: number; bug: ScoreBug;
   clock: number; goal: GoalEvent | null; goalCard: ReactNode /* the 2D rink's, for while there's no picture to put the graphics on */; revealed: readonly GameEvent[]; season?: SeasonSoFar; nameOf: (id: number) => string;
   sound?: RefObject<ArenaSound | null>;
   jerseys?: Jerseys;
   cupNight?: CupNight; cup?: { winner: string; at: number } | null; // a win tonight wins the Cup; it's been won, and it's being celebrated
+  pregame?: PregameTimes | null; intro?: { show: PregameShow; at: number } | null; // a show comes before the game; it’s on: what’s in it, and how many seconds in
+  onStage?: (is: "loading" | "ready" | "none") => void; // whether there’s a picture yet, or won’t be one
   onPhoto?: (on: boolean) => void; // photo mode's opened or closed: play stops for it
 }) {
   const view = useRef<HTMLDivElement>(null); // the engine's canvas goes in here
@@ -79,6 +83,10 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   wear.current = jerseys;
   const dress = async () => { const j = wear.current, [home, away] = await Promise.all([kitFor3D(homeTri, j.home), kitFor3D(awayTri, j.away)]); return { home, away }; };
 
+  const introNow = useRef(intro);
+  introNow.current = intro;
+  useEffect(() => { onStage?.(status === "loading" || status === "ready" ? status : "none"); }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const roleJson = (r: Role) => roleFor3D(r, homeTri);
 
   // bring the engine in (the first time, it has to load), then the match; put it away as the view closes, while its canvas is still in the page
@@ -103,9 +111,9 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   /** Build the arena and clubs, and start the timeline from the top. */
   function start(u: UnityInstance) {
     startedOn.current = evs.current;
-    const c = new Choreographer({ home: homeTri, away: awayTri, events: evs.current, info, cup: cupNight });
+    const c = new Choreographer({ home: homeTri, away: awayTri, events: evs.current, info, cup: cupNight, pregame });
     choreo.current = c;
-    pushed.current = 0; ear.current = new IceSounds(); toHear.current = [];
+    pushed.current = c.made; ear.current = new IceSounds(); toHear.current = [];
     sentRoles.current = c.roles.length;
     clips.current = new Map(); scanned.current = 0; sentKeys.current = new Set(); sentStops.current = new Set(); sentCup.current = false; setSent([]);
     const crowd = standsFor(homeTri, awayTri, wear.current);
@@ -115,6 +123,9 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
       roles: c.roles.map(roleJson),
     }));
     u.SendMessage("Bridge", "SetCamera", cam);
+    // the show before the game: the men in the order they're introduced, then the two to watch
+    const pre = introNow.current?.show;
+    if (pre) u.SendMessage("Bridge", "Stops", JSON.stringify({ stops: [{ from: -pre.times.length, to: 0, replay: 0, replayEnd: 0, cause: "pregame", team: "home", who: [...pre.home.map((m) => m.id), pre.watch?.away.id ?? -1, pre.watch?.home.id ?? -1] }] satisfies StopPlan[] }));
     void crowd.url().then((sheet) => { if (inst.current === u && choreo.current === c) u.SendMessage("Bridge", "Stands", sheet); }).catch(() => { /* plain sweaters in the clubs' colours, then */ });
     feed(clock);
   }
@@ -227,11 +238,11 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     const u = inst.current;
     if (!u || status !== "ready") return;
     feed(clock);
-    u.SendMessage("Bridge", "SetClock", `${clock.toFixed(2)}|${speed}|${running ? 0 : 1}|${iceUse(bug).toFixed(2)}|${bug.period}`);
+    u.SendMessage("Bridge", "SetClock", `${clock.toFixed(2)}|${clock < 0 ? 1 : speed}|${running ? 0 : 1}|${iceUse(bug).toFixed(2)}|${bug.period}`);
     const q = toHear.current, a = sound?.current;
     while (q.length && q[0].t <= clock + 0.03 * speed) {
       const e = q.shift()!;
-      if (a && running && !stoppage && !held && speed <= 4 && clock - e.t < 0.3 * speed) a.ice(e, (e.t - clock) / speed); // (not while play's dead, nor the ones a jump went past)
+      if (a && running && (!stoppage || stoppage.cause === "pregame") && !held && speed <= 4 && clock - e.t < 0.3 * speed) a.ice(e, (e.t - clock) / speed); // (not while play's dead, nor the ones a jump went past)
     }
   }, [clock, speed, running, status]); // eslint-disable-line react-hooks/exhaustive-deps
   // the arena's own scoreboard, over the ice
@@ -264,10 +275,10 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
         </div>
       )}
       {photo && status === "ready" && inst.current && <PhotoMode engine={inst.current} name={`${awayTri} at ${homeTri}`} onClose={() => shoot(false)} />}
-      {photo ? null : status === "ready" ? <Broadcast home={homeTri} away={awayTri} goals={{ home: homeGoals, away: awayGoals }} bug={bug} show={clock} clock={gameClock} speed={speed} stoppage={stoppage} goal={goal} revealed={revealed} sent={sent} cup={cup && { ...cup, hands: choreo.current?.cup?.hands ?? [] }} season={season} nameOf={nameOf} /> : goalCard}
-      {!photo && <div className="match3d-cams"><div className="seg" role="radiogroup" aria-label="Camera">
+      {photo ? null : status === "ready" ? <Broadcast home={homeTri} away={awayTri} goals={{ home: homeGoals, away: awayGoals }} bug={bug} show={clock} clock={gameClock} speed={speed} stoppage={stoppage} goal={goal} revealed={revealed} sent={sent} cup={cup && { ...cup, hands: choreo.current?.cup?.hands ?? [] }} season={season} nameOf={nameOf} pregame={intro} bar={!intro} /> : goalCard}
+      {!photo && <div className="match3d-cams">{!intro && <div className="seg" role="radiogroup" aria-label="Camera">
         {CAMS.map((c) => <button key={c.v} type="button" role="radio" aria-checked={cam === c.v} onClick={() => setCam(c.v)}>{c.label}</button>)}
-      </div>
+      </div>}
       {status === "ready" && onPhoto && <div className="seg"><button type="button" onClick={() => shoot(true)} title="Stop play, put the camera anywhere and save the picture">Photo</button></div>}</div>}
     </div>
   );

@@ -9,6 +9,9 @@ import CareersPanel from "./CareersPanel.tsx";
 import { useTicker } from "./tickerPref.ts";
 import { DIFFICULTY_TEXT, NORMAL_DIFFICULTY, type Difficulty, type Level } from "../engine/difficulty.ts";
 import { useGameFull } from "./arenaScreen.ts";
+import { usePregame } from "./pregame.ts";
+import { useAnthems } from "./anthems.ts";
+import SoundSettings from "./SoundSettings.tsx";
 import { useTheme } from "./theme.ts";
 
 const LEVELS: Level[] = ["easier", "normal", "harder"];
@@ -17,7 +20,7 @@ export default function SettingsPage() {
   const auto = useGm((s) => (s.scoutDesk ?? FRESH_SCOUT_DESK).auto);
   const difficulty = useGm((s) => s.difficulty ?? NORMAL_DIFFICULTY);
   const setDifficulty = useGm((s) => s.setDifficulty);
-  const go = useNav((s) => s.go), ticker = useTicker(), gameFull = useGameFull(), theme = useTheme();
+  const go = useNav((s) => s.go), ticker = useTicker(), gameFull = useGameFull(), pregame = usePregame(), anthems = useAnthems(), theme = useTheme();
   return (
     <div className="stack">
       <PageHead title="Settings" sub="How much of the front office you run yourself, how hard the job is, and your save." />
@@ -57,7 +60,15 @@ export default function SettingsPage() {
         <h3 style={{ marginBottom: 4 }}>Games</h3>
         <p className="small muted" style={{ margin: "0 0 var(--sp-3)" }}>A game you start, and any you watch, opens in the arena with the menus out of the way. It can take the whole screen, or fill this window. Escape gives the screen back without leaving the game.</p>
         <Seg label="Start games in full screen" value={gameFull.on ? "full" : "window"} onChange={(v) => gameFull.set(v === "full")} options={[{ v: "full", label: "Full screen" }, { v: "window", label: "Fill the window" }]} />
+        <h4 style={{ margin: "var(--sp-4) 0 4px" }}>Pre-game show</h4>
+        <p className="small muted" style={{ margin: "0 0 var(--sp-3)" }}>The lights go down and the starting lineups are introduced before the opening faceoff. It takes about a minute, and you can skip it. Big games are the playoffs, and any played outdoors or abroad.</p>
+        <Seg label="Pre-game show" value={pregame.when} onChange={pregame.set} options={[{ v: "every", label: "Every game" }, { v: "big", label: "Big games" }, { v: "off", label: "Never" }]} />
+        <h4 style={{ margin: "var(--sp-4) 0 4px" }}>Anthem</h4>
+        <p className="small muted" style={{ margin: "0 0 var(--sp-3)" }}>The home club’s national anthem, on the arena organ, once the lineups have been introduced. The last lines take about twenty seconds and the whole of it just over a minute. With the game’s sound off, it’s left out.</p>
+        <Seg label="Anthem" value={anthems.how} onChange={anthems.set} options={[{ v: "short", label: "The last lines" }, { v: "full", label: "In full" }, { v: "off", label: "None" }]} />
       </section>
+
+      <SoundSettings />
 
       <section className="sheet sheet-pad">
         <h3 style={{ marginBottom: 4 }}>Ticker</h3>

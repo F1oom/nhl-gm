@@ -545,7 +545,10 @@ namespace Nhl3D
             }
             cup.Step(where, players, clock, since, rig.director.CupHome); if (cup.Out) rig.cupAt = cup.At; mood.Cup(since, rig.director.CupHome);
             bool lit = homeCheer && since < 11f || since >= 56.6f && since < 61f && rig.director.CupHome; // (the house lights: for the horn, and as it goes up)
-            if (puck.gameObject.activeSelf != since < 15f) puck.gameObject.SetActive(since < 15f);
+            // the show before the game: the lights down, and the spotlights on whoever's being introduced
+            float dark = rig.director.PreLit(clock, out int lead, out bool line); if (inReplay) dark = 0f; bool before = !inReplay && rig.director.PreSince(clock) >= 0f; moment.pre = dark; moment.preWide = line; moment.preStill = rig.director.Anthem(clock);
+            if (before) { var on = line ? new Vector3(25f, 0f, 0f) : new Vector3(0f, 0f, 0f); if (lead >= 0) for (int i = 0; i < roles.Count && i < poses.Length; i++) if (roles[i].id == lead && poses[i].present) { on = new Vector3(poses[i].pos.x, 0f, poses[i].pos.y); break; } moment.preAt = Vector3.Lerp(moment.preAt, on, 1f - Mathf.Exp(-dt * 9f)); }
+            bool puckOut = since < 15f && !before; if (puck.gameObject.activeSelf != puckOut) puck.gameObject.SetActive(puckOut);
             // the puck, on the blade of the man who has it
             var has = carrier >= 0 && carrier < players.Length && poses[carrier].present ? players[carrier] as ModelSkater : null;
             if (!has) for (int i = 0; i < players.Length; i++) if (players[i] is ModelSkater g && (g.Holding || g.Caught) && poses[i].present) { has = g; break; } // (or in the goalie's glove, or just got to a man's stick)

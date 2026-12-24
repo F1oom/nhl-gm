@@ -2,7 +2,7 @@
  * The sound of a game being watched (2D or 3D): the referee's whistle; shots, saves, goals, blocks and
  * pucks around the boards; hits into the glass; the home club's goal horn; the horn at the end
  * of a period; and in 3D, which knows where everyone is, passes, the boards and hard stops
- * (engine/choreo/iceSounds.ts). No crowd. Every sound is made here, in the browser (Web Audio): no recordings.
+ * (engine/choreo/iceSounds.ts). Before it, the anthems on the organ (anthemSound.ts). No crowd. Every sound is made here, in the browser (Web Audio): no recordings.
  *
  * The game's events drive it as the playback reveals them. At the faster speeds only the
  * horns are heard, so it never turns into a rattle.
@@ -10,9 +10,20 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { IceSound } from "../engine/choreo/iceSounds.ts";
+import { create } from "zustand";
 import { saveStorage } from "./saveStore.ts";
 
-export const SOUND_KEY = "nhl-gm-sound";
+export const SOUND_KEY = "nhl-gm-sound", VOLUME_KEY = "nhl-gm-volume";
+/** How loud it all is, 0 to 100 (remembered in this browser). */
+export const USUAL_VOLUME = 70;
+const level = (v: number) => Math.min(100, Math.max(0, Math.round(v)));
+const savedVolume = () => { try { const v = saveStorage.getItem(VOLUME_KEY); return v === null || !Number.isFinite(+v) ? USUAL_VOLUME : level(+v); } catch { return USUAL_VOLUME; } };
+export const useVolume = create<{ volume: number; set: (v: number) => void }>((set) => ({
+  volume: savedVolume(),
+  set: (v) => { set({ volume: level(v) }); try { saveStorage.setItem(VOLUME_KEY, String(level(v))); } catch { /* not saved: fine */ } },
+}));
+/** As a gain: 1 at the usual, twice that at the top (squared, so the slider moves about as evenly as it sounds). */
+export const loudness = (v: number) => (level(v) / USUAL_VOLUME) ** 2;
 
 type Ctx = AudioContext;
 const now = (c: Ctx) => c.currentTime;
@@ -33,6 +44,7 @@ export class ArenaSound {
   private master: GainNode;
   private noise: AudioBuffer;
   private hornUntil = 0;
+  private deaf: () => void;
 
   constructor() {
     const C = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -41,7 +53,12 @@ export class ArenaSound {
     this.master = c.createGain(); this.master.gain.value = 0.55;
     // a gentle squeeze so a horn over a hit doesn't clip
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
-    this.master.connect(comp).connect(c.destination);
+    // then your volume, with a stop on it so the loudest never crackles; it follows the slider as it moves
+    const vol = c.createGain(), stop = c.createDynamicsCompressor(); stop.threshold.value = -4; stop.knee.value = 0; stop.ratio.value = 20; stop.attack.value = 0.002; stop.release.value = 0.12;
+    const even = c.createGain(); even.gain.value = 0.769; // (a stop turns everything up by itself, by 2.3 dB as it's set: this takes it back)
+    vol.gain.value = loudness(useVolume.getState().volume);
+    this.deaf = useVolume.subscribe((s) => vol.gain.setTargetAtTime(loudness(s.volume), c.currentTime, 0.02));
+    this.master.connect(comp).connect(vol).connect(stop).connect(even).connect(c.destination);
     // two seconds of noise: what a puck, a pad and the boards are made of
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -50,7 +67,7 @@ export class ArenaSound {
   }
 
   resume() { if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => {}); }
-  close() { void this.ctx.close().catch(() => {}); }
+  close() { this.deaf(); void this.ctx.close().catch(() => {}); }
 
   /** A burst of filtered noise. */
   private burst(type: BiquadFilterType, freq: number, q: number, peak: number, attack: number, hold: number, release: number, at = now(this.ctx), rate = 1, to: AudioNode = this.master) {
@@ -133,6 +150,13 @@ export class ArenaSound {
   private at(side: number): AudioNode {
     const p = this.ctx.createStereoPanner(); p.pan.value = side; p.connect(this.master); return p;
   }
+  /** Something recorded (an anthem), from `into` seconds in. Handed back: how to stop it. */
+  play(tape: AudioBuffer, into: number): () => void {
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), t = now(this.ctx); s.buffer = tape;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.03);
+    s.connect(g).connect(this.master); s.start(t, Math.max(0, into));
+    return () => { try { const e = now(this.ctx); g.gain.cancelScheduledValues(e); g.gain.setTargetAtTime(0, e, 0.05); s.stop(e + 0.4); } catch { /* the sound's been turned off */ } };
+  }
   /** In: the puck into the back of the net. */
   net(late = 0) { const t = now(this.ctx) + late; this.burst("bandpass", 700, 0.8, 0.14, 0.004, 0.02, 0.16, t); this.tone("sine", 95, 0.12, 0.003, 0.01, 0.12, t); }
   /** Wide: the puck rings around the end boards. */
@@ -147,10 +171,12 @@ export class ArenaSound {
 }
 
 /** Whether you have the sound on (remembered in this browser; on unless you've turned it off). */
-export function soundPref(): boolean { try { return saveStorage.getItem(SOUND_KEY) !== "off"; } catch { return true; } }
+/** Whether there's sound: not when it's been turned off, or all the way down. */
+export function soundPref(): boolean { return useVolume.getState().volume > 0 && turnedOn(); }
+function turnedOn(): boolean { try { return saveStorage.getItem(SOUND_KEY) !== "off"; } catch { return true; } }
 export function useSoundPref(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(soundPref);
-  return [on, (v: boolean) => { setOn(v); try { saveStorage.setItem(SOUND_KEY, v ? "on" : "off"); } catch { /* not saved: fine */ } }];
+  const [on, setOn] = useState(turnedOn), up = useVolume((s) => s.volume > 0);
+  return [on && up, (v: boolean) => { if (v && !up && !useVolume.getState().volume) useVolume.getState().set(USUAL_VOLUME); setOn(v); try { saveStorage.setItem(SOUND_KEY, v ? "on" : "off"); } catch { /* not saved: fine */ } }];
 }
 
 export interface SoundState {

@@ -161,6 +161,11 @@ namespace Nhl3D
                 if (shot.kind == "man") { int k = Find(shot.id); if (k < 0 || Mathf.Abs(men[k].pos.y) > ArenaBuilder.HW - 1.5f) shot.kind = "crowd"; }
                 now = shot.kind.StartsWith("wide") ? "broadcast" : $"{shot.kind} {shot.from:F1}"; if (shot.kind == "wide lap") play = lead = new Vector3(cupAt.x * 0.6f, 0f, cupAt.z * 0.6f);
             }
+            else if (director.PreNow(clock, out shot))
+            {
+                if (shot.id >= 0 && Find(shot.id) < 0) shot.kind = "pre ice"; // (he isn't out yet)
+                now = shot.kind == "wide" ? "broadcast" : $"{shot.kind} {shot.from:F1}"; play = lead = puck = Vector3.zero;
+            }
             else if (mode == "director")
             {
                 now = "broadcast";
@@ -302,6 +307,7 @@ namespace Nhl3D
                 if (stands != null && stands.Length > 0) { var s = stands[shot.seed % stands.Length]; var side = new Vector3(s.face.z, 0, -s.face.x); pos = s.pos + s.face * 34f + side * (9f - 2.5f * e) + Vector3.up * 5f; target = s.pos - s.face * 6f + side * (1.5f * e) + Vector3.up * 5f; fov = 34f - 2f * e; }
             }
             else if (now.StartsWith("cup ")) { CupView(shot, into, cut, out pos, out target, out fov); ease = 0.3f; rigid = shot.kind != "cup lap" && shot.kind != "cup mob" && shot.kind != "cup pile"; }
+            else if (now.StartsWith("pre ")) { PreView(shot, into, out pos, out target, out fov); ease = 0.11f; rigid = shot.kind != "pre man" && shot.kind != "pre star"; }
             else if (shot.kind == "building" && blimp > 0 && shot.seed % 3 != 2)
             {
                 // from the blimp, coming round the stadium
@@ -375,6 +381,29 @@ namespace Nhl3D
                 }
                 default: // the picture: square on to them, closing in
                     e = Mathf.SmoothStep(0f, 1f, into / 9f); pos = new Vector3(0f, 7.4f - 1.6f * e, -39f + 9f * e); target = new Vector3(0f, 3.4f, -3f); fov = Lens(15f - 2.6f * e, Vector3.Distance(pos, target)); return;
+            }
+        }
+
+        /// The shots of the pre-game show.
+        void PreView(Director.Shot shot, float into, out Vector3 pos, out Vector3 target, out float fov)
+        {
+            float e = Mathf.SmoothStep(0f, 1f, into / Mathf.Max(0.1f, shot.to - shot.from)); int k = shot.id >= 0 ? Find(shot.id) : -1;
+            switch (shot.kind)
+            {
+                case "pre out": pos = new Vector3(-6f + 5f * e, 8f - 1.5f * e, -13f); target = new Vector3(21f + 2f * e, 3.4f, 20f - 15f * e); fov = 40f - 6f * e; return; // over the boards and out to their line
+                case "pre line": { float z = -13f + 26f * into / Mathf.Max(0.1f, shot.to - shot.from); pos = new Vector3(6.5f, 5.4f, z * 0.8f); target = new Vector3(25f, 4.1f, z); fov = Lens(9f, 18.6f); return; } // along it, face by face
+                case "pre home": { float z = 13f - 26f * into / Mathf.Max(0.1f, shot.to - shot.from); pos = new Vector3(-8.5f, 5f, z * 0.8f); target = new Vector3(-25f, 4.2f, z); fov = Lens(8f, 16.6f); return; }
+                case "pre high": pos = new Vector3(18f - 10f * e, 30f, -44f); target = new Vector3(0f, 0f, 2f); fov = 50f - 4f * e; return; // both lines, and the crest in the light
+                case "pre man":
+                case "pre star":
+                {
+                    // from centre ice: he comes toward it, then turns into his place on the line
+                    var m = k >= 0 ? men[k].pos : new Vector2(-25f, 0f); float s = m.x > 0f && shot.kind == "pre star" ? -1f : 1f; bool star = shot.kind == "pre star";
+                    float back = star ? 15f - 2f * e : 0f; // (a star's in close, from a little to one side)
+                    pos = star ? new Vector3(m.x + s * back, 5f, m.y - 4.5f + 3f * e) : new Vector3(3.5f, 5.2f, Mathf.Lerp(-4f, Mathf.Clamp(m.y * 0.8f, -12f, 12f) - 3f, e));
+                    target = new Vector3(m.x, star ? 4.4f : 3.7f, m.y); fov = Mathf.Clamp(Lens(star ? 5.6f - 0.6f * e : 9.4f - 2.2f * e, Vector3.Distance(pos, target)), 9f, 40f); return;
+                }
+                default: pos = new Vector3(-30f + 9f * e, 17f - 3f * e, -34f); target = new Vector3(2f, 0f, 3f); fov = 46f - 4f * e; return; // centre ice, in the dark
             }
         }
 

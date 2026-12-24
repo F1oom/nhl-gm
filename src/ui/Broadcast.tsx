@@ -12,6 +12,7 @@ import { arenaFor } from "../engine/arenas.ts";
 import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim/shotLoc.ts";
 import { tvClub } from "./teamColors.ts";
 import { playerById, teamByTri } from "./league.ts";
+import PregameGraphics from "./PregameGraphics.tsx";
 import TeamLogo, { hasLogo } from "./TeamLogo.tsx";
 import { toi } from "./format.ts";
 import { byPeriod, goalTitle, graphicNow, manpower, mmss, ofPeriod, penaltyRows, periodName, periodWords, replayNow, tally, whistleNow, type GoalEvent, type Graphic, type Moment, type ScoreBug, type SeasonSoFar, type Sent } from "./tvGraphics.ts";
@@ -87,20 +88,22 @@ export function Row({ tri, id, name, title, children, stat, statLabel }: { tri: 
 
 export const howScored = (g: GoalEvent) => g.awarded ? "Hauled down with the goalie pulled" : g.emptyNet ? "Into the empty net" : g.x != null && g.shotType ? `${SHOT_TYPE_LABEL[g.shotType].replace(/^./, (c) => c.toUpperCase())} from ${ZONE_LABEL[zoneOf({ x: g.x, y: g.y ?? 0 })]}, ${Math.round(shotDistance({ x: g.x, y: g.y ?? 0 }))} ft${g.rebound ? ", off a rebound" : g.rush ? ", off the rush" : ""}` : "";
 
-export default function Broadcast({ home, away, goals, bug, show, clock, speed, stoppage, goal, revealed, sent, season, nameOf, cup = null }: {
+export default function Broadcast({ home, away, goals, bug, show, clock, speed, stoppage, goal, revealed, sent, season, nameOf, cup = null, pregame = null, bar = true }: {
   home: string; away: string; goals: { home: number; away: number }; bug: ScoreBug; show: number; clock: number; speed: number;
   stoppage: Stoppage | null; goal: GoalEvent | null; revealed: readonly GameEvent[]; sent: readonly Sent[]; season?: SeasonSoFar; nameOf: (id: number) => string; cup?: Moment["cup"];
+  pregame?: Moment["pregame"]; bar?: boolean; // the show before the game, while it’s on; the score bar (the 2D rink has its own)
 }) {
   const name = (id: number) => playerById(id)?.name ?? nameOf(id);
   // when things began, on the show's clock: this stoppage, the last goal, and the game (as the picture came up)
   const seen = useRef<{ stop: Stoppage | null; stopAt: number; last: { goal: GoalEvent; at: number } | null; introAt: number | null; show: number } | null>(null);
-  if (!seen.current || show < seen.current.show - 1) seen.current = { stop: null, stopAt: show, last: null, introAt: bug.period === 1 && show < 90 ? show : null, show }; // the first time, or played again from the start
+  if (!seen.current || show < seen.current.show - 1) seen.current = { stop: null, stopAt: show, last: null, introAt: bug.period === 1 && show >= 0 && show < 90 ? show : null, show }; // the first time, or played again from the start
   const s = seen.current;
+  if (s.show < 0 && show >= 0 && show - s.show > 1) s.introAt = show; // (the show was skipped: the matchup, then)
   s.show = show;
   if (s.stop !== stoppage) { s.stop = stoppage; s.stopAt = show; }
   if (goal && s.last?.goal !== goal) s.last = { goal, at: show };
 
-  const m: Moment = { show, speed, period: bug.period, clock, done: bug.done, revealed, stoppage, stopAt: s.stopAt, goal, last: s.last, introAt: s.introAt, sent, so: bug.so ?? null, cup, home, away, short, full: (tri) => teamByTri(tri)?.name ?? tri, name };
+  const m: Moment = { show, speed, period: bug.period, clock, done: bug.done, revealed, stoppage, stopAt: s.stopAt, goal, last: s.last, introAt: s.introAt, sent, so: bug.so ?? null, cup, pregame, home, away, short, full: (tri) => teamByTri(tri)?.name ?? tri, name };
   const g = graphicNow(m), r = replayNow(sent, show);
 
   const draw = (g: Graphic): ReactNode => {
@@ -118,6 +121,7 @@ export default function Broadcast({ home, away, goals, bug, show, clock, speed, 
       }
       case "penalties": return penaltyRows(g.pens).slice(0, 3).map((p, i) => <Row key={p.id} tri={p.team} id={p.id} name={name(p.id)} title={i ? undefined : `Penalt${g.pens.length > 1 ? "ies" : "y"}`}>{p.line}</Row>);
       case "shot": return <Row tri={g.team} id={g.shooter} name={name(g.shooter)} title={g.title}>{g.line}</Row>;
+      case "pregame": return <PregameGraphics g={g.g} />;
       case "words": return <div className="tv-row" style={tvStyle(g.team)}>{g.team ? <Crest tri={g.team} /> : <><Crest tri={away} /><Crest tri={home} /></>}<div className="tv-say"><small className="tv-title">{g.title}</small><b className="tv-name">{g.text}</b>{g.line && <span className="tv-line">{g.line}</span>}</div></div>;
       case "matchup": {
         const goalie = (tri: string) => { const e = revealed.find((x) => x.type === "lineChange" && x.team === tri && x.goalie != null); return e?.type === "lineChange" ? e.goalie ?? null : null; };
@@ -152,9 +156,9 @@ export default function Broadcast({ home, away, goals, bug, show, clock, speed, 
   return (
     <div className="tv">
       <div className="tv-area">
-        <Bar home={home} away={away} goals={goals} bug={bug} tab={bug.done ? null : whistleNow(m)} scored={counted?.team ?? null} />
+        {bar && <Bar home={home} away={away} goals={goals} bug={bug} tab={bug.done ? null : whistleNow(m)} scored={counted?.team ?? null} />}
         <div role="status"><Slot k={r ? `r${r.from}` : null} className="tv-replay">{r && <Fragment>{r.tri && <span style={tvStyle(r.tri)}><Crest tri={r.tri} /></span>}<div className="tv-say"><small className="tv-title">{r.title}</small><b>{r.line}</b></div></Fragment>}</Slot></div>
-        <div role="status"><Slot k={g?.key ?? null} className={`tv-lower tv-${g?.kind ?? "gone"}`}>{g && draw(g)}</Slot></div>
+        <div role="status"><Slot k={g?.key ?? null} className={`tv-lower tv-${g?.kind === "pregame" ? g.g.kind : g?.kind ?? "gone"}`}>{g && draw(g)}</Slot></div>
       </div>
     </div>
   );

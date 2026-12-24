@@ -1,6 +1,7 @@
 /**
  * What the 3D view's broadcast graphics say, and when (drawn by Broadcast.tsx). One big graphic is up at a time:
  *
+ *  - the pre-game show: the lineups and the matchup to watch (pregame.ts);
  *  - the start of the game: the two clubs, their records and who's in goal;
  *  - a goal: the scorer as the crowd celebrates, then, after the replay, the assists with him;
  *  - penalties: who, for what and how long (a fight's or a scrum's once it's been broken up);
@@ -19,6 +20,7 @@ import type { ShootoutView, Stoppage } from "./useMatchPlayback.ts";
 import { DEAD, PS, SHOOTOUT } from "../engine/choreo/choreo.ts";
 import { CUP } from "../engine/choreo/cup.ts";
 import { REVIEW_LABEL } from "../engine/sim/review.ts";
+import { pregameGraphic, type PregameGraphic, type PregameShow } from "./pregame.ts";
 import type { StadiumForUnity } from "../engine/stadiums.ts";
 
 export type GoalEvent = Extract<GameEvent, { type: "goal" }>;
@@ -31,7 +33,7 @@ export interface ScoreBug { period: number; remaining: number; shots: { home: nu
 export interface Sent { from: number; to: number; title: string; line: string; tri?: string; goal?: GoalEvent }
 
 /** The season up to tonight, for a game that counts: each club's record, and the players' totals before it. */
-export interface SeasonSoFar { playoffs: boolean; venue?: string /* where it's played, when that isn't the home club's arena */; outdoor?: StadiumForUnity; records: Record<string, string>; players: Record<number, { g: number; a: number }>; goalies: Record<number, string> }
+export interface SeasonSoFar { playoffs: boolean; venue?: string /* where it's played, when that isn't the home club's arena */; outdoor?: StadiumForUnity; records: Record<string, string>; captains?: Record<string, number>; players: Record<number, { g: number; a: number }>; goalies: Record<number, string> }
 
 export type Graphic =
   | { kind: "matchup"; key: string }
@@ -39,6 +41,7 @@ export type Graphic =
   | { kind: "penalties"; key: string; pens: PenaltyEvent[] }
   | { kind: "board"; key: string; after: number; final: boolean }
   | { kind: "shot"; key: string; title: string; team: string; shooter: number; line: string; text?: string }
+  | { kind: "pregame"; key: string; g: Exclude<PregameGraphic, { kind: "matchup" }> }
   | { kind: "words"; key: string; title: string; team?: string; text: string; line?: string };
 
 export interface Moment {
@@ -48,6 +51,7 @@ export interface Moment {
   last: { goal: GoalEvent; at: number } | null; // the last goal, and when it counted
   introAt: number | null; // when the picture first came up for this game (null: joined part-way)
   sent: readonly Sent[]; so: ShootoutView | null;
+  pregame?: { show: PregameShow; at: number /* seconds into it */ } | null; // the show before the game
   cup?: { winner: string; at: number /* seconds since the horn */; hands: readonly number[] } | null; // the Cup's just been won: whose hands it goes to
   home: string; away: string; short: (tri: string) => string; full?: (tri: string) => string; name: (id: number) => string;
 }
@@ -88,6 +92,10 @@ export function graphicNow(m: Moment): Graphic | null {
   const { show, speed, stoppage: s, sent } = m, live = speed <= 1;
   const goalUp = (goal: GoalEvent, assists: boolean): Graphic => ({ kind: "goal", key: `goal-${goal.clock}-${assists}`, goal, assists });
 
+  if (show < 0) {
+    const p = m.pregame && pregameGraphic(m.pregame.show, m.pregame.at);
+    return !p ? null : p.g.kind === "matchup" ? { kind: "matchup", key: p.key } : { kind: "pregame", key: p.key, g: p.g };
+  }
   if (m.so && !m.done) {
     const so = m.so, c = so.current;
     if (so.phase === "intro") return { kind: "words", key: "so-intro", title: "Shootout", text: `${m.short(m.away)} and ${m.short(m.home)}` };
@@ -180,6 +188,7 @@ export function whistleNow(m: Moment): string | null {
     case "out": return "Puck out of play";
     case "penalty": return `Penalty${who}`;
     case "period": return m.period === 1 ? "Opening faceoff" : m.period <= 3 ? `Start of the ${periodName(m.period)}` : `Start of ${periodWords(m.period)}`;
+    case "pregame": return "Before the game";
     case "goal": case "shootout": case "penaltyShot": case "cup": return null; // the big graphic says it
   }
   for (let j = m.revealed.length - 1; j >= 0 && m.revealed[j].clock >= m.clock; j--) { const e = m.revealed[j]; if (e.type === "review" && e.overturned) return `No goal: ${REVIEW_LABEL[e.kind]}`; }
