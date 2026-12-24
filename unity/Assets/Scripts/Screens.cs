@@ -18,9 +18,11 @@ namespace Nhl3D
         int period = 1, homeGoals, awayGoals, homeShots, awayShots; string clock = "20:00", power = "", powerLeft = "", shown = "", rolled = "";
         Camera feed; Vector3 at, vel; static Letters letters;
 
-        public static Screens Make(Transform root, ClubData home, ClubData away)
+        public Material print, slateBig; public RenderTexture fieldArt; RenderTexture eventRt; StadiumData day; // outdoors: the event's name, printed on banners and lit on signs; and the lettering on the grass
+
+        public static Screens Make(Transform root, ClubData home, ClubData away, StadiumData day = null)
         {
-            var s = new GameObject("Screens").AddComponent<Screens>(); s.transform.SetParent(root, false); s.home = home; s.away = away;
+            var s = new GameObject("Screens").AddComponent<Screens>(); s.transform.SetParent(root, false); s.home = home; s.away = away; s.day = day;
             s.homeC = Mats.Hex(home.primary, new Color(0.2f, 0.2f, 0.3f)); s.homeC2 = Mats.Hex(home.secondary, Color.white); s.awayC = Mats.Hex(away.primary, Color.grey);
             s.ribbonRt = Rt(2048, 64, true); s.stripRt = Rt(1024, 160, false); s.slateRt = Rt(512, 288, false); s.goalRt = Rt(640, 288, false);
             s.videoRt = new RenderTexture(640, 288, 24, RenderTextureFormat.ARGBHalf) { useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
@@ -28,6 +30,7 @@ namespace Nhl3D
             s.ribbon = Mat(s.ribbonRt, 0.95f, 1024, 32); s.strip = Mat(s.stripRt, 1.2f, 512, 80); s.slate = Mat(s.slateRt, 1.0f, 256, 144); s.video = Mat(s.videoRt, 1.1f, 640, 288); s.video.SetFloat("_Video", 1);
             s.feed = new GameObject("ArenaCamera").AddComponent<Camera>(); s.feed.transform.SetParent(s.transform, false); s.feed.enabled = false; s.feed.gameObject.AddComponent<Plain>();
             s.feed.targetTexture = s.videoRt; s.feed.cullingMask = 1 << IceMirror.Layer | 1 << Seen; s.feed.clearFlags = CameraClearFlags.SolidColor; s.feed.backgroundColor = new Color(0.02f, 0.02f, 0.03f); s.feed.nearClipPlane = 1f; s.feed.farClipPlane = 260f; s.feed.fieldOfView = 21f; s.feed.depth = -30; s.feed.allowMSAA = false; s.feed.allowHDR = true;
+            if (day != null) { s.eventRt = Rt(1024, 160, false); s.fieldArt = Rt(1024, 512, false); s.print = Mats.Own("NHL/Lit"); s.print.SetTexture("_MainTex", s.eventRt); s.print.SetFloat("_Glossiness", 0.15f); s.slateBig = Mat(s.eventRt, 0.95f, 512, 80); s.Grass(); }
             s.Slates(); return s;
         }
         static RenderTexture Rt(int w, int h, bool repeat) => new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { useMipMap = true, autoGenerateMips = false, filterMode = FilterMode.Trilinear, anisoLevel = 8, wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp };
@@ -64,7 +67,7 @@ namespace Nhl3D
             float least = feed.fieldOfView / 2 + Mathf.Atan2(from.y - 9f, wall) * Mathf.Rad2Deg; var e = feed.transform.eulerAngles; if (e.x < least) feed.transform.eulerAngles = new Vector3(least, e.y, 0);
         }
         readonly Plane[] planes = new Plane[6];
-        void OnDestroy() { foreach (var r in new[] { ribbonRt, videoRt, stripRt, slateRt, goalRt }) if (r) r.Release(); foreach (var m in new[] { ribbon, video, strip, slate }) Destroy(m); }
+        void OnDestroy() { foreach (var r in new[] { ribbonRt, videoRt, stripRt, slateRt, goalRt, eventRt, fieldArt }) if (r) r.Release(); foreach (var m in new[] { ribbon, video, strip, slate, print, slateBig }) if (m) Destroy(m); }
 
         /// The arena's camera takes a plain picture: no shadows, no mirror in the ice, the lighter models.
         class Plain : MonoBehaviour
@@ -118,8 +121,22 @@ namespace Nhl3D
             p.Done();
         }
 
+        /// The event's name between the two clubs' crests, on a club-coloured board.
+        void Event()
+        {
+            const int W = 1024, H = 160; Color a = Deep(homeC), b = Deep(awayC); var p = new Painter(eventRt, Night); p.Slant(-40, 0, 230, H, 44, a); p.Slant(W - 190, 0, 260, H, 44, b); p.Box(0, 0, W, 6, Color.white); p.Box(0, H - 6, W, 6, Color.white);
+            if (homeLogo) p.Picture(homeLogo, 18, 14, 140, 132, Color.white); if (awayLogo) p.Picture(awayLogo, W - 158, 14, 140, 132, Color.white);
+            string t = day.title; if (day.year != "" && t.StartsWith(day.year + " ")) t = t.Substring(day.year.Length + 1); p.Write(t, W / 2, 34, 56, 0, Color.white, 620); p.Write($"{day.year}  {day.name}", W / 2, 108, 24, 0, Amber, 600); p.Done();
+        }
+        /// White on black, a quarter of the picture each (Shaders/Field.shader): the yard numbers, the club, the event, its year.
+        void Grass()
+        {
+            var p = new Painter(fieldArt, Color.black); for (int i = 0; i < 5; i++) p.Write($"{(i + 1) * 10}", (i + 0.5f) * 204.8f, 14, 100, 0, Color.white, 170); p.Write(home.shortName, 512, 128 + 14, 100, 0, Color.white, 990); p.Write(day.title, 512, 256 + 20, 88, 0, Color.white, 990); p.Write(day.year, 512, 384 + 20, 88, 0, Color.white, 990); p.Done();
+        }
+
         void Slates()
         {
+            if (day != null) Event();
             var bg = Deep(homeC); foreach (bool goal in new[] { false, true })
             {
                 var rt = goal ? goalRt : slateRt; int W = rt.width, H = rt.height; var p = new Painter(rt, Color.Lerp(bg, Color.black, 0.25f));

@@ -21,7 +21,21 @@ namespace Nhl3D
         const float Back = 3.4f; // the game camera is on this long before the puck is dropped
         readonly List<Shot> shots = new List<Shot>();
         float benchFrom = -1f, benchTo = -1f, benchX; // a timeout: when they're at the benches, and where the one that called it is
-        public void Clear() { shots.Clear(); benchFrom = benchTo = -1f; }
+        public void Clear() { shots.Clear(); cup.Clear(); benchFrom = benchTo = -1f; cupFrom = -1f; }
+        // the Stanley Cup's just been won: every camera there is goes to it, whichever one's been picked
+        readonly List<Shot> cup = new List<Shot>(); float cupFrom = -1f, cupTo; public bool CupHome { get; private set; }
+        /// Seconds since the horn that won it (less than nothing: it hasn't been).
+        public float CupSince(float clock) => cupFrom >= 0f && clock >= cupFrom && clock <= cupTo + 5f ? clock - cupFrom : -1f;
+        /// The celebration, shot by shot, by the times it keeps (src/engine/choreo/cup.ts).
+        void Won(StopData s, System.Func<int, int> who)
+        {
+            cup.Clear(); cupFrom = s.from; cupTo = s.to; bool home = CupHome = s.team != "away"; float t = 0; int n = 0;
+            void Add(string kind, float until, int id = -1) { cup.Add(new Shot { from = s.from + t, to = s.from + until, kind = kind, id = id, home = home, seed = 40 + n++ }); t = until; }
+            Add("wide", 5f); Add("cup mob", 9.5f, who(0)); Add("cup pile", 13f, who(0)); Add("crowd", 15.6f); Add("building", 19.5f);
+            Add("cup line high", 27.5f); Add("cup line", 34.5f); Add("man", 37.8f, who(1)); Add("man", 41f, who(2)); Add("cup line low", 46.2f); Add("crowd", 49.2f);
+            Add("cup table", 53.4f); Add("cup lift", 60f); Add("cup lap", 71.4f, who(2)); Add("wide lap", 76f); Add("cup lap", 83.4f, who(3)); Add("crowd", 86f); Add("cup lap", 95.4f, who(4)); Add("building", 99f); Add("cup photo", s.to - s.from + 60f);
+        }
+        public bool CupNow(float clock, out Shot shot) { foreach (var c in cup) if (clock >= c.from && clock < c.to) { shot = c; return true; } shot = default; return false; }
         /// A timeout on now: every camera that follows play goes to the bench that called it.
         public bool Timeout(float clock, out float x) { x = benchX; return clock >= benchFrom && clock < benchTo; }
 
@@ -41,6 +55,7 @@ namespace Nhl3D
                 case "fight": t = s.to - 13f; Add("crowd", 2.8f, -1, true); Add("bench", 2.6f); break; // (the fight itself is Fight, below)
                 case "scrum": t = s.to - 9.5f; Add("bench", 2.8f); break;
                 case "penaltyShot": break;
+                case "cup": Won(s, Who); break;
                 case "timeout": benchFrom = s.from; benchTo = s.to - 8f; benchX = home ? -17f : 17f; t += 1.2f; Add("bench", 4f, -1, home); Add("bench", 3.4f, -1, !home); Add("crowd", 3f); break;
                 default:
                     t += 1.5f; if (Who(0) >= 0) Add("man", 3f, Who(0)); int k = seed % 3; Add(k == 0 ? "bench" : k == 1 ? "crowd" : "man", 2.6f, Who(1)); break;

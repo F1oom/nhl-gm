@@ -99,11 +99,14 @@
 import type { GameEvent } from "../sim/events.ts";
 import { NET_SPOTS, type NetSpot } from "../sim/net.ts";
 import type { Position, TeamId } from "../types.ts";
+import { CUP, CupShow, cupScorer, cupWonBy, type CupNight } from "./cup.ts";
 
 export const RINK = { halfLength: 100, halfWidth: 42.5, goalLine: 89, blueLine: 25, dotX: 69, dotY: 22 };
 export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, Faceoff: 6, Bench: 7, Celebrate: 8, Box: 9, Fight: 10, Down: 11, Slap: 12, Tip: 13, Poke: 14, Lineup: 15, Hit: 16, Beaten: 17,
   // the officials' signals: a goal, an arm up (a delayed call, icing, offside), icing, offside, no goal; and what the penalty's for (SigBox: the rest)
-  SigGoal: 18, SigArm: 19, SigIcing: 20, SigOffside: 21, SigWashout: 22, SigTrip: 23, SigHook: 24, SigSlash: 25, SigHigh: 26, SigHold: 27, SigInterfere: 28, SigRough: 29, SigCross: 30, SigBoard: 31, SigElbow: 32, SigBox: 33, Backhand: 34, Deke: 35, DekeR: 36, Scrum: 37, Shove: 38, Part: 39 } as const; // (Scrum: a hold of a man after the whistle; Shove: giving him one; Part: a linesman getting in between. Deke: he sells it one way and pulls the puck across the other, to his left; DekeR: to his right. Lineup: closing on a man to hit him; Hit: the man who takes it; Beaten: a goalie going for one that gets by him)
+  SigGoal: 18, SigArm: 19, SigIcing: 20, SigOffside: 21, SigWashout: 22, SigTrip: 23, SigHook: 24, SigSlash: 25, SigHigh: 26, SigHold: 27, SigInterfere: 28, SigRough: 29, SigCross: 30, SigBoard: 31, SigElbow: 32, SigBox: 33, Backhand: 34, Deke: 35, DekeR: 36, Scrum: 37, Shove: 38, Part: 39,
+  // the Cup's been won (cup.ts): arms up and all over each other, gloves off; a hand out in the handshake line; the Cup over his head; beaten, bent over his stick; and for the picture, standing and down on one knee
+  Party: 40, Shake: 41, Lift: 42, Slump: 43, Pose: 44, Kneel: 45 } as const; // (Scrum: a hold of a man after the whistle; Shove: giving him one; Part: a linesman getting in between. Deke: he sells it one way and pulls the puck across the other, to his left; DekeR: to his right. Lineup: closing on a man to hit him; Hit: the man who takes it; Beaten: a goalie going for one that gets by him)
 export type Act = (typeof Act)[keyof typeof Act];
 /** Where a slap shot meets the puck, from him: feet toward the net, and out to his stick side (ModelSkater.cs has the same). */
 const STRIKE = [1.1, 3.3];
@@ -113,9 +116,9 @@ export interface Role { id: number; team: TeamId | "REF"; kind: "F" | "D" | "G" 
 /** One moment: the puck (x, y, height) and every entity on the ice as [role index, x, y, heading in degrees, act]. `cut`: play stopped and everyone reset (a faceoff): no motion to blend across. */
 /** `c` is the role carrying the puck (-1 when nobody has it: a pass or shot in flight, a loose puck). */
 /** (b: the roles sat in a penalty box; g: the ones thrown out of the game. Left out when there's nobody.) */
-export interface Frame { t: number; puck: [number, number, number]; p: number[]; c: number; cut?: true; b?: number[]; g?: number[]; n?: true /* it's in the net: a goal */ }
+export interface Frame { t: number; puck: [number, number, number]; p: number[]; c: number; cut?: true; b?: number[]; g?: number[]; n?: true /* it's in the net: a goal */; k?: number /* the Stanley Cup, once it's out: 1 on the ice for the picture, 2 on its table, or the role who has it + 3 */ }
 export interface PlayerInfo { pos: Position; skating: number; name: string; number?: number | null }
-export interface ChoreoSetup { home: TeamId; away: TeamId; events: readonly GameEvent[]; info: (id: number) => PlayerInfo | undefined; otLength?: number }
+export interface ChoreoSetup { home: TeamId; away: TeamId; events: readonly GameEvent[]; info: (id: number) => PlayerInfo | undefined; otLength?: number; cup?: CupNight /* a win tonight wins the Cup */ }
 
 /**
  * The dead time the show plays out before a faceoff, in seconds (the game clock is stopped): a real stoppage runs
@@ -519,6 +522,14 @@ export class Choreographer {
   private so: Extract<GameEvent, { type: "shootout" }>[] = [];
   private soStart: number | null = null;
   private soState: SoState | null = null;
+  // the Cup: when it was won on show time, and what comes after
+  private cupFrom: number | null = null;
+  private show: CupShow<Ent> | null = null;
+  /** The Cup, once the celebration's been worked out: when it was won (show time), who by, and who it's about: the man they all go to, whose hands it goes to in order, and the other side's captain. */
+  get cup(): { from: number; team: "home" | "away"; hero: number; hands: number[]; beaten: number } | null {
+    const c = this.show, id = (p: Ent | undefined) => (p ? this.roles[p.role].id : -1);
+    return c && { from: c.start, team: c.winner, hero: id(c.hero), hands: c.hands.map(id), beaten: id(c.first) };
+  }
 
   constructor(private s: ChoreoSetup) {
     REFS.forEach((_r, i) => this.ents.push({ role: i, x: [30, -30, 25, -25][i], y: [-39, 39, -39.6, 39.6][i], vx: 0, vy: 0, h: 0, act: Act.Glide, vmax: 24, on: true, leaving: null, x0: NaN, y0: NaN, side: "ref" }));
@@ -547,6 +558,7 @@ export class Choreographer {
         at = this.soStart + shootoutOver(this.so.length);
         this.lastShow = Math.max(this.lastShow, at + SHOOTOUT.outro);
       }
+      if (e.type === "gameEnd" && cupWonBy(raw, this.s.cup)) { this.cupFrom = at; this.lastShow = Math.max(this.lastShow, at + CUP.length); }
       if (e.type === "faceoff") {
         const dead = deadBefore(raw, i);
         this.stopAt.set(e, at);
@@ -571,11 +583,13 @@ export class Choreographer {
       if (e.type !== "shootout") this.lastShow = Math.max(this.lastShow, at);
     }
     this.seen = raw.length;
-    this.end = this.over ? this.lastShow + 2 : Math.max(this.end, this.lastShow - 1); // a moment past the last play once it's over, so a winner at the horn reaches the net
+    this.end = this.over ? this.lastShow + 2 : Math.max(this.end, this.lastShow - (raw[raw.length - 1]?.type === "periodEnd" ? 0 : 1)); // (right to the horn, which nothing comes before) // a moment past the last play once it's over, so a winner at the horn reaches the net
   }
 
   /** Show seconds the timeline covers (regulation and overtime, with every stoppage's dead time). */
   get length() { return this.end; }
+  /** How far it has been worked out: in a live game that can be short of what was asked for, as the events aren't there yet. */
+  get made() { return this.t; }
   /** When an event happens on the show's clock (undefined until the timeline has seen it). */
   showTime(e: GameEvent): number | undefined { return this.showOf.get(e); }
 
@@ -606,6 +620,7 @@ export class Choreographer {
     let n = 0;
     while (this.t < stop - 1e-9) {
       if (this.soStart != null && this.t >= this.soStart - 1e-9) this.stepShootout(this.t);
+      else if (this.cupFrom != null && this.t >= this.cupFrom + CUP.mob - 1e-9) this.stepCup(this.t);
       else {
         this.applyEvents(this.t);
         if (this.stop?.ps && !this.stop.ps.done) this.stepPenaltyShot(this.t, this.stop);
@@ -629,6 +644,8 @@ export class Choreographer {
     if (sat.length) f.b = sat;
     if (this.gone.length) f.g = [...this.gone];
     if (this.scored()) f.n = true;
+    const k = this.show?.cupAt(this.t);
+    if (k != null) f.k = k + 3;
     return f;
   }
 
@@ -2476,6 +2493,25 @@ export class Choreographer {
     }
   }
 
+
+  // --- the Cup --------------------------------------------------------------------------------
+
+  /** After the horn of the game that wins it: the celebration, the handshakes, and the Cup (cup.ts says who goes where). */
+  private stepCup(now: number) {
+    if (!this.show) {
+      this.plan = null; this.stop = null; this.flight = null; this.loose = null; this.has = null; this.carry = -1;
+      this.launches = []; this.hitQ = []; this.acts.clear(); this.signals = []; this.fallen.clear(); this.serving.clear(); this.gone = []; this.armed = null;
+      if (!this.netted) this.puck = [...inRink(this.puck[0], this.puck[1], 0.5), 0];
+      const won = cupWonBy(this.s.events, this.s.cup)!, lost = won === this.s.home ? this.s.away : this.s.home;
+      this.show = new CupShow<Ent>({
+        ents: this.ents, roles: this.roles,
+        move: (p, to, rush, by) => { if (p.on) this.soMove(p, to, this.t, rush, by); },
+        comeOn: (p, side, spread) => this.soOn(p, side, spread),
+        act: (p, act) => { if (p.on && !p.leaving) p.act = act === Act.Glide && Math.hypot(p.vx, p.vy) > 6 ? Act.Skate : act; },
+      }, this.cupFrom!, this.sideOf(won), this.s.cup!.hands[won] ?? [], this.s.cup!.hands[lost]?.[0], cupScorer(this.s.events));
+    }
+    this.show.step(now);
+  }
 
   // --- the shootout ------------------------------------------------------------------------
 

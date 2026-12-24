@@ -102,6 +102,7 @@ Shader "NHL/Ice"
             half cloud = s1.a * 0.6 + s2.a * 0.4;
             half snow = saturate(wear * 1.5 - 0.3 + (cloud - 0.5) * 1.6) * 0.75 + saturate(1 - edge / (0.5 + 1.6 * cloud)) * saturate(0.35 + wear) * 0.8;
             snow = saturate(snow);
+            if (_RigOpen > 0.5) snow = saturate(snow + _RigFlood.z * (0.1 + 0.55 * smoothstep(0.42, 0.75, cloud * 0.6 + 0.4 * RigGrain(p * 0.11)) + 0.5 * saturate(1 - edge / 7)) * (1 - 0.45 * wear)); // (fresh snow: thinner where they've skated through it)
             half white = saturate(lines * 0.5 + snow * lerp(0.3, 0.6, saturate(dot(paint, 0.55)))); // (snow is thin: it shows as white on white, and hardly hides the paint)
             o.Slope = ((s1.rg - 0.5) * (0.25 + wear) + (s2.rg - 0.5) * wear) * 0.5;
             o.Albedo = lerp(paint * (0.93 + 0.14 * cloud), half3(0.82, 0.845, 0.87), white) * (1 + dot(o.Slope, half2(0.8, 0.6)));

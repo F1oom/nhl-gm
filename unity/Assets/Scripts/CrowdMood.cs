@@ -11,6 +11,10 @@ namespace Nhl3D
         float cheerH, cheerA, stirH, stirA, groanH, groanA, clapAt, clapUntil, pressed; // until when, on Unity's clock
         Vector4 cheer, stir, house; int[] was = new int[0]; float puckFast;
 
+        float cup = -1f; bool cupHome;
+        /// The Stanley Cup's just been won (seconds since; less than nothing: no), and whether it's by the home side.
+        public void Cup(float since, bool home) { cup = since; cupHome = home; }
+
         /// Once a frame. `cheering`: whose players are celebrating; `through` and `period`: how far into the game it is; `lead`: the home side's.
         public void Watch(Pose[] poses, List<RoleData> roles, Vector3 puck, float puckSpeed, bool homeCheers, bool awayCheers, bool fight, bool live, float through, int period, int lead)
         {
@@ -38,6 +42,13 @@ namespace Nhl3D
             gone *= Mathf.InverseLerp(0.4f, 0.95f, end); lost *= Mathf.InverseLerp(0.4f, 0.95f, end);
             Vector4 To(Vector4 v, Vector4 to, float rise, float fall) { for (int k = 0; k < 4; k++) v[k] = Mathf.MoveTowards(v[k], to[k], dt * (to[k] > v[k] ? rise : fall)); return v; }
             float On(float until) => t < until ? 1f : 0f;
+            if (cup >= 0f)
+            {
+                // on their feet for the whole of it: cheering, and clapping both sides through the handshakes. The visitors': their own fans go wild, and a good many of the others have seen enough
+                bool hands = cup > 18f && cup < 47f; stand = 1f; lost = 0f; gone = cupHome ? 0f : 0.42f * Mathf.InverseLerp(6f, 60f, cup); pressed = 0f;
+                if (cupHome) { cheerH = hands ? 0f : t + 1f; stirH = hands ? t + 1f : 0f; groanH = 0f; if (cup > 6f) { groanA = 0f; stirA = hands ? t + 1f : 0f; } }
+                else { cheerA = hands ? 0f : t + 1f; stirA = hands ? t + 1f : 0f; groanA = 0f; if (cup > 9f) { groanH = 0f; stirH = hands || cup > 56f && cup < 66f ? t + 1f : 0f; } }
+            }
             cheer = To(cheer, new Vector4(Mathf.Max(On(cheerH), fight ? 1f : 0f), Mathf.Max(On(cheerA), fight ? 1f : 0f), On(clapUntil), Mathf.Abs(puck.x) > 58f ? 1f : 0.25f), 2.4f, 0.8f);
             stir = To(stir, new Vector4(On(stirH), On(stirA), On(groanH), On(groanA)), 2.4f, 1.1f);
             house = new Vector4(Mathf.MoveTowards(house.x, stand, dt * 0.05f), gone, lost, 0);

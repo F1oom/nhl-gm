@@ -20,6 +20,7 @@
  *  - Contenders pay a premium on deadline day (more in the last two hours),
  *    bubble clubs a little.
  */
+import { roundPick } from "../words.ts";
 import { yearsSigned } from "../contracts.ts";
 import type { LeaguePlayer } from "../roster.ts";
 import type { TeamRecord } from "./types.ts";
@@ -260,9 +261,9 @@ export function makeDeadlineDeal(ctx: DealContext, rng: Rng, hour: number, opts?
 
 /** "Edmonton acquire Name (C) from Chicago for a 2027 2nd and prospect X; Chicago retain 50%." */
 export function dealLine(d: DeskDeal, name: (tri: string) => string): string {
-  const parts = [...d.picks.map((p) => `a ${p.label}-round pick`), ...d.back.map((b) => (b.kind === "prospect" ? `the rights to prospect ${b.name}` : `${b.name} (${b.pos})`))];
+  const parts = [...d.picks.map((p) => roundPick(p.label)), ...d.back.map((b) => (b.kind === "prospect" ? `the rights to prospect ${b.name}` : `${b.name} (${b.pos})`))];
   const ret = (d.retained ? `; the ${name(d.seller)} retain ${Math.round(d.retained * 100)}% of his salary` : "")
-    + (d.broker ? `; in a three-way deal the ${name(d.broker.tri)} keep another ${Math.round(d.broker.share * 100)}%${d.broker.pick ? ` for a ${d.broker.pick.label}-round pick` : ""}` : "");
+    + (d.broker ? `; in a three-way deal the ${name(d.broker.tri)} keep another ${Math.round(d.broker.share * 100)}%${d.broker.pick ? ` for ${roundPick(d.broker.pick.label)}` : ""}` : "");
   return `The ${name(d.buyer)} acquire ${d.player.name} (${d.player.pos}, ${d.player.ovr}) from the ${name(d.seller)} for ${parts.length ? list(parts) : "future considerations"}${ret}.`;
 }
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);

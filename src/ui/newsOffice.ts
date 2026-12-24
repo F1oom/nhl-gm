@@ -15,7 +15,7 @@
  * midseason break come in from the inbox. A long sim keeps only the biggest
  * stories, so the feed reads like a news cycle rather than a log.
  */
-import { count } from "../engine/words.ts";
+import { an, count } from "../engine/words.ts";
 import type { Season } from "../engine/season/season.ts";
 import { currentDay } from "../engine/season/season.ts";
 import { fmtDay } from "../engine/season/calendar.ts";
@@ -136,7 +136,7 @@ export function afterNews(before: SimSnapshot | null, season: Season) {
     }
     if (st[2] >= 12 && flag(`pend-${y}-${id}-${st[3]}`)) {
       add(`pend-${id}-${st[3]}`, dayWhen(st[3], false), "streak", 2, `${p.name}'s ${st[2]}-game point streak ends`,
-        `${p.name} was held without a point on ${fmtDay(y, st[3])}, ending a ${st[2]}-game point streak. ${seasonLine(id)}`, [tri], [id]);
+        `${p.name} was held without a point on ${fmtDay(y, st[3])}, ending ${an(st[2])} ${st[2]}-game point streak. ${seasonLine(id)}`, [tri], [id]);
     }
     // a scorer's drought (a real goal scorer: a quarter of a goal a game or better over his career)
     const real = LEGACY.players[id]?.r;

@@ -170,7 +170,7 @@ export default function FreeAgency({ go }: { go?: (v: View) => void }) {
                         {playerCells(p)}
                         <td>{ask ? <>{formatCap(ask.capHit)} <span className="faint">for {ask.yearsTotal}</span></> : <span className="bad-t small">won’t negotiate</span>}</td>
                         <td>
-                          <span className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
+                          <span className={phone ? "stack-btns" : "row"} style={phone ? undefined : { justifyContent: "flex-end", gap: 4 }}>
                             {ask && <button className="btn btn-sm btn-primary" aria-pressed={talking?.id === p.id} disabled={rfaWait || (!ok && !talkFor(gmState, p.id, "resign"))} onClick={() => setTalking({ id: p.id, kind: "resign" })}
                               title={rfaWait ? (r?.sheet ? "Answer his offer sheet first" : "Submit your qualifying offers first") : !ok ? "Not enough cap space for his ask" : mult! < 1 ? "He’d give you a hometown discount" : mult! > 1 ? "He wants a premium to stay" : undefined}>Negotiate</button>}
                             {!(r?.sheet && !r.done) && <button className="btn btn-sm btn-quiet" onClick={() => releasePlayer(p.id)} title={r ? "Renounce his rights: he becomes an unrestricted free agent" : undefined}>Let go</button>}

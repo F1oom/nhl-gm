@@ -18,10 +18,10 @@ Shader "NHL/Seat"
             #include "Lines.cginc"
             half4 _Color;
             struct a2v { float4 vertex : POSITION; float3 normal : NORMAL; float4 uv : TEXCOORD0; };
-            struct v2f { float4 pos : SV_POSITION; float4 uv : TEXCOORD0; half3 light : TEXCOORD1; };
+            struct v2f { float4 pos : SV_POSITION; float4 uv : TEXCOORD0; half3 light : TEXCOORD1; float3 w : TEXCOORD2; };
             v2f vert (a2v v)
             {
-                v2f o; float3 w = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = mul(UNITY_MATRIX_VP, float4(w, 1)); o.uv = v.uv;
+                v2f o; float3 w = mul(unity_ObjectToWorld, v.vertex).xyz; o.pos = mul(UNITY_MATRIX_VP, float4(w, 1)); o.uv = v.uv; o.w = w;
                 o.light = RigLight(w, UnityObjectToWorldNormal(v.normal), _WorldSpaceLightPos0.xyz, 1); return o;
             }
             half4 frag (v2f i) : SV_Target
@@ -35,7 +35,9 @@ Shader "NHL/Seat"
                 // the plastic's shape: a rim round the back and a hollow in the pan, both darker low down
                 half shape = part < 0.5 ? 0.55 : part < 1.5 ? lerp(0.75, 0.5, i.uv.y) : part < 2.5 ? lerp(0.62, 1.08, i.uv.y) * (1 - 0.22 * smoothstep(0.24, 0.02, abs(sd + 0.13)) * (1 - far)) : part < 3.5 ? 1.2 : lerp(0.95, 0.5, i.uv.y);
                 clip(there - 0.06);
-                return half4(_Color.rgb * i.light * (shape * lerp(tone, 1, far)), there);
+                half3 c = _Color.rgb * (shape * lerp(tone, 1, far));
+                if (_RigOpen > 0.5) { half lies = part < 0.5 || part > 2.5 && part < 3.5 ? 1 : part > 0.5 && part < 1.5 ? 1 : 0; c = RigAir(i.w, i.light * RigSnow(i.w, half3(0, lies, 0), c, 0.8)); return half4(c, there); }
+                return half4(c * i.light, there);
             }
             ENDCG
         }

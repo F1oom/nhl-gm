@@ -3,6 +3,7 @@
  * then every story with its headline and a short write-up, filterable by kind
  * (or just your club's).
  */
+import { keepScores } from "../engine/words.ts";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useGm, type NewsCat, type NewsItem } from "./store.ts";
 import { playerById, teamByTri } from "./league.ts";
@@ -67,16 +68,16 @@ function Story({ n, lead, you, seasonYear }: { n: NewsItem; lead?: boolean; you:
   const mine = !!you && n.teams.includes(you);
   return (
     <article className={`sheet sheet-pad news-story${lead ? " lead" : ""}`} style={mine ? { borderColor: "var(--accent-line)" } : undefined}>
-      <h3 className="news-title">{n.title}</h3>
+      <h3 className="news-title">{keepScores(n.title)}</h3>
       <div className="news-kicker">
         <span className={`badge ${n.cat === "injury" || n.cat === "safety" ? "warn" : n.cat === "honour" || n.cat === "milestone" ? "good" : ""}`}>{CAT_LABEL[n.cat]}</span>
         <span className="faint">{n.year !== seasonYear ? `${seasonLabel(n.year)}, ` : ""}{whenLabel(n.when, n.year)}</span>
       </div>
-      <p className="news-body">{n.body}</p>
+      <p className="news-body">{keepScores(n.body)}</p>
       {(n.players?.length || n.teams.length) ? (
         <div className="news-tags small">
           {n.teams.slice(0, 3).map((t) => teamByTri(t) && <TeamLink key={t} tri={t} label={teamByTri(t)?.short} />)}
-          {(n.players ?? []).slice(0, 4).map((id) => { const p = playerById(id); return p ? <PlayerLink key={id} id={id} name={p.name} /> : null; })}
+          {[...new Set(n.players ?? [])].slice(0, 4).map((id) => { const p = playerById(id); return p ? <PlayerLink key={id} id={id} name={p.name} /> : null; })}
         </div>
       ) : null}
     </article>

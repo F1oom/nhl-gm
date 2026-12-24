@@ -16,6 +16,12 @@ half _RigDown; // 1: the house lights are down for a goal (Scripts/GoalMoment.cs
 float _RigSpots; // how many spotlights are on: 0 but for a goal, or 6
 float4 _SpotAt[6], _SpotTo[6]; half4 _SpotColor[6]; // the spotlights then: where each hangs, where it points (w: the cosine at its edge), its colour
 
+// Outdoors (Scripts/Outside.cs): the key is the sun or the floodlights, the sky lights everything from above, and there's weather in the air.
+float _RigOpen;      // 1 in a stadium
+float4 _RigFlood;    // x: how much of the light is left far from the rink (1 by day), y: the snow lying about (0 to 1), z: how wet the ice end of things is, w: a shine on the lit side of far things
+half4 _RigAir;       // the colour of the air a long way off, and how thick it is (per foot)
+float4 _RigShade;    // the near stands' shadow on a sunny day: where their top edge is (z) and how high; the same for the end the sun is at (x, height); 0: none
+
 half _MirrorOn; // 1 while the ice's mirror picture is being drawn (Scripts/IceMirror.cs)
 
 /// How far outside the boards a point is, in feet (0 over the ice).
@@ -39,6 +45,35 @@ half3 RigSpots(float3 w, half3 n)
     return c;
 }
 
+/// What the air between here and w does to a colour.
+half3 RigAir(float3 w, half3 c) { return lerp(c, _RigAir.rgb, 1 - exp(-distance(w, _WorldSpaceCameraPos) * _RigAir.w)); }
+
+float RigGrain(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); float4 h = frac(sin(float4(dot(i, float2(127.1, 311.7)), dot(i + float2(1, 0), float2(127.1, 311.7)), dot(i + float2(0, 1), float2(127.1, 311.7)), dot(i + 1, float2(127.1, 311.7)))) * 43758.5453); return lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y); }
+
+/// Snow lying on whatever faces up.
+half3 RigSnow(float3 w, half3 n, half3 c, half much)
+{
+    half deep = _RigFlood.y * much; if (deep < 0.01) return c;
+    half on = smoothstep(1 - deep, 1.25 - deep, saturate(n.y) * (0.55 + 0.45 * RigGrain(w.xz * 0.9) + 0.25 * RigGrain(w.xz * 0.17 + w.y)));
+    return lerp(c, half3(0.8, 0.84, 0.9), on);
+}
+
+/// Outdoors: the light falling on a surface facing n at w, d feet outside the boards.
+half3 RigOpen(float3 w, half3 n, half3 keyDir, half shadow, float d)
+{
+    half up = n.y * 0.5 + 0.5, lit = saturate(dot(n, keyDir)) * shadow;
+    // what's behind the near stands, seen from the sun, is in their shade
+    if (_RigShade.y > 0) { float run = (w.z - _RigShade.x) / max(-keyDir.z, 0.02); lit *= run > 0 ? smoothstep(-5, 5, w.y + run * keyDir.y - _RigShade.y) : 1; }
+    if (_RigShade.w > 0) { float run = (w.x - _RigShade.z) * sign(-_RigShade.z) / max(abs(keyDir.x), 0.02); lit *= run > 0 ? smoothstep(-5, 5, w.y + run * keyDir.y - _RigShade.w) : 1; }
+    half near = lerp(1, _RigFlood.x, smoothstep(10, 210, d)), high = lerp(1, _RigFlood.x, smoothstep(60, 170, w.y));
+    half3 c = _RigKey.rgb * (lit * near * high) + _RigSky.rgb * ((0.25 + 0.75 * up) * lerp(1, near, 0.75) * lerp(1, high, 0.6));
+    c += _RigIce.rgb * ((1 - up) * exp(-max(0, w.y) * 0.02) / (1 + d * 0.012)); // back up off the ice and the snow
+    // the floodlights on the stands opposite them
+    half3 over = normalize(half3(-w.x, 40, -w.z * 1.4) + half3(0, 0.001, 0));
+    c += _RigHouse.rgb * ((saturate(dot(n, over)) * 0.75 + 0.25) * saturate(d * 0.04) * high);
+    return c;
+}
+
 /// The light falling on a surface facing n at w. `shadow` is the key's (1: lit).
 half3 RigLight(float3 w, half3 n, half3 keyDir, half shadow)
 {
@@ -54,9 +89,13 @@ half3 RigLight(float3 w, half3 n, half3 keyDir, half shadow)
     // the house: from the bright ice up into the seats
     half3 toIce = normalize(half3(-w.x, 18 - w.y * 0.5, -w.z * 1.6) + half3(0, 0.001, 0));
     half face = saturate(dot(n, toIce) * 0.6 + 0.4);
+    [loop] for (int o = 0; o < (int)_RigOpen; o++) c = RigOpen(w, n, keyDir, shadow, d); // (a stadium: none of the above)
+    if (_RigOpen < 0.5)
+    {
     c += _RigHouse.rgb * (face * saturate(d * 0.05) / (1 + d * 0.006));
     // the roof: what the ice throws up as far as that (nothing on the ice or in the seats is so high and faces down)
     c += _RigIce.rgb * ((1 - up) * 0.3 * smoothstep(45, 95, w.y));
+    }
     // the goal light (a loop for the same reason as the spotlights')
     [loop] for (int k = 0; k < (int)_RigGlowOn; k++)
     {

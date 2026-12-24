@@ -19,7 +19,7 @@ import { periodLabel } from "./format.ts";
 const toRink = (x: number, y: number, right: boolean) => (right ? [100 + x, 42.5 - y] : [100 - x, 42.5 + y]);
 
 /** The rink's markings in feet: boards, lines, circles, creases and nets. */
-export function Markings({ id }: { id: string }) {
+export function Markings({ id, logo }: { id: string; logo?: string /* the club's, painted at centre ice */ }) {
   const circles: [number, number][] = [[31, 20.5], [31, 64.5], [169, 20.5], [169, 64.5]];
   const dots: [number, number][] = [[80, 20.5], [80, 64.5], [120, 20.5], [120, 64.5]];
   return (
@@ -27,6 +27,7 @@ export function Markings({ id }: { id: string }) {
       <defs><clipPath id={id}><rect x="0" y="0" width="200" height="85" rx="28" /></clipPath></defs>
       <rect className="rk-ice" x="0" y="0" width="200" height="85" rx="28" />
       <g clipPath={`url(#${id})`}>
+        {logo && <image href={logo} x="87.5" y="30" width="25" height="25" opacity="0.88" />}
         <line className="rk-red" x1="100" y1="0" x2="100" y2="85" strokeWidth="1" />
         <line className="rk-blue" x1="75" y1="0" x2="75" y2="85" strokeWidth="1" />
         <line className="rk-blue" x1="125" y1="0" x2="125" y2="85" strokeWidth="1" />

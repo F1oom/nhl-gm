@@ -23,7 +23,7 @@ export function PageTip({ view }: { view: View }) {
         {open && help.tips.length > 0 && <ul>{help.tips.map((t) => <li key={t}>{t}</li>)}</ul>}
       </div>
       <div className="page-tip-actions">
-        <button className="btn btn-sm btn-primary" onClick={() => onboard({ tip: view })}>Got it</button>
+        <button className="btn btn-sm" onClick={() => onboard({ tip: view })}>Got it</button>
         {help.tips.length > 0 && <button className="btn btn-sm btn-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Less" : "More"}</button>}
         <button className="btn btn-sm btn-quiet" onClick={() => onboard({ tipsOff: true })}>Turn off tips</button>
       </div>

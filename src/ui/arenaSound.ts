@@ -158,6 +158,7 @@ export interface SoundState {
   running: boolean;
   done: boolean;
   speed: number;
+  won?: string; // the Stanley Cup, just now: by whom
 }
 
 /** The sound for a game as it plays back. (Handed back so the 3D view can add the play between the shots.) */
@@ -221,6 +222,7 @@ export function useArenaSound(s: SoundState, homeTri: string, on: boolean) {
         case "periodEnd":
         case "gameEnd":
           a.periodHorn();
+          if (e.type === "gameEnd" && s.won === homeTri) a.horn(1.4); // the Cup, won at home: the goal horn once more
           break;
       }
     }

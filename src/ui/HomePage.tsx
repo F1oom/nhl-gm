@@ -5,7 +5,7 @@
  * watches: cap space, the owner's trust, your reputation, trade calls,
  * injuries and the prospect pipeline. Every tile opens its full page.
  */
-import { count } from "../engine/words.ts";
+import { count, keepScores } from "../engine/words.ts";
 import { PageTip } from "./Onboarding.tsx";
 import { AssistantTop } from "./AssistantPage.tsx";
 import { useGm, usePlayerPool, capUsedFor, currentCap } from "./store.ts";
@@ -227,7 +227,7 @@ export default function HomePage() {
               {stories.map((n) => (
                 <div key={n.id}>
                   <h3><button className="link" onClick={() => go("news")}>{n.title}</button></h3>
-                  <p style={{ overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical" }}>{n.body}</p>
+                  <p style={{ overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical" }}>{keepScores(n.body)}</p>
                 </div>
               ))}
             </div>

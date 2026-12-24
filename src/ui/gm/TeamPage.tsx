@@ -281,7 +281,7 @@ export default function TeamPage() {
         <td title={moodTip} style={{ cursor: mo ? "help" : undefined }}>{mo ? <span className={moodTone(mo.score) ? `${moodTone(mo.score)}-t` : undefined}>{mo.score}</span> : <span className="dim">-</span>}</td>
         <td>
           {p.contract ? formatCap(p.contract.capHit) : "-"}
-          {p.contract && charge(p) !== p.contract.capHit && <div className="xs accent-t" title={p.ltirRelief != null || onLtir(p) ? "On long-term injured reserve: the relief comes off his cap hit" : "Buried in the minors: only the part above the allowance counts against the cap"}>counts {formatCap(charge(p))}</div>}
+          {p.contract && charge(p) !== p.contract.capHit && <div className="xs accent-t" title={p.ltirRelief != null || onLtir(p) ? "On long-term injured reserve: the relief comes off his cap hit" : "Buried in the minors: only the part above the allowance counts against the cap"}>{charge(p) > 0 ? <>counts {formatCap(charge(p))}</> : "off the cap"}</div>}
         </td>
         <td title={p.contract?.extension ? `Signed an extension: ${p.contract.extension.years} years at ${formatCap(p.contract.extension.capHit)} from next season` : undefined}>{p.contract?.yearsRemaining ?? "-"}{p.contract?.extension && <span className="dim xs"> +{p.contract.extension.years}</span>}</td>
         <td className="dim">{p.contract?.extension ? "Extended" : p.contract?.expiryStatus ?? ""}</td>

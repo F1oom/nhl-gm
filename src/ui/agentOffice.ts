@@ -6,7 +6,7 @@
  * holdouts away; and the real 2026-27 holdout (Dylan Larkin in Detroit,
  * suspended without pay on October 29, 2026) is in the league from that day.
  */
-import { count } from "../engine/words.ts";
+import { andJoin, count, roundPick } from "../engine/words.ts";
 import { yearsSigned } from "../engine/contracts.ts";
 import type { Season } from "../engine/season/season.ts";
 import { currentDay } from "../engine/season/season.ts";
@@ -129,7 +129,7 @@ export function afterAgents(season: Season) {
         useGm.getState().setHoldout(null, h.id);
         news.push({ id: `n-ho-trade-${h.id}-${season.year}`, year: season.year, when: `Day ${day}`, cat: "move", weight: 4, teams: [d.buyer, d.seller], players: [h.id],
           title: `${h.name} traded to the ${full(d.buyer)}, ending his holdout`,
-          body: `The ${full(d.seller)} have moved ${h.name} to the ${full(d.buyer)} for ${[...d.picks.map((p) => `a ${p.label}-round pick`), ...d.back.map((b) => (b.kind === "prospect" ? `prospect ${b.name}` : b.name))].join(", ") || "future considerations"}${d.retained ? `, retaining ${Math.round(d.retained * 100)}% of his salary` : ""}. With his say over where he went, the return was less than he’d have fetched otherwise.` });
+          body: `The ${full(d.seller)} have moved ${h.name} to the ${full(d.buyer)} for ${andJoin([...d.picks.map((p) => roundPick(p.label)), ...d.back.map((b) => (b.kind === "prospect" ? `prospect ${b.name}` : b.name))]) || "future considerations"}${d.retained ? `, retaining ${Math.round(d.retained * 100)}% of his salary` : ""}. With his say over where he went, the return was less than he’d have fetched otherwise.` });
       }
     }
   }

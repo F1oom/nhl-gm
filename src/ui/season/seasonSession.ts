@@ -9,6 +9,7 @@
  * playoff bracket.
  */
 import type { SeasonSoFar } from "../tvGraphics.ts";
+import type { CupNight } from "../../engine/choreo/cup.ts";
 import { carryOver } from "../../engine/season/safety.ts";
 import { afterFarm } from "../farmOffice.ts";
 import { afterMarquee, eventsFor } from "../marqueeOffice.ts";
@@ -17,6 +18,7 @@ import { placeMarquee } from "../../engine/season/schedule.ts";
 import leagueData from "../../data/leagueData.ts";
 import { create } from "zustand";
 import type { LeaguePlayer, LeagueTeam } from "../../engine/roster.ts";
+import { stadiumForUnity, type StadiumForUnity } from "../../engine/stadiums.ts";
 import { createSeason, refreshSimTeams, currentDay, injuredSet, simDay, simScheduledGame, prepareGame, recordGame, marqueeOf, type Season } from "../../engine/season/season.ts";
 import { startGame, PLAYOFF_OT, type GameSim, type CoachSide, type SimTeam, type GameConditions } from "../../engine/sim/engine.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
@@ -491,7 +493,7 @@ function liveSim(sim: GameSim, save: LiveSave, resumed: boolean, setup: LiveSetu
 }
 
 /** A game of yours being coached live: the league has played up to it, and it's held open until it ends. */
-export interface LiveGame { sim: GameSim; home: string; away: string; you: CoachSide; label: string; playoff: boolean; record: (s: Season) => void; resumeAt?: number; venue?: string /* an outdoor or Global Series game's own */ }
+export interface LiveGame { sim: GameSim; home: string; away: string; you: CoachSide; label: string; playoff: boolean; record: (s: Season) => void; resumeAt?: number; venue?: string /* an outdoor or Global Series game's own */; outdoor?: StadiumForUnity /* and the stadium it's in, as the 3D view builds it */ }
 let live: LiveGame | null = null;
 export const liveGame = () => live;
 // leaving the page mid-game loses it: the browser asks first (not the desktop app, where this would silently stop the window closing)
@@ -521,7 +523,7 @@ export function startLiveGame(gameId: number, label: string): LiveGame | null {
     const resumeAt = liveSim(sim, saved ?? { epoch: current!.epoch, year: s.year, key, tries, calls: [], shown: 0 }, !!saved, setup);
     const mq = marqueeOf(s, game);
     const scene = mq ? `. ${mq.name} at ${mq.venue}, ${mq.city}: ${weatherLine(mq, weatherFor(mq, s.seed))}` : "";
-    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label: label + scene, playoff: false, resumeAt, venue: mq ? `${mq.name}, ${mq.venue}, ${mq.city}` : undefined,
+    live = { sim, home: game.homeTri, away: game.awayTri, you: game.homeTri === you ? "home" : "away", label: label + scene, playoff: false, resumeAt, venue: mq ? `${mq.name}, ${mq.venue}, ${mq.city}` : undefined, outdoor: mq?.outdoor ? stadiumForUnity(mq, weatherFor(mq, s.seed), s.year) : undefined,
       record: (s2) => { recordGame(s2, game, setup, sim.result!); simDay(s2); } };
   });
   return live;
@@ -531,7 +533,7 @@ export function startLiveGame(gameId: number, label: string): LiveGame | null {
 export function seasonBefore(g: LiveGame): SeasonSoFar | undefined {
   const s = peekSeason();
   if (!s) return undefined;
-  const out: SeasonSoFar = { playoffs: g.playoff, venue: g.venue, records: {}, players: {}, goalies: {} };
+  const out: SeasonSoFar = { playoffs: g.playoff, venue: g.venue, outdoor: g.outdoor, records: {}, players: {}, goalies: {} };
   if (!g.playoff) for (const tri of [g.home, g.away]) { const r = s.records[tri]; if (r?.gp) out.records[tri] = `${r.w}-${r.l}-${r.otl}`; }
   for (const p of Object.values(g.playoff ? s.playoffStats : s.playerStats)) {
     if (p.team !== g.home && p.team !== g.away) continue;
@@ -539,6 +541,22 @@ export function seasonBefore(g: LiveGame): SeasonSoFar | undefined {
     if (p.pos === "G" && p.gWins + p.gLosses + p.gOtl > 0) out.goalies[p.id] = g.playoff ? `${p.gWins}-${p.gLosses + p.gOtl}` : `${p.gWins}-${p.gLosses}-${p.gOtl}`;
   }
   return out;
+}
+
+/** What it would take tonight to win the Cup: whoever's a win away from it in the final, and whose hands it'd go to (the captain; the oldest man in the room; whoever's carried them this spring). */
+export function cupNight(g: Pick<LiveGame, "home" | "away" | "playoff">): CupNight | undefined {
+  const s = peekSeason(), final = g.playoff ? s?.playoffs?.rounds[3]?.[0] : undefined;
+  if (!s || !final || final.winner || ![final.high, final.low].includes(g.home) || ![final.high, final.low].includes(g.away)) return undefined;
+  const wins = [final.high, final.low].filter((t) => (t === final.high ? final.highWins : final.lowWins) === 3);
+  if (!wins.length) return undefined;
+  const gm = useGm.getState(), everyone = effectivePlayers(gm), hands: Record<string, number[]> = {};
+  for (const tri of [g.home, g.away]) {
+    const room = everyone.filter((p) => p.team === tri), c = captaincyFor(gm, tri, room);
+    const oldest = room.filter((p) => p.pos !== "G").sort((a, b) => (b.age ?? 0) - (a.age ?? 0)).slice(0, 3).map((p) => p.id);
+    const carried = Object.values(s.playoffStats ?? {}).filter((p) => p.team === tri).sort((a, b) => b.p - a.p).slice(0, 4).map((p) => p.id);
+    hands[tri] = [...new Set([...(c.captain != null ? [c.captain] : c.alternates), ...oldest.slice(0, 1), ...carried, ...c.alternates, ...oldest])];
+  }
+  return { wins, hands };
 }
 
 /** Coach tonight's playoff game live (the other series play their games first). */

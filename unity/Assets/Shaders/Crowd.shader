@@ -41,17 +41,18 @@ Shader "NHL/Crowd"
                 UNITY_BRANCH if (f.act > 0) { p = lerp(p, lerp(Place(v.at, f.c), Place(v.at, f.d), f.q), f.act); if (f.act > 0.5) np = f.q > 0.5 ? f.d : f.c; }
                 float3 n = tex2Dlod(_Norms, float4(v.at.x, v.at.y + np * _Step, 0, 0)).xyz * 2 - 1;
                 if (part > 5.5 && part < 6.5 && (Bit(fc.y, 3) || Bit(fc.y, 4))) p -= n * 0.024; // (hair is pressed flat under a hat)
+                bool parka = Bit(fc.y, 12) > 0.5; if (parka && part < 1.5) p += n * 0.026; // (a thick coat)
                 p.y += f.hop; p.x += sin(_Time.y * 1.1 + me * 40) * 0.008 * p.y;
                 float flip = 1 - 2 * Bit(fc.y, 8); p.x *= flip; n.x *= flip;
                 float3 w = mul(unity_ObjectToWorld, float4(p, 1)).xyz; n = normalize(mul((float3x3)unity_ObjectToWorld, n));
                 float hat = floor(fc.x / 16 + 0.001), second = fc.x - hat * 16; int face = (int)(fb.x + 0.5);
                 half3 skin = _Skins[face].rgb * fb.w, hair = _Hairs[(int)(fb.y + 0.5)].rgb, two = _Cloth[(int)(second + 0.5)].rgb, cap = _Cloth[(int)(hat + 0.5)].rgb;
-                half3 c = part < 1.5 ? fa.rgb : part < 3.5 ? skin : part < 4.5 ? _Pants[(int)(fb.z + 0.5)].rgb : part < 5.5 ? (frac(me * 31) < 0.45 ? half3(0.4, 0.4, 0.4) : half3(0.02, 0.018, 0.016)) : part < 6.5 ? hair
+                half3 c = part < 1.5 ? fa.rgb : part < 2.5 && Bit(fc.y, 13) ? (frac(me * 17) < 0.5 ? cap : half3(0.03, 0.03, 0.035)) : part < 3.5 ? skin : part < 4.5 ? _Pants[(int)(fb.z + 0.5)].rgb : part < 5.5 ? (frac(me * 31) < 0.45 ? half3(0.4, 0.4, 0.4) : half3(0.02, 0.018, 0.016)) : part < 6.5 ? hair
                     : part < 7.5 ? cap : part < 8.5 ? (abs(opt - 3) < 0.5 ? cap : two) : part < 9.5 ? cap : part < 10.5 ? half3(0.75, 0.75, 0.75) : part < 11.5 ? half3(0.01, 0.01, 0.012) : half3(1.4, 1.8, 2.4);
                 o.c = c; o.second = part > 9.5 && part < 10.5 ? half3(0.5, 0.02, 0.02) : two; o.light = RigLight(w, n, _WorldSpaceLightPos0.xyz, 1) * v.color.r;
                 if (part > 11.5) o.light = 0.35;
                 float number = floor(fc.w / 16 + 0.001), kit = fc.w - number * 16;
-                o.uv = float4(v.uv.xy, v.color.g, number + 0.05 + 0.9 * me); o.what = half4(part, Bit(fc.y, 9) + 2 * Bit(fc.y, 10), kit, Bit(fc.y, 11));
+                o.uv = float4(v.uv.xy, v.color.g, number + 0.05 + 0.9 * me); o.what = half4(part, parka ? 4 : Bit(fc.y, 9) + 2 * Bit(fc.y, 10), kit, Bit(fc.y, 11));
                 o.who = half4(face % 6, face / 6, fb.w, 0);
                 if (part < 0.5)
                 {
@@ -82,9 +83,15 @@ Shader "NHL/Crowd"
                         }
                         c = cloth;
                     }
+                    else if (wear > 3.5)
+                    {
+                        // quilted in bands, with a zip up the front and a yoke in the second colour on some
+                        half band = abs(frac(v * 7.5) - 0.5) * 2, near = saturate(1.5 - (abs(dx.y) + abs(dy.y)) * 14); c *= lerp(0.9, 0.72 + 0.36 * sqrt(saturate(1 - band * band * 0.96)), near); if (frac(me * 53) < 0.4 && v > 0.72) c = lerp(c, i.second, 0.9);
+                        if (!back) c = lerp(c, c * 0.3 + 0.03, step(abs(u), 0.007));
+                    }
                     else if (wear > 1.5 && !back) c = lerp(c, i.second, step(abs(u), 0.05 + 0.02 * v)); // the shirt under an open jacket
                 }
-                else if (part < 1.5) { if (jersey) c = tex2Dgrad(_Wear, WearUV(WearAt(1, 0, 0, v), i.what.z), float2(0, dx.y * _WearCells.y), float2(0, dy.y * _WearCells.y)).rgb; }
+                else if (part < 1.5) { if (wear > 3.5) { half band = abs(frac(v * 7) - 0.5) * 2; c *= lerp(0.9, 0.72 + 0.36 * sqrt(saturate(1 - band * band * 0.96)), saturate(1.5 - (abs(dx.y) + abs(dy.y)) * 14)); } if (jersey) c = tex2Dgrad(_Wear, WearUV(WearAt(1, 0, 0, v), i.what.z), float2(0, dx.y * _WearCells.y), float2(0, dy.y * _WearCells.y)).rgb; }
                 else if (part > 2.5 && part < 3.5)
                 {
                     float2 q = clamp(float2(u, v), 0.02, 0.98); half3 t = tex2Dgrad(_Faces, float2((i.who.x + q.x) / 6, (i.who.y + q.y) / 2), ddx(float2(u / 6, v / 2)), ddy(float2(u / 6, v / 2))).rgb * i.who.z;

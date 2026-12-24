@@ -42,7 +42,7 @@ Shader "NHL/Snow"
                 else
                 {
                     float f = age / life; a *= saturate(age * 30) * (1 - f) * (1 - f); c = kind > 1.5 ? (light * 0.75 + 0.07) * (0.7 + 0.6 * frac(me * 9.7)) : light;
-                    if (kind > 2.5) c += half3(7, 2.6, 0.6) * exp(-age * 11);
+                    if (kind > 3.5) c = lerp(half3(5.5, 2.9, 0.9), half3(2.4, 0.32, 0.04), saturate(f * 1.5)); else if (kind > 2.5) c += half3(7, 2.6, 0.6) * exp(-age * 11);
                 }
                 o.c = half4(c, a); o.q = float4(e, me, kind); o.lie = float2(q.y, age / life); return o;
             }

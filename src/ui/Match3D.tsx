@@ -19,16 +19,18 @@ import type { GameEvent } from "../engine/sim/events.ts";
 import type { Stoppage } from "./useMatchPlayback.ts";
 import { Choreographer, REPLAY, deadBefore, highlightsBefore, replayLength, stopCause, type Frame, type Role } from "../engine/choreo/choreo.ts";
 import { skinOf } from "../engine/choreo/skin.ts";
+import { CUP, type CupNight } from "../engine/choreo/cup.ts";
 import { stopPlan, type StopPlan } from "../engine/choreo/broadcast.ts";
 import { arenaFor, arenaForUnity } from "../engine/arenas.ts";
 import { teamColor } from "./teamColors.ts";
-import { playerById, teamByTri } from "./league.ts";
+import { teamByTri } from "./league.ts";
 import { useGm } from "./store.ts";
 import { realRetired } from "./legacyOffice.ts";
 import historyData from "../data/generated/history.json";
 import { saveStorage } from "./saveStore.ts";
 import Broadcast from "./Broadcast.tsx";
 import { USUAL, kitFor3D, standsFor, type Jerseys } from "./kitRoom.ts";
+import { findPlayer, playerInfo as info } from "./playerInfo.ts";
 import type { KitJson } from "./kitArt.ts";
 import type { ArenaSound } from "./arenaSound.ts";
 import { IceSounds, type IceSound } from "../engine/choreo/iceSounds.ts";
@@ -67,21 +69,15 @@ const AHEAD = 30; // show-seconds of timeline kept ahead of the clock
 export type Camera3D = "broadcast" | "director" | "ice" | "close";
 const CAMS: { v: Camera3D; label: string }[] = [{ v: "broadcast", label: "Broadcast" }, { v: "director", label: "Director" }, { v: "ice", label: "Ice level" }, { v: "close", label: "Close-up" }];
 
-const info = (id: number) => {
-  const p = playerById(id);
-  if (!p) return undefined;
-  const s = p.skater;
-  return { pos: p.pos, skating: s ? (s.speed + s.acceleration + s.agility) / 3 : 60, name: p.name, number: p.jersey ?? null };
-};
-
 /** How far through the period play is (0 to 1): the ice is flooded before each one and cut up by its end (only shovelled before overtime). */
 const iceUse = (b: ScoreBug) => Math.min(1, b.period <= 3 ? 1 - b.remaining / 1200 : 0.45 + 0.1 * (b.period - 3));
 
-export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound, jerseys = USUAL }: {
+export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound, jerseys = USUAL, cupNight, cup = null }: {
   events: readonly GameEvent[]; homeTri: string; awayTri: string; show: number; speed: number; running: boolean; held: boolean; stoppage: Stoppage | null; homeGoals: number; awayGoals: number; bug: ScoreBug;
   clock: number; goal: GoalEvent | null; goalCard: ReactNode /* the 2D rink's, for while there's no picture to put the graphics on */; revealed: readonly GameEvent[]; season?: SeasonSoFar; nameOf: (id: number) => string;
   sound?: RefObject<ArenaSound | null>;
   jerseys?: Jerseys;
+  cupNight?: CupNight; cup?: { winner: string; at: number } | null; // a win tonight wins the Cup; it's been won, and it's being celebrated
 }) {
   const view = useRef<HTMLDivElement>(null); // the engine's canvas goes in here
   const inst = useRef<UnityInstance | null>(null);
@@ -96,7 +92,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   const clips = useRef(new Map<GameEvent, { at: number; frames: Frame[]; done: boolean }>());
   const scanned = useRef(0);
   const sentKeys = useRef(new Set<GameEvent>());
-  const sentStops = useRef(new Set<GameEvent>());
+  const sentStops = useRef(new Set<GameEvent>()), sentCup = useRef(false);
   // what the play between the shots sounds like: read off the frames as they're made, heard as the clock gets there
   const ear = useRef(new IceSounds());
   const toHear = useRef<IceSound[]>([]);
@@ -137,14 +133,14 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   function start(u: UnityInstance) {
     const club = (tri: string) => ({ tri, name: teamByTri(tri)?.name ?? tri, shortName: teamByTri(tri)?.short ?? tri, primary: teamColor(tri).primary, secondary: teamColor(tri).secondary, logo: logoUrl(tri), ...(kits.current ? { kit: kits.current[tri === homeTri ? "home" : "away"] } : {}) });
     startedOn.current = evs.current;
-    const c = new Choreographer({ home: homeTri, away: awayTri, events: evs.current, info });
+    const c = new Choreographer({ home: homeTri, away: awayTri, events: evs.current, info, cup: cupNight });
     choreo.current = c;
     pushed.current = 0; ear.current = new IceSounds(); toHear.current = [];
     sentRoles.current = c.roles.length;
-    clips.current = new Map(); scanned.current = 0; sentKeys.current = new Set(); sentStops.current = new Set(); setSent([]);
+    clips.current = new Map(); scanned.current = 0; sentKeys.current = new Set(); sentStops.current = new Set(); sentCup.current = false; setSent([]);
     const crowd = standsFor(homeTri, awayTri, wear.current);
     u.SendMessage("Bridge", "LoadMatch", JSON.stringify({
-      arena: arenaForUnity(homeTri, bannersFor(homeTri)), wear: crowd.wear,
+      arena: arenaForUnity(homeTri, bannersFor(homeTri), season?.outdoor), wear: crowd.wear,
       home: club(homeTri), away: club(awayTri),
       roles: c.roles.map(roleJson),
     }));
@@ -162,7 +158,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     if (pushed.current > now + AHEAD / 2) return;
     const to = Math.max(now, pushed.current) + AHEAD;
     const frames = c.advanceTo(to);
-    pushed.current = to;
+    pushed.current = c.made; // (not `to`: a live game may not have been played that far, and the rest would never be asked for)
     toHear.current.push(...ear.current.read(frames, c.roles));
     const roles = c.roles.slice(sentRoles.current).map(roleJson);
     sentRoles.current = c.roles.length;
@@ -194,7 +190,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     const out: { from: number; to: number; at: number; cam: string; side: number; team: string; frames: Frame[] }[] = [];
     const whose = (tri: string) => (tri === homeTri ? "home" : "away");
     const add: Sent[] = [];
-    const name = (id: number) => playerById(id)?.name ?? "";
+    const name = (id: number) => findPlayer(id)?.name ?? "";
     const sideOf = (clip: { at: number; frames: Frame[] }) => { const f = clip.frames.find((x) => x.t >= clip.at) ?? clip.frames[clip.frames.length - 1]; return f && f.puck[0] < 0 ? -1 : 1; };
     const events = startedOn.current;
     events.forEach((f, i) => {
@@ -239,6 +235,9 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
       sentStops.current.add(f);
       if (drop > 0) stops.push(stopPlan(events, i, drop, homeTri, (e) => c.showTime(e)));
     });
+    // the Cup's won: the director has the whole celebration
+    const k = c.cup;
+    if (k && !sentCup.current) { sentCup.current = true; stops.push({ from: k.from, to: k.from + CUP.length, replay: 0, replayEnd: 0, cause: "cup", team: k.team, who: [k.hero, k.beaten, ...k.hands] }); }
     if (stops.length) u.SendMessage("Bridge", "Stops", JSON.stringify({ stops }));
   }
 
@@ -294,7 +293,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
           {status === "error" && <span>The 3D view couldn’t start in this browser. The 2D rink still works.</span>}
         </div>
       )}
-      {status === "ready" ? <Broadcast home={homeTri} away={awayTri} goals={{ home: homeGoals, away: awayGoals }} bug={bug} show={clock} clock={gameClock} speed={speed} stoppage={stoppage} goal={goal} revealed={revealed} sent={sent} season={season} nameOf={nameOf} /> : goalCard}
+      {status === "ready" ? <Broadcast home={homeTri} away={awayTri} goals={{ home: homeGoals, away: awayGoals }} bug={bug} show={clock} clock={gameClock} speed={speed} stoppage={stoppage} goal={goal} revealed={revealed} sent={sent} cup={cup && { ...cup, hands: choreo.current?.cup?.hands ?? [] }} season={season} nameOf={nameOf} /> : goalCard}
       <div className="match3d-cams seg" role="radiogroup" aria-label="Camera">
         {CAMS.map((c) => <button key={c.v} type="button" role="radio" aria-checked={cam === c.v} onClick={() => setCam(c.v)}>{c.label}</button>)}
       </div>

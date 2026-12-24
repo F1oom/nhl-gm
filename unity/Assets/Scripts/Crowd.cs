@@ -20,7 +20,8 @@ namespace Nhl3D
         public int Count { get; private set; }
 
         // what a fan can have: the bits in _FanC.y (1 to 7 are make_fans.py's parts)
-        const int Short = 1 << 1, Long = 1 << 2, Cap = 1 << 3, Toque = 1 << 4, Scarf = 1 << 5, Cup = 1 << 6, Phone = 1 << 7, Mirrored = 1 << 8, Sweater = 1 << 9, Jacket = 1 << 10, Beard = 1 << 11;
+        const int Short = 1 << 1, Long = 1 << 2, Cap = 1 << 3, Toque = 1 << 4, Scarf = 1 << 5, Cup = 1 << 6, Phone = 1 << 7, Mirrored = 1 << 8, Sweater = 1 << 9, Jacket = 1 << 10, Beard = 1 << 11, Parka = 1 << 12, Mitts = 1 << 13;
+        public float cold = -1f; // outdoors: how cold it is (0 to 1): what they've come in (Before Fill.)
         const int Man = 0, Woman = 1, Heavy = 2, Older = 3;
 
         struct Fan { public Matrix4x4 m; public Vector4 a, b, c; public int job; public Seat seat; }
@@ -72,7 +73,7 @@ namespace Nhl3D
                 if (R() > fill) continue;
                 float ang = Mathf.Atan2(pos.z, pos.x) * Mathf.Rad2Deg;
                 bool theirs = Mathf.Abs(Mathf.DeltaAngle(ang, awayAngle)) < 14f && R() < 0.7f;
-                var key = (Mathf.FloorToInt((ang + 180f) / 360f * 23.99f), Mathf.FloorToInt(pos.y / 24f)); // a slice of the bowl, 24 ft of height at a time
+                var key = (Mathf.FloorToInt((ang + 180f) / 360f * (cold >= 0 ? 47.99f : 23.99f)), Mathf.FloorToInt(pos.y / 24f)); // a slice of the bowl, 24 ft of height at a time
                 if (!byPlace.TryGetValue(key, out var list)) byPlace[key] = list = new List<Fan>();
                 var fan = Someone(pos, face, theirs); fan.seat = seat; list.Add(fan); Count++;
             }
@@ -114,18 +115,22 @@ namespace Nhl3D
             Color shirt; int second, side, bits = 0; float r = R(), jersey = 0;
             void In(bool home) { int k = Jersey(home); shirt = bodies[k]; second = home ? 1 : 3; side = home ? 1 : 2; bits |= Sweater; jersey = k + 16 * Number(home); }
             shirt = Color.white; second = side = 0;
-            if (theirs) In(false);
+            bool wrapped = cold >= 0 && Chance(cold < 0.1f ? 0 : 0.08f + 0.44f * cold); // (a winter coat over it all)
+            if (wrapped) { float w = R(); shirt = w < 0.24f ? cloth[theirs ? 2 : 0] : w < 0.34f ? cloth[theirs ? 3 : 1] : w < 0.93f ? cloth[5 + rng.Next(5)] : Color.HSVToRGB(R(), 0.6f, 0.42f); second = theirs ? 3 : 1; side = theirs ? 2 : 1; bits |= Parka; }
+            else if (theirs) In(false);
             else if (r < 0.57f) In(true);
             else if (r < 0.65f) { shirt = cloth[0]; second = 1; side = 1; }
             else if (r < 0.69f) { shirt = cloth[1]; second = 0; side = 1; }
             else if (r < 0.725f) In(false);
             else if (r < 0.93f) { shirt = cloth[5 + rng.Next(5)]; second = Chance(0.4f) ? 0 : 4; side = Chance(0.8f) ? 1 : 0; if (Chance(0.6f)) bits |= Jacket; }
-            else { shirt = Color.HSVToRGB(R(), 0.4f, 0.55f); second = 4; side = 0; if (Chance(0.4f)) bits |= Jacket; }
+            else { shirt = Color.HSVToRGB(R(), 0.4f, 0.55f); second = 4; side = 0; if (cold >= 0) shirt = cloth[5 + rng.Next(5)] * 0.9f; if (Chance(0.4f)) bits |= Jacket; }
+            if (cold >= 0 && (bits & (Parka | Sweater)) == 0) bits |= Chance(cold) ? Parka : Chance(cold * 5f) ? Jacket : 0;
             shirt *= 0.86f + R() * 0.2f;
             bits |= man ? (Chance(0.05f) ? Long : Short) : Chance(kind == Older ? 0.45f : 0.12f) ? Short : Long;
             int hat = side == 2 ? 2 : Chance(0.7f) ? 0 : Chance(0.5f) ? 5 : 1;
-            float h = R(); if (h < (man ? 0.2f : 0.07f)) bits |= Cap; else if (h < (man ? 0.27f : 0.16f)) bits |= Toque;
-            if (Chance(0.06f)) bits |= Scarf;
+            float h = R(), cap = man ? 0.2f : 0.07f, toque = man ? 0.07f : 0.09f, scarf = 0.06f; if (cold >= 0) { toque = 0.02f + 0.7f * cold; cap = (man ? 0.3f : 0.16f) * (1.2f - 0.7f * cold); scarf = 0.02f + 0.4f * cold; if (Chance(cold * 1.3f - 0.35f)) bits |= Mitts; }
+            if (h < cap) bits |= Cap; else if (h < cap + toque) bits |= Toque;
+            if (Chance(scarf)) bits |= Scarf;
             float held = R(); if (held < 0.13f) bits |= Cup; else if (held < 0.21f) bits |= Phone;
             if (man && Chance(0.3f)) bits |= Beard;
             if (Chance(0.5f)) bits |= Mirrored;
@@ -138,6 +143,7 @@ namespace Nhl3D
         {
             int kind = job == 1 ? (Chance(0.6f) ? Man : Heavy) : rng.Next(4); bool man = kind == Man || kind == Heavy; var (f, hair) = Head(man);
             var suit = job == 1 ? (Chance(0.4f) ? new Color(0.07f, 0.07f, 0.08f) : Chance(0.5f) ? new Color(0.09f, 0.11f, 0.18f) : new Color(0.2f, 0.2f, 0.22f)) : cloth[home ? 0 : 5] * 0.7f;
+            if (cold > 0.2f) { int own = home ? 0 : 2; return Make(At(pos, face, 1f + R() * 0.05f, (R() - 0.5f) * 24f), Chance(0.75f) ? cloth[own] * 0.8f : cloth[5], home ? 1 : 2, f, hair, 2, own + 1, Chance(0.7f) ? own : 5, (man ? Short : Long) | Parka | (Chance(0.35f + 0.6f * cold) ? Toque : Cap) | (Chance(cold * 0.6f) ? Scarf : 0) | (Chance(cold - 0.3f) ? Mitts : 0) | (Chance(0.5f) ? Mirrored : 0) | (man && Chance(0.3f) ? Beard : 0), kind, job); }
             return Make(At(pos, face, 1f + R() * 0.05f, (R() - 0.5f) * 24f), suit, 0, f, hair, 2, 4, 0, (man ? Short : Long) | Jacket | (Chance(0.5f) ? Mirrored : 0) | (man && Chance(0.3f) ? Beard : 0), kind, job);
         }
 
@@ -240,7 +246,7 @@ namespace Nhl3D
                 turn++;
                 float d = Mathf.Sqrt(s.box.SqrDistance(at)) * zoom;
                 if (!everyone && !GeometryUtility.TestPlanesAABB(planes, s.box)) continue;
-                if (everyone || d > lighter) { s.all.Act(mood, 5 + turn % 3, this); Draw(card, farMat, s.all); continue; }
+                if (everyone || d > lighter) { s.all.Act(mood, d > 420f ? 13 + turn % 5 : d > 240f ? 8 + turn % 4 : 5 + turn % 3, this); Draw(card, farMat, s.all); continue; }
                 int l = d < full ? 0 : 1;
                 for (int k = 0; k < 4; k++) if (s.kinds[k] != null) { s.kinds[k].Act(mood, 1, this); Draw(FanData.bodies[k, l].mesh, mats[k, l], s.kinds[k]); }
             }

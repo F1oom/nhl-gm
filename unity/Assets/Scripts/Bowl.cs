@@ -405,6 +405,21 @@ namespace Nhl3D
             }
         }
 
+        /// A row along any line (a stadium's): where the row starts and the way out at each point of it, and how many seats.
+        public void Strip(List<(Vector3 p, Vector3 n)> line, int count, int seed)
+        {
+            float own = Mathf.Repeat(seed * 0.618f, 1f); var prof = new[] { new Vector2(0.62f, 1.08f), new Vector2(0.58f, 1.42f), new Vector2(1.86f, 1.3f), new Vector2(2.24f, 2.72f), new Vector2(2.36f, 2.7f), new Vector2(2.02f, 1.1f) };
+            for (int f = 0; f < 5; f++)
+            {
+                Vector2 a = prof[f], b = prof[f + 1], d = (b - a).normalized; int start = v.Count;
+                for (int i = 0; i < line.Count; i++)
+                {
+                    var (p, o) = line[i]; var nn = o * -d.y + Vector3.up * d.x; float u = i / (float)(line.Count - 1) * count; v.Add(p + o * a.x + Vector3.up * a.y); v.Add(p + o * b.x + Vector3.up * b.y); n.Add(nn); n.Add(nn); uv.Add(new Vector4(u, 0, f, own)); uv.Add(new Vector4(u, 1, f, own));
+                    if (i > 0) { int k = v.Count - 4; tri.AddRange(new[] { k + 2, k, k + 3, k, k + 1, k + 3 }); }
+                }
+            }
+        }
+
         public void Make(string name, Transform root, Material mat)
         {
             var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateBounds();

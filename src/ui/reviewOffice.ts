@@ -3,7 +3,7 @@
  * a review of your club's year told from what actually happened, and the
  * steps from here through the offseason.
  */
-import { count } from "../engine/words.ts";
+import { an, anWord, count } from "../engine/words.ts";
 import { signed } from "./format.ts";
 import { useGm, type TeamSeasonLine } from "./store.ts";
 type Gm = ReturnType<typeof useGm.getState>;
@@ -122,8 +122,8 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
     if (m < 0 && (!bigLoss || m < bigLoss.m)) bigLoss = { m, g };
   });
   const score = (g: (typeof games)[number]) => { const mine = g.homeTri === tri ? g.result!.homeGoals : g.result!.awayGoals, theirs = g.homeTri === tri ? g.result!.awayGoals : g.result!.homeGoals; return `${mine}-${theirs} ${g.homeTri === tri ? "over" : "at"} the ${teamByTri(g.homeTri === tri ? g.awayTri : g.homeTri)?.short}`; };
-  if (best.n >= 4) add(games[best.end].day, day(games[best.end].day), `A ${best.n}-game winning streak`, `The longest run of the season ended ${day(games[best.end].day)}.`, "good");
-  if (worst.n >= 4) add(games[worst.end].day, day(games[worst.end].day), `A ${worst.n}-game skid`, `The worst stretch of the season.`, "bad");
+  if (best.n >= 4) add(games[best.end].day, day(games[best.end].day), `${an(best.n) === "an" ? "An" : "A"} ${best.n}-game winning streak`, `The longest run of the season ended ${day(games[best.end].day)}.`, "good");
+  if (worst.n >= 4) add(games[worst.end].day, day(games[worst.end].day), `${an(worst.n) === "an" ? "An" : "A"} ${worst.n}-game skid`, `The worst stretch of the season.`, "bad");
   const bw = bigWin as { m: number; g: (typeof games)[number] } | null, bl = bigLoss as { m: number; g: (typeof games)[number] } | null;
   if (bw && bw.m >= 4) add(bw.g.day, day(bw.g.day), "The biggest win", `${score(bw.g).replace("-", " to ")}.`, "good");
   if (bl && bl.m <= -4) add(bl.g.day, day(bl.g.day), "The worst night", `Beaten by ${-bl.m}: ${score(bl.g).replace(/^(\d+)-(\d+) over/, "$1-$2 against").replace(" at the", " at the")}.`, "bad");
@@ -145,7 +145,7 @@ export function buildReview(season: Season, gm: Gm = useGm.getState()): Review |
   const worstInj = [...hurt].sort((a, b) => (b.returnDay - b.day) * (players.get(b.playerId)?.overall ?? 60) - (a.returnDay - a.day) * (players.get(a.playerId)?.overall ?? 60))[0];
   if (worstInj && worstInj.returnDay - worstInj.day >= 14) {
     const ended = worstInj.returnDay > season.totalDays;
-    add(worstInj.day, day(worstInj.day), `${worstInj.name} goes down`, `${/^[aeiou]/i.test(worstInj.type) ? "An" : "A"} ${worstInj.type} ${ended ? "ended his season" : `cost him about ${count(Math.max(1, Math.round((worstInj.returnDay - worstInj.day) / 7)), "week")}`}.${hurt.length > 1 ? ` ${hurt.length} injuries in all this season.` : ""}`, "bad");
+    add(worstInj.day, day(worstInj.day), `${worstInj.name} goes down`, `${anWord(worstInj.type) === "an" ? "An" : "A"} ${worstInj.type} ${ended ? "ended his season" : `cost him about ${count(Math.max(1, Math.round((worstInj.returnDay - worstInj.day) / 7)), "week")}`}.${hurt.length > 1 ? ` ${hurt.length} injuries in all this season.` : ""}`, "bad");
   }
   // development turns during the season
   for (const e of (gm.arcs?.log ?? []).filter((x) => x.team === tri && x.year === season.year && x.when !== "Offseason")) {
