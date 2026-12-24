@@ -1,10 +1,11 @@
 /**
- * Writes docs/commentary-lines.md from the script (src/ui/commentaryLines.ts): every line, its caption, what its clip
+ * Writes docs/commentary-lines.md from the script (src/ui/commentaryLines.ts, and commentaryTalk.ts for the second commentator): every line, its caption, what its clip
  * would cost and whether it's been made. Run it after changing the script:  node --import tsx scripts/commentary-lines.ts
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MOMENTS, SCRIPT, lineId, type Line } from "../src/ui/commentaryLines.ts";
+import { CHATS, REACTED, REACTIONS, SUBJECTS, chatId, reactId } from "../src/ui/commentaryTalk.ts";
 
 /** What a clip costs: a credit a character, its delivery tag ("[excited] ") counted too, in case it's charged for. */
 export const credits = (tone: string, line: Line) => line.say.length + (tone ? tone.length + 3 : 0);
@@ -28,6 +29,21 @@ export function page(clips: Record<string, unknown> = readClips().clips): string
     const s = SCRIPT[m];
     out.push(`## ${m}`, "", `${s.when}. Delivery: ${s.tone || "calm"}.`, "", "| Clip | Voice (3D) | Caption (2D) | Credits | Voiced |", "|---|---|---|---|---|");
     s.lines.forEach((line, i) => out.push(`| ${lineId(m, i)} | ${line.say} | ${line.cap} | ${credits(s.tone, line)} | ${clips[lineId(m, i)] ? "yes" : "no"} |`));
+    out.push("");
+  }
+  // the second commentator
+  const n = (x: number) => x.toLocaleString("en-CA");
+  const words = REACTED.flatMap((m) => REACTIONS[m]!.lines.map((line, i) => ({ id: reactId(lineId(m, i)), m, line, cost: line.say.length })));
+  const chats = SUBJECTS.flatMap((s) => CHATS[s].chats.map((turns, i) => ({ id: chatId(s, i), s, turns, cost: turns.reduce((t, x) => t + x.say.length, 0) })));
+  const rest = [...words, ...chats], made = rest.filter((x) => clips[x.id]), cost = (xs: { cost: number }[]) => xs.reduce((t, x) => t + x.cost, 0);
+  out.push("# The second commentator", "",
+    "A retired player who adds a word after some calls, and chats with the first commentator while play is stopped. These come from `src/ui/commentaryTalk.ts`. They're captions only until a voice is picked.", "",
+    `**${words.length} reactions (${n(cost(words))} credits) and ${chats.length} chats (${n(cost(chats))} credits): ${n(cost(rest))} credits. Voiced so far: ${made.length}.**`, "",
+    "## Reactions", "", "| Clip | Voice (3D) | Caption (2D) | Credits | Voiced |", "|---|---|---|---|---|",
+    ...words.map((x) => `| ${x.id} | ${x.line.say} | ${x.line.cap} | ${x.cost} | ${clips[x.id] ? "yes" : "no"} |`), "");
+  for (const league of [false, true]) {
+    out.push(league ? "## Chats about the league" : "## Chats about the game", "", ...(league ? ["Only in a career's games.", ""] : []), "| Clip | When | Voice (3D) | Caption (2D) | Credits | Voiced |", "|---|---|---|---|---|---|");
+    for (const x of chats) if (!!CHATS[x.s].league === league) out.push(`| ${x.id} | ${CHATS[x.s].when} | ${x.turns.map((t) => t.say).join("<br>")} | ${x.turns.map((t) => t.cap).join("<br>")} | ${x.cost} | ${clips[x.id] ? "yes" : "no"} |`);
     out.push("");
   }
   return out.join("\n");

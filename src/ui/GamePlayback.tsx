@@ -18,6 +18,7 @@ import { FullScreenButton, SoundButton } from "./Arena.tsx";
 import Rink from "./Rink.tsx";
 import Match3D from "./Match3D.tsx";
 import type { ScoreBug, SeasonSoFar } from "./tvGraphics.ts";
+import type { Topic } from "./leagueTalk.ts";
 import PlayByPlay from "./PlayByPlay.tsx";
 import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim/shotLoc.ts";
 import { NET_LABEL } from "../engine/sim/net.ts";
@@ -32,7 +33,7 @@ import VoiceControl from "./VoiceControl.tsx";
 import { useVoicePref } from "./commentaryVoice.ts";
 
 
-export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false, season, jerseys, cupNight, tools, onLeave, leaveLabel = "Leave", again }: {
+export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false, season, jerseys, cupNight, league, tools, onLeave, leaveLabel = "Leave", again }: {
   result?: SimResult;
   live?: GameSim; // a game being coached: simmed as it's watched
   resumeAt?: number; // picked up after a reload: the game clock to start from
@@ -46,6 +47,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   autoplay?: boolean;
   hideBoxUntilDone?: boolean; // no peeking at the final while a live game plays
   season?: SeasonSoFar; // the season before this game, for the 3D view's graphics (a game that counts)
+  league?: readonly Topic[]; // what the commentators could say about the season
   jerseys?: Jerseys; // what the clubs wear in the 3D view (left out: the usual home and road ones)
   tools?: ReactNode; // more buttons for the bar (the jerseys)
   onLeave: () => void; // back to the office
@@ -103,7 +105,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   useEffect(() => {
     if (!horn) { opened.current = false; return; }
     if (opened.current) return;
-    const t = setTimeout(() => { opened.current = true; setTab("box"); }, three ? 8000 : !captions.on ? 1500 : cupNight ? 8000 : 4500);
+    const t = setTimeout(() => { opened.current = true; setTab("box"); }, three ? 8000 : !captions.on ? 1500 : cupNight ? 11000 : 7500 /* (the call, and a word after it) */);
     return () => clearTimeout(t);
   }, [horn]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -118,7 +120,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   const breakNow = !!live && live.onBreak && state.clock >= (live.liveEvents.at(-1)?.clock ?? 0); // at the break: the intermission card starts the next period (the sim runs ahead, so not before you're there)
   const clubName = (tri: string) => (teamByTri(tri) ? `the ${teamByTri(tri)!.short}` : nationName(tri));
   const aloud = useVoicePref((s) => s.on) && three && view === "watch";
-  const air = useCommentary({ state, aloud, names: { home: homeTri, away: awayTri, player: nameOf, club: clubName }, on: captions.on && !three && view === "watch", cup: cupWonBy(events, cupNight), startAt: resumeAt, atBreak: breakNow });
+  const air = useCommentary({ state, aloud, league, names: { home: homeTri, away: awayTri, player: nameOf, club: clubName }, on: captions.on && !three && view === "watch", cup: cupWonBy(events, cupNight), startAt: resumeAt, atBreak: breakNow });
   useEffect(() => { arenaSound.current?.duck(aloud && !!air); });
 
   // who scored, over the rink while play is held on a goal (the 3D view has its own graphic, once it's loaded)

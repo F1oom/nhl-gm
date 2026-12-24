@@ -1,10 +1,10 @@
-/** The commentary written out under the 2D rink, off the ice: one line at a time, in a strip that's always the same height. */
+/** The commentary written out under the 2D rink, off the ice: one line at a time, in a strip that's always the same height. The second commentator's lines say they're the analyst's. */
 import type { OnAir } from "./commentary.ts";
 
 export default function Captions({ air, colorOf }: { air: OnAir | null; colorOf: (tri: string) => string }) {
   return (
     <div className="captions" role="log" aria-label="Commentary" aria-live="polite" aria-atomic="true">
-      {air && <p key={`${air.id}.${air.from}`} className={air.big >= 6 ? "caption caption-big" : "caption"}>{air.club && <span className="chip-team" style={{ background: colorOf(air.club) }} />}<span>{air.text}</span></p>}
+      {air && <p key={`${air.id}.${air.from}`} className={`caption${air.big >= 6 ? " caption-big" : ""}${air.by === "talk" ? " caption-talk" : ""}`}>{air.by === "talk" && <span className="caption-by">Analyst:</span>}{air.club && <span className="chip-team" style={{ background: colorOf(air.club) }} />}<span>{air.text}</span></p>}
     </div>
   );
 }

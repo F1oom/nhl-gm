@@ -16,9 +16,11 @@ export type Moment =
 /**
  * What has to be so for a line to be said: `clean`: off a stick, not a tip or a wraparound; `close`: from right in front;
  * `tight`: a one-goal game or a tie; `again`: the shot before it was saved too; `minor`: it's two minutes; `short`: the
- * club goes a man down; `one`: a man on his own (a penalty shot or a shootout) could have it too.
+ * club goes a man down; `one`: a man on his own (a penalty shot or a shootout) could have it too. The second commentator
+ * (commentaryTalk.ts) has more of his own: `soft` and `prime`: from a poor spot, and from a great one; `set` and `solo`:
+ * somebody passed it to him, and nobody did; `far`: it's a lead of three or more; `better`: the winners had more shots too.
  */
-export type Needs = "clean" | "close" | "tight" | "again" | "minor" | "short" | "one";
+export type Needs = "clean" | "close" | "tight" | "again" | "minor" | "short" | "one" | "soft" | "prime" | "set" | "solo" | "far" | "better";
 export interface Line { say: string; cap: string; needs?: Needs[] }
 export interface Script { when: string; tone: "" | "excited" | "shouting"; lines: Line[] }
 

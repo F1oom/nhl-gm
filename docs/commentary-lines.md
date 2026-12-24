@@ -344,3 +344,96 @@ A championship is won. Delivery: shouting.
 | cup-2 | It's over! They have won the Stanley Cup! | It's over! The Stanley Cup goes to {club}! | 52 | yes |
 | cup-3 | Lift it high! The Cup is theirs! | Lift it high! The Cup is won by {club}! | 43 | yes |
 | cup-4 | All that work, all those miles, and tonight they are champions! | All that work, all those miles, and tonight the Cup goes to {club}! | 74 | yes |
+
+# The second commentator
+
+A retired player who adds a word after some calls, and chats with the first commentator while play is stopped. These come from `src/ui/commentaryTalk.ts`. They're captions only until a voice is picked.
+
+**34 reactions (1,556 credits) and 36 chats (3,357 credits): 4,913 credits. Voiced so far: 0.**
+
+## Reactions
+
+| Clip | Voice (3D) | Caption (2D) | Credits | Voiced |
+|---|---|---|---|---|
+| re.goal-1 | He knew exactly where that was going. | {scorer} knew exactly where that was going. | 37 | no |
+| re.goal-2 | The goalie would like that one back. | {goalie} would like that one back. | 36 | no |
+| re.goal-3 | Not much a goalie can do about that one. | Not much {goalie} can do about that one. | 40 | no |
+| re.goal-4 | Look at the pass, though. That's what makes the goal. | Look at the pass from {passer}. That's what makes the goal. | 53 | no |
+| re.goal-5 | He did that all on his own. Nobody helped him. | {scorer} did that all on his own. | 46 | no |
+| re.goal-6 | That might be the one that breaks it open. | That might be the one that breaks it open for {club}. | 42 | no |
+| re.goal.open-1 | You play a different game with the lead. That first one matters. | You play a different game with the lead. That first one matters. | 64 | no |
+| re.goal.tie-1 | Now we've got ourselves a hockey game. | Now we've got ourselves a hockey game. | 38 | no |
+| re.goal.lead-1 | And now the other bench has to chase it. | And now it's up to {opp} to chase it. | 40 | no |
+| re.goal.late-1 | My heart can't take much more of this. | My heart can't take much more of this. | 38 | no |
+| re.goal.pp-1 | That's the price you pay for taking penalties. | That's the price you pay for taking penalties. | 46 | no |
+| re.goal.sh-1 | You can't give that up with the extra man. That one stings. | You can't give that up with the extra man. That one stings. | 59 | no |
+| re.goal.empty-1 | And you can finally breathe on that bench. | And you can finally breathe on that bench. | 42 | no |
+| re.goal.rebound-1 | You have to clear that rebound. You just have to. | You have to clear that rebound. You just have to. | 49 | no |
+| re.goal.rush-1 | Speed. You can't teach it, and it's no fun to defend. | Speed. You can't teach it, and it's no fun to defend. | 53 | no |
+| re.goal.slap-1 | He got all of that. Goalies hear those coming. | {scorer} got all of that. Goalies hear those coming. | 46 | no |
+| re.goal.tip-1 | Great hands. The goalie had it, until he didn't. | Great hands. {goalie} had it, until he didn't. | 48 | no |
+| re.goal.ot-1 | What a way to end it. I need to sit down. | What a way to end it. I need to sit down. | 41 | no |
+| re.hat-1 | Some nights the net looks ten feet wide. | Some nights the net looks ten feet wide. {scorer} is having one. | 40 | no |
+| re.save-1 | The shooter did everything right there, except score. | {shooter} did everything right there, except score. | 53 | no |
+| re.save-2 | Look how calm he is. He makes that look easy. | Look how calm {goalie} is. He makes that look easy. | 45 | no |
+| re.save-3 | That's all compete. He never gave up on it. | That's all compete. {goalie} never gave up on it. | 43 | no |
+| re.save.rebound-1 | Good goalies make the first stop. That was the second. | Good goalies make the first stop. That was the second. | 54 | no |
+| re.save.late-1 | Remember that save. It could be the difference. | Remember that save. It could be the difference. | 47 | no |
+| re.penalty-1 | He won't like it, but you'll get called for that. | {offender} won't like it, but you'll get called for that. | 49 | no |
+| re.penalty-2 | You can't help the other team like that. | You can't help the other team like that. | 40 | no |
+| re.penalty-3 | That's a big kill coming up. | That's a big kill coming up. | 28 | no |
+| re.penalty.big-1 | That's a long time to kill. Your goalie has to be your best man. | That's a long time to kill. Your goalie has to be your best man. | 64 | no |
+| re.fight-1 | Well, that woke up the building. | Well, that woke up the building. | 32 | no |
+| re.final-1 | They were the better team tonight. Simple as that. | The better team won tonight. Simple as that. | 50 | no |
+| re.final-2 | You have to like how they played this one. | You have to like the way that went for {club}. | 42 | no |
+| re.final.close-1 | They'll sleep well tonight. That was hard work. | They'll sleep well tonight. That was hard work. | 47 | no |
+| re.so.win-1 | It's a tough way to lose, but somebody has to. | It's a tough way to lose, but somebody has to. | 46 | no |
+| re.cup-1 | You dream about this your whole life. Look at those faces. | You dream about this your whole life. Look at those faces. | 58 | no |
+
+## Chats about the game
+
+| Clip | When | Voice (3D) | Caption (2D) | Credits | Voiced |
+|---|---|---|---|---|---|
+| chat.start-1 | Early in the first, no score yet | What are you watching for tonight?<br>The five feet in front of each net. It's always decided there. | What are you watching for tonight?<br>The five feet in front of each net. It's always decided there. | 96 | no |
+| chat.start-2 | Early in the first, no score yet | How much can you tell from the first few shifts?<br>More than you'd think. Watch who's winning the races to the puck. | How much can you tell from the first few shifts?<br>More than you'd think. Watch who's winning the races to the puck. | 113 | no |
+| chat.break1-1 | The first intermission | One period down. What did you make of it?<br>Good pace. Now I want to see more traffic in front. | One period down. What did you make of it?<br>Good pace. Now I want to see more traffic in front. | 92 | no |
+| chat.break1-2 | The first intermission | What's being said in those rooms right now?<br>Not much. Drink some water, fix one thing, go again. | What's being said in those rooms right now?<br>Not much. Drink some water, fix one thing, go again. | 95 | no |
+| chat.break2-1 | The second intermission | Twenty minutes left. Who has more in the tank?<br>Whoever kept their shifts short. You'll see it soon. | Twenty minutes left. Who has more in the tank?<br>Whoever kept their shifts short. You'll see it soon. | 98 | no |
+| chat.break2-2 | The second intermission | What would you be telling them for the third?<br>Same as always. No hero plays, and finish your checks. | What would you be telling them for the third?<br>Same as always. No hero plays, and finish your checks. | 99 | no |
+| chat.breakOt-1 | Before overtime | Overtime is next. How do you win it?<br>Hang on to the puck. Don't give it away for free. | Overtime is next. How do you win it?<br>Hang on to the puck. Don't give it away for free. | 85 | no |
+| chat.scoreless-1 | Still no score, twelve minutes in or later | Still no score. What are you seeing?<br>Two goalies who are locked in. Somebody has to earn it. | Still no score. What are you seeing?<br>Two goalies who are locked in. Somebody has to earn it. | 91 | no |
+| chat.even-1 | Tied, with goals, from the second period on | All even. Who does that favour?<br>Whoever gets the next one. It's that simple. | All even. Who does that favour?<br>Whoever gets the next one. It's that simple. | 75 | no |
+| chat.close-1 | A one-goal game in the third | One-goal game. What do you change?<br>Nothing. Keep it simple and get pucks deep. | One-goal game. What do you change?<br>Nothing. Keep it simple and get pucks deep. | 77 | no |
+| chat.late-1 | A one-goal game with five minutes to three minutes left | When do you pull the goalie?<br>Not yet. Give your five skaters a chance first. | When do you pull the goalie, if you're {opp}?<br>Not yet. Give your five skaters a chance first. | 75 | no |
+| chat.two-1 | A two-goal lead, from the second period on | They call it the most dangerous lead in hockey.<br>Only if you stop skating. Keep your foot down. | Up two. They call it the most dangerous lead in hockey.<br>Only if you stop skating. Keep your foot down. | 93 | no |
+| chat.far-1 | A lead of three or more, from the second period on | This one's getting away. What do you say on that bench?<br>Win your next shift. Then win the one after that. | It's getting away from {opp}. What do you say on that bench?<br>Win your next shift. Then win the one after that. | 104 | no |
+| chat.back-1 | Level or ahead after being two or more down | They were down in this one, and look at them now.<br>Nobody on that bench panicked. That's leadership. | It looked bad for {club} earlier. Look at it now.<br>Nobody on that bench panicked. That's leadership. | 98 | no |
+| chat.shots-1 | Twelve or more shots to the good, and not ahead | All those shots, and no lead to show for it.<br>That's the other goalie. He's stealing one right now. | All those shots for {club}, and no lead to show for it.<br>That's {goalie}. He's stealing one right now. | 97 | no |
+| chat.goalie-1 | A goalie with 24 saves or more | He's been busy in that net tonight.<br>Believe me, he loves it. Goalies hate a quiet night. | {goalie} has been busy tonight. That's {n} saves.<br>Believe me, he loves it. Goalies hate a quiet night. | 87 | no |
+| chat.quiet-1 | 15 shots or fewer between them after a period | Not many shots so far tonight.<br>Nobody's giving up the middle. There's no room out there. | Not many shots so far tonight.<br>Nobody's giving up the middle. There's no room out there. | 87 | no |
+| chat.goals-1 | Seven goals or more between them | Goals everywhere tonight. Are you enjoying this?<br>I am. I promise you, the coaches are not. | Goals everywhere tonight. Are you enjoying this?<br>I am. I promise you, the coaches are not. | 89 | no |
+| chat.box-1 | Seven minor penalties or more | It's been a parade to the penalty box.<br>You can't find a rhythm like that. Stay out of there. | It's been a parade to the penalty box.<br>You can't find a rhythm like that. Stay out of there. | 91 | no |
+| chat.hits-1 | Far more hits than usual | There's some real weight behind these hits.<br>They'll feel that in the morning. I still do. | There's some real weight behind these hits.<br>They'll feel that in the morning. I still do. | 88 | no |
+| chat.pair-1 | A player with two goals | He's got two already. Does he get the third?<br>If I'm on his line, he's getting every puck I touch. | Two goals already for {scorer}. Does he get the third?<br>If I'm on his line, he's getting every puck I touch. | 96 | no |
+
+## Chats about the league
+
+Only in a career's games.
+
+| Clip | When | Voice (3D) | Caption (2D) | Credits | Voiced |
+|---|---|---|---|---|---|
+| chat.streak-1 | A club on a run of four wins or more | They came in on a winning streak. What's working?<br>Everybody's pulling the same way. It's fun to be in that room. | That's {n} wins in a row coming in for {club}. What's working?<br>Everybody's pulling the same way. It's fun to be in that room. | 111 | no |
+| chat.skid-1 | A club that's lost four in a row or more | It's been a tough stretch for them lately.<br>You don't fix that in one night. You fix it one shift at a time. | It's been {n} straight losses for {club}.<br>You don't fix that in one night. You fix it one shift at a time. | 106 | no |
+| chat.rivals-1 | A rivalry that's running hot | These two teams do not like each other.<br>Never have. You can feel it on every hit. | There's no love lost between {club} and {opp}.<br>Never have. You can feel it on every hit. | 80 | no |
+| chat.rivals-2 | A rivalry that's running hot | You played in games like this. What's it like?<br>You circle it on the calendar. Nobody needs a speech. | You played in rivalries like this one. What's it like?<br>You circle it on the calendar. Nobody needs a speech. | 99 | no |
+| chat.best-1 | The club with the best record in the league, 20 games in or later | The best record in the league. Do you see it?<br>I do. They make you earn every inch. | The best record in the league belongs to {club}. Do you see it?<br>I do. They make you earn every inch. | 81 | no |
+| chat.bottom-1 | The club with the worst record in the league, 20 games in or later | It's been a long year in the standings for them.<br>They're still working, though. That's how you turn it around. | It's been a long year in the standings for {club}.<br>They're still working, though. That's how you turn it around. | 109 | no |
+| chat.race-1 | A club within four points of the playoff line, 60 games in or later | The playoff race is as tight as it gets.<br>Players say they don't look at the standings. They look. | The playoff race is as tight as it gets for {club}.<br>Players say they don't look at the standings. They look. | 96 | no |
+| chat.early-1 | The first ten games of the season | It's still early in the season.<br>Points now count the same as points in the spring. Don't wait. | It's still early in the season.<br>Points now count the same as points in the spring. Don't wait. | 93 | no |
+| chat.contenders-1 | Two clubs in playoff spots, 30 games in or later | Two good teams here. Could we see this in the playoffs?<br>I'd sign up for seven games of this right now. | Two good teams here. Could we see this in the playoffs?<br>I'd sign up for seven games of this right now. | 101 | no |
+| chat.leader-1 | The league's leading scorer is playing, 15 games in or later | The league's leading scorer is out there tonight.<br>Watch him without the puck. That's where he beats you. | The league's leading scorer is here: {scorer}, with {n} points.<br>Watch him without the puck. That's where he beats you. | 103 | no |
+| chat.playoffs-1 | Any playoff game | You can tell it's the playoffs.<br>Everything's faster, and nobody gives you an inch. | You can tell it's the playoffs.<br>Everything's faster, and nobody gives you an inch. | 81 | no |
+| chat.elimination-1 | A club that's out with a loss tonight (short of a game seven) | Their season is on the line tonight.<br>Then you leave it all out there. There's nothing to save it for. | The season is on the line tonight for {club}.<br>Then you leave it all out there. There's nothing to save it for. | 100 | no |
+| chat.seven-1 | A game seven | Game seven. Does it get any better?<br>It does not. You remember these for the rest of your life. | Game seven. Does it get any better?<br>It does not. You remember these for the rest of your life. | 93 | no |
+| chat.level-1 | A series that's tied, two games in or later | There's nothing between them in this series.<br>And both rooms are sure they're winning it. I love it. | There's nothing between them in this series.<br>And both rooms are sure they're winning it. I love it. | 98 | no |
+| chat.cupFinal-1 | The Stanley Cup Final | This is the one they all dream about.<br>I'd give anything to lace them up for this. | This is the one they all dream about.<br>I'd give anything to lace them up for this. | 80 | no |
