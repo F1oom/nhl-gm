@@ -30,15 +30,19 @@ export function level(d: Float32Array, rate: number): { gain: number; from: numb
 export class CommentaryVoice {
   private ctx: AudioContext; private out: GainNode; private clips = new Map<string, { bytes: ArrayBuffer; seconds: number }>();
   private now: { src: AudioBufferSourceNode; gain: GainNode } | null = null; private turn = 0; private paused = false; private closed = false;
+  /** The opening lines are in (or never will be): a game starts as soon as it's opened, so they're fetched first and waited for. */
+  ready = false;
   constructor(volume: number) {
     this.ctx = new AudioContext(); this.out = this.ctx.createGain(); this.out.connect(this.ctx.destination); this.volume(volume);
-    void this.load().catch(() => { /* offline, and never fetched: it stays quiet */ });
+    void this.load().catch(() => { /* offline, and never fetched: it stays quiet */ }).finally(() => { this.ready = true; });
   }
   private async load() {
     const base = `${import.meta.env.BASE_URL}commentary/`, r = await fetch(`${base}clips.json`); if (!r.ok) return;
-    const left = Object.entries(((await r.json()) as { clips: Record<string, { seconds: number }> }).clips);
-    const some = async () => { for (let x = left.shift(); x && !this.closed; x = left.shift()) { const f = await fetch(`${base}${x[0]}.mp3`).catch(() => null); if (f?.ok) this.clips.set(x[0], { bytes: await f.arrayBuffer(), seconds: x[1].seconds }); } };
-    await Promise.all([some(), some(), some(), some()]);
+    const all = Object.entries(((await r.json()) as { clips: Record<string, { seconds: number }> }).clips), opening = all.filter(([id]) => id.startsWith("p1-")), rest = all.filter((x) => !opening.includes(x));
+    const some = async (left: typeof all) => { for (let x = left.shift(); x && !this.closed; x = left.shift()) { const f = await fetch(`${base}${x[0]}.mp3`).catch(() => null); if (f?.ok) this.clips.set(x[0], { bytes: await f.arrayBuffer(), seconds: x[1].seconds }); } };
+    const four = (left: typeof all) => Promise.all([some(left), some(left), some(left), some(left)]);
+    await four(opening); this.ready = true;
+    await four(rest);
   }
   /** Whether a line can be said, and how long it takes, in seconds. */
   has(id: string) { return this.clips.has(id); }

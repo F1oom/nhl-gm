@@ -9,6 +9,7 @@ import { CommentaryVoice, useVoicePref } from "./commentaryVoice.ts";
 import { Booth, Caller, sayable, type Call, type Names, type OnAir } from "./commentary.ts";
 
 const BREATH = 0.25; // seconds between one line said and the next
+const LOADING = 5; // the most seconds what's to be said waits for the opening clips to come in
 const JUMP = 40; // this many events at once is a jump (skipped to the end, or a tab that was in the background): only how it ended is news
 
 export function useCommentary({ state, names, on, aloud = false, cup, startAt = 0, atBreak = false }: {
@@ -19,7 +20,7 @@ export function useCommentary({ state, names, on, aloud = false, cup, startAt = 
   atBreak?: boolean; // stopped at an intermission: not a pause, so what's being said is finished
 }): OnAir | null {
   const caller = useRef<Caller | null>(null), booth = useRef<Booth | null>(null), waiting = useRef<{ c: Call; due: number }[]>([]);
-  const first = useRef<GameEvent | undefined>(undefined), so = useRef(false), clock = useRef({ t: 0, last: 0 });
+  const first = useRef<GameEvent | undefined>(undefined), so = useRef(false), clock = useRef({ t: 0, last: 0 }), held = useRef(0);
   const [air, setAir] = useState<OnAir | null>(null);
   const going = state.running || state.done || atBreak;
   const now = useRef(names); now.current = names;
@@ -28,6 +29,7 @@ export function useCommentary({ state, names, on, aloud = false, cup, startAt = 
   const voice = useRef<CommentaryVoice | null>(null), volume = useVoicePref((s) => s.volume), mode = useRef(aloud);
   useEffect(() => {
     if (!aloud) return;
+    held.current = 0;
     try { voice.current = new CommentaryVoice(useVoicePref.getState().volume); } catch { return; }
     const wake = () => voice.current?.wake();
     window.addEventListener("pointerdown", wake); window.addEventListener("keydown", wake);
@@ -42,8 +44,10 @@ export function useCommentary({ state, names, on, aloud = false, cup, startAt = 
 
   const step = () => {
     const c = clock.current, real = performance.now();
-    if (going && c.last) c.t += Math.min(0.5, (real - c.last) / 1000);
+    const gone = going && c.last ? Math.min(0.5, (real - c.last) / 1000) : 0, hold = aloud && !!voice.current && !voice.current.ready && held.current < LOADING;
+    if (hold) held.current += gone; else c.t += gone;
     c.last = going ? real : 0; // (none of a pause counts, or what's being said would be cut short after it)
+    if (hold) return;
     const next = booth.current?.step(c.t) ?? null;
     setAir((was) => (was === next ? was : next));
   };
