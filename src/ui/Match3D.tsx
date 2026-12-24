@@ -19,7 +19,7 @@ import type { GameEvent } from "../engine/sim/events.ts";
 import type { Stoppage } from "./useMatchPlayback.ts";
 import { Choreographer, REPLAY, deadBefore, highlightsBefore, replayLength, stopCause, type Frame, type Role } from "../engine/choreo/choreo.ts";
 import { CUP, type CupNight } from "../engine/choreo/cup.ts";
-import { PREGAME } from "../engine/choreo/pregame.ts";
+import type { PregameTimes } from "../engine/choreo/pregame.ts";
 import { stopPlan, type StopPlan } from "../engine/choreo/broadcast.ts";
 import { arenaFor, arenaForUnity } from "../engine/arenas.ts";
 import { saveStorage } from "./saveStore.ts";
@@ -42,13 +42,13 @@ const CAMS: { v: Camera3D; label: string }[] = [{ v: "broadcast", label: "Broadc
 /** How far through the period play is (0 to 1): the ice is flooded before each one and cut up by its end (only shovelled before overtime). */
 const iceUse = (b: ScoreBug) => Math.min(1, b.period <= 3 ? 1 - b.remaining / 1200 : 0.45 + 0.1 * (b.period - 3));
 
-export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound, jerseys = USUAL, cupNight, cup = null, onPhoto, pregame = false, intro = null, onStage }: {
+export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound, jerseys = USUAL, cupNight, cup = null, onPhoto, pregame = null, intro = null, onStage }: {
   events: readonly GameEvent[]; homeTri: string; awayTri: string; show: number; speed: number; running: boolean; held: boolean; stoppage: Stoppage | null; homeGoals: number; awayGoals: number; bug: ScoreBug;
   clock: number; goal: GoalEvent | null; goalCard: ReactNode /* the 2D rink's, for while there's no picture to put the graphics on */; revealed: readonly GameEvent[]; season?: SeasonSoFar; nameOf: (id: number) => string;
   sound?: RefObject<ArenaSound | null>;
   jerseys?: Jerseys;
   cupNight?: CupNight; cup?: { winner: string; at: number } | null; // a win tonight wins the Cup; it's been won, and it's being celebrated
-  pregame?: boolean; intro?: { show: PregameShow; at: number } | null; // a show comes before the game; it’s on: what’s in it, and how many seconds in
+  pregame?: PregameTimes | null; intro?: { show: PregameShow; at: number } | null; // a show comes before the game; it’s on: what’s in it, and how many seconds in
   onStage?: (is: "loading" | "ready" | "none") => void; // whether there’s a picture yet, or won’t be one
   onPhoto?: (on: boolean) => void; // photo mode's opened or closed: play stops for it
 }) {
@@ -125,7 +125,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     u.SendMessage("Bridge", "SetCamera", cam);
     // the show before the game: the men in the order they're introduced, then the two to watch
     const pre = introNow.current?.show;
-    if (pre) u.SendMessage("Bridge", "Stops", JSON.stringify({ stops: [{ from: -PREGAME.length, to: 0, replay: 0, replayEnd: 0, cause: "pregame", team: "home", who: [...pre.home.map((m) => m.id), pre.watch?.away.id ?? -1, pre.watch?.home.id ?? -1] }] satisfies StopPlan[] }));
+    if (pre) u.SendMessage("Bridge", "Stops", JSON.stringify({ stops: [{ from: -pre.times.length, to: 0, replay: 0, replayEnd: 0, cause: "pregame", team: "home", who: [...pre.home.map((m) => m.id), pre.watch?.away.id ?? -1, pre.watch?.home.id ?? -1] }] satisfies StopPlan[] }));
     void crowd.url().then((sheet) => { if (inst.current === u && choreo.current === c) u.SendMessage("Bridge", "Stands", sheet); }).catch(() => { /* plain sweaters in the clubs' colours, then */ });
     feed(clock);
   }

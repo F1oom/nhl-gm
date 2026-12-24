@@ -100,7 +100,7 @@ import type { GameEvent } from "../sim/events.ts";
 import { NET_SPOTS, type NetSpot } from "../sim/net.ts";
 import type { Position, TeamId } from "../types.ts";
 import { CUP, CupShow, cupScorer, cupWonBy, type CupNight, type CupStage } from "./cup.ts";
-import { PREGAME, PregameShow, introOrder, startersOf } from "./pregame.ts";
+import { PregameShow, introOrder, startersOf, type PregameTimes } from "./pregame.ts";
 
 export const RINK = { halfLength: 100, halfWidth: 42.5, goalLine: 89, blueLine: 25, dotX: 69, dotY: 22 };
 export const Act = { Glide: 0, Skate: 1, Shoot: 2, Pass: 3, Check: 4, Save: 5, Faceoff: 6, Bench: 7, Celebrate: 8, Box: 9, Fight: 10, Down: 11, Slap: 12, Tip: 13, Poke: 14, Lineup: 15, Hit: 16, Beaten: 17,
@@ -119,7 +119,7 @@ export interface Role { id: number; team: TeamId | "REF"; kind: "F" | "D" | "G" 
 /** (b: the roles sat in a penalty box; g: the ones thrown out of the game. Left out when there's nobody.) */
 export interface Frame { t: number; puck: [number, number, number]; p: number[]; c: number; cut?: true; b?: number[]; g?: number[]; n?: true /* it's in the net: a goal */; k?: number /* the Stanley Cup, once it's out: 1 on the ice for the picture, 2 on its table, or the role who has it + 3 */ }
 export interface PlayerInfo { pos: Position; skating: number; name: string; number?: number | null }
-export interface ChoreoSetup { home: TeamId; away: TeamId; events: readonly GameEvent[]; info: (id: number) => PlayerInfo | undefined; otLength?: number; cup?: CupNight /* a win tonight wins the Cup */; pregame?: boolean /* the starters are introduced first: the timeline starts that far below 0 */ }
+export interface ChoreoSetup { home: TeamId; away: TeamId; events: readonly GameEvent[]; info: (id: number) => PlayerInfo | undefined; otLength?: number; cup?: CupNight /* a win tonight wins the Cup */; pregame?: PregameTimes | null /* the starters are introduced first: the timeline starts that far below 0 */ }
 
 /**
  * The dead time the show plays out before a faceoff, in seconds (the game clock is stopped): a real stoppage runs
@@ -535,7 +535,7 @@ export class Choreographer {
 
   constructor(private s: ChoreoSetup) {
     REFS.forEach((_r, i) => this.ents.push({ role: i, x: [30, -30, 25, -25][i], y: [-39, 39, -39.6, 39.6][i], vx: 0, vy: 0, h: 0, act: Act.Glide, vmax: 24, on: true, leaving: null, x0: NaN, y0: NaN, side: "ref" }));
-    if (s.pregame) this.t = -PREGAME.length;
+    if (s.pregame) this.t = -s.pregame.length;
     this.refreshEnd();
   }
 
@@ -2510,9 +2510,9 @@ export class Choreographer {
         this.onIce[side] = s.skaters; this.goalie[side] = s.goalie; // (they're who's out there when the game begins)
         return introOrder(s).map((id) => this.ents[this.roleOf(id, side)]);
       };
-      this.intro = new PregameShow<Ent>(this.stage(), line(this.s.home), line(this.s.away), this.roles);
+      this.intro = new PregameShow<Ent>(this.stage(), line(this.s.home), line(this.s.away), this.roles, this.s.pregame!);
     }
-    this.intro.step(now + PREGAME.length, now);
+    this.intro.step(now + this.s.pregame!.length, now);
   }
   /** What a show of its own (the Cup, the pre-game) is lent: everybody, and how they skate. */
   private stage(): CupStage<Ent> {

@@ -1250,6 +1250,8 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .tv-six li span { min-width: 0; display: grid; }
 .tv-six li span b { font-size: 1.15em; overflow-wrap: anywhere; }
 .tv-six small { color: var(--tv-ink-2); }
+.tv-anthem { display: flex; min-width: 0; }
+.tv-anthem .tv-flag { flex: none; display: block; height: 5.6em; width: auto; }
 .tv-watch { width: min(66em, 94cqw); }
 .tv-duel { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .tv-duel .tv-say { min-width: 0; }
@@ -1285,6 +1287,7 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
   .tv-area .tv-lower:has(table) { bottom: 1.4em; }
   .tv-replay { top: auto; bottom: 4.6em; max-width: 94cqw; }
   .tv-lower { bottom: 4.4em; min-width: 94cqw; }
+  .tv-anthem .tv-flag { height: 4.4em; }
   .tv-row { min-height: 4.4em; }
   .tv-row .tv-crest { width: 4.4em; }
   .tv-num { width: 4.4em; padding-right: 1em; }

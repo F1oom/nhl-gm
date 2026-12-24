@@ -37,28 +37,34 @@ namespace Nhl3D
         }
         public bool CupNow(float clock, out Shot shot) { foreach (var c in cup) if (clock >= c.from && clock < c.to) { shot = c; return true; } shot = default; return false; }
         // the show before the game (the times are src/engine/choreo/pregame.ts's): every camera's on it, whichever one's been picked
-        const float PreAway = 7f, PreHome = 21f, PreEach = 4.6f, PreWatch = 49f, PreLights = 60f;
+        const float PreAway = 7f, PreHome = 21f, PreEach = 4.6f, PreAnthem = 49f;
+        float preWatch = 49f, preLights = 60f; // (that much later when there's an anthem: it's as long as the show is over its 64 seconds)
         readonly List<Shot> pre = new List<Shot>(); float preFrom, preTo; int[] preWho; int preN;
         /// Seconds into the pre-game show (less than nothing: it isn't on).
         public float PreSince(float clock) => preWho != null && clock >= preFrom && clock < preTo ? clock - preFrom : -1f;
         void Pregame(StopData s)
         {
-            pre.Clear(); preFrom = s.from; preTo = s.to; preWho = s.who ?? new int[0]; preN = Mathf.Max(0, preWho.Length - 2); float t = 0; int n = 0;
+            pre.Clear(); preFrom = s.from; preTo = s.to; preWho = s.who ?? new int[0]; preN = Mathf.Max(0, preWho.Length - 2); float t = 0; int n = 0; float anthem = Mathf.Max(0f, s.to - s.from - 64f); preWatch = 49f + anthem; preLights = 60f + anthem;
             void Add(string kind, float until, int id = -1) { if (until <= t) return; pre.Add(new Shot { from = s.from + t, to = s.from + until, kind = kind, id = id, home = true, seed = 80 + n++ }); t = until; }
             Add("building", 3.4f); Add("pre ice", PreAway); Add("pre out", PreAway + 4.2f); Add("pre line", PreHome);
             for (int i = 0; i < preN; i++) Add("pre man", PreHome + (i + 1) * PreEach, preWho[i]);
-            if (preN > 0 && preWho[preN] >= 0) { float half = (PreWatch + PreLights) / 2f; Add("pre ice", PreWatch); Add("pre star", half, preWho[preN]); Add("pre star", PreLights, preWho[preN + 1]); }
+            // the anthem: along the home side, the building, the visitors, and from up high, about nine seconds each
+            Add("pre ice", PreAnthem);
+            if (anthem > 1f) { string[] round = { "pre home", "pre high", "pre line", "pre ice" }; int cuts = Mathf.Max(1, Mathf.RoundToInt(anthem / 9f)); for (int i = 0; i < cuts; i++) Add(round[i % 4], PreAnthem + anthem * (i + 1) / cuts); }
+            if (preN > 0 && preWho[preN] >= 0) { float half = (preWatch + preLights) / 2f; Add("pre star", half, preWho[preN]); Add("pre star", preLights, preWho[preN + 1]); }
             Add("wide", s.to - s.from);
         }
+        /// The anthem: the lights stop where they are.
+        public bool Anthem(float clock) { float t = PreSince(clock); return t >= PreAnthem && t < preWatch; }
         public bool PreNow(float clock, out Shot shot) { if (PreSince(clock) >= 0f) foreach (var c in pre) if (clock >= c.from && clock < c.to) { shot = c; return true; } shot = default; return false; }
-        /// The house lights before the game (0: up, 1: down), and who the spotlights are on: a man, or (nobody named) the visitors along their line.
+        /// The house lights before the game (0: up, 1: down), and who the spotlights are on: a man, or (nobody named) the visitors along their line, or centre ice.
         public float PreLit(float clock, out int id, out bool line)
         {
             float t = PreSince(clock); id = -1; line = false; if (t < 0f) return 0f;
             if (t >= PreAway && t < PreHome) line = true;
             else if (t >= PreHome && t < PreHome + preN * PreEach) id = preWho[Mathf.Min(preN - 1, (int)((t - PreHome) / PreEach))];
-            else if (t >= PreWatch && t < PreLights && preN > 0) id = preWho[t < (PreWatch + PreLights) / 2f ? preN : preN + 1];
-            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.2f, 3.4f, t)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PreLights, PreLights + 2.6f, t)));
+            else if (t >= preWatch && t < preLights && preN > 0) id = preWho[t < (preWatch + preLights) / 2f ? preN : preN + 1];
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.2f, 3.4f, t)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(preLights, preLights + 2.6f, t)));
         }
 
         /// A timeout on now: every camera that follows play goes to the bench that called it.

@@ -1,5 +1,6 @@
-/** The pre-game show's own graphics, in the broadcast's style: a starting lineup, a man being introduced, the matchup to watch. (pregame.ts says what's on them and when.) */
+/** The pre-game show's own graphics, in the broadcast's style: a starting lineup, a man being introduced, the anthem, the matchup to watch. (pregame.ts says what's on them and when.) */
 import { Crest, Row, tvStyle } from "./Broadcast.tsx";
+import Flag from "./Flag.tsx";
 import { teamByTri } from "./league.ts";
 import type { PregameGraphic, WatchSide } from "./pregame.ts";
 
@@ -8,6 +9,7 @@ export default function PregameGraphics({ g }: { g: Exclude<PregameGraphic, { ki
     const m = g.man;
     return <Row tri={m.tri} id={m.id} name={m.name} title={m.title} stat={m.stat} statLabel={m.statLabel}>{m.line || null}</Row>;
   }
+  if (g.kind === "anthem") return <><Flag nation={g.nation} /><div className="tv-say"><b className="tv-name">{g.title}</b><span className="tv-line">{g.of}</span></div></>;
   if (g.kind === "lineup") return (
     <div style={tvStyle(g.tri)}>
       <div className="tv-six-head"><Crest tri={g.tri} /><div className="tv-say"><small>Starting lineup</small><b className="tv-name">{teamByTri(g.tri)?.name ?? g.tri}</b></div></div>

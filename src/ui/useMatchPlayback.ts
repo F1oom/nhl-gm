@@ -4,7 +4,7 @@ import type { SimResult, GameEvent } from "../engine/sim/events.ts";
 import type { GameSim } from "../engine/sim/engine.ts";
 import { PS, SHOOTOUT, brawlAt, deadBefore, timeoutAt, timeoutFrom, penaltyShotAt, penaltyShotTimes, shootoutDecided, shootoutOver, shootoutPlan, totalDead } from "../engine/choreo/choreo.ts";
 import { CUP, cupWonBy, type CupNight } from "../engine/choreo/cup.ts";
-import { PREGAME } from "../engine/choreo/pregame.ts";
+import type { PregameTimes } from "../engine/choreo/pregame.ts";
 import { GOAL_HOLD_MS, GOAL_LAG, savedSpeed, saveSpeed, type PlaybackView } from "./playbackSpeed.ts";
 
 /** How far a live game is simmed ahead of what you see, in game seconds: your calls land about a shift later. */
@@ -66,7 +66,7 @@ export interface PlaybackControls {
   pause: () => void;
   restart: () => void;
   skipToEnd: () => void;
-  skipPregame: () => void; // on to the opening faceoff
+  skipPregame: (to?: number) => void; // on to the opening faceoff, or to that many seconds into the show
   setSpeed: (s: number) => void;
 }
 
@@ -95,7 +95,7 @@ export function useMatchPlayback(
   live?: { sim: GameSim; onBreak: () => void; startAt?: number },
   view: PlaybackView = "2d", // each view keeps its own speed
   cupNight?: CupNight, // a win tonight wins the Cup: the 3D view plays on through the celebration
-  pregame?: { on: boolean; hold: { readonly current: boolean } }, // a pre-game show first (in real time, whatever the speed), held while there’s no picture yet
+  pregame?: { times: PregameTimes | null; hold: { readonly current: boolean } }, // a pre-game show first (in real time, whatever the speed), held while there’s no picture yet
 ): [PlaybackState, PlaybackControls] {
   const [clock, setClock] = useState(0);
   const [running, setRunning] = useState(false);
@@ -150,9 +150,9 @@ export function useMatchPlayback(
         moveTo(fc); setShow(fc + dead);
       }
     }
-    if (pregame?.on && !(at > 0)) {
+    if (pregame?.times && !(at > 0)) {
       if (sim) playAhead(sim, 0); // (the opening lineups are in)
-      preAt.current = -PREGAME.length; setShow(preAt.current); setStoppage({ cause: "pregame" });
+      preAt.current = -pregame.times.length; setShow(preAt.current); setStoppage({ cause: "pregame" });
     }
     setRunning(!!result || (!!sim && !(at > 0))); // picked up: paused, to get your bearings
   }, [result, sim]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -332,7 +332,7 @@ export function useMatchPlayback(
       clock, period, running, speed,
       done: (sim ? sim.done && clock >= maxClock : clock >= maxClock && maxClock > 0) && (!so || soT >= so.plan.length - 1e-6),
       homeGoals, awayGoals, periodElapsed: clock - periodStartClock,
-      pregame: show < 0 ? show + PREGAME.length : null,
+      pregame: show < 0 && pregame?.times ? show + pregame.times.length : null,
       revealed, recentShots, penalties: pen, goal: flying ? null : goal, flying, show, stoppage, shootout, skaters,
     };
   }, [clock, result, homeTri, awayTri, running, speed, maxClock, events, evLen, sim, goal, show, stoppage, so, psTimes]);
@@ -341,7 +341,7 @@ export function useMatchPlayback(
     play: () => setRunning(true),
     pause: () => setRunning(false),
     restart: () => { if (!sim) { lastHeld.current = -1; holdUntil.current = 0; setGoal(null); resetStops(); setShow(0); preAt.current = 0; moveTo(0); setRunning(true); } },
-    skipPregame: () => { if (preAt.current < 0) { preAt.current = 0; setShow(0); setStoppage(null); setRunning(true); } },
+    skipPregame: (to) => { if (preAt.current < 0) { preAt.current = to === undefined ? 0 : Math.min(0, to - (pregame?.times?.length ?? 0)); setShow(preAt.current); if (preAt.current === 0) setStoppage(null); setRunning(true); } },
     skipToEnd: () => {
       holdUntil.current = 0; setGoal(null); preAt.current = 0;
       if (sim) { while (!sim.done) { sim.resume(); sim.advance(Infinity); } }

@@ -24,7 +24,7 @@ const byId = new Map(LEAGUE.players.map((p) => [p.id, p])), find = (id: number) 
 for (const [home, away, seed] of [["TOR", "BOS", 5], ["MTL", "NYR", 2], ["EDM", "FLA", 9], ["SEA", "VGK", 3]] as const) {
   console.log(`\n${away} at ${home}, seed ${seed}`);
   const events = simulateGame(team(home), team(away), seed).events, to = 700;
-  const mk = (pregame: boolean) => new Choreographer({ home: home as never, away: away as never, events, info: playerInfo, pregame });
+  const mk = (pregame: boolean) => new Choreographer({ home: home as never, away: away as never, events, info: playerInfo, pregame: pregame ? PREGAME : null });
   const c = mk(true), all = c.advanceTo(to), plain = mk(false).advanceTo(to);
   const men = (f: (typeof all)[number]) => { const r: { role: number; id: number; team: string; x: number; y: number }[] = []; for (let i = 0; i < f.p.length; i += 5) { const q = c.roles[f.p[i]]; r.push({ role: f.p[i], id: q.id, team: q.team, x: f.p[i + 1], y: f.p[i + 2] }); } return r; };
   const at = (into: number) => men(all.reduce((a, b) => (Math.abs(b.t + PREGAME.length - into) < Math.abs(a.t + PREGAME.length - into) ? b : a)));

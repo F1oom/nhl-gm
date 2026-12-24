@@ -1,13 +1,14 @@
 /**
  * What the pre-game show says, and when (the skating is engine/choreo/pregame.ts, by the same times; Broadcast.tsx draws
- * it): the matchup, the visitors' starting lineup, each of the home side's starters as he's introduced, and the matchup to
- * watch. In a game that counts it goes by the season so far; in one that doesn't (or on opening night) by their ratings.
+ * it): the matchup, the visitors' starting lineup, each of the home side's starters as he's introduced, the anthem
+ * (anthems.ts), and the matchup to watch. In a game that counts it goes by the season so far; in one that doesn't (or on opening night) by their ratings.
  */
 import { create } from "zustand";
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { LeaguePlayer } from "../engine/roster.ts";
-import { PREGAME, introAt, introOrder, startersOf, type Starters } from "../engine/choreo/pregame.ts";
+import { PREGAME, introAt, introOrder, startersOf, type PregameTimes, type Starters } from "../engine/choreo/pregame.ts";
 import type { SeasonSoFar } from "./tvGraphics.ts";
+import { SCORES, type Nation, type Tonight } from "./anthems.ts";
 import { saveStorage } from "./saveStore.ts";
 
 export type ShowWhen = "every" | "big" | "off";
@@ -24,16 +25,16 @@ export const showsBefore = (when: ShowWhen, season?: Pick<SeasonSoFar, "playoffs
 export interface Intro { id: number; tri: string; name: string; number: number | null; at: string /* "Left wing" */; title: string; line: string; stat?: number; statLabel?: string }
 export interface WatchSide { id: number; tri: string; name: string; number: number | null; at: string }
 export interface Watch { away: WatchSide; home: WatchSide; why: string; rows: { label: string; away: number; home: number }[] }
-export interface PregameShow { home: Intro[]; away: Intro[] /* both in the order they're introduced */; watch: Watch | null }
+export interface PregameShow { home: Intro[]; away: Intro[] /* both in the order they're introduced */; watch: Watch | null; anthem: Tonight | null; times: PregameTimes }
 
-export type PregameGraphic = { kind: "matchup" } | { kind: "lineup"; tri: string; men: Intro[] } | { kind: "intro"; man: Intro } | { kind: "watch"; watch: Watch };
+export type PregameGraphic = { kind: "matchup" } | { kind: "lineup"; tri: string; men: Intro[] } | { kind: "intro"; man: Intro } | { kind: "anthem"; nation: Nation; title: string; of: string } | { kind: "watch"; watch: Watch };
 
 const SPOTS = ["Left wing", "Centre", "Right wing", "Left defence", "Right defence"];
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 type Find = (id: number) => Pick<LeaguePlayer, "id" | "name" | "team" | "jersey" | "overall" | "skater" | "letter"> | undefined;
 
 /** Tonight's show, once both lineups are in (null: they aren't, or this isn't a game between two clubs). */
-export function pregameShow(events: readonly GameEvent[], home: string, away: string, season: SeasonSoFar | undefined, find: Find): PregameShow | null {
+export function pregameShow(events: readonly GameEvent[], home: string, away: string, season: SeasonSoFar | undefined, find: Find, anthem: Tonight | null = null, times: PregameTimes = PREGAME): PregameShow | null {
   const h = startersOf(events, home as never), a = startersOf(events, away as never);
   if (!h || !a) return null;
   const pts = (id: number) => { const l = season?.players[id]; return l ? l.g + l.a : 0; };
@@ -48,7 +49,7 @@ export function pregameShow(events: readonly GameEvent[], home: string, away: st
     if (l && pts(id) > 0) return { ...base, line: `${plural(l.g, "goal")}, ${plural(l.a, "assist")} ${when}`, stat: pts(id), statLabel: pts(id) === 1 ? "point" : "points" };
     return { ...base, line: season && (l || Object.keys(season.records).length) ? `Looking for a first point ${when}` : "", ...rated(p) };
   };
-  return { home: introOrder(h).map(intro(h, home)), away: introOrder(a).map(intro(a, away)), watch: watchOf(h, a, home, away, season, find, pts, spot) };
+  return { home: introOrder(h).map(intro(h, home)), away: introOrder(a).map(intro(a, away)), watch: watchOf(h, a, home, away, season, find, pts, spot), anthem, times };
 }
 const rated = (p: ReturnType<Find>) => (p ? { stat: p.overall, statLabel: "overall" } : {});
 
@@ -74,23 +75,26 @@ const sameClub = (id: number, me: number, find: Find) => find(id)?.team === find
 
 /** The graphic that's up `t` seconds into the show, if any. */
 export function pregameGraphic(show: PregameShow, t: number): { key: string; g: PregameGraphic } | null {
+  const { times, anthem } = show;
   if (t >= 0.8 && t < PREGAME.away - 0.7) return { key: "pre-matchup", g: { kind: "matchup" } };
   if (t >= PREGAME.away + 2 && t < PREGAME.home - 0.4) return { key: "pre-lineup", g: { kind: "lineup", tri: show.away[0]?.tri ?? "", men: show.away } };
   const k = introAt(t, show.home.length), into = t - PREGAME.home - k * PREGAME.each;
   if (k >= 0 && into >= 0.35 && into < PREGAME.each - 0.15) return { key: `pre-intro-${k}`, g: { kind: "intro", man: show.home[k] } };
-  if (show.watch && t >= PREGAME.watch + 0.4 && t < PREGAME.lights - 0.3) return { key: "pre-watch", g: { kind: "watch", watch: show.watch } };
+  if (anthem && t >= times.anthem + 0.5 && t < times.anthem + anthem.to + 0.8) return { key: "pre-anthem", g: { kind: "anthem", nation: anthem.nation, title: SCORES[anthem.nation].title, of: SCORES[anthem.nation].of } };
+  if (show.watch && t >= times.watch + 0.4 && t < times.lights - 0.3) return { key: "pre-watch", g: { kind: "watch", watch: show.watch } };
   return null;
 }
 
-/** Whoever the spotlight's on, that many seconds in: the visitors as they line up, a man being introduced, or one of the two to watch. */
+/** Whoever the spotlight's on, that many seconds in: the visitors as they line up, a man being introduced, everybody for the anthem, or the two to watch. */
 export function pregameLit(show: PregameShow, t: number): number[] {
   if (t >= PREGAME.away && t < PREGAME.home) return show.away.map((m) => m.id);
   const k = introAt(t, show.home.length);
   if (k >= 0) return [show.home[k].id];
-  return show.watch && t >= PREGAME.watch && t < PREGAME.lights ? [show.watch.away.id, show.watch.home.id] : [];
+  if (t >= show.times.anthem && t < show.times.watch) return [...show.home, ...show.away].map((m) => m.id);
+  return show.watch && t >= show.times.watch && t < show.times.lights ? [show.watch.away.id, show.watch.home.id] : [];
 }
 /** How far down the house lights are, 0 to 1. */
-export function pregameDark(t: number): number {
+export function pregameDark(t: number, times: PregameTimes = PREGAME): number {
   const ease = (a: number, b: number) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
-  return ease(1.2, 3.4) * (1 - ease(PREGAME.lights, PREGAME.lights + 2.6));
+  return ease(1.2, 3.4) * (1 - ease(times.lights, times.lights + 2.6));
 }

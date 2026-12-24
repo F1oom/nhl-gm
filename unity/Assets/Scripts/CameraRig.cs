@@ -392,6 +392,8 @@ namespace Nhl3D
             {
                 case "pre out": pos = new Vector3(-6f + 5f * e, 8f - 1.5f * e, -13f); target = new Vector3(21f + 2f * e, 3.4f, 20f - 15f * e); fov = 40f - 6f * e; return; // over the boards and out to their line
                 case "pre line": { float z = -13f + 26f * into / Mathf.Max(0.1f, shot.to - shot.from); pos = new Vector3(6.5f, 5.4f, z * 0.8f); target = new Vector3(25f, 4.1f, z); fov = Lens(9f, 18.6f); return; } // along it, face by face
+                case "pre home": { float z = 13f - 26f * into / Mathf.Max(0.1f, shot.to - shot.from); pos = new Vector3(-8.5f, 5f, z * 0.8f); target = new Vector3(-25f, 4.2f, z); fov = Lens(8f, 16.6f); return; }
+                case "pre high": pos = new Vector3(18f - 10f * e, 30f, -44f); target = new Vector3(0f, 0f, 2f); fov = 50f - 4f * e; return; // both lines, and the crest in the light
                 case "pre man":
                 case "pre star":
                 {

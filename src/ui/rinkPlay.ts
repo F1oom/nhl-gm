@@ -5,6 +5,7 @@
  * more the moves are smoothed together: at sixteen times real speed a stride is over before you could see it.
  */
 import type { GameEvent } from "../engine/sim/events.ts";
+import type { PregameTimes } from "../engine/choreo/pregame.ts";
 import { Choreographer, deadBefore, type Frame, type PlayerInfo, type Role } from "../engine/choreo/choreo.ts";
 
 const AHEAD = 12, KEEP = 6; // show seconds of play worked out ahead of the clock, and kept behind it
@@ -16,7 +17,7 @@ export interface Picture { men: Man[]; puck: { x: number; y: number; z: number }
 export class RinkPlay {
   private c: Choreographer; private frames: Frame[] = []; private done = 0; private seen = 0; private turns: { from: number; turned: boolean }[] = [];
   private first: GameEvent | undefined;
-  constructor(private s: { home: string; away: string; events: readonly GameEvent[]; info: (id: number) => PlayerInfo | undefined; pregame?: boolean }) {
+  constructor(private s: { home: string; away: string; events: readonly GameEvent[]; info: (id: number) => PlayerInfo | undefined; pregame?: PregameTimes | null }) {
     this.c = new Choreographer({ home: s.home as never, away: s.away as never, events: s.events, info: s.info, pregame: s.pregame }); this.done = this.c.made; this.first = s.events[0];
   }
   /** Whether it can still show this moment of these events (not another game's, nor one before those it has kept). */

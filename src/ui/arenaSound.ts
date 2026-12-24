@@ -2,7 +2,7 @@
  * The sound of a game being watched (2D or 3D): the referee's whistle; shots, saves, goals, blocks and
  * pucks around the boards; hits into the glass; the home club's goal horn; the horn at the end
  * of a period; and in 3D, which knows where everyone is, passes, the boards and hard stops
- * (engine/choreo/iceSounds.ts). No crowd. Every sound is made here, in the browser (Web Audio): no recordings.
+ * (engine/choreo/iceSounds.ts). Before it, the anthems on the organ (anthemSound.ts). No crowd. Every sound is made here, in the browser (Web Audio): no recordings.
  *
  * The game's events drive it as the playback reveals them. At the faster speeds only the
  * horns are heard, so it never turns into a rattle.
@@ -132,6 +132,13 @@ export class ArenaSound {
   /** Somewhere across the rink (-1 left to 1 right). */
   private at(side: number): AudioNode {
     const p = this.ctx.createStereoPanner(); p.pan.value = side; p.connect(this.master); return p;
+  }
+  /** Something recorded (an anthem), from `into` seconds in. Handed back: how to stop it. */
+  play(tape: AudioBuffer, into: number): () => void {
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), t = now(this.ctx); s.buffer = tape;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.03);
+    s.connect(g).connect(this.master); s.start(t, Math.max(0, into));
+    return () => { try { const e = now(this.ctx); g.gain.cancelScheduledValues(e); g.gain.setTargetAtTime(0, e, 0.05); s.stop(e + 0.4); } catch { /* the sound's been turned off */ } };
   }
   /** In: the puck into the back of the net. */
   net(late = 0) { const t = now(this.ctx) + late; this.burst("bandpass", 700, 0.8, 0.14, 0.004, 0.02, 0.16, t); this.tone("sine", 95, 0.12, 0.003, 0.01, 0.12, t); }

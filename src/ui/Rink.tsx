@@ -7,6 +7,7 @@ import { RinkPlay, type Man, type Picture } from "./rinkPlay.ts";
 import { playerInfo } from "./playerInfo.ts";
 import { teamByTri } from "./league.ts";
 import { USUAL, kitFor, type Jerseys } from "./kitRoom.ts";
+import type { PregameTimes } from "../engine/choreo/pregame.ts";
 import { pregameDark, pregameLit, type PregameShow } from "./pregame.ts";
 
 interface RinkProps {
@@ -22,7 +23,7 @@ interface RinkProps {
   awayColor: string;
   nameOf: (id: number) => string;
   jerseys?: Jerseys;
-  pregame?: boolean; // a show comes before the game
+  pregame?: PregameTimes | null; // a show comes before the game
   intro?: { show: PregameShow; at: number } | null; // it’s on: what’s in it, and how many seconds in
 }
 
@@ -125,7 +126,7 @@ function draw(g: CanvasRenderingContext2D, px: number, pic: Picture, looks: { ho
  * behind the net. Home attacks right, away attacks left. Each shot is marked where it was taken with a streak toward
  * the net; goals flash, and the rest fade out after a couple of real seconds whatever the playback speed.
  */
-export default function Rink({ recentShots, events, clock, show, speed = 45, period, shootout = false, homeTri, awayTri, homeColor, awayColor, nameOf, jerseys = USUAL, pregame = false, intro = null }: RinkProps) {
+export default function Rink({ recentShots, events, clock, show, speed = 45, period, shootout = false, homeTri, awayTri, homeColor, awayColor, nameOf, jerseys = USUAL, pregame = null, intro = null }: RinkProps) {
   const canvas = useRef<HTMLCanvasElement>(null), tag = useRef<HTMLSpanElement>(null), play = useRef<RinkPlay | null>(null);
   const ice = useRef<HTMLCanvasElement | null>(null), last = useRef<{ show: number; period: number; men: Map<number, [number, number]> }>({ show: -1, period: 0, men: new Map() });
   const named = useRef<{ role: number; next: number; since: number }>({ role: -1, next: -1, since: 0 });
@@ -156,7 +157,7 @@ export default function Rink({ recentShots, events, clock, show, speed = 45, per
       }
     }
     last.current = { show, period, men: new Map(pic.men.map((m) => [m.role, [m.x, m.y]])) };
-    draw(g, w / W, pic, looks, ice.current, getComputedStyle(el).fontFamily, performance.now() / 1000, calm, Math.min(1.5, Math.max(1, 560 / el.clientWidth)), intro && { dark: pregameDark(intro.at), lit: new Set(pregameLit(intro.show, intro.at)) });
+    draw(g, w / W, pic, looks, ice.current, getComputedStyle(el).fontFamily, performance.now() / 1000, calm, Math.min(1.5, Math.max(1, 560 / el.clientWidth)), intro && { dark: pregameDark(intro.at, intro.show.times), lit: new Set(pregameLit(intro.show, intro.at)) });
 
     // the name of the man with the puck, once he's had it a moment (at high speeds it goes round too fast to read)
     const n = named.current, now = performance.now(), c = pic.carrier; if ((c?.role ?? -1) !== n.next) { n.next = c?.role ?? -1; n.since = now; } if (n.next === n.role || now - n.since > 220) n.role = n.next;

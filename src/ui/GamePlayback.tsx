@@ -22,11 +22,14 @@ import PlayByPlay from "./PlayByPlay.tsx";
 import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim/shotLoc.ts";
 import { NET_LABEL } from "../engine/sim/net.ts";
 import { saveStorage } from "./saveStore.ts";
-import { useArenaSound, useSoundPref } from "./arenaSound.ts";
+import { soundPref, useArenaSound, useSoundPref } from "./arenaSound.ts";
 import type { Jerseys } from "./kitRoom.ts";
 import { ReelView } from "./HighlightReel.tsx";
 import Broadcast from "./Broadcast.tsx";
 import { pregameShow, showsBefore, usePregame } from "./pregame.ts";
+import { pregameTimes } from "../engine/choreo/pregame.ts";
+import { anthemFor, useAnthems } from "./anthems.ts";
+import { useAnthemSound } from "./anthemSound.ts";
 import { findPlayer } from "./playerInfo.ts";
 import { DEAD } from "../engine/choreo/choreo.ts";
 import { mmss } from "./tvGraphics.ts";
@@ -61,12 +64,14 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   // the pre-game show, unless you’re picking a game back up; in 3D it waits for the arena to load
   const [showFirst] = useState(() => clubs && !resumeAt && showsBefore(usePregame.getState().when, season));
   const noPicture = useRef(dim === "3d" && clubs);
-  const pregame = useMemo(() => ({ on: showFirst, hold: noPicture }), [showFirst]);
+  // (no anthem with the sound off: it'd only be a wait)
+  const [anthemHow] = useState(() => (soundPref() ? useAnthems.getState().how : "off"));
+  const pregame = useMemo(() => { const anthem = showFirst ? anthemFor(homeTri, anthemHow) : null; return { anthem, times: showFirst ? pregameTimes(anthem?.seconds) : null, hold: noPicture }; }, [showFirst, homeTri, anthemHow]);
   const [state, controls] = useMatchPlayback(result ?? null, homeTri, awayTri, live ? { sim: live, onBreak: onBreak ?? (() => {}), startAt: resumeAt } : undefined, dim === "3d" && clubs ? "3d" : "2d", cupNight, pregame);
   useEffect(() => { if (autoplay && !resumeAt) controls.play(); }, [result, live]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onControls?.({ play: controls.play, pause: controls.pause, running: state.running, clock: state.clock, period: state.period, periodElapsed: state.periodElapsed, over: state.done && (!state.running || !!state.cup) }); }); // eslint-disable-line react-hooks/exhaustive-deps
   const events = live ? live.liveEvents : result?.events ?? [];
-  const showing = useMemo(() => (showFirst ? pregameShow(events, homeTri, awayTri, season, findPlayer) : null), [events, events.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const showing = useMemo(() => (pregame.times ? pregameShow(events, homeTri, awayTri, season, findPlayer, pregame.anthem, pregame.times) : null), [events, events.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const intro = showing && state.pregame != null ? { show: showing, at: state.pregame } : null;
   const final = live ? live.result : result ?? null;
   const otLength = live ? live.otLength : result?.otLength;
@@ -120,6 +125,8 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   // a card that asks for your changes (an intermission) brings the bench back if you'd hidden it
   useEffect(() => { if (notice && aside) { setPanel(true); setSideTab("bench"); } }, [!!notice]); // eslint-disable-line react-hooks/exhaustive-deps
   const arenaSound = useArenaSound({ revealed: state.revealed, running: state.running, done: state.done, speed: state.speed, won: state.cup?.winner }, homeTri, sound && view === "watch");
+  useAnthemSound(arenaSound, pregame.anthem, anthemHow === "full" ? "full" : "short", intro ? intro.at - intro.show.times.anthem : null, state.running);
+  const standing = !!intro?.show.anthem && intro.at >= intro.show.times.anthem && intro.at < intro.show.times.watch; // the anthem's on
 
   // who scored, over the rink while play is held on a goal (the 3D view has its own graphic, once it's loaded)
   const goalCard = state.goal && (() => {
@@ -159,11 +166,11 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
       {view === "watch" ? (
         <div className={three ? "arena-view" : `arena-view arena-2d${intro ? " before-game" : ""}`}>
           {three ? <Match3D events={events} homeTri={homeTri} awayTri={awayTri} show={state.show} speed={state.speed} running={state.running} held={!!state.goal && !state.stoppage} stoppage={state.stoppage} homeGoals={state.homeGoals} awayGoals={state.awayGoals} bug={bug}
-              clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} sound={arenaSound} jerseys={jerseys} cupNight={cupNight} cup={state.cup} pregame={showFirst} intro={intro} onStage={onStage} onPhoto={(on) => { if (on) { shooting.current = state.running; controls.pause(); } else if (shooting.current) controls.play(); }} />
+              clock={state.clock} goal={state.goal} goalCard={goalCard} revealed={state.revealed} season={season} nameOf={nameOf} sound={arenaSound} jerseys={jerseys} cupNight={cupNight} cup={state.cup} pregame={pregame.times} intro={intro} onStage={onStage} onPhoto={(on) => { if (on) { shooting.current = state.running; controls.pause(); } else if (shooting.current) controls.play(); }} />
             : <>
               <div className="tv"><div className="tv-area"><Bar home={homeTri} away={awayTri} goals={{ home: state.homeGoals, away: state.awayGoals }} bug={bug} tab={intro ? "Before the game" : null} scored={state.goal?.team ?? null} /></div></div>
               <div className="rink-wrap">
-                <Rink recentShots={state.recentShots} events={events} clock={state.clock} show={state.show} speed={state.speed} period={state.period} shootout={!!state.shootout} homeTri={homeTri} awayTri={awayTri} homeColor={hc} awayColor={ac} nameOf={nameOf} jerseys={jerseys} pregame={showFirst} intro={intro} />
+                <Rink recentShots={state.recentShots} events={events} clock={state.clock} show={state.show} speed={state.speed} period={state.period} shootout={!!state.shootout} homeTri={homeTri} awayTri={awayTri} homeColor={hc} awayColor={ac} nameOf={nameOf} jerseys={jerseys} pregame={pregame.times} intro={intro} />
                 {intro && <div className="rink-show"><Broadcast home={homeTri} away={awayTri} goals={{ home: 0, away: 0 }} bug={bug} show={state.show} clock={state.clock} speed={1} stoppage={state.stoppage} goal={null} revealed={state.revealed} sent={[]} season={season} nameOf={nameOf} pregame={intro} bar={false} /></div>}
                 {goalCard}
                 <div className="row small muted arena-ends"><span>{awayMeta.short} attack left</span><span>{homeMeta.short} attack right</span></div>
@@ -199,7 +206,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
             : live && state.done ? <span className="badge">Final</span>
             : breakNow ? null
             : <button className="btn btn-primary arena-play" onClick={state.done ? watchAgain : controls.play}>{state.done ? "Watch it again" : "Play"}</button>}
-          {state.pregame != null && <><button type="button" className="btn" onClick={controls.skipPregame}>Skip to the faceoff</button><span className="gp-left num">Puck drops in {mmss(DEAD.period - state.show)}</span></>}
+          {state.pregame != null && <><button type="button" className="btn" onClick={() => controls.skipPregame()}>Skip to the faceoff</button>{standing && <button type="button" className="btn btn-quiet" onClick={() => controls.skipPregame(intro!.show.times.watch)}>Skip the anthem</button>}<span className="gp-left num">Puck drops in {mmss(DEAD.period - state.show)}</span></>}
           {!over && state.pregame == null && <div className="seg" role="radiogroup" aria-label="Playback speed">
             {SPEEDS.map((v) => <button key={v} type="button" role="radio" aria-checked={state.speed === v} aria-label={v === 1 ? "1×, real time" : `${v}×`} title={speedTitle(v)} onClick={() => controls.setSpeed(v)}>{`${v}×`}</button>)}
           </div>}

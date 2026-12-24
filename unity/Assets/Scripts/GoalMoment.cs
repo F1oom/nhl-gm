@@ -22,7 +22,7 @@ namespace Nhl3D
         Landmarks.Shows own; Snow snow; bool fired; readonly List<LineRenderer> bolts = new List<LineRenderer>(); float jag;
 
         /// The show before the game: how far down the lights are for it (0 to 1), and what the two spotlights are on.
-        public float pre; public Vector3 preAt; public bool preWide;
+        public float pre; public Vector3 preAt; public bool preWide, preStill; float still; // (still: the sweeping ones settle for the anthem)
         /// How far down the house lights are, 0 to 1.
         public float Level { get; private set; }
 
@@ -125,12 +125,14 @@ namespace Nhl3D
 
         void Spots(float level, bool first)
         {
+            still = Mathf.MoveTowards(still, pre > 0.001f && preStill ? 1f : 0f, Time.deltaTime / 2f);
             for (int i = 0; i < Rig.Spots; i++)
             {
                 Vector3 aim; float t = sweep;
                 if (i >= 4) aim = party + (pre > 0.001f && preWide ? new Vector3(0, 2f, i == 4 ? -7f : 7f) : new Vector3(i == 4 ? -1.5f : 1.5f, 2f, 0));
                 else if (Calm) aim = new Vector3(hangs[i].x * 0.7f, 0, hangs[i].z * 0.4f);
                 else { float g = t * 1.25f * (i % 2 == 0 ? 1f : -1f) + i * 1.7f; aim = new Vector3(Mathf.Clamp(hangs[i].x * 0.55f, -60f, 60f) + Mathf.Cos(g) * 44f, 0, Mathf.Sin(g * 1.31f) * 46f); aim.y = Mathf.Max(0, Mathf.Abs(aim.z) - 42f) * 0.6f; }
+                if (i < 4 && still > 0f && !Calm) aim = Vector3.Lerp(aim, new Vector3(i % 2 == 0 ? -25f : 25f, 0f, i < 2 ? -7f : 7f), still);
                 aims[i] = aim; var d = aim - hangs[i]; float far = d.magnitude, wide = i >= 4 ? 7.5f : 9f; d /= far;
                 var c = i >= 4 ? new Color(1f, 0.98f, 0.94f) * (pre > 0.001f ? 0.8f : 0.62f) : (i == 1 || i == 2 ? two : one) * 1.35f; c *= level;
                 at[i] = hangs[i]; to[i] = new Vector4(d.x, d.y, d.z, far / Mathf.Sqrt(far * far + wide * wide)); colour[i] = c;

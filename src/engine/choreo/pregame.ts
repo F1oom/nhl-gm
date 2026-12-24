@@ -6,6 +6,7 @@
  *  - The visitors' starters come out together and line up along their blue line.
  *  - The home side's are introduced one at a time: each comes over the boards, through centre ice and into his place on the
  *    other blue line, the defence first, then the wings and the centre, and the goalie last.
+ *  - The anthem, if there's to be one: they stand where they are.
  *  - The two men to watch, where they stand; then the lights come up and the goalies go to their nets.
  *
  * `Choreographer` runs it (it owns the skating); this says only where each man is going. The camera's shots are in
@@ -16,8 +17,11 @@ import type { TeamId } from "../types.ts";
 import type { CupStage } from "./cup.ts";
 import { Act, type Role } from "./choreo.ts";
 
-/** When each part starts, in seconds from the top of the show, and how long one man's introduction takes (Director.cs has the same). */
-export const PREGAME = { away: 7, home: 21, each: 4.6, watch: 49, lights: 60, length: 64 } as const;
+/** When each part starts, in seconds from the top of the show, and how long one man's introduction takes (Director.cs has the same), with no anthem. */
+export const PREGAME = { away: 7, home: 21, each: 4.6, anthem: 49, watch: 49, lights: 60, length: 64 } as const;
+export type PregameTimes = Record<keyof typeof PREGAME, number>;
+/** The same with that many seconds left for the anthem: what comes after it is that much later. */
+export const pregameTimes = (anthem = 0): PregameTimes => ({ ...PREGAME, watch: PREGAME.watch + anthem, lights: PREGAME.lights + anthem, length: PREGAME.length + anthem });
 
 /** A side's opening six: the skaters as the lineup has them (left wing, centre, right wing, the two on defence), and the goalie. */
 export interface Starters { skaters: number[]; goalie: number | null }
@@ -49,7 +53,7 @@ export class PregameShow<T extends Body> {
   private through = new Set<T>(); // whoever's been by centre ice
   private set = new Set<T>(); // and in front of his place in the line
   private begun = false;
-  constructor(private s: CupStage<T>, private home: readonly T[], private away: readonly T[], private roles: readonly Role[]) {}
+  constructor(private s: CupStage<T>, private home: readonly T[], private away: readonly T[], private roles: readonly Role[], private times: PregameTimes = PREGAME) {}
 
   /** `t`: seconds into the show; `now`: the same on the show's own clock. */
   step(t: number, now: number): void {
@@ -62,7 +66,7 @@ export class PregameShow<T extends Body> {
       const start = from(i), goalie = this.roles[p.role].kind === "G";
       if (t < start) return;
       s.comeOn(p, side, 0);
-      if (t >= PREGAME.lights && goalie) { s.move(p, [side === "home" ? -NET : NET, 0], true); s.act(p, Act.Glide); return; }
+      if (t >= this.times.lights && goalie) { s.move(p, [side === "home" ? -NET : NET, 0], true); s.act(p, Act.Glide); return; }
       const at = placeInLine(side, i, men.length);
       // (the home side by way of centre ice, for the building to see him)
       if (side === "home" && !this.through.has(p)) {
