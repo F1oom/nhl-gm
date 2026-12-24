@@ -17,14 +17,15 @@ import { toi } from "./format.ts";
 import { byPeriod, goalTitle, graphicNow, manpower, mmss, ofPeriod, penaltyRows, periodName, periodWords, replayNow, tally, whistleNow, type GoalEvent, type Graphic, type Moment, type ScoreBug, type SeasonSoFar, type Sent } from "./tvGraphics.ts";
 
 const short = (tri: string) => teamByTri(tri)?.short ?? tri;
-const club = (tri?: string): CSSProperties => {
+/** A club's colours, for a graphic of it. */
+export const tvStyle = (tri?: string): CSSProperties => {
   const c = tri ? tvClub(tri) : { fill: "var(--tv-stripe)", on: "var(--tv-ink)", line: "var(--tv-ink-3)" };
   return { ["--club" as string]: c.fill, ["--on" as string]: c.on, ["--line" as string]: c.line };
 };
-const Crest = ({ tri }: { tri: string }) => <span className="tv-crest"><TeamLogo tri={tri} size={96} /></span>;
+export const Crest = ({ tri }: { tri: string }) => <span className="tv-crest"><TeamLogo tri={tri} size={96} /></span>;
 
 /** Keeps the last graphic up for a moment as it slides away. */
-function Slot({ k, className, children }: { k: string | null; className: string; children: ReactNode }) {
+export function Slot({ k, className, children }: { k: string | null; className: string; children: ReactNode }) {
   const last = useRef<{ k: string; node: ReactNode } | null>(null);
   const [old, setOld] = useState<{ k: string; node: ReactNode } | null>(null);
   useEffect(() => {
@@ -42,10 +43,10 @@ function Slot({ k, className, children }: { k: string | null; className: string;
   );
 }
 
-function Bar({ home, away, goals, bug, tab, scored }: { home: string; away: string; goals: { home: number; away: number }; bug: ScoreBug; tab: string | null; scored: string | null }) {
+export function Bar({ home, away, goals, bug, tab, scored }: { home: string; away: string; goals: { home: number; away: number }; bug: ScoreBug; tab: string | null; scored: string | null }) {
   const mp = manpower(bug, home, away), so = bug.so;
   const side = (tri: string, n: number, shots: number, marks?: boolean[]) => (
-    <div className={`tv-club${scored === tri ? " tv-scored" : ""}`} style={club(tri)}>
+    <div className={`tv-club${scored === tri ? " tv-scored" : ""}`} style={tvStyle(tri)}>
       <Crest tri={tri} />
       <span className="tv-tri"><b>{tri}</b><small>{shots} {shots === 1 ? "shot" : "shots"}</small></span>
       <span key={n} className="tv-goals num">{n}</span>
@@ -67,10 +68,10 @@ function Bar({ home, away, goals, bug, tab, scored }: { home: string; away: stri
 }
 
 /** A player's line: crest, number on the club's colour, name, and what about him. */
-function Row({ tri, id, name, title, children, stat, statLabel }: { tri: string; id: number; name: string; title?: string; children?: ReactNode; stat?: number; statLabel?: string }) {
+export function Row({ tri, id, name, title, children, stat, statLabel }: { tri: string; id: number; name: string; title?: string; children?: ReactNode; stat?: number; statLabel?: string }) {
   const n = playerById(id)?.jersey;
   return (
-    <div className="tv-row" style={club(tri)}>
+    <div className="tv-row" style={tvStyle(tri)}>
       <Crest tri={tri} />
       <span className="tv-num"><b className="num">{n ?? ""}</b></span>
       <div className="tv-say">
@@ -83,7 +84,7 @@ function Row({ tri, id, name, title, children, stat, statLabel }: { tri: string;
   );
 }
 
-const howScored = (g: GoalEvent) => g.awarded ? "Hauled down with the goalie pulled" : g.emptyNet ? "Into the empty net" : g.x != null && g.shotType ? `${SHOT_TYPE_LABEL[g.shotType].replace(/^./, (c) => c.toUpperCase())} from ${ZONE_LABEL[zoneOf({ x: g.x, y: g.y ?? 0 })]}, ${Math.round(shotDistance({ x: g.x, y: g.y ?? 0 }))} ft${g.rebound ? ", off a rebound" : g.rush ? ", off the rush" : ""}` : "";
+export const howScored = (g: GoalEvent) => g.awarded ? "Hauled down with the goalie pulled" : g.emptyNet ? "Into the empty net" : g.x != null && g.shotType ? `${SHOT_TYPE_LABEL[g.shotType].replace(/^./, (c) => c.toUpperCase())} from ${ZONE_LABEL[zoneOf({ x: g.x, y: g.y ?? 0 })]}, ${Math.round(shotDistance({ x: g.x, y: g.y ?? 0 }))} ft${g.rebound ? ", off a rebound" : g.rush ? ", off the rush" : ""}` : "";
 
 export default function Broadcast({ home, away, goals, bug, show, clock, speed, stoppage, goal, revealed, sent, season, nameOf, cup = null }: {
   home: string; away: string; goals: { home: number; away: number }; bug: ScoreBug; show: number; clock: number; speed: number;
@@ -116,13 +117,13 @@ export default function Broadcast({ home, away, goals, bug, show, clock, speed, 
       }
       case "penalties": return penaltyRows(g.pens).slice(0, 3).map((p, i) => <Row key={p.id} tri={p.team} id={p.id} name={name(p.id)} title={i ? undefined : `Penalt${g.pens.length > 1 ? "ies" : "y"}`}>{p.line}</Row>);
       case "shot": return <Row tri={g.team} id={g.shooter} name={name(g.shooter)} title={g.title}>{g.line}</Row>;
-      case "words": return <div className="tv-row" style={club(g.team)}>{g.team ? <Crest tri={g.team} /> : <><Crest tri={away} /><Crest tri={home} /></>}<div className="tv-say"><small className="tv-title">{g.title}</small><b className="tv-name">{g.text}</b>{g.line && <span className="tv-line">{g.line}</span>}</div></div>;
+      case "words": return <div className="tv-row" style={tvStyle(g.team)}>{g.team ? <Crest tri={g.team} /> : <><Crest tri={away} /><Crest tri={home} /></>}<div className="tv-say"><small className="tv-title">{g.title}</small><b className="tv-name">{g.text}</b>{g.line && <span className="tv-line">{g.line}</span>}</div></div>;
       case "matchup": {
         const goalie = (tri: string) => { const e = revealed.find((x) => x.type === "lineChange" && x.team === tri && x.goalie != null); return e?.type === "lineChange" ? e.goalie ?? null : null; };
         const arena = arenaFor(home), side = (tri: string, at: string) => {
           const id = goalie(tri), rec = id != null ? season?.goalies[id] : undefined;
           return (
-            <div className={`tv-side ${at}`} style={club(tri)}>
+            <div className={`tv-side ${at}`} style={tvStyle(tri)}>
               <Crest tri={tri} />
               <div className="tv-say"><b className="tv-name">{teamByTri(tri)?.name ?? tri}</b>{season?.records[tri] && <span className="tv-line num">{season.records[tri]}</span>}{id != null && <span className="tv-line">In goal: {name(id)}{rec ? `, ${rec}` : ""}</span>}</div>
             </div>
@@ -134,7 +135,7 @@ export default function Broadcast({ home, away, goals, bug, show, clock, speed, 
         const t = byPeriod(revealed, home, g.after, bug.so ?? null), tied = goals.home === goals.away, lead = goals.home > goals.away ? home : away;
         const how = bug.so ? " in a shootout" : g.after > 3 ? " in overtime" : "", hi = Math.max(goals.home, goals.away), lo = Math.min(goals.home, goals.away);
         const line = (tri: string, by: number[], n: number, shots: number) => (
-          <tr style={club(tri)}><th scope="row"><Crest tri={tri} /><b>{short(tri)}</b></th>{by.map((x, i) => <td key={i} className="num">{x}</td>)}<td className="num tv-sum">{n}</td><td className="num tv-shots">{shots}</td></tr>
+          <tr style={tvStyle(tri)}><th scope="row"><Crest tri={tri} /><b>{short(tri)}</b></th>{by.map((x, i) => <td key={i} className="num">{x}</td>)}<td className="num tv-sum">{n}</td><td className="num tv-shots">{shots}</td></tr>
         );
         return (
           <>
@@ -151,7 +152,7 @@ export default function Broadcast({ home, away, goals, bug, show, clock, speed, 
     <div className="tv">
       <div className="tv-area">
         <Bar home={home} away={away} goals={goals} bug={bug} tab={bug.done ? null : whistleNow(m)} scored={counted?.team ?? null} />
-        <div role="status"><Slot k={r ? `r${r.from}` : null} className="tv-replay">{r && <Fragment>{r.tri && <span style={club(r.tri)}><Crest tri={r.tri} /></span>}<div className="tv-say"><small className="tv-title">{r.title}</small><b>{r.line}</b></div></Fragment>}</Slot></div>
+        <div role="status"><Slot k={r ? `r${r.from}` : null} className="tv-replay">{r && <Fragment>{r.tri && <span style={tvStyle(r.tri)}><Crest tri={r.tri} /></span>}<div className="tv-say"><small className="tv-title">{r.title}</small><b>{r.line}</b></div></Fragment>}</Slot></div>
         <div role="status"><Slot k={g?.key ?? null} className={`tv-lower tv-${g?.kind ?? "gone"}`}>{g && draw(g)}</Slot></div>
       </div>
     </div>

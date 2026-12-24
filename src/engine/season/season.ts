@@ -236,11 +236,14 @@ export function playHeld(season: Season): SimResult {
   return held.play();
 }
 
+/** Told of each of the tracked club's games as its box score's kept, with everything that happened in it (the app keeps the tape: ui/tapes.ts). */
+export const onBox: { tell: ((season: Season, key: string, res: SimResult) => void) | null } = { tell: null };
+
 /** A scheduled game is over (simmed, or coached live): result, standings, stats, injuries. */
 export function recordGame(season: Season, game: ScheduledGame, setup: GameSetup, res: SimResult) {
   if (game.result) return;
   const { home, away, hurt } = setup;
-  if (season.track && (game.homeTri === season.track || game.awayTri === season.track)) season.boxes[`R${game.id}`] = compactBox(res);
+  if (season.track && (game.homeTri === season.track || game.awayTri === season.track)) { season.boxes[`R${game.id}`] = compactBox(res); onBox.tell?.(season, `R${game.id}`, res); }
   afterGame(season, home, away, res, `R${game.id}`, false);
   noteGame(season, res, game.day, false);
   noteStarts(season, home, away, game.day);
@@ -379,6 +382,7 @@ export function addZones(into: number[] | undefined, z: number[]): number[] {
 export function accumulate(stats: Record<number, SeasonPlayerStat>, box: TeamBox, team: TeamId) {
   for (const sk of box.skaters) {
     const s = statFor(stats, sk.id, sk.name, team, sk.pos);
+    s.team = team; // (traded during the season: he's listed with the club he plays for now)
     s.gp++; s.g += sk.goals; s.a += sk.assists; s.p += sk.points; s.sh += sk.shots; s.pim += sk.pim; s.pm += sk.plusMinus;
     if (sk.pd) s.pd = (s.pd ?? 0) + sk.pd;
     if (sk.hits) s.hits = (s.hits ?? 0) + sk.hits;
@@ -394,6 +398,7 @@ export function accumulate(stats: Record<number, SeasonPlayerStat>, box: TeamBox
   }
   for (const g of box.goalies) {
     const s = statFor(stats, g.id, g.name, team, "G");
+    s.team = team;
     s.gp++; s.saves += g.saves; s.shotsAgainst += g.shotsAgainst; s.ga += g.goalsAgainst;
     if (g.xga != null) s.xga = r3((s.xga ?? 0) + g.xga);
     if (g.net?.some((v) => v)) { const n = (s.net ??= new Array(10).fill(0)); g.net.forEach((v, i) => { n[i] = (n[i] ?? 0) + v; }); }

@@ -8,6 +8,8 @@
 //   Hold(kind)        play is held on a goal ("goal"), or goes on (""). (The goal light and the building's show see to themselves: GoalMoment.cs)
 //   Calm("1" or "0")  the viewer's system asks for less motion: no flashing, sweeping or sparkling after a goal
 //   Replay(json)      replays to play at set times on the show's clock (a goal's, a period's highlights)
+//   Rewind("")        forget the timeline and the replays, for another stretch of them (the highlights: one moment to another), in the same building
+//   Photo(msg)        photo mode: a camera of your own while play's stopped, and the picture it takes (CameraRig.Photo)
 //   Audit(msg)        for scripts/visual's pictures and timings only; the app never calls it
 // It tells the app it's ready through the NhlReady() plugin (Plugins/WebGL/Bridge.jslib).
 using System.Collections.Generic;
@@ -21,8 +23,10 @@ namespace Nhl3D
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void NhlReady();
         [DllImport("__Internal")] static extern void NhlLog(string msg);
+        [DllImport("__Internal")] static extern void NhlPicture(byte[] jpg, int length);
 #else
         static void NhlReady() { }
+        static void NhlPicture(byte[] jpg, int length) { }
         static void NhlLog(string msg) { Debug.Log(msg); }
 #endif
 
@@ -245,6 +249,31 @@ namespace Nhl3D
 
         public void SetCamera(string mode) { rig.mode = mode; }
 
+        public void Rewind(string _)
+        {
+            timeline.Clear(); replays.Clear(); rig.director.Clear(); goals.Clear(); shooter = -1; wasReplay = false; tagRole = -1; tagAlpha = 0f;
+            foreach (var s in players) if (s) s.Snap();
+            puckTrail.Clear(); rig.Snap(); twine.Snap(); moment.Snap(); snow.Clear(); going.Clear(); onBlade.Snap(); apart.Snap(); benches.Snap(); boxes.Snap();
+        }
+
+        /// Photo mode: "on" and "off"; "orbit|x|y", "pan|x|y", "dolly|times" and "lens|degrees" move the camera; "take|wide" takes the picture, that many dots across.
+        public void Photo(string msg)
+        {
+            var a = msg.Split('|'); if (a[0] == "take") { StartCoroutine(Picture((int)float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture))); return; }
+            rig.Photo(a[0], a.Length > 1 ? float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture) : 0f, a.Length > 2 ? float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture) : 0f);
+        }
+        System.Collections.IEnumerator Picture(int wide)
+        {
+            yield return new WaitForEndOfFrame();
+            int high = Mathf.Max(16, Mathf.RoundToInt(wide * (float)Screen.height / Screen.width));
+            var rt = new RenderTexture(wide, high, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 }; var was = rig.Cam.targetTexture; var on = RenderTexture.active;
+            rig.Cam.targetTexture = rt; rig.Cam.Render(); rig.Cam.targetTexture = was;
+            var flat = RenderTexture.GetTemporary(wide, high, 0, RenderTextureFormat.ARGB32); Graphics.Blit(rt, flat); RenderTexture.active = flat;
+            var tex = new Texture2D(wide, high, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, wide, high), 0, 0); tex.Apply(false);
+            RenderTexture.active = on; RenderTexture.ReleaseTemporary(flat); rt.Release(); Destroy(rt);
+            var jpg = tex.EncodeToJPG(94); Destroy(tex); NhlPicture(jpg, jpg.Length);
+        }
+
         bool lineup;
         float auditStop = -1f; // the audit's stopping point on the show's clock (-1: none)
 
@@ -367,7 +396,7 @@ namespace Nhl3D
             bool onIce = tagRole >= 0 && tagRole < poses.Length && poses[tagRole].present;
             tagAlpha = Mathf.MoveTowards(tagAlpha, carrying && onIce ? 1f : 0f, dt * (carrying ? 6f : 2.2f));
             if (onIce) tagFeet = new Vector3(poses[tagRole].pos.x, 0f, poses[tagRole].pos.y);
-            bool show = tagAlpha > 0.01f && tagRole >= 0;
+            bool show = tagAlpha > 0.01f && tagRole >= 0 && !rig.photo;
             if (ring.gameObject.activeSelf != show) ring.gameObject.SetActive(show);
             if (!show) return;
             ring.position = new Vector3(tagFeet.x, 0.06f, tagFeet.z);
@@ -387,7 +416,7 @@ namespace Nhl3D
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || setup == null || tagRole < 0 || tagRole >= roles.Count || tagAlpha <= 0.01f || rig == null || !rig.Cam || wipe && wipe.enabled) return;
+            if (Event.current.type != EventType.Repaint || setup == null || tagRole < 0 || tagRole >= roles.Count || tagAlpha <= 0.01f || rig == null || rig.photo || !rig.Cam || wipe && wipe.enabled) return;
             var sp = rig.Cam.WorldToScreenPoint(tagFeet);
             if (sp.z <= 0f) return; // behind the camera
             // off the edge of the picture: no tag pinned to the side for someone you can't see

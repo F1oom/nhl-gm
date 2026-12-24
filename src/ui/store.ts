@@ -54,9 +54,10 @@ import { autoLineupFor } from "../engine/roster.ts";
 import { faAsk, inSeasonAsk, aiResign, aiSignMarket, overflowRetirees, lapsedContract, extensionContract, maxExtensionYears, clauseFor, expiryFor, FA_TEAM, MAX_TERM_NEW, type MarketTeam } from "../engine/offseason/freeagency.ts";
 import { qualifyingOffer, arbEligible, aiSheetFor, compensation, describeComp, pickId, playerSignsSheet, aiMatches, comparables, arbValue, playerFiling, arbAward, walkAwayThreshold, SHEET_MAX_YEARS, type CompPick } from "../engine/rfa.ts";
 import { valueOfPlayer, generatePicks, picksAhead, type DraftPickAsset } from "../engine/trades.ts";
+import { isPick, type DealAsset, type Line, type PickResult } from "../engine/dealLookback.ts";
 import { leagueDate, LATEST } from "../data/leagueData.ts";
 import { REAL_PICKS, REAL_PROTECTED } from "./realPicks.ts";
-import { pickSlots, usedPicks, boardAfter, movePicks, settleProtected, type KeptPick } from "./pickOutlook.ts";
+import { pickSlots, usedPicks, boardAfter, boardPicks, movePicks, pickWorthNow, settleProtected, type KeptPick } from "./pickOutlook.ts";
 import { makeOffers, offerStillValid, type TradeOffer, type OfferContext, type TradeTerms } from "../engine/season/offers.ts";
 import type { LeagueTransaction } from "../engine/season/aiTrades.ts";
 import { LEAGUE } from "./league.ts";
@@ -424,7 +425,20 @@ export interface Onboarding { done: string[]; hidden: boolean; tipsSeen: string[
 export interface AdviceMark { year: number; stretch: string; day: number }
 export const FRESH_ONBOARDING: Onboarding = { done: [], hidden: false, tipsSeen: [], tipsOff: false };
 /** One of your trades: who went where (the season it counts for: an offseason trade counts for the coming one). */
-export interface YourTrade { year: number; day?: number; offseason: boolean; team?: string /* the club you ran when you made it */; partner: string; sent: string[]; received: string[]; picksSent: number; picksReceived: number }
+export interface YourTrade { year: number; day?: number; offseason: boolean; team?: string /* the club you ran when you made it */; partner: string; sent: string[]; received: string[]; picksSent: number; picksReceived: number; out?: DealAsset[]; in?: DealAsset[] /* everything in it, as it was that day (trades from before this was kept have only the names) */ }
+/** A player's season so far (games, goals, assists, saves, shots against, wins), while there's one on: set by the season (seasonSession.ts). */
+export const seasonLine: { of: ((id: number) => Line | undefined) | null } = { of: null };
+/** Everything one side sends in a trade, as it is today, to look back at later (dealOffice.ts). */
+function dealAssets(s: GmState, pool: LeaguePlayer[], ids: number[], picks: string[], top: Record<string, number>, broker?: { pick: string; to: string }): DealAsset[] {
+  const worth = pickWorthNow(s, null, tradablePickYear(s)), on = !s.draft && !s.fa;
+  return [
+    ...ids.flatMap((id): DealAsset[] => { const p = pool.find((x) => x.id === id), base = on ? seasonLine.of?.(id) : undefined; return p ? [{ id, name: p.name, pos: p.pos, age: p.age ?? 27, ovr: p.overall, val: valueOfPlayer(p), ...(base ? { base } : {}) }] : []; }),
+    ...[...picks.map((pick) => ({ pick })), ...(broker ? [broker] : [])].map((x): DealAsset => ({ ...x, val: Math.round(worth(x.pick) * 10) / 10, ...(top[x.pick] ? { top: top[x.pick] } : {}) })),
+  ];
+}
+/** The picks in your trades (and any given instead of one), whose use at the draft is worth noting. */
+const followedPicks = (s: GmState): Set<string> => new Set([...(s.yourTrades ?? []).flatMap((t) => [...(t.in ?? []), ...(t.out ?? [])].flatMap((a) => (isPick(a) ? [a.pick] : []))), ...Object.values(s.pickResults ?? {}).flatMap((r) => ("instead" in r ? [r.instead] : []))]);
+
 /** Your trade as a line in the league's transactions, beside the AI clubs' (beta review B-56). */
 function yourTradeLine(seasonYear: number, t: YourTrade, sentIds: number[], recvIds: number[]): LeagueTransaction {
   const short = (tri: string) => LEAGUE.teams.find((x) => x.tri === tri)?.short ?? tri;
@@ -680,6 +694,7 @@ export interface GmState {
   medicalStaffAdded?: boolean; // an older save's staff has been given the medical roles (once)
   ltir: Record<number, LtirSpot>; // players on long-term injured reserve this season (yours and AI clubs')
   yourTrades: YourTrade[]; // the trades you've made (season they count for; latest last)
+  pickResults?: Record<string, PickResult>; // what became of the picks in them, by the pick's id
   room: RoomState; // the locker room: moods by week, grievances, promises, ripples
   onboarding: Onboarding; // first-week checklist and page tips
   advice?: Record<string, AdviceMark>; // your assistant GM's advice you've waved off, by club and subject (assistant.ts); left out until you do
@@ -901,6 +916,7 @@ export const useGm = create<GmState>()(
       medicalStaffAdded: true,
       ltir: {},
       yourTrades: [],
+      pickResults: {},
       room: FRESH_ROOM,
       onboarding: FRESH_ONBOARDING,
       ahlCups: [],
@@ -1963,7 +1979,8 @@ export const useGm = create<GmState>()(
           done = true;
           // your trades, for the season's story, and a line in the league's transactions
           const log: YourTrade = { team: s.teamTri ?? undefined, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: o.from,
-            sent: o.youSend.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), received: o.youReceive.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), picksSent: o.sendPicks.length, picksReceived: o.recvPicks.length };
+            sent: o.youSend.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), received: o.youReceive.map((pid) => players.find((x) => x.id === pid)?.name ?? `#${pid}`), picksSent: o.sendPicks.length, picksReceived: o.recvPicks.length,
+            out: dealAssets(s, players, o.youSend, o.sendPicks, s.pickTop), in: dealAssets(s, players, o.youReceive, o.recvPicks, s.pickTop) };
           return {
             rosters, ...moved2, draft: boardAfter(s.draft, moved2.pickOwners), lineups, assignments, contracts, deadCap,
             tradeBlock: s.tradeBlock.filter((pid) => !moved.has(pid)),
@@ -2072,7 +2089,8 @@ export const useGm = create<GmState>()(
         // your trades, for the season's story
         const pool = allPlayers(poolOf(s));
         const names = (ids: number[]) => ids.map((id) => pool.find((x) => x.id === id)?.name ?? `#${id}`);
-        const log: YourTrade = { team: t.you, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: t.partner, sent: names(t.sendPlayers), received: names(t.recvPlayers), picksSent: t.sendPicks.length, picksReceived: t.recvPicks.length };
+        const log: YourTrade = { team: t.you, year: s.draft || s.fa ? s.seasonYear + 1 : s.seasonYear, day: !(s.draft || s.fa) && s.waiverClock?.year === s.seasonYear ? s.waiverClock.day : undefined, offseason: !!(s.draft || s.fa), partner: t.partner, sent: names(t.sendPlayers), received: names(t.recvPlayers), picksSent: t.sendPicks.length, picksReceived: t.recvPicks.length,
+          out: dealAssets(s, pool, t.sendPlayers, t.sendPicks, moved.pickTop, brokerPick && t.broker ? { pick: brokerPick, to: t.broker.tri } : undefined), in: dealAssets(s, pool, t.recvPlayers, t.recvPicks, moved.pickTop) };
         return { rosters, ...moved, draft: boardAfter(s.draft, moved.pickOwners), lineups, contracts, deadCap, yourTrades: [...(s.yourTrades ?? []), log].slice(-60), transactions: [...s.transactions, yourTradeLine(s.seasonYear, log, t.sendPlayers, t.recvPlayers)].slice(-40) };
       }),
 
@@ -2793,7 +2811,11 @@ function applyPick(s: GmState, d: DraftState, sel: LeaguePlayer): Partial<GmStat
   const pool = d.pool.filter((p) => p.id !== sel.id);
   const pro = prospectFromDraft(sel, team, d.year, d.onClock + 1, nationFor(sel.id, nationsTable as unknown as Record<string, string>));
   const pipeline = s.pipeline ?? { year: d.year, players: {}, exception: {} };
-  return { draft: { ...d, pool, picks, onClock: d.onClock + 1 }, pipeline: { ...pipeline, players: { ...pipeline.players, [sel.id]: pro } } };
+  // a pick from one of your trades: who it turned into (and a protected one its club kept: what's owed instead)
+  const mine = followedPicks(s), pid = d.base?.length ? boardPicks(d)[d.onClock] : "", noted: Record<string, PickResult> = {};
+  if (mine.has(pid) && !d.kept?.some((k) => k.id === pid)) noted[pid] = { id: sel.id, name: sel.name, pos: sel.pos, overall: d.onClock + 1, by: team };
+  if (d.onClock === 0) for (const k of d.kept ?? []) if (mine.has(k.id)) noted[k.id] = { instead: k.instead };
+  return { pickResults: Object.keys(noted).length ? { ...s.pickResults, ...noted } : s.pickResults, draft: { ...d, pool, picks, onClock: d.onClock + 1 }, pipeline: { ...pipeline, players: { ...pipeline.players, [sel.id]: pro } } };
 }
 
 /** Slices that compose the live player pool, with stable identity. */

@@ -10,7 +10,7 @@ import { compactBox } from "./boxscore.ts";
 import { coachLines } from "../roster.ts";
 import type { GameResult } from "./types.ts";
 import { conferenceField, compareRecords } from "./standings.ts";
-import { accumulate, gameIntensity, playerSafety, playHeld, type Season } from "./season.ts";
+import { accumulate, gameIntensity, onBox, playerSafety, playHeld, type Season } from "./season.ts";
 import { noteGame } from "./gameNotes.ts";
 import type { SimResult } from "../sim/events.ts";
 
@@ -49,14 +49,14 @@ export const homeOf = (s: Series, g: number): TeamId => [s.high, s.high, s.low, 
 
 /** A club's playoff games, oldest first, and the next one of a series it's still in. */
 export interface PlayoffGame { round: number; game: number; homeTri: TeamId; awayTri: TeamId; result?: GameResult }
-export function playoffGamesOf(season: Season, tri: TeamId): { played: PlayoffGame[]; next: PlayoffGame | null } {
-  const played: PlayoffGame[] = [];
+export function playoffGamesOf(season: Season, tri: TeamId): { played: (PlayoffGame & { key: string /* its box score's */ })[]; next: PlayoffGame | null } {
+  const played: (PlayoffGame & { key: string })[] = [];
   let next: PlayoffGame | null = null;
   season.playoffs?.rounds.forEach((round, r) => {
     const s = round.find((x) => x.high === tri || x.low === tri);
     if (!s) return;
     const at = (g: number, result?: GameResult): PlayoffGame => { const homeTri = homeOf(s, g); return { round: r, game: g + 1, homeTri, awayTri: homeTri === s.high ? s.low : s.high, result }; };
-    s.games.forEach((res, g) => played.push(at(g, res)));
+    s.games.forEach((res, g) => played.push({ ...at(g, res), key: `P${r}-${round.indexOf(s)}-${g}` }));
     if (!s.winner) next = at(s.games.length);
   });
   return { played, next };
@@ -152,7 +152,7 @@ function simSeriesGame(season: Season, s: Series, roundIdx: number, seriesIdx: n
 export function recordSeriesGame(season: Season, setup: SeriesGameSetup, res: SimResult) {
   const { s, roundIdx, seriesIdx, g, homeTri, awayTri, home, away } = setup;
   if (s.winner || s.games.length !== g) return;
-  if (season.track && (homeTri === season.track || awayTri === season.track)) season.boxes[`P${roundIdx}-${seriesIdx}-${g}`] = compactBox(res);
+  if (season.track && (homeTri === season.track || awayTri === season.track)) { season.boxes[`P${roundIdx}-${seriesIdx}-${g}`] = compactBox(res); onBox.tell?.(season, `P${roundIdx}-${seriesIdx}-${g}`, res); }
   afterGame(season, home, away, res, `P${roundIdx}-${seriesIdx}-${g}`, true);
   noteGame(season, res, season.totalDays, true);
   accumulate(season.playoffStats, res.home, homeTri);

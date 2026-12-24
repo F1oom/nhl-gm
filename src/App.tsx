@@ -62,6 +62,8 @@ import { scoutFog } from "./engine/difficulty.ts";
 import TopBar from "./ui/TopBar.tsx";
 import LiveGame from "./ui/season/LiveGame.tsx";
 import SimProgress from "./ui/SimProgress.tsx";
+import Ticker from "./ui/Ticker.tsx";
+import { useTicker } from "./ui/tickerPref.ts";
 import HomePage from "./ui/HomePage.tsx";
 import MainMenu from "./ui/MainMenu.tsx";
 import ErrorBoundary from "./ui/ErrorBoundary.tsx";
@@ -83,6 +85,7 @@ export default function App() {
   const fired = useGm((s) => !!s.owner.fired);
   const fog = scoutFog(useGm((s) => s.difficulty?.scouting ?? "normal"));
   setScoutFog(fog); // before the page renders, so every report on it agrees
+  const tickerOn = useTicker((s) => s.on);
   const [searchOpen, setSearchOpen] = useState(false);
   useSearchHotkey(useCallback(() => setSearchOpen(true), []));
   // the owner sets goals as each season opens, and reviews you when it ends
@@ -121,6 +124,7 @@ export default function App() {
       <RosterMove />
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <SimProgress />
+      {tickerOn && teamTri && !fired && <Ticker />}
       <TooltipLayer />
       <TableFit />
     </div>

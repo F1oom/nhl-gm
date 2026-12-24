@@ -352,7 +352,7 @@ select option { background: var(--sheet); color: var(--ink); }
 }
 
 /* a bar that stays at the bottom of the screen while you work above it */
-.dock { position: sticky; bottom: 0; z-index: 5; border-top: 2px solid var(--ink); }
+.dock { position: sticky; bottom: var(--ticker-h, 0px); z-index: 5; border-top: 2px solid var(--ink); }
 
 /* the trade you're building: one row while you pick, the rest a tap away */
 .trade-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 62px; padding: 6px var(--edge); }
@@ -1136,7 +1136,7 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .match3d { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--tv-bg); overflow: hidden; border-top: 2px solid var(--ink); }
 .match3d-canvas { display: block; width: 100%; height: 100%; }
 .match3d-cover { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--sp-4); color: var(--tv-ink-2); text-align: center; font-size: var(--fs-sm); background: var(--tv-bg); }
-.match3d-cams { position: absolute; left: var(--sp-3); bottom: var(--sp-3); background: var(--tv-panel-soft); }
+.match3d-cams { position: absolute; left: var(--sp-3); bottom: var(--sp-3); display: flex; gap: var(--sp-2); }
 /* the broadcast's graphics (Broadcast.tsx), all in em of --u, which follows the picture's width: a club's crest on white, its
    colour ending on a slant with a thin line in its second colour (the replay wipe's), then a dark panel with the words */
 .tv { position: absolute; inset: 0; container-type: inline-size; pointer-events: none; overflow: hidden; }
@@ -1256,6 +1256,70 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .match3d-cams button { color: var(--tv-ink-2); border-right-color: var(--tv-line); }
 .match3d-cams button:hover { color: var(--tv-ink); background: var(--tv-line); }
 .match3d-cams button:is([aria-checked="true"], [aria-pressed="true"]) { background: linear-gradient(var(--accent-tv), var(--accent-tv)) bottom / 100% 3px no-repeat var(--tv-line); color: var(--tv-ink); font-weight: 600; }
+/* the ticker along the bottom (Ticker.tsx) */
+.ticker { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; display: flex; height: var(--ticker-h, 38px); background: var(--tv-bg); color: var(--tv-ink-2); font-family: var(--display); font-size: var(--fs-sm); }
+.shell:has(> .ticker) { padding-bottom: var(--ticker-h, 38px); }
+body:has(.gp-theatre) .ticker, body:has(.fullscreen) .ticker { visibility: hidden; }
+.ticker-btn { flex: none; display: grid; place-items: center; width: 36px; padding: 0; border: 0; border-right: 1px solid var(--tv-line); background: none; color: var(--tv-ink-2); cursor: pointer; }
+.ticker-btn:hover { background: var(--tv-stripe); color: var(--tv-white); }
+.ticker :focus-visible { outline: 2px solid var(--tv-white); outline-offset: -3px; }
+.ticker-box { flex: 1; min-width: 0; overflow: hidden; }
+.ticker-box.still { overflow-x: auto; scrollbar-width: none; }
+.ticker-track, .ticker-copy, .ticker-part { display: flex; width: max-content; height: 100%; }
+.ticker-track { will-change: transform; }
+.ticker-box.still .ticker-track { will-change: auto; }
+.ticker-name { display: flex; align-items: center; padding: 0 14px; background: var(--accent-fill); color: var(--on-accent); font-weight: 600; white-space: nowrap; }
+.ticker-item { display: flex; align-items: center; gap: 7px; padding: 0 16px; border: 0; border-right: 1px solid var(--tv-line); background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.ticker-item b { color: var(--tv-white); font-weight: 600; }
+.ticker-item.yours { background: var(--tv-stripe); color: var(--tv-white); }
+.ticker-item:hover { color: var(--tv-white); text-decoration: underline; text-underline-offset: 3px; }
+.ticker-item .team-logo { filter: drop-shadow(0 0 0.6px rgb(255 255 255 / 0.9)) drop-shadow(0 0 0.6px rgb(255 255 255 / 0.6)); }
+@media print { .ticker { display: none; } }
+/* who won the trade (gm/OldDeals.tsx) */
+.looks { margin: 0; padding: 0; list-style: none; }
+.look { border-bottom: 1px solid var(--rule); }
+.look-head { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; width: 100%; padding: var(--sp-3) var(--edge); font: inherit; color: var(--ink); text-align: left; background: none; border: 0; cursor: pointer; }
+.look-head:hover .look-what b { text-decoration: underline; text-underline-offset: 3px; }
+.look-when { display: block; }
+.look-say { font-weight: 600; text-align: right; }
+.look-body { padding: 0 var(--edge) var(--sp-4); display: grid; gap: var(--sp-3); }
+.look-bar { display: flex; gap: 2px; height: 10px; }
+.look-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-5); }
+.look-side h4 { display: flex; justify-content: space-between; margin: 0 0 var(--sp-2); padding-bottom: 4px; border-bottom: 1px solid var(--rule-strong); font-size: var(--fs-base); }
+.look-side ul { margin: 0; padding: 0; list-style: none; }
+.look-side li { padding: 6px 0; }
+.look-worth { float: right; margin-left: var(--sp-3); }
+.look-did { display: block; font-size: var(--fs-sm); color: var(--ink-2); }
+.look-note { padding-top: var(--sp-3); }
+@media (max-width: 640px) { .look-sides { grid-template-columns: minmax(0, 1fr); } .look-head { grid-template-columns: 28px minmax(0, 1fr); } .look-say { grid-column: 2; text-align: left; } }
+/* photo mode (PhotoMode.tsx): the picture is the camera's handle, with a bar along the bottom and a print of the last one */
+.photo { position: absolute; inset: 0; z-index: 3; color: var(--tv-ink); }
+.photo-pad { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; }
+.photo-pad:active { cursor: grabbing; }
+.photo-pad:focus-visible { outline: 2px solid var(--tv-ink); outline-offset: -4px; }
+.photo-how { position: absolute; top: var(--sp-3); left: var(--sp-3); max-width: calc(100% - 2 * var(--sp-3)); margin: 0; padding: 6px var(--sp-3); font-size: var(--fs-sm); background: var(--tv-panel); pointer-events: none; }
+.photo-bar { position: absolute; left: 50%; bottom: var(--sp-3); translate: -50% 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-2) var(--sp-3); width: max-content; max-width: calc(100% - 2 * var(--sp-3)); padding: var(--sp-2) var(--sp-3); background: var(--tv-panel); }
+.photo-bar .btn:not(.btn-primary) { color: var(--tv-ink); border-color: var(--tv-ink-4); background: transparent; }
+.photo-bar .btn:not(.btn-primary):hover { background: var(--tv-line); }
+.photo-bar .btn-primary { background: var(--tv-ink); border-color: var(--tv-ink); color: var(--tv-black); }
+.photo-lens { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.photo-lens input { width: min(160px, 30vw); accent-color: var(--accent-tv); }
+.photo-print { position: absolute; right: var(--sp-3); top: var(--sp-3); width: min(200px, 34%); padding: 6px; background: var(--tv-white); color: var(--tv-black); font-size: var(--fs-xs); text-decoration: none; }
+.photo-print img { display: block; width: 100%; height: auto; margin-bottom: 4px; }
+/* a game's highlights (HighlightReel.tsx) */
+.reel-dialog { width: min(1080px, 100%); }
+.reel { display: grid; gap: var(--sp-3); }
+.reel-bar { gap: var(--sp-2); }
+.reel-over { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--sp-3); background: var(--tv-shade); }
+.reel-over p { margin: 0; padding: var(--sp-2) var(--sp-4); background: var(--tv-panel); color: var(--tv-ink); font: 600 var(--fs-xl) / 1.15 var(--display); }
+.reel-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.reel-list li { border-bottom: 1px solid var(--rule); }
+.reel-list button { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) auto; gap: var(--sp-3); width: 100%; padding: 7px var(--sp-2); text-align: left; font: inherit; font-size: var(--fs-sm); color: var(--ink); background: none; border: 0; cursor: pointer; }
+.reel-list button:hover:not(:disabled) { background: var(--wash, var(--rule-desk)); }
+.reel-list button:disabled { cursor: default; }
+.reel-list button[aria-current] { box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+.reel-when { color: var(--ink-2); font-weight: 400; }
+@media (max-width: 560px) { .reel-list button { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-3); } .reel-when { grid-column: 1 / -1; } .photo-how { display: none; } .photo-print { width: 30%; } }
 /* full screen for the 3D view (GamePlayback): the picture, the playback controls under it, and the bench (or the
    play-by-play) in a panel beside it that you can hide; a card to answer (an intermission, a challenge) over the picture */
 .gp-notice:empty { display: none; }

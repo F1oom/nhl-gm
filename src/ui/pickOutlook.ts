@@ -54,7 +54,7 @@ export function pickWorthNow(gm: GmState, season: Season | null, next: number): 
 
 type Draft = NonNullable<GmState["draft"]>;
 /** The pick behind each spot on the draft board ("EDM-2027-R1"), traded or not. */
-const boardPicks = (d: Draft): string[] => {
+export const boardPicks = (d: Draft): string[] => {
   const base = d.base ?? [], first = d.lottery ? [...d.lottery.order, ...base.slice(d.lottery.order.length)] : base;
   return d.order.map((_, i) => `${(i < base.length ? first : base)[i % base.length]}-${d.year}-R${Math.floor(i / base.length) + 1}`);
 };

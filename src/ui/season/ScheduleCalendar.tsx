@@ -12,6 +12,7 @@ import { teamByTri } from "../league.ts";
 import TeamLink from "../TeamLink.tsx";
 import TeamLogo from "../TeamLogo.tsx";
 import { usePhone } from "../usePhone.ts";
+import HighlightsButton from "../HighlightReel.tsx";
 
 export interface CalRow { key: string; day?: number; home: string; away: string; result?: GameResult; gameId?: number; rec?: string; label: string }
 
@@ -136,7 +137,7 @@ export default function ScheduleCalendar({ season, you, rows, nextKey, canSim, o
             {pickedRow && (
               <span className="row" style={{ gap: 4 }}>
                 <span className="small muted">Game {pickedRow.label}{pickedRow.rec ? `, record after: ${pickedRow.rec}` : ""}</span>
-                {pickedRow.result ? (season.boxes[pickedRow.key] && <button className="btn btn-sm" onClick={() => onBox(pickedRow.key)}>Box score</button>)
+                {pickedRow.result ? (season.boxes[pickedRow.key] && <><HighlightsButton game={pickedRow.key} className="btn btn-sm" /><button className="btn btn-sm" onClick={() => onBox(pickedRow.key)}>Box score</button></>)
                   : canSim && pickedRow.gameId != null && <>
                     {pickedRow.key === nextKey && <button className="btn btn-sm btn-primary" onClick={() => onWatch(pickedRow)}>Watch</button>}
                     <button className="btn btn-sm" onClick={() => onSimTo(pickedRow.gameId!)}>{pickedRow.key === nextKey ? "Sim it" : "Sim to here"}</button>

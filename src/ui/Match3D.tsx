@@ -18,15 +18,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { Stoppage } from "./useMatchPlayback.ts";
 import { Choreographer, REPLAY, deadBefore, highlightsBefore, replayLength, stopCause, type Frame, type Role } from "../engine/choreo/choreo.ts";
-import { skinOf } from "../engine/choreo/skin.ts";
 import { CUP, type CupNight } from "../engine/choreo/cup.ts";
 import { stopPlan, type StopPlan } from "../engine/choreo/broadcast.ts";
 import { arenaFor, arenaForUnity } from "../engine/arenas.ts";
-import { teamColor } from "./teamColors.ts";
-import { teamByTri } from "./league.ts";
-import { useGm } from "./store.ts";
-import { realRetired } from "./legacyOffice.ts";
-import historyData from "../data/generated/history.json";
 import { saveStorage } from "./saveStore.ts";
 import Broadcast from "./Broadcast.tsx";
 import { USUAL, kitFor3D, standsFor, type Jerseys } from "./kitRoom.ts";
@@ -34,37 +28,11 @@ import { findPlayer, playerInfo as info } from "./playerInfo.ts";
 import type { KitJson } from "./kitArt.ts";
 import type { ArenaSound } from "./arenaSound.ts";
 import { IceSounds, type IceSound } from "../engine/choreo/iceSounds.ts";
+import { bannersFor, clubFor3D, prepLogos, roleFor3D } from "./scene3d.ts";
+import PhotoMode from "./PhotoMode.tsx";
 import { No3D, putAway3D, show3D, type UnityInstance } from "./engine3d.ts";
 import { mmss, periodName, type GoalEvent, type ScoreBug, type SeasonSoFar, type Sent } from "./tvGraphics.ts";
 
-/** A club's banners: its Stanley Cups (the real ones, then any won in this league) and its retired numbers. */
-function bannersFor(tri: string) {
-  const gm = useGm.getState();
-  const real = (historyData as unknown as { champions: Record<string, string>; throughSeason: number });
-  const cups = Object.entries(real.champions).filter(([, t]) => t === tri).map(([y]) => Number(y));
-  for (const h of gm.history ?? []) if (h.champion === tri && h.year + 1 > real.throughSeason) cups.push(h.year + 1);
-  const numbers = [...realRetired(tri).filter((r) => !r.upcoming).map((r) => ({ number: r.number, name: r.name })), ...(gm.numbers ?? []).filter((n) => n.tri === tri).map((n) => ({ number: n.number, name: n.name }))];
-  const seen = new Set<number>();
-  return [
-    ...[...new Set(cups)].sort((a, b) => a - b).map((y) => ({ kind: "cup", top: "STANLEY CUP CHAMPIONS", big: String(y) })),
-    ...numbers.filter((n) => !seen.has(n.number) && seen.add(n.number)).map((n) => ({ kind: "number", top: n.name.split(" ").slice(-1)[0], big: String(n.number) })),
-  ].slice(0, 48);
-}
-
-const BASE = import.meta.env.BASE_URL;
-/**
- * The clubs' logos for the 3D view. Unity won't fetch over plain http ("Insecure connection not allowed": the dev
- * server, a local copy), so on an http page each logo is fetched here and handed over as a blob URL (beta review
- * B-60). The desktop app and an https site pass the address as it is.
- */
-const logoBlobs = new Map<string, string>();
-const logoUrl = (tri: string) => logoBlobs.get(tri) ?? `${location.origin}${BASE}logos/hd/${tri}.png`; // (1024 px, made by scripts/visual/logos.mjs)
-async function prepLogos(tris: string[]) {
-  if (location.protocol !== "http:") return;
-  await Promise.all(tris.filter((t) => !logoBlobs.has(t)).map(async (t) => {
-    try { const r = await fetch(`${BASE}logos/hd/${t}.png`); if (r.ok) logoBlobs.set(t, URL.createObjectURL(await r.blob())); } catch { /* no crest: fine */ }
-  }));
-}
 const AHEAD = 30; // show-seconds of timeline kept ahead of the clock
 export type Camera3D = "broadcast" | "director" | "ice" | "close";
 const CAMS: { v: Camera3D; label: string }[] = [{ v: "broadcast", label: "Broadcast" }, { v: "director", label: "Director" }, { v: "ice", label: "Ice level" }, { v: "close", label: "Close-up" }];
@@ -72,12 +40,13 @@ const CAMS: { v: Camera3D; label: string }[] = [{ v: "broadcast", label: "Broadc
 /** How far through the period play is (0 to 1): the ice is flooded before each one and cut up by its end (only shovelled before overtime). */
 const iceUse = (b: ScoreBug) => Math.min(1, b.period <= 3 ? 1 - b.remaining / 1200 : 0.45 + 0.1 * (b.period - 3));
 
-export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound, jerseys = USUAL, cupNight, cup = null }: {
+export default function Match3D({ events, homeTri, awayTri, show: clock, speed, running, held, stoppage, homeGoals, awayGoals, bug, clock: gameClock, goal, goalCard, revealed, season, nameOf, sound, jerseys = USUAL, cupNight, cup = null, onPhoto }: {
   events: readonly GameEvent[]; homeTri: string; awayTri: string; show: number; speed: number; running: boolean; held: boolean; stoppage: Stoppage | null; homeGoals: number; awayGoals: number; bug: ScoreBug;
   clock: number; goal: GoalEvent | null; goalCard: ReactNode /* the 2D rink's, for while there's no picture to put the graphics on */; revealed: readonly GameEvent[]; season?: SeasonSoFar; nameOf: (id: number) => string;
   sound?: RefObject<ArenaSound | null>;
   jerseys?: Jerseys;
   cupNight?: CupNight; cup?: { winner: string; at: number } | null; // a win tonight wins the Cup; it's been won, and it's being celebrated
+  onPhoto?: (on: boolean) => void; // photo mode's opened or closed: play stops for it
 }) {
   const view = useRef<HTMLDivElement>(null); // the engine's canvas goes in here
   const inst = useRef<UnityInstance | null>(null);
@@ -101,14 +70,16 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
   const [progress, setProgress] = useState(0);
   const [cam, setCam] = useState<Camera3D>(() => { try { return (saveStorage.getItem("nhl-gm-3d-cam") as Camera3D) || "broadcast"; } catch { return "broadcast"; } });
 
+  const [photo, setPhoto] = useState(false);
+  const shoot = (on: boolean) => { setPhoto(on); onPhoto?.(on); };
+
   // what they're wearing: drawn before the match goes in, and again whenever it's changed
   const kits = useRef<{ home: KitJson; away: KitJson } | null>(null);
   const wear = useRef(jerseys);
   wear.current = jerseys;
   const dress = async () => { const j = wear.current, [home, away] = await Promise.all([kitFor3D(homeTri, j.home), kitFor3D(awayTri, j.away)]); return { home, away }; };
 
-  const look = (id: number) => { const s = skinOf(id, homeTri); return { skin: s.tone, body: s.body ?? "" }; };
-  const roleJson = (r: Role) => ({ id: r.id, team: r.team === "REF" ? "ref" : r.team === homeTri ? "home" : "away", kind: r.kind, number: r.number ?? -1, name: r.name, ...look(r.id) });
+  const roleJson = (r: Role) => roleFor3D(r, homeTri);
 
   // bring the engine in (the first time, it has to load), then the match; put it away as the view closes, while its canvas is still in the page
   useLayoutEffect(() => {
@@ -131,7 +102,6 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
 
   /** Build the arena and clubs, and start the timeline from the top. */
   function start(u: UnityInstance) {
-    const club = (tri: string) => ({ tri, name: teamByTri(tri)?.name ?? tri, shortName: teamByTri(tri)?.short ?? tri, primary: teamColor(tri).primary, secondary: teamColor(tri).secondary, logo: logoUrl(tri), ...(kits.current ? { kit: kits.current[tri === homeTri ? "home" : "away"] } : {}) });
     startedOn.current = evs.current;
     const c = new Choreographer({ home: homeTri, away: awayTri, events: evs.current, info, cup: cupNight });
     choreo.current = c;
@@ -141,7 +111,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     const crowd = standsFor(homeTri, awayTri, wear.current);
     u.SendMessage("Bridge", "LoadMatch", JSON.stringify({
       arena: arenaForUnity(homeTri, bannersFor(homeTri), season?.outdoor), wear: crowd.wear,
-      home: club(homeTri), away: club(awayTri),
+      home: clubFor3D(homeTri, kits.current?.home), away: clubFor3D(awayTri, kits.current?.away),
       roles: c.roles.map(roleJson),
     }));
     u.SendMessage("Bridge", "SetCamera", cam);
@@ -293,10 +263,12 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
           {status === "error" && <span>The 3D view couldn’t start in this browser. The 2D rink still works.</span>}
         </div>
       )}
-      {status === "ready" ? <Broadcast home={homeTri} away={awayTri} goals={{ home: homeGoals, away: awayGoals }} bug={bug} show={clock} clock={gameClock} speed={speed} stoppage={stoppage} goal={goal} revealed={revealed} sent={sent} cup={cup && { ...cup, hands: choreo.current?.cup?.hands ?? [] }} season={season} nameOf={nameOf} /> : goalCard}
-      <div className="match3d-cams seg" role="radiogroup" aria-label="Camera">
+      {photo && status === "ready" && inst.current && <PhotoMode engine={inst.current} name={`${awayTri} at ${homeTri}`} onClose={() => shoot(false)} />}
+      {photo ? null : status === "ready" ? <Broadcast home={homeTri} away={awayTri} goals={{ home: homeGoals, away: awayGoals }} bug={bug} show={clock} clock={gameClock} speed={speed} stoppage={stoppage} goal={goal} revealed={revealed} sent={sent} cup={cup && { ...cup, hands: choreo.current?.cup?.hands ?? [] }} season={season} nameOf={nameOf} /> : goalCard}
+      {!photo && <div className="match3d-cams"><div className="seg" role="radiogroup" aria-label="Camera">
         {CAMS.map((c) => <button key={c.v} type="button" role="radio" aria-checked={cam === c.v} onClick={() => setCam(c.v)}>{c.label}</button>)}
       </div>
+      {status === "ready" && onPhoto && <div className="seg"><button type="button" onClick={() => shoot(true)} title="Stop play, put the camera anywhere and save the picture">Photo</button></div>}</div>}
     </div>
   );
 }

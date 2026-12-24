@@ -111,8 +111,40 @@ namespace Nhl3D
             sideOn = Vector3.Slerp(sideOn, s, 1f - Mathf.Exp(-dt / 0.7f)).normalized;
         }
 
+        // photo mode: a camera that goes round a point, from as far off as you like
+        public bool photo; Vector3 about; float far, turn, tilt, lens;
+        public void Photo(string what, float x, float y)
+        {
+            if (what == "on")
+            {
+                var f = transform.forward; if (photo) return; photo = true; lens = cam.fieldOfView; turn = transform.eulerAngles.y; tilt = Mathf.DeltaAngle(0f, transform.eulerAngles.x);
+                far = Mathf.Max(8f, Vector3.Distance(transform.position, look)); about = transform.position + f * far;
+            }
+            else if (what == "off") { if (photo) { photo = false; Snap(); } }
+            else if (what == "orbit") { turn += x; tilt = Mathf.Clamp(tilt + y, -35f, 89f); }
+            else if (what == "pan") { float k = 2f * far * Mathf.Tan(lens * 0.5f * Mathf.Deg2Rad); about += transform.right * (-x * k) + Vector3.ProjectOnPlane(transform.up, tilt > 25f ? Vector3.up : transform.forward) * (y * k); about = Inside(about, 0f); }
+            else if (what == "walk") { var f = new Vector3(transform.forward.x, 0, transform.forward.z).normalized; about = Inside(about + (new Vector3(f.z, 0, -f.x) * x + f * y) * Mathf.Clamp(far * 0.03f, 0.25f, 4f), 0f); }
+            else if (what == "dolly") far = Mathf.Clamp(far * x, 3f, blimp > 0 ? 700f : 230f);
+            else if (what == "lens") lens = Mathf.Clamp(x, 6f, 80f);
+        }
+        /// Kept in the building (or, outdoors, somewhere near it).
+        Vector3 Inside(Vector3 p, float low)
+        {
+            float x = blimp > 0 ? 520f : 190f, z = blimp > 0 ? 520f : 150f; return new Vector3(Mathf.Clamp(p.x, -x, x), Mathf.Clamp(p.y, low, blimp > 0 ? 420f : 92f), Mathf.Clamp(p.z, -z, z));
+        }
+
         public void Follow(Vector3 puck, Vector3 play, float dt)
         {
+            if (photo)
+            {
+                transform.position = Inside(about - Quaternion.Euler(tilt, turn, 0f) * Vector3.forward * far, 0.5f); transform.LookAt(about); cam.fieldOfView = lens;
+                cam.nearClipPlane = Mathf.Abs(transform.position.x) < ArenaBuilder.HL && Mathf.Abs(transform.position.z) < ArenaBuilder.HW ? 0.3f : NearClip();
+                // (out in the stands it sees through the seats in front of it, but never so far that the bottom of the picture is bare)
+                float dip = transform.up.y * Mathf.Tan(lens * 0.5f * Mathf.Deg2Rad) - transform.forward.y; cam.nearClipPlane = Mathf.Max(0.3f, Mathf.Min(cam.nearClipPlane, dip > 0.01f ? transform.position.y / dip * 0.96f : 1f));
+                QualitySettings.shadowDistance = Mathf.Clamp(Vector3.Distance(transform.position, about) + 60f, 60f, 260f);
+                Shader.SetGlobalFloat("_Through", transform.position.z < -ArenaBuilder.HW - 4f && cam.nearClipPlane > 2f ? 1 : 0); Clear(true, dt, -1); on = "";
+                return;
+            }
             if (held)
             {
                 transform.position = heldPos; transform.LookAt(heldLook);

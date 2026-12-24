@@ -6,6 +6,7 @@ import { PageHead, Seg } from "./kit.tsx";
 import { BackupPanel } from "./BackupPanel.tsx";
 import InstallPanel from "./InstallPanel.tsx";
 import CareersPanel from "./CareersPanel.tsx";
+import { useTicker } from "./tickerPref.ts";
 import { DIFFICULTY_TEXT, NORMAL_DIFFICULTY, type Difficulty, type Level } from "../engine/difficulty.ts";
 
 const LEVELS: Level[] = ["easier", "normal", "harder"];
@@ -14,7 +15,7 @@ export default function SettingsPage() {
   const auto = useGm((s) => (s.scoutDesk ?? FRESH_SCOUT_DESK).auto);
   const difficulty = useGm((s) => s.difficulty ?? NORMAL_DIFFICULTY);
   const setDifficulty = useGm((s) => s.setDifficulty);
-  const go = useNav((s) => s.go);
+  const go = useNav((s) => s.go), ticker = useTicker();
   return (
     <div className="stack">
       <PageHead title="Settings" sub="How much of the front office you run yourself, how hard the job is, and your save." />
@@ -42,6 +43,12 @@ export default function SettingsPage() {
             })}
           </tbody>
         </table>
+      </section>
+
+      <section className="sheet sheet-pad">
+        <h3 style={{ marginBottom: 4 }}>Ticker</h3>
+        <p className="small muted" style={{ margin: "0 0 var(--sp-3)" }}>Scores, leaders, news and more, running along the bottom of every page. Point at it to hold it still, and click anything on it to go there.</p>
+        <Seg label="Ticker" value={ticker.on ? "on" : "off"} onChange={(v) => ticker.set(v === "on")} options={[{ v: "on", label: "Show it" }, { v: "off", label: "Hide it" }]} />
       </section>
 
       <CareersPanel />
