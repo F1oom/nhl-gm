@@ -14,6 +14,7 @@ import GamePlayback from "./GamePlayback.tsx";
 import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
 import { PageHead, Seg } from "./kit.tsx";
+import Arena from "./Arena.tsx";
 
 const MEDAL = ["Gold", "Silver", "Bronze"];
 const FORMAT = "IIHF rules: ten under-20 national teams, 22 skaters and 3 goalies each, in two groups of five. Each team plays the others in its group once (3 points for a regulation win, 2 for an overtime or shootout win, 1 for an overtime or shootout loss; overtime is 5 minutes of 3-on-3, then a five-round shootout). The top four in each group go to the quarterfinals (1A v 4B, 2A v 3B, 1B v 4A, 2B v 3A) and the two fifth-placed teams play a relegation game; the semifinals are reseeded. Knockout overtime is 10 minutes of 3-on-3 and a shootout, except gold: 20-minute 3-on-3 periods until someone scores.";
@@ -71,11 +72,9 @@ export default function WjcPage() {
     <>
       {header}
       {watching && replay && watched && (
-        <section className="sheet" style={{ marginBottom: "var(--sp-4)" }}>
-          <div className="sheet-head"><h2>{wjcNation(watched.away)} at {wjcNation(watched.home)}</h2><span className="note">{WJC_STAGE_LABEL[watched.stage]}</span>
-            <div className="tools"><button className="btn btn-sm btn-quiet" onClick={() => setWatching(null)}>Close</button></div></div>
-          <div className="sheet-pad"><GamePlayback key={watching} result={replay} homeTri={watched.home} awayTri={watched.away} nameOf={(id) => nameOf(id).split(" ").slice(1).join(" ") || nameOf(id)} hideBoxUntilDone /></div>
-        </section>
+        <Arena key={watching} title={`${wjcNation(watched.away)} at ${wjcNation(watched.home)}`} onLeave={() => setWatching(null)}>
+          <GamePlayback result={replay} homeTri={watched.home} awayTri={watched.away} nameOf={(id) => nameOf(id).split(" ").slice(1).join(" ") || nameOf(id)} hideBoxUntilDone onLeave={() => setWatching(null)} leaveLabel="Back to the tournament" />
+        </Arena>
       )}
 
       {rec.done && rec.final && (

@@ -10,7 +10,7 @@ function Picture({ tri, id }: { tri: string; id: KitId }) {
   return <canvas ref={el} width={320} height={292} aria-hidden="true" />;
 }
 
-export default function JerseyPicker({ home, away, you, value, onChange }: { home: string; away: string; you: "home" | "away"; value: Jerseys; onChange: (j: Jerseys) => void }) {
+export default function JerseyPicker({ home, away, you, value, onChange, only }: { home: string; away: string; you?: "home" | "away"; value: Jerseys; onChange: (j: Jerseys) => void; only?: "home" | "away" /* just this club's (Matchup.tsx) */ }) {
   const clash = lookAlike(kitFor(home, value.home), kitFor(away, value.away));
   const side = (s: "home" | "away") => {
     const tri = s === "home" ? home : away, ids = kitsOf(tri), name = teamByTri(tri)?.short ?? tri;
@@ -37,11 +37,13 @@ export default function JerseyPicker({ home, away, you, value, onChange }: { hom
       </section>
     );
   };
+  const warn = <span className="warn-t">These two are close in colour, so the teams may be hard to tell apart.</span>;
+  if (only) return <>{side(only)}{only === (you ?? "home") && clash && <p className="small" role="status">{warn}</p>}</>;
   return (
     <div className="stack">
-      {side(you)}
-      {side(you === "home" ? "away" : "home")}
-      <p className="small muted" role="status">{clash ? <span className="warn-t">These two are close in colour, so the teams may be hard to tell apart.</span> : "You’ll see them on the players, in 2D and in 3D."}</p>
+      {side(you ?? "home")}
+      {side((you ?? "home") === "home" ? "away" : "home")}
+      <p className="small muted" role="status">{clash ? warn : "You’ll see them on the players, in 2D and in 3D."}</p>
     </div>
   );
 }

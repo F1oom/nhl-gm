@@ -12,7 +12,7 @@ import { arenaFor } from "../engine/arenas.ts";
 import { SHOT_TYPE_LABEL, ZONE_LABEL, zoneOf, shotDistance } from "../engine/sim/shotLoc.ts";
 import { tvClub } from "./teamColors.ts";
 import { playerById, teamByTri } from "./league.ts";
-import TeamLogo from "./TeamLogo.tsx";
+import TeamLogo, { hasLogo } from "./TeamLogo.tsx";
 import { toi } from "./format.ts";
 import { byPeriod, goalTitle, graphicNow, manpower, mmss, ofPeriod, penaltyRows, periodName, periodWords, replayNow, tally, whistleNow, type GoalEvent, type Graphic, type Moment, type ScoreBug, type SeasonSoFar, type Sent } from "./tvGraphics.ts";
 
@@ -22,7 +22,8 @@ export const tvStyle = (tri?: string): CSSProperties => {
   const c = tri ? tvClub(tri) : { fill: "var(--tv-stripe)", on: "var(--tv-ink)", line: "var(--tv-ink-3)" };
   return { ["--club" as string]: c.fill, ["--on" as string]: c.on, ["--line" as string]: c.line };
 };
-export const Crest = ({ tri }: { tri: string }) => <span className="tv-crest"><TeamLogo tri={tri} size={96} /></span>;
+/** The club's crest; a country, which hasn't one here, gets its letters. */
+export const Crest = ({ tri }: { tri: string }) => <span className="tv-crest">{hasLogo(tri) ? <TeamLogo tri={tri} size={96} /> : <b className="tv-code" aria-hidden="true">{tri}</b>}</span>;
 
 /** Keeps the last graphic up for a moment as it slides away. */
 export function Slot({ k, className, children }: { k: string | null; className: string; children: ReactNode }) {

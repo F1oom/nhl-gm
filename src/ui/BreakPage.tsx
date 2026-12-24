@@ -18,6 +18,7 @@ import PlayerLink from "./PlayerLink.tsx";
 import TeamLink from "./TeamLink.tsx";
 import { PageHead, Seg, seasonLabel } from "./kit.tsx";
 import { fmtDay } from "../engine/season/calendar.ts";
+import Arena from "./Arena.tsx";
 
 const FORMAT: Record<BreakRecord["kind"], string> = {
   allstar: "The NHL’s 2027 format: Canada, the United States, Sweden, Finland and a World team, 11 players a side (nine skaters, two goalies), play a 3-on-3 round robin of five-minute games. Ties stand (2 points for a win, 1 for a tie); the top two meet in a 10-minute final. The night before, ten players 25 or younger compete in the skills competition: four of six events each, then a shootout for the top four and an obstacle-course final for the top two.",
@@ -90,11 +91,9 @@ export default function BreakPage() {
       {header}
 
       {watching && replay && watchedGame && (
-        <section className="sheet" style={{ marginBottom: "var(--sp-4)" }}>
-          <div className="sheet-head"><h2>{nationName(watchedGame.away)} at {nationName(watchedGame.home)}</h2><span className="note">{stageName(watchedGame.stage)}</span>
-            <div className="tools"><button className="btn btn-sm btn-quiet" onClick={() => setWatching(null)}>Close</button></div></div>
-          <div className="sheet-pad"><GamePlayback key={watching} result={replay} homeTri={watchedGame.home} awayTri={watchedGame.away} nameOf={(id) => nameOf(id).split(" ").slice(1).join(" ") || nameOf(id)} hideBoxUntilDone /></div>
-        </section>
+        <Arena key={watching} title={`${nationName(watchedGame.away)} at ${nationName(watchedGame.home)}`} onLeave={() => setWatching(null)}>
+          <GamePlayback result={replay} homeTri={watchedGame.home} awayTri={watchedGame.away} nameOf={(id) => nameOf(id).split(" ").slice(1).join(" ") || nameOf(id)} hideBoxUntilDone onLeave={() => setWatching(null)} leaveLabel="Back to the tournament" />
+        </Arena>
       )}
 
       {rec.played && (

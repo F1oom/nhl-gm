@@ -3,7 +3,7 @@
  * the score as it stood. Cut from the game's tape (tapes.ts) by engine/choreo/reel.ts; it's the same play a coached
  * game shows, in the building it was played in.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
 import { ReelMaker, type Reel, type ReelMoment } from "../engine/choreo/reel.ts";
 import { IceSounds, type IceSound } from "../engine/choreo/iceSounds.ts";
@@ -14,7 +14,7 @@ import { Bar, Crest, Row, Slot, howScored, tvStyle } from "./Broadcast.tsx";
 import { No3D, putAway3D, show3D, type UnityInstance } from "./engine3d.ts";
 import { USUAL, kitFor3D, standsFor, type Jerseys } from "./kitRoom.ts";
 import { teamByTri } from "./league.ts";
-import Modal, { ModalClose } from "./Modal.tsx";
+import Arena, { FullScreenButton, SoundButton } from "./Arena.tsx";
 import PhotoMode from "./PhotoMode.tsx";
 import { playerInfo } from "./playerInfo.ts";
 import { bannersFor, clubFor3D, prepLogos, roleFor3D } from "./scene3d.ts";
@@ -26,7 +26,7 @@ import { goalTitle, mmss, periodName, tally } from "./tvGraphics.ts";
 
 const FLIGHT = 0.35; // the puck's in the net by then
 
-export function ReelView({ tape, outdoor, jerseys = USUAL }: { tape: Tape; outdoor?: StadiumForUnity; jerseys?: Jerseys }) {
+export function ReelView({ tape, outdoor, jerseys = USUAL, tail }: { tape: Tape; outdoor?: StadiumForUnity; jerseys?: Jerseys; tail: ReactNode /* the rest of the bar: where else to go, and out */ }) {
   const { home, away } = tape;
   const view = useRef<HTMLDivElement>(null), inst = useRef<UnityInstance | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "missing" | "offline" | "error">("loading");
@@ -123,10 +123,10 @@ export function ReelView({ tape, outdoor, jerseys = USUAL }: { tape: Tape; outdo
         : <Row tri={m.team} id={m.e.goalie} name={name(m.e.goalie)} title="Save">{`On ${name(m.e.shooter)}`}</Row>) : null;
   const short = (tri: string) => teamByTri(tri)?.short ?? tri;
 
-  if (reel && !ms.length) return <p className="empty">Nothing to show: no goals, and nobody had to make a big save.</p>;
+  if (reel && !ms.length) return <div className="arena-grid"><div className="arena-view"><p className="empty">Nothing to show: no goals, and nobody had to make a big save.</p></div><div className="arena-bar"><span className="spacer" />{tail}</div></div>;
   return (
-    <div className="reel">
-      <div className="match3d">
+    <div className="arena-grid with-side">
+      <div className="arena-view"><div className="match3d">
         <div ref={view} className="match3d-canvas" />
         {status !== "ready" && (
           <div className="match3d-cover">
@@ -147,15 +147,8 @@ export function ReelView({ tape, outdoor, jerseys = USUAL }: { tape: Tape; outdo
         {done && !photo && status === "ready" && (
           <div className="reel-over"><p>{short(shown[0] > shown[1] ? home : away)} win {Math.max(...shown)} to {Math.min(...shown)}</p><button type="button" className="btn btn-primary" onClick={() => jump(0)}>Watch it again</button></div>
         )}
-      </div>
-      <div className="row-wrap reel-bar">
-        <button type="button" className="btn btn-primary" disabled={status !== "ready"} onClick={() => { setPhoto(false); if (done) jump(0); else setRun(!run); }}>{done ? "Watch again" : run ? "Pause" : "Play"}</button>
-        <button type="button" className="btn" disabled={status !== "ready" || k === 0} onClick={() => jump(k - 1)}>Previous</button>
-        <button type="button" className="btn" disabled={status !== "ready" || k >= ms.length - 1} onClick={() => jump(k + 1)}>Next</button>
-        <span className="spacer" />
-        <button type="button" className="btn btn-quiet" disabled={status !== "ready" || photo} onClick={() => { setRun(false); setPhoto(true); }}>Photo mode</button>
-        <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => setSound(!sound)}>{sound ? "Sound on" : "Sound off"}</button>
-      </div>
+      </div></div>
+      <div className="arena-side"><div className="arena-panel">
       <ol className="reel-list" aria-label="The highlights">
         {ms.map((x, i) => (
           <li key={i}><button type="button" aria-current={i === k && !done ? "true" : undefined} disabled={status !== "ready"} onClick={() => jump(i)}>
@@ -164,6 +157,16 @@ export function ReelView({ tape, outdoor, jerseys = USUAL }: { tape: Tape; outdo
           </button></li>
         ))}
       </ol>
+      </div></div>
+      <div className="arena-bar">
+        <button type="button" className="btn btn-primary arena-play" disabled={status !== "ready"} onClick={() => { setPhoto(false); if (done) jump(0); else setRun(!run); }}>{done ? "Watch again" : run ? "Pause" : "Play"}</button>
+        <button type="button" className="btn" disabled={status !== "ready" || k === 0} onClick={() => jump(k - 1)}>Previous</button>
+        <button type="button" className="btn" disabled={status !== "ready" || k >= ms.length - 1} onClick={() => jump(k + 1)}>Next</button>
+        <span className="spacer" />
+        <button type="button" className="btn btn-quiet" disabled={status !== "ready" || photo} onClick={() => { setRun(false); setPhoto(true); }}>Photo mode</button>
+        <SoundButton on={sound} onChange={setSound} />
+        {tail}
+      </div>
     </div>
   );
 }
@@ -178,10 +181,9 @@ export default function HighlightsButton({ game, className = "btn btn-sm btn-qui
     <>
       <button type="button" className={className} onClick={() => { void readTape(epoch, season.year, game).then((x) => (x ? setTape(x) : setLost(true))); }}>Highlights</button>
       {tape && (
-        <Modal open onClose={() => setTape(null)} title={`Highlights: ${teamByTri(tape.away)?.name ?? tape.away} at ${teamByTri(tape.home)?.name ?? tape.home}`} className="dialog reel-dialog">
-          <div className="dialog-head"><h2 className="dialog-title">{teamByTri(tape.away)?.short ?? tape.away} at {teamByTri(tape.home)?.short ?? tape.home}, the highlights</h2><ModalClose>Close</ModalClose></div>
-          <div className="dialog-body"><ReelView tape={tape} outdoor={g && outdoorOf(season, g)} jerseys={tape.jerseys} /></div>
-        </Modal>
+        <Arena title={`Highlights: ${teamByTri(tape.away)?.name ?? tape.away} at ${teamByTri(tape.home)?.name ?? tape.home}`} onLeave={() => setTape(null)}>
+          <ReelView tape={tape} outdoor={g && outdoorOf(season, g)} jerseys={tape.jerseys} tail={<><FullScreenButton /><button type="button" className="btn" onClick={() => setTape(null)}>Close</button></>} />
+        </Arena>
       )}
     </>
   );

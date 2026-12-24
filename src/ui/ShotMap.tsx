@@ -59,12 +59,12 @@ function Marker({ s, right, color, title }: { s: MapShot; right: boolean; color:
 const inner = (s: MapShot) => s.result !== "block" && !s.emptyNet && (zoneOf(s) === "front" || zoneOf(s) === "slot");
 
 /** Every attempt of one game. */
-export function GameShotMap({ homeTri, awayTri, home, away, nameOf }: { homeTri: string; awayTri: string; home: MapShot[]; away: MapShot[]; nameOf: (id: number) => string }) {
+export function GameShotMap({ homeTri, awayTri, homeColor, awayColor, home, away, nameOf }: { homeTri: string; awayTri: string; homeColor?: string; awayColor?: string; /* on the arena's dark */ home: MapShot[]; away: MapShot[]; nameOf: (id: number) => string }) {
   const [period, setPeriod] = useState(0);
   const [blocked, setBlocked] = useState(false);
   const periods = [...new Set([...home, ...away].map((s) => s.period))].sort((a, b) => a - b);
   const keep = (s: MapShot) => (!period || s.period === period) && (blocked || s.result !== "block");
-  const hc = barColor(homeTri), ac = visitorColor(homeTri, awayTri);
+  const hc = homeColor ?? barColor(homeTri), ac = awayColor ?? visitorColor(homeTri, awayTri);
   const title = (tri: string, s: MapShot) => `${periodLabel(s.period)}: ${tri} ${nameOf(s.shooter)}, ${s.rebound ? "rebound, " : s.rush ? "off the rush, " : ""}${SHOT_TYPE_LABEL[s.type]} from ${Math.round(shotDistance(s))} ft, ${s.emptyNet ? "into an empty net" : RESULT_LABEL[s.result]}`;
   const line = (tri: string, xs: MapShot[]) => {
     const ys = xs.filter((s) => !period || s.period === period);
