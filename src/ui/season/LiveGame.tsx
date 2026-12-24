@@ -1,13 +1,11 @@
 /**
- * Full-screen live view of one of your games, coached from the bench: it's
- * simmed as you watch, your calls land about a shift later, and the game
- * stops at each intermission for the bench's read.
+ * One of your games, coached from the bench in the arena: the jerseys first, then it's simmed as you watch, your calls
+ * land about a shift later, and it stops at each intermission for the bench's read.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlayerPool, useGm } from "../store.ts";
 import { allPlayers, playerById, teamByTri, shortNames } from "../league.ts";
 import { cupNight, finishLiveGame, leaveLiveGame, seasonBefore, noteLiveClock, otherBenchAtBreak, type LiveGame as Live } from "./seasonSession.ts";
-import { lockScroll } from "../scrollLock.ts";
 
 let mountedLive = 0; // live game screens on the page
 import { aiAtBreak, benchRead } from "../../engine/liveCoach.ts";
@@ -15,6 +13,9 @@ import { TACTIC_LABELS, type Style, type Forecheck, type Deployment } from "../.
 import GamePlayback from "../GamePlayback.tsx";
 import { Seg } from "../kit.tsx";
 import JerseyPicker from "../JerseyPicker.tsx";
+import Matchup from "../Matchup.tsx";
+import Arena, { FullScreenButton } from "../Arena.tsx";
+import { arenaFor } from "../../engine/arenas.ts";
 import Modal, { ModalClose } from "../Modal.tsx";
 import { USUAL, keepJerseys, pickedJerseys } from "../kitRoom.ts";
 import { REVIEW_LABEL } from "../../engine/sim/review.ts";
@@ -55,20 +56,18 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const [changing, setChanging] = useState(false);
   const wasOn = useRef(false); // (the game was running: it goes on when they've changed)
   const openRoom = () => { wasOn.current = !!ctl.current?.running; ctl.current?.pause(); setChanging(true); };
+  // leaving a game that's on plays the rest out, so it's asked first
+  const [leaving, setLeaving] = useState(false);
+  const askToLeave = () => { if (inRoom.current || sim.done) { close(); return; } wasOn.current = !!ctl.current?.running; ctl.current?.pause(); setLeaving(true); };
+  const stay = () => { setLeaving(false); if (wasOn.current) ctl.current?.play(); };
   const closeRoom = () => { setChanging(false); if (wasOn.current) ctl.current?.play(); };
 
   // (nothing has been played yet in the dressing room: leaving it keeps the game for later)
   const close = () => { if (inRoom.current) leaveLiveGame(game); else finishLiveGame(); onClose(); };
   useEffect(() => { useGm.getState().onboard({ step: "live" }); }, []); // the first-week checklist
   useEffect(() => {
-    // an Esc that closed a pop-up over the game (the search, a player card) has been used, and one held down after it
-    // isn't a second press: only a fresh one leaves, since leaving plays the game out (beta review B-73)
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !e.repeat) close(); };
-    window.addEventListener("keydown", onKey);
-    const unlock = lockScroll(); // the page behind stays still
     mountedLive++;
     return () => {
-      window.removeEventListener("keydown", onKey); unlock();
       // gone without being closed (the browser's Back): the game is left as a reload leaves it, saved to pick up, not
       // played out the next time anything sims (beta review B-69). After a beat, since React's development double mount
       // unmounts and mounts again at once
@@ -111,44 +110,35 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
   const breakName = (p: number) => (p < 3 ? `${ordinal(p)} intermission` : p === 3 ? "Before overtime" : "Overtime intermission");
   const nextName = (p: number) => (p < 3 ? `Start the ${ordinal(p + 1)} period` : "Start overtime");
 
-  if (dressing) return (
-    <div role="dialog" aria-label="Pick the jerseys" className="fullscreen">
-      <div style={{ maxWidth: 1240, margin: "0 auto", padding: "var(--sp-5) var(--sp-6) 64px" }}>
-        <header className="page-head">
-          <div className="titles">
-            <h1>{teamByTri(away)?.short} at {teamByTri(home)?.short}</h1>
-            <div className="sub">{game.label}. Pick what both teams wear tonight, then drop the puck. You can change them during the game.</div>
-          </div>
-          <div className="actions">
-            <button className="btn btn-primary" onClick={() => { keepJerseys(gameKey, jerseys); setDressing(false); }}>Start the game</button>
-            <button className="btn" onClick={close}>Not yet</button>
-          </div>
-        </header>
-        <section className="sheet sheet-pad"><JerseyPicker home={home} away={away} you={you} value={jerseys} onChange={setJerseys} /></section>
-      </div>
-    </div>
-  );
-
+  const names = `${teamByTri(away)?.short} at ${teamByTri(home)?.short}`;
   return (
-    <div role="dialog" aria-label="Live game" className="fullscreen">
-      <div style={{ maxWidth: 1240, margin: "0 auto", padding: "var(--sp-5) var(--sp-6) 64px" }}>
-        <header className="page-head">
-          <div className="titles">
-            <div className="row" style={{ gap: "var(--sp-3)" }}>
-              <h1>{teamByTri(away)?.short} at {teamByTri(home)?.short}</h1>
-              {over ? <span className="badge">Final</span> : <span className="badge bad">Live</span>}
-            </div>
-            <div className="sub">{game.label}. {over ? "It’s in the books." : "You’re behind the bench: change the system, the matchups or the goalie, or call your timeout. The game stops at each intermission. Leaving early sims the rest as things stand."}</div>
+    <Arena title={dressing ? `${names}, before the game` : `${names}, live`} full={!dressing} onLeave={askToLeave}>
+      {dressing ? (
+        <div className="arena-grid">
+          <div className="arena-view"><div className="arena-page before">
+            <header className="pregame"><h1>{names}</h1><p>{game.label}, {game.venue ? "outdoors" : `at ${arenaFor(home).name}`}. Pick what both clubs wear, then drop the puck.</p></header>
+            <Matchup home={home} away={away} you={you} value={jerseys} onChange={setJerseys} note={(tri) => season?.records[tri]} />
+          </div></div>
+          <div className="arena-bar">
+            <button type="button" className="btn" onClick={close}>Not yet</button>
+            <span className="spacer" />
+            <FullScreenButton />
+            <button type="button" className="btn btn-primary arena-go" onClick={() => { keepJerseys(gameKey, jerseys); setDressing(false); }}>Start the game</button>
           </div>
-          <div className="actions"><button className="btn" onClick={openRoom}>Jerseys</button><button className="btn" onClick={close}>{over ? "Back to the schedule" : "Leave (sim the rest)"}</button></div>
-        </header>
-
-        <Modal open={changing} onClose={closeRoom} title="Jerseys">
+        </div>
+      ) : <>
+        <Modal open={changing} onClose={closeRoom} title="Jerseys" className="dialog arena-dark">
           <div className="dialog-head"><h2 className="dialog-title">Jerseys</h2><ModalClose>Done</ModalClose></div>
           <div className="dialog-body"><JerseyPicker home={home} away={away} you={you} value={jerseys} onChange={setJerseys} /></div>
         </Modal>
+        <Modal open={leaving} onClose={stay} title="Leave the game?" className="dialog arena-dark arena-ask">
+          <h2>Leave the game?</h2>
+          <p>The rest is simmed with things as they stand, and the result counts.</p>
+          <div className="row-wrap"><button type="button" className="btn btn-primary" onClick={stay}>Keep coaching</button><button type="button" className="btn" onClick={close}>Leave and sim the rest</button></div>
+        </Modal>
 
         <GamePlayback jerseys={jerseys} live={sim} resumeAt={game.resumeAt} onBreak={onBreak} onControls={onControls} homeTri={home} awayTri={away} nameOf={nameOf} hideBoxUntilDone season={season} cupNight={cup}
+          onLeave={askToLeave} leaveLabel={over ? "Back to the office" : "Leave"} tools={over ? undefined : <button type="button" className="btn btn-quiet" onClick={openRoom}>Jerseys</button>}
           aside={over ? undefined : <BenchPanel game={game} redraw={redraw} clock={sim.done ? Infinity : shownClock} />} notice={!sim.done && (breakCard || review || late === "open") ? <>
         {breakCard && !sim.done && (
           <section className="sheet live-break" aria-live="polite">
@@ -185,8 +175,8 @@ export default function LiveGame({ game, onClose }: { game: Live; onClose: () =>
           </section>
         )}
         </> : undefined} />
-      </div>
-    </div>
+      </>}
+    </Arena>
   );
 }
 

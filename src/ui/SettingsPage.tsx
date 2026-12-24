@@ -8,6 +8,7 @@ import InstallPanel from "./InstallPanel.tsx";
 import CareersPanel from "./CareersPanel.tsx";
 import { useTicker } from "./tickerPref.ts";
 import { DIFFICULTY_TEXT, NORMAL_DIFFICULTY, type Difficulty, type Level } from "../engine/difficulty.ts";
+import { useGameFull } from "./arenaScreen.ts";
 
 const LEVELS: Level[] = ["easier", "normal", "harder"];
 
@@ -15,7 +16,7 @@ export default function SettingsPage() {
   const auto = useGm((s) => (s.scoutDesk ?? FRESH_SCOUT_DESK).auto);
   const difficulty = useGm((s) => s.difficulty ?? NORMAL_DIFFICULTY);
   const setDifficulty = useGm((s) => s.setDifficulty);
-  const go = useNav((s) => s.go), ticker = useTicker();
+  const go = useNav((s) => s.go), ticker = useTicker(), gameFull = useGameFull();
   return (
     <div className="stack">
       <PageHead title="Settings" sub="How much of the front office you run yourself, how hard the job is, and your save." />
@@ -43,6 +44,12 @@ export default function SettingsPage() {
             })}
           </tbody>
         </table>
+      </section>
+
+      <section className="sheet sheet-pad">
+        <h3 style={{ marginBottom: 4 }}>Games</h3>
+        <p className="small muted" style={{ margin: "0 0 var(--sp-3)" }}>A game you start, and any you watch, opens in the arena with the menus out of the way. It can take the whole screen, or fill this window. Escape gives the screen back without leaving the game.</p>
+        <Seg label="Start games in full screen" value={gameFull.on ? "full" : "window"} onChange={(v) => gameFull.set(v === "full")} options={[{ v: "full", label: "Full screen" }, { v: "window", label: "Fill the window" }]} />
       </section>
 
       <section className="sheet sheet-pad">
