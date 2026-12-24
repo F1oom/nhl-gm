@@ -896,6 +896,16 @@ button.pick-row:hover b { text-decoration: underline; text-decoration-color: var
 
 .live-break { margin-bottom: var(--sp-4); border-top-color: var(--accent-fill); }
 .live-read { margin: 0 0 var(--sp-2) 1.1em; padding: 0; display: grid; gap: 4px; max-width: 75ch; }
+.so-list { list-style: none; margin: 0; padding: 0; }
+.so-row { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) 3.4em 3.8em 3.8em 6.6em; align-items: center; gap: 0 var(--sp-2); min-height: 38px; border-top: 1px solid var(--rule); font-size: var(--fs-sm); }
+.so-row > .num, .so-heads > span:not(.so-name) { text-align: right; }
+.so-heads { min-height: 0; padding: var(--sp-3) 0 4px; border-top: 0; color: var(--ink-3); }
+.so-row > .so-no { text-align: left; font-weight: 600; }
+.so-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-sudden { border-top: 2px solid var(--ink-3); }
+.so-tools { display: flex; justify-content: flex-end; gap: 2px; }
+.so-go { position: sticky; bottom: 0; background: var(--sheet); gap: var(--sp-2); padding: var(--sp-3) 0 var(--sp-4); border-top: 1px solid var(--rule); }
+@media (max-width: 480px) { .so-row { grid-template-columns: 1.2em minmax(0, 1fr) 2.4em 3.2em 2.8em 5.6em; gap: 0 4px; } .so-heads > span { font-size: 11.5px; } .so-tools .btn { padding: 0 6px; } }
 .live-legs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--sp-3); margin-top: var(--sp-2); }
 .live-legs > div { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 6px; }
 .live-bench .seg button { padding-left: 8px; padding-right: 8px; }
@@ -1471,6 +1481,7 @@ body:has(.arena) .ticker { visibility: hidden; }
   .arena-grid.with-side .arena-2d.captioned { grid-template-rows: auto auto auto; }
   .arena-grid.with-side .arena-2d .arena-pbp { display: none; }
   .arena-side { border-left: 0; border-top: 1px solid var(--rule); }
+  .arena-notice:has(.so-list) { position: fixed; z-index: 5; max-height: 66dvh; border-bottom: 1px solid var(--rule-strong); } /* a list to work through: over the bench too */
 }
 /* a phone on its side: the captions go beside the score, and the play by play is a scroll away */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {

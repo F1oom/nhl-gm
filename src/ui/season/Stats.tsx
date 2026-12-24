@@ -23,7 +23,7 @@ type Kind = "skaters" | "advanced" | "goalies" | "clubs";
 type Part = "regular" | "playoffs";
 type Dir = 1 | -1;
 
-interface Col { key: string; label: string; get: (s: SeasonPlayerStat) => number; fmt?: (v: number) => string; title?: string }
+interface Col { key: string; label: string; get: (s: SeasonPlayerStat) => number; fmt?: (v: number) => string; show?: (s: SeasonPlayerStat) => string; title?: string }
 
 const pct = (v: number) => (Number.isFinite(v) ? v.toFixed(1) : "-");
 const svp = (v: number) => (Number.isFinite(v) && v > 0 ? v.toFixed(3).replace(/^0/, "") : "-");
@@ -60,6 +60,7 @@ const SKATER_COLS: Col[] = [
   { key: "sh", label: "S", get: (s) => s.sh, title: "Shots on goal" },
   { key: "shp", label: "S%", get: (s) => (s.sh ? (s.g / s.sh) * 100 : NaN), fmt: pct, title: "Shooting percentage" },
   { key: "ppg", label: "P/GP", get: (s) => (s.gp ? s.p / s.gp : NaN), fmt: two, title: "Points per game" },
+  { key: "so2", label: "Shootout", get: (s) => (s.so ? s.so[1] + s.so[1] / s.so[0] / 10 - s.so[0] / 1e4 : NaN), show: (s) => (s.so ? `${s.so[1]}/${s.so[0]}` : "-"), title: "Shootouts: goals and attempts (counted this season)" },
 ];
 const GOALIE_COLS: Col[] = [
   { key: "gp", label: "GP", get: (s) => s.gp },
@@ -69,6 +70,7 @@ const GOALIE_COLS: Col[] = [
   { key: "sv", label: "SV%", get: (s) => (s.shotsAgainst ? s.saves / s.shotsAgainst : NaN), fmt: svp, title: "Save percentage" },
   { key: "gaa", label: "GAA", get: (s) => (s.gp ? s.ga / s.gp : NaN), fmt: two, title: "Goals against per game" },
   { key: "so", label: "SO", get: (s) => s.shutouts, title: "Shutouts" },
+  { key: "so2", label: "Shootout", get: (s) => (s.so ? (s.so[0] - s.so[1]) / s.so[0] + s.so[0] / 1e4 : NaN), show: (s) => (s.so ? `${s.so[0] - s.so[1]}/${s.so[0]}` : "-"), title: "Shootouts: stops and attempts faced (counted this season)" },
   { key: "sa", label: "SA", get: (s) => s.shotsAgainst, title: "Shots against" },
   { key: "xga", label: "xGA", get: (s) => (s.xga != null && s.shotsAgainst ? s.xga : NaN), fmt: one, title: "Expected goals against: the quality of the shots he faced (season in progress only)" },
   { key: "gsax", label: "GSAx", get: gsax, fmt: signed1, title: "Goals saved above expected: expected goals against minus goals against (season in progress only)" },
@@ -225,7 +227,7 @@ export default function Stats() {
                     {kind !== "goalies" && !phone && <td className="l dim">{s.pos}</td>}
                     {shown.map((c) => {
                       const v = c.get(s);
-                      return <td key={c.key} className={sortCol.key === c.key ? "strong" : undefined}>{c.fmt ? c.fmt(v) : v}</td>;
+                      return <td key={c.key} className={sortCol.key === c.key ? "strong" : undefined}>{c.show ? c.show(s) : c.fmt ? c.fmt(v) : v}</td>;
                     })}
                   </tr>
                 ))}

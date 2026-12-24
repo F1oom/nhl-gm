@@ -57,15 +57,22 @@ check(withCoachUnits(custom, l).shootout!.join() === custom.shootout.join(), "an
 const tri = LEAGUE.teams.find((t) => t.tri === "TOR")!, opp = LEAGUE.teams.find((t) => t.tri === "MTL")!;
 const mine = { ...l, shootout: [...l.shootout!].reverse(), overtime1: l.overtime2, overtime2: l.overtime1 };
 const tor = buildSimTeam(players, tri, mine), mtl = buildSimTeam(players, opp);
-let shootouts = 0, inOrder = 0, otGoals = 0, otFromUnits = 0;
+const { boxAt } = await import("../src/engine/sim/penaltyBox.ts");
+let barred = 0, shootouts = 0, inOrder = 0, otGoals = 0, otFromUnits = 0;
 for (let i = 0; i < 1500 && (shootouts < 25 || otGoals < 25); i++) {
   const r = simulateGame(tor, mtl, 4000 + i);
   const so = r.events.filter((e) => e.type === "shootout" && e.team === "TOR") as { shooter: number }[];
-  if (so.length) { shootouts++; if (so.slice(0, 3).every((e, k) => e.shooter === mine.shootout[k])) inOrder++; }
+  if (so.length) {
+    // (a man thrown out, or still in the box when overtime ended, can't shoot: the next one up goes)
+    const end = r.events.find((e) => e.type === "periodEnd" && e.period === 4)!.clock;
+    const out = new Set([...boxAt(r.events, end).map((x) => x.offender), ...r.events.flatMap((e) => (e.type === "penalty" && e.ejected ? [e.offender] : []))]);
+    const can = mine.shootout.filter((id) => !out.has(id)); if (can.length < mine.shootout.length) barred++;
+    shootouts++; if (so.slice(0, 3).every((e, k) => e.shooter === can[k])) inOrder++;
+  }
   // at even strength: a penalty carried into overtime sends out the kill or the power play instead
   for (const e of r.events) if (e.type === "goal" && e.period === 4 && e.team === "TOR" && e.strength === "EV") { otGoals++; if ([...mine.overtime1!, ...mine.overtime2!].includes(e.scorer)) otFromUnits++; }
 }
-console.log(`  ${shootouts} shootouts (${inOrder} in your order); ${otGoals} overtime goals (${otFromUnits} by your OT units)`);
+console.log(`  ${shootouts} shootouts (${inOrder} in your order, ${barred} with one of your five barred); ${otGoals} overtime goals (${otFromUnits} by your OT units)`);
 check(shootouts > 10 && inOrder === shootouts, "the shootout goes down your order");
 check(otGoals > 5 && otFromUnits === otGoals, "overtime goals at even strength come from your overtime units");
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");

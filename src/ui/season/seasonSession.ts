@@ -385,7 +385,7 @@ const LIVE_SETUP_KEY = SEASON_SAVE_KEY + ".liveSetup";
 // JSON with the Maps and Sets a club is built from
 const packSetup = (v: LiveSetup) => JSON.stringify({ home: v.home, away: v.away, seed: v.seed, hurt: v.hurt, intensity: v.intensity, cond: v.cond }, (_, x) => (x instanceof Map ? { __map: [...x] } : x instanceof Set ? { __set: [...x] } : x));
 const unpackSetup = (t: string): LiveSetup => JSON.parse(t, (_, x) => (x && typeof x === "object" && "__map" in x ? new Map(x.__map) : x && typeof x === "object" && "__set" in x ? new Set(x.__set) : x));
-const CALLS = ["setTactics", "setShadow", "callGoalie", "changeGoalie", "decideChallenge", "callTimeout", "resume"] as const;
+const CALLS = ["setTactics", "setShadow", "callGoalie", "changeGoalie", "decideChallenge", "callTimeout", "setShooters", "resume"] as const;
 let liveSave: LiveSave | null = null;
 let liveWritten = -Infinity; // the watched clock last written
 function writeLive(now = false) {
