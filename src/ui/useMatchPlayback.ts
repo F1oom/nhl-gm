@@ -7,7 +7,13 @@ import { CUP, cupWonBy, type CupNight } from "../engine/choreo/cup.ts";
 import { GOAL_HOLD_MS, GOAL_LAG, savedSpeed, saveSpeed, type PlaybackView } from "./playbackSpeed.ts";
 
 /** How far a live game is simmed ahead of what you see, in game seconds: your calls land about a shift later. */
-const LIVE_LEAD = 20;
+const LIVE_LEAD = 15;
+/** ...and further through a quiet stretch, so there's always a play coming for the men on the ice to be moving toward (a view with none left has nothing to show). */
+const QUIET = 6, QUIET_MOST = 60;
+export function playAhead(sim: GameSim, clock: number) {
+  sim.advance(clock + LIVE_LEAD);
+  while (!sim.done && !sim.onBreak && (sim.liveEvents.at(-1)?.clock ?? 0) < clock + QUIET && sim.gameClock < clock + QUIET_MOST) sim.advance(sim.gameClock + 1);
+}
 
 /** How long, in game seconds, a shot stays on the rink: a couple of real seconds at any speed (longer for a goal). */
 export const shotLife = (speed: number, goal: boolean) => Math.min(goal ? 180 : 120, Math.max(goal ? 4.5 : 3.5, speed * (goal ? 4 : 2.2)));
@@ -175,7 +181,7 @@ export function useMatchPlayback(
       let nc = c + dt * speed;
       let stop = false;
       if (sim) {
-        sim.advance(nc + LIVE_LEAD);
+        playAhead(sim, nc);
         const cap = sim.done ? sim.liveEvents.at(-1)?.clock ?? 0 : sim.gameClock;
         if (nc >= cap) {
           nc = cap; stop = true;

@@ -26,8 +26,9 @@ export class RinkPlay {
   feed(show: number, ms = 12): boolean {
     const until = performance.now() + ms;
     while (this.done < show + AHEAD / 2) {
-      const to = Math.min(this.done + 4, show + AHEAD); const got = this.c.advanceTo(to); this.done = to;
+      const to = Math.min(this.done + 4, show + AHEAD), got = this.c.advanceTo(to), was = this.done; this.done = this.c.made;
       if (to > show - KEEP) this.frames.push(...got);
+      if (this.done <= was + 1e-6) return true; // (a live game: that's all there is so far)
       if (performance.now() > until) break;
     }
     const old = this.frames.findIndex((f) => f.t >= show - KEEP); if (old > 200) this.frames.splice(0, old);

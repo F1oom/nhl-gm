@@ -117,7 +117,7 @@ namespace Nhl3D
             var b1 = i1 + 2 < frames.Count && !frames[i1 + 2].cut ? frames[i1 + 2] : b;
             float span = Mathf.Max(1e-4f, b.t - a.t);
             float k = b.t > a.t ? Mathf.Clamp01((t - a.t) / span) : 0f;
-            if (b.cut) { k = 0f; b = a; b1 = a; }
+            bool stopped = b.cut; if (stopped) { k = 0f; b = a; b1 = a; }
             cut = a.cut; Goal = a.n || b.n; Cup = a.k;
             carrier = k > 0.5f ? b.c : a.c;
             // the puck moves too fast for a curve to help: straight between frames
@@ -136,7 +136,7 @@ namespace Nhl3D
                     var p0 = Find(a0, role, out var q0, out _, out _) ? q0 : pa - (pb - pa);
                     var p3 = Find(b1, role, out var q3, out _, out _) ? q3 : pb + (pb - pa);
                     pos = CatmullRom(p0, pa, pb, p3, k);
-                    vel = CatmullRomD(p0, pa, pb, p3, k) / span;
+                    vel = b == a && !stopped ? Vector2.zero : CatmullRomD(p0, pa, pb, p3, k) / span; // (out of frames: he waits where he is, and doesn't run on the spot)
                     h = ha + Mathf.DeltaAngle(ha, hb) * k;
                     if (k > 0.5f) act = actB;
                 }

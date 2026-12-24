@@ -158,7 +158,7 @@ export default function Match3D({ events, homeTri, awayTri, show: clock, speed, 
     if (pushed.current > now + AHEAD / 2) return;
     const to = Math.max(now, pushed.current) + AHEAD;
     const frames = c.advanceTo(to);
-    pushed.current = to;
+    pushed.current = c.made; // (not `to`: a live game may not have been played that far, and the rest would never be asked for)
     toHear.current.push(...ear.current.read(frames, c.roles));
     const roles = c.roles.slice(sentRoles.current).map(roleJson);
     sentRoles.current = c.roles.length;

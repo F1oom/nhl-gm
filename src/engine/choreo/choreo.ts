@@ -583,11 +583,13 @@ export class Choreographer {
       if (e.type !== "shootout") this.lastShow = Math.max(this.lastShow, at);
     }
     this.seen = raw.length;
-    this.end = this.over ? this.lastShow + 2 : Math.max(this.end, this.lastShow - 1); // a moment past the last play once it's over, so a winner at the horn reaches the net
+    this.end = this.over ? this.lastShow + 2 : Math.max(this.end, this.lastShow - (raw[raw.length - 1]?.type === "periodEnd" ? 0 : 1)); // (right to the horn, which nothing comes before) // a moment past the last play once it's over, so a winner at the horn reaches the net
   }
 
   /** Show seconds the timeline covers (regulation and overtime, with every stoppage's dead time). */
   get length() { return this.end; }
+  /** How far it has been worked out: in a live game that can be short of what was asked for, as the events aren't there yet. */
+  get made() { return this.t; }
   /** When an event happens on the show's clock (undefined until the timeline has seen it). */
   showTime(e: GameEvent): number | undefined { return this.showOf.get(e); }
 

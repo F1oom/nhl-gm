@@ -394,13 +394,16 @@ namespace Nhl3D
             float m = Screen.width * 0.03f;
             if (sp.x < -m || sp.x > Screen.width + m || sp.y < -m || sp.y > Screen.height + m) return;
             var tex = TagFor(tagRole);
-            // the same size on screen however far the camera is: just under his skates
-            float h = Mathf.Clamp(Screen.height * 0.042f, 18f, 48f);
-            float w = h * tex.width / tex.height;
+            // just under his skates: a size to read, not one that grows with the picture (a full screen's is hardly bigger than a small
+            // view's), nor so wide a long name covers the play; smaller on a shot from far off, and none once he's only a speck
+            float dots = Mathf.Clamp(Screen.dpi / 96f, 1f, 2f), tall = Screen.height / dots, h = Mathf.Min(tall * 0.042f, 13f + tall * 0.0139f, 30f) * dots;
+            float man = Mathf.Abs(rig.Cam.WorldToScreenPoint(tagFeet + rig.Cam.transform.up * 6f).y - sp.y); h *= Mathf.Clamp(man / (h * 2f), 0.7f, 1f);
+            float seen = Mathf.InverseLerp(h * 0.7f, h * 1.1f, man); if (seen <= 0f) return;
+            h = Mathf.Min(h, Screen.width * 0.2f * tex.height / tex.width); float w = h * tex.width / tex.height;
             float x = Mathf.Clamp(sp.x - w / 2f, 4f, Screen.width - w - 4f);
             float y = Mathf.Clamp(Screen.height - sp.y + h * 0.3f, 4f, Screen.height - h - 4f);
             var was = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, tagAlpha);
+            GUI.color = new Color(1f, 1f, 1f, tagAlpha * seen);
             GUI.DrawTexture(new Rect(x, y, w, h), tex, ScaleMode.StretchToFill, true);
             GUI.color = was;
         }
@@ -446,7 +449,8 @@ namespace Nhl3D
             float since = inReplay ? -1f : rig.director.CupSince(clock); int where = since >= 0f ? timeline.Cup : 0; ModelSkater.Ceremony = since >= 1.9f; ModelSkater.CupOut = where != 0; ModelSkater.CupStands = where == StanleyCup.OnTable || cupWas == StanleyCup.OnTable; cupWas = where;
             var puckRaw = new Vector3(pk.x, 0.08f + pk.y, pk.z); if (ModelSkater.Ceremony && (cup.Out || since > 15f)) puckRaw = cup.Out ? cup.At : new Vector3(0f, 5f, 0f);
             float puckDt = gameDtPeek(clock) * rate;
-            float gameDt = Mathf.Max(0f, clock - prevClock) * rate; // the game time that passed this frame (slower in a replay)
+            float upTo = inReplay || timeline.Count == 0 ? clock : timeline.Last; // (no time passes for them past the last of the frames)
+            float gameDt = Mathf.Max(0f, Mathf.Min(clock, upTo) - Mathf.Min(prevClock, upTo)) * rate; // the game time that passed this frame (slower in a replay)
             prevClock = clock; snow.Step(gameDt);
             int scorer = -1; foreach (var g in goals) if (clock > g.from - 1f && clock < g.from + 9f) scorer = g.id;
             bool homeCheer = false, awayCheer = false;
