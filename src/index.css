@@ -1240,6 +1240,25 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .tv-area tbody td { padding: 0 0.7em; text-align: center; font-size: 1.25em; }
 .tv-area tbody .tv-sum { font-weight: 600; font-size: 1.7em; }
 /* the replay label */
+/* the pre-game show: a starting lineup, and the two to watch with their numbers between them */
+.tv-lineup { width: min(58em, 94cqw); }
+.tv-six-head { display: flex; background: var(--club); color: var(--on); border-bottom: 0.2em solid var(--line); }
+.tv-six-head .tv-crest { width: 4.6em; padding: 0.4em; }
+.tv-six { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.tv-six li { display: flex; align-items: center; gap: 0.7em; min-width: 0; padding: 0.55em 0.9em; border-top: 1px solid var(--tv-ring); }
+.tv-six li > b { min-width: 1.4em; font-size: 1.7em; font-weight: 600; line-height: 1; text-align: right; }
+.tv-six li span { min-width: 0; display: grid; }
+.tv-six li span b { font-size: 1.15em; overflow-wrap: anywhere; }
+.tv-six small { color: var(--tv-ink-2); }
+.tv-watch { width: min(66em, 94cqw); }
+.tv-duel { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.tv-duel .tv-say { min-width: 0; }
+.tv-area .tv-duel table { width: auto; align-self: center; margin: 0 0.6em; }
+.tv-area .tv-duel tbody tr:first-child { border-top: 0; }
+.tv-area .tv-duel tbody td { padding: 0.22em 0.6em; font-size: 1.1em; color: var(--tv-ink-2); }
+.tv-area .tv-duel tbody td.num { font-size: 1.35em; }
+.tv-area .tv-duel tbody td.tv-more { color: var(--tv-ink); font-weight: 700; }
+
 .tv-replay { position: absolute; top: 1em; right: 1em; display: flex; height: 2.9em; max-width: 48%; background: var(--tv-panel); animation: tv-from-right 320ms ease-out both; }
 .tv-replay > span { display: flex; border-right: 0.2em solid var(--line); }
 .tv-replay .tv-crest { width: 2.9em; padding: 0.25em; }
@@ -1271,6 +1290,8 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
   .tv-num { width: 4.4em; padding-right: 1em; }
   .tv-row::before { left: 4.4em; width: 4.7em; }
   .tv-name { font-size: 1.45em; }
+  .tv-six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tv-six li { padding: 0.35em 0.6em; }
   .tv-side { flex-direction: column; }
   .tv-side .tv-crest { width: 100%; height: 3.6em; }
   .tv-side .tv-crest .team-logo { width: 3em; height: 3em; }
@@ -1385,6 +1406,12 @@ body:has(.arena) .ticker { visibility: hidden; }
 .arena-2d .tv { position: relative; inset: auto; height: 88px; }
 .arena-2d .tv-area { font-size: 16px; --tv-gap: 0; }
 .arena-2d .rink-wrap { width: min(100% - 2 * var(--sp-4), (100dvh - 320px) * 2.32); min-width: 0; margin: 0 auto; }
+.arena-2d .rink-show { position: absolute; inset: 0; pointer-events: none; }
+.arena-2d .rink-show .tv { position: absolute; inset: 0; height: auto; overflow: visible; }
+.arena-2d .rink-show .tv-area { font-size: clamp(9px, 1.5cqw, 18px); }
+/* (under the ice, where the play by play will be, so nobody’s covered) */
+.arena-2d .rink-show .tv-lower { top: calc(100% - 2.5em); bottom: auto; }
+.arena-2d.before-game .arena-pbp, .arena-2d.before-game .arena-ends { visibility: hidden; }
 .arena-ends { display: flex; justify-content: space-between; margin-top: var(--sp-1); }
 .arena-pbp { min-height: 0; margin-top: var(--sp-3); border-top: 1px solid var(--rule); overflow: hidden; }
 .arena-pbp > .sheet { width: min(100%, 1100px); margin: 0 auto; background: transparent; }
@@ -1430,7 +1457,7 @@ body:has(.arena) .ticker { visibility: hidden; }
   .matchup, .final { grid-template-columns: minmax(0, 1fr); }
   .matchup-crest { width: 84px; height: 84px; } .final-club { min-height: 84px; } .final-club .matchup-crest { width: 84px; }
   .arena-page { padding: var(--sp-4); } .final-do { justify-content: flex-start; margin-top: 0; }
-  .arena-2d .tv { height: 68px; } .arena-2d .tv-area { font-size: 12px; }
+  .arena-2d .tv { height: 68px; } .arena-2d .tv-area, .arena-2d .rink-show .tv-area { font-size: 12px; }
   .arena-bar { gap: 6px; } .arena-bar .btn { padding: 0 10px; } .arena-bar .arena-icon { padding: 0; } .arena-bar .seg button { padding: 6px 9px; } .arena-bar .spacer { display: none; }
   .arena-notice { top: 8px; left: 8px; width: calc(100% - 16px); max-height: calc(100% - 16px); }
 }

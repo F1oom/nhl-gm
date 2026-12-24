@@ -38,12 +38,13 @@ namespace Nhl3D
             GoalGlow(Vector3.zero, 1f, Color.black);
         }
 
-        /// The lights for a goal: `down` 0, the game's own, to 1, nearly out over the ice and the seats in the club's colour (in linear light).
-        public static void Down(float down, Color club)
+        /// The lights for a goal: `down` 0, the game's own, to 1, nearly out over the ice and the seats in the club's colour (in linear light). `deep`: darker still, for the introductions.
+        public static void Down(float down, Color club, float deep = 0f)
         {
+            float d = Mathf.Lerp(1f, 0.5f, deep * down);
             Shader.SetGlobalFloat(DownId, down); Shader.SetGlobalFloat(Lit, down > 0.001f ? Spots : 0);
-            Shader.SetGlobalVector(KeyId, Key * Mathf.Lerp(1f, 0.24f, down)); Shader.SetGlobalVector(SkyId, Sky * Mathf.Lerp(1f, 0.27f, down)); Shader.SetGlobalVector(IceId, Ice * Mathf.Lerp(1f, 0.32f, down));
-            Shader.SetGlobalVector(HouseId, Vector4.Lerp(House, new Vector4(0.09f + club.r, 0.09f + club.g, 0.1f + club.b), down));
+            Shader.SetGlobalVector(KeyId, Key * Mathf.Lerp(1f, 0.24f, down) * d); Shader.SetGlobalVector(SkyId, Sky * Mathf.Lerp(1f, 0.27f, down) * d); Shader.SetGlobalVector(IceId, Ice * Mathf.Lerp(1f, 0.32f, down) * d);
+            Shader.SetGlobalVector(HouseId, Vector4.Lerp(House, new Vector4(0.09f + club.r, 0.09f + club.g, 0.1f + club.b) * d, down));
         }
 
         /// The spotlights: where each one hangs, the way it points (w: the cosine at its edge) and its colour (black: off).

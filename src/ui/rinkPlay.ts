@@ -16,8 +16,8 @@ export interface Picture { men: Man[]; puck: { x: number; y: number; z: number }
 export class RinkPlay {
   private c: Choreographer; private frames: Frame[] = []; private done = 0; private seen = 0; private turns: { from: number; turned: boolean }[] = [];
   private first: GameEvent | undefined;
-  constructor(private s: { home: string; away: string; events: readonly GameEvent[]; info: (id: number) => PlayerInfo | undefined }) {
-    this.c = new Choreographer({ home: s.home as never, away: s.away as never, events: s.events, info: s.info }); this.first = s.events[0];
+  constructor(private s: { home: string; away: string; events: readonly GameEvent[]; info: (id: number) => PlayerInfo | undefined; pregame?: boolean }) {
+    this.c = new Choreographer({ home: s.home as never, away: s.away as never, events: s.events, info: s.info, pregame: s.pregame }); this.done = this.c.made; this.first = s.events[0];
   }
   /** Whether it can still show this moment of these events (not another game's, nor one before those it has kept). */
   holds(events: readonly GameEvent[], show: number) { return events === this.s.events && events[0] === this.first && !(this.frames.length && show < this.frames[0].t - 0.5); }

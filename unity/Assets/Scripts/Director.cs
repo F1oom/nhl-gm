@@ -21,7 +21,7 @@ namespace Nhl3D
         const float Back = 3.4f; // the game camera is on this long before the puck is dropped
         readonly List<Shot> shots = new List<Shot>();
         float benchFrom = -1f, benchTo = -1f, benchX; // a timeout: when they're at the benches, and where the one that called it is
-        public void Clear() { shots.Clear(); cup.Clear(); benchFrom = benchTo = -1f; cupFrom = -1f; }
+        public void Clear() { shots.Clear(); cup.Clear(); pre.Clear(); preWho = null; benchFrom = benchTo = -1f; cupFrom = -1f; }
         // the Stanley Cup's just been won: every camera there is goes to it, whichever one's been picked
         readonly List<Shot> cup = new List<Shot>(); float cupFrom = -1f, cupTo; public bool CupHome { get; private set; }
         /// Seconds since the horn that won it (less than nothing: it hasn't been).
@@ -36,6 +36,31 @@ namespace Nhl3D
             Add("cup table", 53.4f); Add("cup lift", 60f); Add("cup lap", 71.4f, who(2)); Add("wide lap", 76f); Add("cup lap", 83.4f, who(3)); Add("crowd", 86f); Add("cup lap", 95.4f, who(4)); Add("building", 99f); Add("cup photo", s.to - s.from + 60f);
         }
         public bool CupNow(float clock, out Shot shot) { foreach (var c in cup) if (clock >= c.from && clock < c.to) { shot = c; return true; } shot = default; return false; }
+        // the show before the game (the times are src/engine/choreo/pregame.ts's): every camera's on it, whichever one's been picked
+        const float PreAway = 7f, PreHome = 21f, PreEach = 4.6f, PreWatch = 49f, PreLights = 60f;
+        readonly List<Shot> pre = new List<Shot>(); float preFrom, preTo; int[] preWho; int preN;
+        /// Seconds into the pre-game show (less than nothing: it isn't on).
+        public float PreSince(float clock) => preWho != null && clock >= preFrom && clock < preTo ? clock - preFrom : -1f;
+        void Pregame(StopData s)
+        {
+            pre.Clear(); preFrom = s.from; preTo = s.to; preWho = s.who ?? new int[0]; preN = Mathf.Max(0, preWho.Length - 2); float t = 0; int n = 0;
+            void Add(string kind, float until, int id = -1) { if (until <= t) return; pre.Add(new Shot { from = s.from + t, to = s.from + until, kind = kind, id = id, home = true, seed = 80 + n++ }); t = until; }
+            Add("building", 3.4f); Add("pre ice", PreAway); Add("pre out", PreAway + 4.2f); Add("pre line", PreHome);
+            for (int i = 0; i < preN; i++) Add("pre man", PreHome + (i + 1) * PreEach, preWho[i]);
+            if (preN > 0 && preWho[preN] >= 0) { float half = (PreWatch + PreLights) / 2f; Add("pre ice", PreWatch); Add("pre star", half, preWho[preN]); Add("pre star", PreLights, preWho[preN + 1]); }
+            Add("wide", s.to - s.from);
+        }
+        public bool PreNow(float clock, out Shot shot) { if (PreSince(clock) >= 0f) foreach (var c in pre) if (clock >= c.from && clock < c.to) { shot = c; return true; } shot = default; return false; }
+        /// The house lights before the game (0: up, 1: down), and who the spotlights are on: a man, or (nobody named) the visitors along their line.
+        public float PreLit(float clock, out int id, out bool line)
+        {
+            float t = PreSince(clock); id = -1; line = false; if (t < 0f) return 0f;
+            if (t >= PreAway && t < PreHome) line = true;
+            else if (t >= PreHome && t < PreHome + preN * PreEach) id = preWho[Mathf.Min(preN - 1, (int)((t - PreHome) / PreEach))];
+            else if (t >= PreWatch && t < PreLights && preN > 0) id = preWho[t < (PreWatch + PreLights) / 2f ? preN : preN + 1];
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.2f, 3.4f, t)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PreLights, PreLights + 2.6f, t)));
+        }
+
         /// A timeout on now: every camera that follows play goes to the bench that called it.
         public bool Timeout(float clock, out float x) { x = benchX; return clock >= benchFrom && clock < benchTo; }
 
@@ -56,6 +81,7 @@ namespace Nhl3D
                 case "scrum": t = s.to - 9.5f; Add("bench", 2.8f); break;
                 case "penaltyShot": break;
                 case "cup": Won(s, Who); break;
+                case "pregame": Pregame(s); break;
                 case "timeout": benchFrom = s.from; benchTo = s.to - 8f; benchX = home ? -17f : 17f; t += 1.2f; Add("bench", 4f, -1, home); Add("bench", 3.4f, -1, !home); Add("crowd", 3f); break;
                 default:
                     t += 1.5f; if (Who(0) >= 0) Add("man", 3f, Who(0)); int k = seed % 3; Add(k == 0 ? "bench" : k == 1 ? "crowd" : "man", 2.6f, Who(1)); break;
