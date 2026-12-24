@@ -65,6 +65,7 @@ const built = readdirSync("dist/assets").map((f) => `assets/${f}`);
 check(/const VERSION = "[0-9a-f]{12}";/.test(sw), "the build stamps its version");
 check(built.every((f) => list.includes(f)) && ["index.html", "manifest.webmanifest", "icons/icon-512.png", "icons/icon-maskable-512.png"].every((f) => list.includes(f)), `every file of the game is kept (${list.length})`);
 check(!list.some((f) => f.startsWith("unity/")) && !list.includes("sw.js"), "the 3D view waits for first use, and the worker doesn't list itself");
+check(!list.some((f) => f.startsWith("commentary/")) && readdirSync("dist/commentary").includes("clips.json"), "the commentary's clips wait for it too");
 const manifest = JSON.parse(readFileSync("dist/manifest.webmanifest", "utf8"));
 check(manifest.display === "standalone" && manifest.icons.some((i: { sizes: string }) => i.sizes === "192x192") && manifest.icons.some((i: { purpose: string }) => i.purpose === "maskable"), "it can be installed: a standalone app with its icons");
 check(readFileSync("dist/index.html", "utf8").includes("manifest.webmanifest"), "and the page says so");

@@ -5,12 +5,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameEvent } from "../engine/sim/events.ts";
 import type { PlaybackState } from "./useMatchPlayback.ts";
-import { Booth, Caller, type Call, type Names, type OnAir } from "./commentary.ts";
+import { CommentaryVoice, useVoicePref } from "./commentaryVoice.ts";
+import { Booth, Caller, sayable, type Call, type Names, type OnAir } from "./commentary.ts";
 
+const BREATH = 0.25; // seconds between one line said and the next
 const JUMP = 40; // this many events at once is a jump (skipped to the end, or a tab that was in the background): only how it ended is news
 
-export function useCommentary({ state, names, on, cup, startAt = 0, atBreak = false }: {
+export function useCommentary({ state, names, on, aloud = false, cup, startAt = 0, atBreak = false }: {
   state: PlaybackState; names: Names; on: boolean;
+  aloud?: boolean; // said, not written: only what there's a clip of, and time for
   cup: string | null; // who's won the Cup, if this game wins it
   startAt?: number; // the game clock it was picked up at, after a reload
   atBreak?: boolean; // stopped at an intermission: not a pause, so what's being said is finished
@@ -21,10 +24,26 @@ export function useCommentary({ state, names, on, cup, startAt = 0, atBreak = fa
   const going = state.running || state.done || atBreak;
   const now = useRef(names); now.current = names;
 
+  // the voice: there while it's wanted, and gone (mid-word) once it isn't
+  const voice = useRef<CommentaryVoice | null>(null), volume = useVoicePref((s) => s.volume), mode = useRef(aloud);
+  useEffect(() => {
+    if (!aloud) return;
+    try { voice.current = new CommentaryVoice(useVoicePref.getState().volume); } catch { return; }
+    const wake = () => voice.current?.wake();
+    window.addEventListener("pointerdown", wake); window.addEventListener("keydown", wake);
+    return () => { window.removeEventListener("pointerdown", wake); window.removeEventListener("keydown", wake); voice.current?.close(); voice.current = null; };
+  }, [aloud]);
+  useEffect(() => { voice.current?.volume(volume); }, [volume]);
+  useEffect(() => { voice.current?.pause(!going); }, [going, aloud]);
+  const newBooth = () => {
+    const n: Names = { get home() { return now.current.home; }, get away() { return now.current.away; }, player: (id) => now.current.player(id), club: (t) => now.current.club(t) };
+    return aloud ? new Booth(n, (line) => (voice.current?.seconds(line.id) ?? 0) + BREATH, undefined, undefined, (id) => !!voice.current?.has(id)) : new Booth(n);
+  };
+
   const step = () => {
     const c = clock.current, real = performance.now();
     if (going && c.last) c.t += Math.min(0.5, (real - c.last) / 1000);
-    c.last = real;
+    c.last = going ? real : 0; // (none of a pause counts, or what's being said would be cut short after it)
     const next = booth.current?.step(c.t) ?? null;
     setAir((was) => (was === next ? was : next));
   };
@@ -32,17 +51,17 @@ export function useCommentary({ state, names, on, cup, startAt = 0, atBreak = fa
   useEffect(() => {
     const evs = state.revealed;
     if (!caller.current || !caller.current.follows(evs) || (evs.length > 0 && first.current !== evs[0])) { // a new game, or this one from the start again
-      const n: Names = { get home() { return now.current.home; }, get away() { return now.current.away; }, player: (id) => now.current.player(id), club: (t) => now.current.club(t) };
-      caller.current = new Caller({ home: names.home, away: names.away }, startAt); booth.current = new Booth(n);
-      waiting.current = []; first.current = evs[0]; so.current = false;
+      caller.current = new Caller({ home: names.home, away: names.away }, startAt); booth.current = newBooth();
+      waiting.current = []; first.current = evs[0]; so.current = false; mode.current = aloud;
     }
+    if (mode.current !== aloud) { mode.current = aloud; booth.current = newBooth(); waiting.current = []; } // (the other view: what was on is dropped, and it goes on from the next call)
     if (going && !state.flying) { // (a goal's shot on its way: not a word until it's in)
       const jumped = evs.length - caller.current.count > JUMP, calls = caller.current.read(evs, cup);
       if (jumped) { waiting.current = []; booth.current!.clear(); }
       for (const c of calls) if (!jumped || c.moments[0].startsWith("final") || c.moments[0] === "cup" || c.moments[0] === "so.win") waiting.current.push({ c, due: jumped ? state.show : state.show + c.wait });
       if (state.shootout && !so.current) { so.current = true; if (state.shootout.phase === "intro") waiting.current.push({ c: caller.current.shootoutNext(), due: state.show }); }
       const ready = waiting.current.filter((w) => (state.show >= w.due || state.done) && !(w.c.drop && state.stoppage));
-      if (ready.length) { waiting.current = waiting.current.filter((w) => !ready.includes(w)); booth.current!.add(ready.map((w) => w.c), clock.current.t); }
+      if (ready.length) { waiting.current = waiting.current.filter((w) => !ready.includes(w)); booth.current!.add(ready.map((w) => w.c).filter((c) => !aloud || sayable(c, state.speed)), clock.current.t); }
     }
     step();
   });
@@ -52,5 +71,7 @@ export function useCommentary({ state, names, on, cup, startAt = 0, atBreak = fa
     const t = setInterval(step, 200); return () => clearInterval(t);
   }, [state.running, going, air]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return on ? air : null;
+  useEffect(() => { if (aloud && air) void voice.current?.say(air.id); else voice.current?.hush(); }, [air, aloud]);
+
+  return on || aloud ? air : null;
 }

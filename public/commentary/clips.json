@@ -1,0 +1,13 @@
+{
+ "clips": {
+  "goal.ot-2": {
+   "said": "[shouting] Overtime winner! What a finish to this hockey game!",
+   "seconds": 3.9
+  }
+ },
+ "voice": {
+  "id": "TX3LPaxmHKxFdv7VOQHJ",
+  "name": "Liam"
+ },
+ "model": "eleven_v4"
+}

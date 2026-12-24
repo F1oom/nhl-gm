@@ -28,6 +28,8 @@ import { ReelView } from "./HighlightReel.tsx";
 import Captions, { CaptionsButton } from "./Captions.tsx";
 import { useCaptionPref } from "./captionPref.ts";
 import { useCommentary } from "./useCommentary.ts";
+import VoiceControl from "./VoiceControl.tsx";
+import { useVoicePref } from "./commentaryVoice.ts";
 
 
 export default function GamePlayback({ result, live, resumeAt, onBreak, aside, notice, onControls, homeTri, awayTri, nameOf, autoplay = true, hideBoxUntilDone = false, season, jerseys, cupNight, tools, onLeave, leaveLabel = "Leave", again }: {
@@ -112,10 +114,12 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
   useEffect(() => { if (notice && aside) { setPanel(true); setSideTab("bench"); } }, [!!notice]); // eslint-disable-line react-hooks/exhaustive-deps
   const arenaSound = useArenaSound({ revealed: state.revealed, running: state.running, done: state.done, speed: state.speed, won: state.cup?.winner }, homeTri, sound && view === "watch");
 
-  // the commentary: written out under the 2D rink
+  // the commentary: written out under the 2D rink, said in the 3D view (the building drops back under it)
   const breakNow = !!live && live.onBreak && state.clock >= (live.liveEvents.at(-1)?.clock ?? 0); // at the break: the intermission card starts the next period (the sim runs ahead, so not before you're there)
   const clubName = (tri: string) => (teamByTri(tri) ? `the ${teamByTri(tri)!.short}` : nationName(tri));
-  const air = useCommentary({ state, names: { home: homeTri, away: awayTri, player: nameOf, club: clubName }, on: captions.on && !three && view === "watch", cup: cupWonBy(events, cupNight), startAt: resumeAt, atBreak: breakNow });
+  const aloud = useVoicePref((s) => s.on) && three && view === "watch";
+  const air = useCommentary({ state, aloud, names: { home: homeTri, away: awayTri, player: nameOf, club: clubName }, on: captions.on && !three && view === "watch", cup: cupWonBy(events, cupNight), startAt: resumeAt, atBreak: breakNow });
+  useEffect(() => { arenaSound.current?.duck(aloud && !!air); });
 
   // who scored, over the rink while play is held on a goal (the 3D view has its own graphic, once it's loaded)
   const goalCard = state.goal && (() => {
@@ -204,7 +208,7 @@ export default function GamePlayback({ result, live, resumeAt, onBreak, aside, n
         {view === "watch" && <>
           {(aside || three) && <button type="button" className="btn btn-quiet" aria-pressed={panel} onClick={() => setPanel(!panel)}>{aside ? (panel ? "Hide the bench" : "Show the bench") : (panel ? "Hide play by play" : "Play by play")}</button>}
           {tools}
-          {!three && <CaptionsButton on={captions.on} onChange={captions.set} />}
+          {three ? <VoiceControl /> : <CaptionsButton on={captions.on} onChange={captions.set} />}
           <SoundButton on={sound} onChange={setSound} />
         </>}
         {show}

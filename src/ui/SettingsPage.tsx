@@ -11,6 +11,8 @@ import { DIFFICULTY_TEXT, NORMAL_DIFFICULTY, type Difficulty, type Level } from 
 import { useGameFull } from "./arenaScreen.ts";
 import { useTheme } from "./theme.ts";
 import { useCaptionPref } from "./captionPref.ts";
+import { useVoicePref } from "./commentaryVoice.ts";
+import { VoiceVolume } from "./VoiceControl.tsx";
 
 const LEVELS: Level[] = ["easier", "normal", "harder"];
 
@@ -18,7 +20,7 @@ export default function SettingsPage() {
   const auto = useGm((s) => (s.scoutDesk ?? FRESH_SCOUT_DESK).auto);
   const difficulty = useGm((s) => s.difficulty ?? NORMAL_DIFFICULTY);
   const setDifficulty = useGm((s) => s.setDifficulty);
-  const go = useNav((s) => s.go), ticker = useTicker(), gameFull = useGameFull(), captions = useCaptionPref(), theme = useTheme();
+  const go = useNav((s) => s.go), ticker = useTicker(), gameFull = useGameFull(), captions = useCaptionPref(), voice = useVoicePref(), theme = useTheme();
   return (
     <div className="stack">
       <PageHead title="Settings" sub="How much of the front office you run yourself, how hard the job is, and your save." />
@@ -60,6 +62,11 @@ export default function SettingsPage() {
         <Seg label="Start games in full screen" value={gameFull.on ? "full" : "window"} onChange={(v) => gameFull.set(v === "full")} options={[{ v: "full", label: "Full screen" }, { v: "window", label: "Fill the window" }]} />
         <p className="small muted" style={{ margin: "var(--sp-4) 0 var(--sp-3)" }}>Commentary captions call the goals, big saves and penalties under the 2D rink. The CC button at a game does the same.</p>
         <Seg label="Commentary captions" value={captions.on ? "on" : "off"} onChange={(v) => captions.set(v === "on")} options={[{ v: "on", label: "Show them" }, { v: "off", label: "Hide them" }]} />
+        <p className="small muted" style={{ margin: "var(--sp-4) 0 var(--sp-3)" }}>In 3D the commentary is spoken. It says less the faster you watch, and it has its own volume, apart from the sound of the building.</p>
+        <div className="row" style={{ gap: "var(--sp-4)", flexWrap: "wrap" }}>
+          <Seg label="Commentary voice" value={voice.on ? "on" : "off"} onChange={(v) => voice.set(v === "on")} options={[{ v: "on", label: "Voice on" }, { v: "off", label: "Voice off" }]} />
+          <label className="small row" style={{ gap: "var(--sp-2)" }}>Volume <VoiceVolume /></label>
+        </div>
       </section>
 
       <section className="sheet sheet-pad">
@@ -71,6 +78,11 @@ export default function SettingsPage() {
       <CareersPanel />
       <BackupPanel />
       <InstallPanel />
+
+      <section className="sheet sheet-pad">
+        <h3 style={{ marginBottom: 4 }}>Credits: commentary voice by elevenlabs.io</h3>
+        <p className="small muted" style={{ margin: 0 }}>The spoken commentary in the 3D view was generated with <a className="link" href="https://elevenlabs.io" target="_blank" rel="noreferrer">ElevenLabs</a>. It isn’t the voice of any real broadcaster.</p>
+      </section>
     </div>
   );
 }

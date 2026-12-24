@@ -1,7 +1,7 @@
 /**
  * What the commentary calls, and when: one booth for both views. It reads the game as the playback reveals it (never what's
  * still to come), picks the moments worth a word, and a line for each from the script (commentaryLines.ts). The 2D rink
- * writes the line out (Captions.tsx); the 3D view is to say it.
+ * writes the line out (Captions.tsx); the 3D view says it (commentaryVoice.ts), if there's a clip of it.
  *
  *  - a goal is called once it's in the net, a save once the puck gets there, a period once the puck's dropped;
  *  - a bigger call cuts a smaller one off, and a smaller one is let go if it would be old news by the time there's room;
@@ -124,12 +124,20 @@ export class Caller {
   }
 }
 
+/** Whether there's time to say it at this speed: a voice always talks at its own, so the faster the game the less it says. */
+export function sayable(c: Call, speed: number): boolean {
+  if (speed <= 2) return true;
+  if (speed <= 4) return c.big >= BIG.penalty;
+  return c.big >= BIG.goal || c.moments[0] === "hat" || c.moments[0].startsWith("end"); // goals, and how a period or the game ends
+}
+
 /** The lines used, and when: kept from game to game while the page is open. */
 const used = new Map<string, number>(); let turn = 0;
 
 /** A line for a call: of those that fit, one of the longest unused, and sooner one about this very goal than one for any. */
-export function pickLine(c: Call, rnd: () => number = Math.random, last = used): { id: string; moment: Moment; i: number } | null {
-  const fit = c.moments.flatMap((moment) => SCRIPT[moment].lines.map((line, i) => ({ id: lineId(moment, i), moment, i, line }))).filter(({ line }) => {
+export function pickLine(c: Call, rnd: () => number = Math.random, last = used, can: (id: string) => boolean = () => true): { id: string; moment: Moment; i: number } | null {
+  const fit = c.moments.flatMap((moment) => SCRIPT[moment].lines.map((line, i) => ({ id: lineId(moment, i), moment, i, line }))).filter(({ id, line }) => {
+    if (!can(id)) return false;
     const n = line.needs ?? [];
     return c.one ? n.includes("one") : n.every((x) => x === "one" || c.needs.includes(x));
   });
@@ -163,7 +171,7 @@ export const readFor = (text: string, big: number) => Math.min(6, Math.max(big >
 /** Who's on the air. Times are in real seconds that stand still while the game's paused. */
 export class Booth {
   on: OnAir | null = null; private queue: { c: Call; at: number }[] = [];
-  constructor(private names: Names, private lasts: (line: { id: string; text: string }, big: number) => number = (l, big) => readFor(l.text, big), private rnd: () => number = Math.random, private last?: Map<string, number>) {}
+  constructor(private names: Names, private lasts: (line: { id: string; text: string }, big: number) => number = (l, big) => readFor(l.text, big), private rnd: () => number = Math.random, private last?: Map<string, number>, private can?: (id: string) => boolean) {}
 
   add(calls: readonly Call[], now: number) { for (const c of calls) this.queue.push({ c, at: now }); }
   clear() { this.on = null; this.queue = []; }
@@ -177,7 +185,7 @@ export class Booth {
     const top = Math.max(...this.queue.map((q) => q.c.big)), tops = this.queue.filter((q) => q.c.big === top), next = top === BIG.save ? tops[tops.length - 1] : tops[0];
     if (this.on && !(next.c.big > this.on.big)) return this.on;
     this.queue = this.queue.filter((q) => q !== next && !(q.at <= next.at && q.c.big < BIG.talk));
-    const got = pickLine(next.c, this.rnd, this.last); if (!got) return this.on;
+    const got = pickLine(next.c, this.rnd, this.last, this.can); if (!got) return this.on;
     const line = SCRIPT[got.moment].lines[got.i], text = fill(line.cap, next.c, this.names);
     this.on = { id: got.id, moment: got.moment, say: line.say, text, club: next.c.who.club, big: next.c.big, from: now, until: now + this.lasts({ id: got.id, text }, next.c.big) };
     return this.on;

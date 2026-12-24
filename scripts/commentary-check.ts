@@ -10,7 +10,8 @@ const mem = new Map<string, string>();
 const { LEAGUE } = await import("../src/ui/league.ts");
 const { buildSimTeam } = await import("../src/engine/roster.ts");
 const { simulateGame } = await import("../src/engine/sim/engine.ts");
-const { Booth, Caller, fill, pickLine } = await import("../src/ui/commentary.ts");
+const { level } = await import("../src/ui/commentaryVoice.ts");
+const { Booth, Caller, fill, pickLine, sayable } = await import("../src/ui/commentary.ts");
 const { MOMENTS, SCRIPT, lineId } = await import("../src/ui/commentaryLines.ts");
 const { page } = await import("./commentary-lines.ts");
 type Call = import("../src/ui/commentary.ts").Call;
@@ -82,6 +83,15 @@ b.add([mk("save", 1, 0.5)], 1.5);
 check(b.step(1.5)?.moment === "goal" && b.step(4.1) === null, "a save doesn't cut off a goal, and is let go when it's old");
 b = booth(); b.add([mk("goal", 6, 6), mk("hat", 4, 12)], 0);
 check(b.step(0)?.moment === "goal" && b.step(3.1)?.moment === "hat", "a hat trick waits for its goal's line");
+
+// out loud: only what there's a clip of, and time for
+const only = new Set(["goal-3"]), v = new Booth(names(H, A), () => 4, rnd, new Map(), (id) => only.has(id));
+v.add([mk("goal", 6, 6)], 0); check(v.step(0)?.id === "goal-3", "in 3D it says the line there's a clip of");
+v.add([mk("cup", 7, 20)], 1); check(v.step(1)?.id === "goal-3", "and says nothing, cutting nobody off, where there isn't one");
+const says = (speed: number) => [mk("p1", 2, 4), mk("save", 1, 1), mk("penalty", 3, 3), mk("end1", 4, 6), mk("hat", 4, 9), mk("goal", 6, 6)].filter((c) => sayable(c, speed)).map((c) => c.moments[0]).join();
+check(says(1) === "p1,save,penalty,end1,hat,goal" && says(2) === says(1) && says(4) === "penalty,end1,hat,goal" && says(16) === "end1,hat,goal", "the faster the game, the less it says");
+const wave = (loud: number, quiet: number) => Float32Array.from({ length: 8000 }, (_, i) => (i < quiet ? 0 : loud * Math.sin(i / 5))), soft = level(wave(0.1, 0), 8000), hard = level(wave(0.6, 0), 8000);
+check(Math.abs(0.1 * soft.gain - 0.6 * hard.gain) < 0.01 && Math.abs(level(wave(0.5, 4000), 8000).from - 0.47) < 0.01, "a quiet clip and a loud one come out the same, and start on the first word");
 
 // the script itself
 const all = MOMENTS.flatMap((m) => SCRIPT[m].lines);

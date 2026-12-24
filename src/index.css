@@ -1385,6 +1385,8 @@ body:has(.arena) .ticker { visibility: hidden; }
 .arena-2d .tv { position: relative; inset: auto; height: 88px; }
 .arena-2d .tv-area { font-size: 16px; --tv-gap: 0; }
 .arena-2d .rink-wrap { width: min(100% - 2 * var(--sp-4), (100dvh - 320px) * 2.32); min-width: 0; margin: 0 auto; }
+.voice-control { display: inline-flex; align-items: center; } .voice-volume { width: 84px; }
+@media (max-width: 640px) { .voice-volume { display: none; } } /* (Settings has it) */
 /* the commentary, in a strip of its own off the ice, always as high as its longest line so nothing under it moves */
 .arena-2d.captioned { grid-template-rows: auto auto auto minmax(150px, 1fr); }
 .arena-2d.captioned .rink-wrap { width: min(100% - 2 * var(--sp-4), (100dvh - 372px) * 2.32); }

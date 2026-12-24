@@ -5,7 +5,7 @@ Voice lines name nobody, so a clip can be used in any game. Credits count a line
 
 This page is written by `scripts/commentary-lines.ts` from `src/ui/commentaryLines.ts`. Change the lines there, not here.
 
-**100 lines, 4,704 credits. Voiced so far: 0 (0 credits). Still to make: 100 (4,704 credits).**
+**100 lines, 4,704 credits. Voiced so far: 1 (62 credits). Still to make: 99 (4,642 credits).**
 
 ## goal
 
@@ -135,7 +135,7 @@ An overtime winner. Delivery: shouting.
 | Clip | Voice (3D) | Caption (2D) | Credits | Voiced |
 |---|---|---|---|---|
 | goal.ot-1 | He scores! It's over! They win it in overtime! | {scorer} scores! It's over! An overtime win for {club}! | 57 | no |
-| goal.ot-2 | Overtime winner! What a finish to this hockey game! | {scorer} with the overtime winner! What a finish! | 62 | no |
+| goal.ot-2 | Overtime winner! What a finish to this hockey game! | {scorer} with the overtime winner! What a finish! | 62 | yes |
 | goal.ot-3 | It's in! And this one is over in overtime! | It's in! {scorer} ends it in overtime! | 53 | no |
 
 ## hat
