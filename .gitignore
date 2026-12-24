@@ -32,3 +32,6 @@ scripts/blender/__pycache__/
 
 # the desktop app's installer (npm run desktop:dist)
 release/
+
+# API keys and other secrets
+.env
