@@ -23,7 +23,7 @@ import { createSeason, refreshSimTeams, currentDay, injuredSet, simDay, simSched
 import { startGame, PLAYOFF_OT, type GameSim, type CoachSide, type SimTeam, type GameConditions } from "../../engine/sim/engine.ts";
 import type { SimResult } from "../../engine/sim/events.ts";
 import type { GameResult } from "../../engine/season/types.ts";
-import { useGm, SEASON_SAVE_KEY, staffFor, captaincyFor } from "../store.ts";
+import { useGm, seasonLine, SEASON_SAVE_KEY, staffFor, captaincyFor } from "../store.ts";
 import { tradeTerms } from "../tradeOffice.ts";
 import { chemistryAdj, SHAKE_UP_GAMES } from "../../engine/chemistry.ts";
 import { lineChemistry, lineChemRating, unitKey } from "../../engine/lineChem.ts";
@@ -65,6 +65,8 @@ import { pickedJerseys } from "../kitRoom.ts";
 const LEAGUE = leagueData as unknown as { teams: LeagueTeam[]; players: LeaguePlayer[] };
 
 let current: { epoch: number; season: Season } | null = null;
+// a trade notes how the season's gone so far for whoever's in it
+seasonLine.of = (id) => { const x = current?.season.year === useGm.getState().seasonYear ? current.season.playerStats[id] : undefined; return x && [x.gp, x.g, x.a, x.saves, x.shotsAgainst, x.gWins]; };
 // every game of yours is kept, for its highlights
 onBox.tell = (s, key, res) => { if (current?.season === s) void keepTape(current.epoch, s.year, key, res, pickedJerseys(key.replace(/^R/, "g").replace(/^P/, "p"), res.home.teamId, res.away.teamId) ?? undefined); };
 

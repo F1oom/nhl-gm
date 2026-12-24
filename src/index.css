@@ -1256,6 +1256,23 @@ ul.plain { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2p
 .match3d-cams button { color: var(--tv-ink-2); border-right-color: var(--tv-line); }
 .match3d-cams button:hover { color: var(--tv-ink); background: var(--tv-line); }
 .match3d-cams button:is([aria-checked="true"], [aria-pressed="true"]) { background: linear-gradient(var(--accent-tv), var(--accent-tv)) bottom / 100% 3px no-repeat var(--tv-line); color: var(--tv-ink); font-weight: 600; }
+/* who won the trade (gm/OldDeals.tsx) */
+.looks { margin: 0; padding: 0; list-style: none; }
+.look { border-bottom: 1px solid var(--rule); }
+.look-head { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; width: 100%; padding: var(--sp-3) var(--edge); font: inherit; color: var(--ink); text-align: left; background: none; border: 0; cursor: pointer; }
+.look-head:hover .look-what b { text-decoration: underline; text-underline-offset: 3px; }
+.look-when { display: block; }
+.look-say { font-weight: 600; text-align: right; }
+.look-body { padding: 0 var(--edge) var(--sp-4); display: grid; gap: var(--sp-3); }
+.look-bar { display: flex; gap: 2px; height: 10px; }
+.look-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-5); }
+.look-side h4 { display: flex; justify-content: space-between; margin: 0 0 var(--sp-2); padding-bottom: 4px; border-bottom: 1px solid var(--rule-strong); font-size: var(--fs-base); }
+.look-side ul { margin: 0; padding: 0; list-style: none; }
+.look-side li { padding: 6px 0; }
+.look-worth { float: right; margin-left: var(--sp-3); }
+.look-did { display: block; font-size: var(--fs-sm); color: var(--ink-2); }
+.look-note { padding-top: var(--sp-3); }
+@media (max-width: 640px) { .look-sides { grid-template-columns: minmax(0, 1fr); } .look-head { grid-template-columns: 28px minmax(0, 1fr); } .look-say { grid-column: 2; text-align: left; } }
 /* photo mode (PhotoMode.tsx): the picture is the camera's handle, with a bar along the bottom and a print of the last one */
 .photo { position: absolute; inset: 0; z-index: 3; color: var(--tv-ink); }
 .photo-pad { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; }

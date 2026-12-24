@@ -9,6 +9,7 @@ import type { LeaguePlayer } from "../../engine/roster.ts";
 import OffersPanel from "./OffersPanel.tsx";
 import { pickSlots, recordsNow, slotText } from "../pickOutlook.ts";
 import { protectedText } from "./Deal.tsx";
+import OldDeals from "./OldDeals.tsx";
 import TradeBlock from "./TradeBlock.tsx";
 import WaiverWire from "./WaiverWire.tsx";
 import { PageHead, TeamTag } from "../kit.tsx";
@@ -335,6 +336,7 @@ export default function TradeCenter() {
       </section>
 
       {!tradingLocked && <TradeBlock />}
+      <OldDeals />
       {!offseasonWire && <WaiverWire />}
       {giveaway && (
         <Confirm title="Give them away for nothing?" yes="Trade for nothing" danger onYes={() => propose(true)} onNo={() => setGiveaway(false)}>
